@@ -19,6 +19,7 @@
 
 import { withoutOwnFolder } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
+import { readOnlyRow } from "../../store/readOnlyRows.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { recordForwarding } from "../../forwarding.js";
 import { followChangeAfterResponse } from "../../search/writeProjection.js";
@@ -102,6 +103,18 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
 }
 
 /**
+ * The refusal for a move of, or into, what this reader holds only to view (a group chat's, `store/readOnlyRows.js`), or
+ * null. The object judges a move by the person's own access, which may be wider than the chat's.
+ */
+export function viewOnlyRefusal(store, moves) {
+  for (const { from, to } of moves) {
+    const held = store.readOnlyWithin?.(from) === true ? from : typeof to === "string" && store.readOnlyAt?.(to) === true ? to : null;
+    if (held !== null) return toolError(readOnlyRow(held).message);
+  }
+  return null;
+}
+
+/**
  * A list of moves made in the object in one transaction, all or nothing (`ws.write.moveMany`, SUPA-220). `items` are
  * `{source, destination?, archive?, expectedEtag?}`; `action` and `kind` name the change once for the whole list, and
  * the bookkeeping beside the rows (`afterObjectMoves`) runs once for all of them, so thirty folders cost one trip and
@@ -116,6 +129,8 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
 export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode, wholeFolder = false }) {
   const reading = objectFor(store);
   if (reading === null || typeof reading.client.write.moveMany !== "function") return null;
+  const viewOnly = viewOnlyRefusal(store, items.map((item) => ({ from: item.source, to: item.destination })));
+  if (viewOnly !== null) return viewOnly;
   let answer;
   try {
     answer = await phase(store, "move_many", () =>
@@ -245,6 +260,8 @@ async function behind(store, work) {
 export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode, wholeFolder = false }) {
   const reading = objectFor(store);
   if (reading === null) return null;
+  const viewOnly = viewOnlyRefusal(store, [{ from: source, to: destination }]);
+  if (viewOnly !== null) return viewOnly;
   let answer;
   // A Worker's clock moves only across I/O, so the time read here is that of the last I/O, and the gateway's own work
   // since (judging, rules, the body) would count as the trip's. One timer tick moves the clock to now: that work is

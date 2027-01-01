@@ -28,7 +28,7 @@ import { api } from "../_generated/api";
 import { hashToken } from "../functions/lib/crypto";
 import { META_PIXEL } from "../functions/lib/metaConversion";
 import type { Id } from "../_generated/dataModel";
-import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
+import { visibleGrantedPaths } from "./standIn/outsider.helpers";
 import { guestPhoneHash } from "../functions/lib/guestPhones";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { homeTold } from "./homeTold.helpers";

@@ -6,7 +6,7 @@
  * `shares.shared-with-me-in-objects` flag, the rows come from one non-live ask per change of the person's object's
  * `shared_to_me` rows, and fall back to the live query whenever that path is not served.
  *
- * Sabotage (temporary local edits, reverted): `withFoundGrants` keeping every listed grant → "the object's row replaces" fails; `keys` null for an empty list → "what the objects hold is added" fails. `the grant filter` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
+ * Sabotage (temporary local edits, reverted): `withFoundGrants` without its sort → "by their date" fails; `keys` null for an empty list → "what the objects hold is added" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
  * shown over the list's own" fails. `signal` ignoring the flag (`on` forced true) → "flag off" fails.
  */
 
@@ -163,27 +163,6 @@ afterEach(() => {
 });
 
 describe("@shared's titles from the workspace objects", () => {
-  test("a grant the object judging its workspace refuses is left out; shares and other grants stay", async () => {
-    mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("kept", "Kept"), grant("taken", "Taken")]);
-    mockAnswers.set(TITLES, { titles: [], allowed: [{ workspaceId: "ws_b", noteId: "kept" }], hidden: [{ workspaceId: "ws_b", noteId: "taken" }] });
-    mount();
-    await settle();
-    expect(titlesOf()).toEqual(["Plan", "Kept"]);
-  });
-
-  test.each([new Error("offline"), "never", [], { titles: [], hidden: [], allowed: [] }])(
-    "unchecked grants stay out of the list and badge on fallback %#", async (reply) => {
-      jest.useFakeTimers();
-      mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("taken", "Taken")]);
-      mockAnswers.set(TITLES, reply);
-      mount();
-      await settle();
-      act(() => jest.advanceTimersByTime(TITLE_WAIT_MS));
-      expect(titlesOf()).toEqual(["Plan"]);
-      expect(mockLast?.listed).toEqual(seen);
-    },
-  );
-
   test("the object's title is shown over the list's own, and the rows wait for it", async () => {
     mockAnswers.set(LIST, [share("plan.md", null), share("old.md", "Old")]);
     mockAnswers.set(TITLES, [{ workspaceId: "ws_a", entryPath: "plan.md", title: "Launch week plan" }]);
@@ -213,15 +192,12 @@ describe("@shared's titles from the workspace objects", () => {
     expect(seen).toEqual([]);
   });
 
-  test("the object's row replaces the list's own copy of a grant, sorts by its date, and never replaces a share", async () => {
-    mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("moved", "Old name"), grant("kept", "Kept")]);
-    mockAnswers.set(TITLES, {
-      titles: [], hidden: [], allowed: [{ workspaceId: "ws_b", noteId: "moved" }, { workspaceId: "ws_b", noteId: "kept" }],
-      found: [{ ...grant("moved", "New name"), entryPath: "elsewhere.md", createdAt: 9 }],
-    });
+  test("the objects' grants stand among the shares by their date", async () => {
+    mockAnswers.set(LIST, [share("plan.md", "Plan")]);
+    mockAnswers.set(TITLES, { titles: [], hidden: [], allowed: [], found: [{ ...grant("new", "Trip budget"), createdAt: 9 }, { ...grant("old", "Old trip"), createdAt: 0 }] });
     mount();
     await settle();
-    expect(titlesOf()).toEqual(["New name", "Plan", "Kept"]);
+    expect(titlesOf()).toEqual(["Trip budget", "Plan", "Old trip"]);
   });
 
   test("a failed ask keeps the list's own titles", async () => {

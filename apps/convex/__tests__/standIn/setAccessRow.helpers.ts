@@ -38,7 +38,8 @@ import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { recordRouteChangeAtHandler } from "../../functions/lib/websites/routeChangeAt";
 import { treeAudiences } from "../../functions/lib/treeAudiences";
 import { stampTreeAudiences } from "../../functions/treeSignals";
-import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { rulesForReaders } from "./readerRules.helpers";
+import { siteRootOfRows } from "./siteRoot.helpers";
 import { liveNodeAt, nodeAt } from "../../functions/lib/nodes/paths";
 import type { Grantee } from "../../functions/lib/nodes/shareList";
 import { CHAT_HOMES_CLIENT_ID, inChatHomes, touchesChatHomes } from "../../functions/lib/nodes/sealedChats";
@@ -415,7 +416,7 @@ async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<
 
   // A narrowing the published site reaches withholds its menu until the index is rebuilt, as a `privacy.md`
   // change did (`markWebsiteAfterOperation`); every access writer comes through here.
-  await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], unsafe: true });
+  await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], root: await siteRootOfRows(ctx.db, workspaceId), unsafe: true });
   const version = await refreshSnapshot(ctx, workspaceId);
   // The tree hint (`treeSignals.ts`) of everyone who could see the path before or can now, as a rules write told them
   // (`audiencesForChange`): their open trees walk again, and a note narrowed away from them leaves it.

@@ -552,3 +552,48 @@ fn a_form_is_told_from_the_words_around_it_as_the_gateway_tells_it() {
         assert!(w.ask(&reader, read).is_ok(), "{text}");
     }
 }
+
+#[test]
+fn a_sheet_of_answers_is_answered_by_the_form_that_names_it_and_stays_one() {
+    let mut w = world();
+    let reader = rules(1, false);
+    let version = w.own(json!({"op":"read","id":"open"}))["node"]["version"].clone();
+    w.own(json!({"op":"save","id":"open","expected":version,"markdown":FORM.replace("answers.md", "answers.csv")}));
+    let kept = "Id,By,At:date:w90,what\n";
+    let mut make = |name: &str, text: &str| {
+        w.own(json!({"op":"create","parent":"mine","name":name,"kind":"note","private":true,"markdown":text}))["id"].clone()
+    };
+    let id = make("answers.csv", kept);
+    make("other.csv", kept);
+    let at = |path: &str| json!({"op":"answers_read","form":"open","path":path});
+    assert_eq!(
+        w.ask(&reader, at("mine/answers.csv")).unwrap()["markdown"],
+        kept
+    );
+    assert!(matches!(
+        w.ask(&reader, at("mine/other.csv")),
+        Err(Error::NotFound)
+    ));
+    let save = |text: &str| json!({"op":"answers_save","form":"open","path":"mine/answers.csv","expected":1,"markdown":text});
+    assert!(matches!(
+        w.ask(&reader, save("name,sum\n")),
+        Err(Error::Forbidden)
+    ));
+    let more = format!("{kept}r-1,@a,2027-01-01,soup\n");
+    assert_eq!(w.ask(&reader, save(&more)).unwrap()["version"], 2);
+    assert_eq!(w.own(json!({"op":"read","id":id}))["markdown"], more);
+    assert!(matches!(
+        w.ask(&reader, json!({"op":"read","id":id})),
+        Err(Error::NotFound)
+    ));
+    // A blank line above the columns is nothing to the gateway, nor here.
+    let more = format!("\n{more}");
+    w.own(json!({"op":"save","id":id,"expected":2,"markdown":more}));
+    assert!(w.ask(&reader, at("mine/answers.csv")).is_ok());
+    // Somebody's own sheet is no form's answers.
+    w.own(json!({"op":"save","id":id,"expected":3,"markdown":"name,sum\nrent,9\n"}));
+    assert!(matches!(
+        w.ask(&reader, at("mine/answers.csv")),
+        Err(Error::NotFound)
+    ));
+}

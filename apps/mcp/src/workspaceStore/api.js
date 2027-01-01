@@ -499,7 +499,13 @@ function membershipClient(ask) {
       flushReach: async () => await ask("ws.reach.flush"),
     },
     // Who the groups and addresses on this workspace's rows are (`workspaceStore/grantFacts.js`).
-    grantFacts: { put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }) },
+    grantFacts: {
+      put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }),
+      // `{groups: [{id, rows}], emails}`: the groups and addresses those rows name now (`workspaceStore/namedHere.js`).
+      named: async () => await ask("ws.access.named"),
+      // `{outside, ids}`: whether `path` is shared with anybody outside the workspace.
+      outside: async (path) => await ask("ws.access.outside", { path }),
+    },
     invites: { ...table("invites", "ids"), find: async (tokenHash) => await ask("ws.invites.find", { tokenHash }) },
   };
 }

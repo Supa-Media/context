@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
-import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, } from "./fixtures.helpers";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
 
 /**
@@ -51,7 +52,7 @@ const homeSession = async (t: T, groupId = GROUP) => await agentPost(t, "/agent-
 
 type Session = { workspaces: { workspaceId: string; slug?: string; chatHome?: string }[] };
 async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Session | null }).session;
 }
 
@@ -76,7 +77,7 @@ describe("a group chat's home sign-in", () => {
     expect((await turn(w.t, ADA, { routine: true }, [ADA, BO, LINE])).reach).toEqual(["studio"]);
     const opened = await homeSession(w.t);
     expect(opened.status).toBe(200);
-    expect(opened.body).toMatchObject({ status: "ready", accessToken: expect.stringMatching(/^cat_/), expiresAt: expect.any(Number) });
+    expect(opened.body).toMatchObject({ status: "ready", accessToken: expect.stringMatching(/^cat1\./), expiresAt: expect.any(Number) });
     const session = await resolves(w.t, opened.body.accessToken as string);
     expect(session?.workspaces).toHaveLength(1);
     expect(session!.workspaces[0]).toMatchObject({ slug: "context-lc", chatHome: expect.stringMatching(/^tex\/groups\//) });

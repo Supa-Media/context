@@ -10,14 +10,12 @@
  *
  * A query cannot ask an object, so the titles of notes that live in one come from `sharedTitles.now`, asked when the
  * list's notes change. A failed list is a value here (`useQueries`), never a throw: `useQuery` would re-throw it during
- * render and take the whole app down with it (2026-12-22). The same ask names the listed grants that the object judging
- * their workspace refuses (SUPA-93 step 2), and those rows are left out: a grant taken back in the object would only
- * open to a refusal. The rows wait for that first answer, or `TITLE_WAIT_MS`, so a title does not flick from a file
- * name to a heading under the reader's eye; a failed ask leaves the list's own titles.
+ * render and take the whole app down with it (2026-12-22). The rows wait for that first answer, or `TITLE_WAIT_MS`, so a
+ * title does not flick from a file name to a heading under the reader's eye; a failed ask leaves the file names.
  *
- * The live query reads Convex's rows, which stopped changing when access moved to the workspace objects, so the same
- * answer brings the grants the objects hold (`found`), added here. It is asked for an empty list too, which shows as
- * empty meanwhile. Nothing signals a new one: it is there the next time the app opens.
+ * The live query lists the shares sent by name, which Convex holds. What a note's own list names the reader on is only
+ * the workspace objects' to say, so the same answer brings those (`found`), added here. It is asked for an empty list
+ * too, which shows as empty meanwhile. Nothing signals a new one: it is there the next time the app opens.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -125,7 +123,6 @@ export function useSharedWithMe(): SharedList {
   ]));
   const notes = useMemo(() => keys === null ? null : { keys }, [keys]);
   const [titles, setTitles] = useState<ObjectTitle[]>([]);
-  const [allowed, setAllowed] = useState(new Set<string>());
   const [found, setFound] = useState<SharedItem[]>([]);
   const [settled, setSettled] = useState<typeof notes>(null);
 
@@ -133,18 +130,15 @@ export function useSharedWithMe(): SharedList {
     if (notes === null) return;
     let current = true;
     setTitles([]);
-    setAllowed(new Set());
     setFound([]);
     const wait = setTimeout(() => current && setSettled(notes), TITLE_WAIT_MS);
     ask.current({ hidden: true })
       .then((answer) => {
         if (!current) return;
-        // An omitted or unchecked grant must stay out even if the live list lags a revocation.
         if (Array.isArray(answer)) setTitles(answer);
         else if ("titles" in answer) {
           setTitles(answer.titles);
           setFound(answer.found ?? []);
-          setAllowed(new Set((answer.allowed ?? []).map(g => g.workspaceId + "/" + g.noteId)));
         }
       })
       .catch(() => undefined)
@@ -162,8 +156,7 @@ export function useSharedWithMe(): SharedList {
     if (combined !== undefined) return combined;
     if (items === undefined) return undefined;
     if (notes !== settled) return items.length === 0 ? items : undefined;
-    const checked = items.filter(item => item.kind !== "grant" || allowed.has(item.workspaceId + "/" + item.noteId));
-    return withFoundGrants(withObjectTitles(checked, titles), found);
-  }, [combined, items, notes, settled, titles, allowed, found]);
+    return withFoundGrants(withObjectTitles(items, titles), found);
+  }, [combined, items, notes, settled, titles, found]);
   return { personal, items: rows, listed: rows, failed, retry: retryShared };
 }

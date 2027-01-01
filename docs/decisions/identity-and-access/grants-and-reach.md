@@ -63,7 +63,7 @@ Four things about that are load-bearing:
 
 There are three clamps, at three moments, and they are not redundant:
 `applyApproval` decides what may be *written* (a person, in a browser),
-`createGrant` re-clamps what the gateway *relays* (a Worker, which may be
+`createHeld` re-clamps what the gateway *relays* (a Worker, which may be
 compromised or newer than this deployment), and `effectiveScopes` decides what a
 *live request* may do (membership can change after both). `functions/lib/consentScopes.ts`
 is the control plane's copy of the vocabulary; `apps/mcp/src/session.js` keeps
@@ -469,7 +469,7 @@ details attached, which is precisely what non-negotiable #4 refuses. So the pin
 is computed, in three narrow places, and `requireWorkspaceAccess` — the tenant
 boundary, ~90 call sites — is not touched:
 
-- `contextsForGrant` appends it to what an MCP session covers, at role `member`,
+- The person's object (`personRows.js` `sessionFor`) appends it to what an MCP session covers, at role `member`,
   last and after the cap. **The gateway needed no change at all**, which is the
   property that made this cheap: `sessionForContext` clamps it like any other
   covered context, and `openStorageBinding` picks the binding to open out of
@@ -517,7 +517,7 @@ The pin used to hand its readers the `team` tier, so every `team` note in
 and a pin reader reads as a guest: only the notes the owner opened to All
 Context users, the built-in `accounts` grant. The pin still decides *that* they
 reach the workspace and at which role; what they may read there is decided the
-way an outsider's is, carried in the names `contextsForGrant` and
+way an outsider's is, carried in the names the person's object and
 `authorizeFileAccess` hand out (`lib/pinnedReaders.ts`). Why, the migration
 that made it safe to switch, and the tests:
 [All Context users](../privacy-and-sharing/all-context-users.md).

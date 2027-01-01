@@ -160,7 +160,6 @@ describe("the gateway's HTTP routes", () => {
    * `/gateway/usage` was served and called unpinned for a while, the failure
    * this list exists to prevent; it is listed now, as is every later route. */
   const CONTRACT_ROUTES: Record<string, string> = {
-    "/gateway/session": "gatewaySession",
     "/gateway/agent/identity": "gatewayAgentIdentity",
     "/gateway/transcription/consent": "gatewayTranscriptionConsent",
     "/gateway/sessions/by-grant": "gatewaySessionsByGrant",
@@ -194,7 +193,6 @@ describe("the gateway's HTTP routes", () => {
     "/gateway/authorize/start": "gatewayAuthorizeStart",
     "/gateway/codes/consume": "gatewayCodesConsume",
     "/gateway/grants/create": "gatewayGrantsCreate",
-    "/gateway/grants/rotate": "gatewayGrantsRotate",
     "/gateway/grants/revoke": "gatewayGrantsRevoke",
     "/gateway/grants/tools-listed": "gatewayToolsListed",
     "/gateway/mail/join": "gatewayMailJoin",

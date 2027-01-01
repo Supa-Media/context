@@ -5,6 +5,8 @@
 import { createServer } from "node:http";
 import { handleAuthorize, handleRegister, handleRevoke, handleToken, authorizationServerMetadata, protectedResourceMetadata } from "../src/oauth.js";
 import { sha256Hex } from "../src/controlPlane.js";
+import { answerForTests } from "../src/controlPlane/tokenSession.js";
+import { randomToken } from "../src/oauth/responses.js";
 import { moving } from "./hostingMove.helpers.mjs";
 import { workspaceId } from "./moveLinks.helpers.mjs";
 
@@ -30,8 +32,6 @@ const controlPlane = {
     codes.delete(code);
     return found;
   },
-  createGrant: async (grant) => (grants.push({ ...grant, live: true }), `grant_${grants.length}`),
-  rotateGrant: async () => null,
   revokeGrantAnswer: async (token) => {
     const hashed = await sha256Hex(token);
     const found = grants.filter((grant) => grant.hashedRefreshToken === hashed || grant.hashedAccessToken === hashed);
@@ -40,12 +40,22 @@ const controlPlane = {
   },
 };
 
+/** Its people live in no object, so this keeps the pair it hands out (`controlPlane/tokenSession.js`). */
+answerForTests({
+  async exchange({ clientId, scopes }) {
+    const pair = { accessToken: `cat_${randomToken(32)}`, refreshToken: `crt_${randomToken(32)}` };
+    grants.push({ clientId, scopes, hashedAccessToken: await sha256Hex(pair.accessToken), hashedRefreshToken: await sha256Hex(pair.refreshToken), live: true });
+    return pair;
+  },
+  refresh: async () => null,
+});
+
 /** What the owner does in the app, and what the test asks about. */
 const owner = {
   // The control plane's own half of this is `approveOwnMachineGrant`, covered by `ownMachineGrant.test.ts`.
   yes: async ({ request, scopes }) => {
     const { redirectUri, state, ...asked } = requests.get(request);
-    codes.set("code_1", { ...asked, redirectUri, scope: scopes ?? asked.scope, workspaceId, userId: "owner", person: null });
+    codes.set("code_1", { ...asked, redirectUri, scope: scopes ?? asked.scope, workspaceId, userId: "owner" });
     const back = new URL(redirectUri);
     back.searchParams.set("code", "code_1");
     back.searchParams.set("state", state);

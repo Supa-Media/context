@@ -1,16 +1,15 @@
 import { getAuthUserId } from "./lib/signedIn";
 import { ConvexError, v } from "convex/values";
 import { action, type MutationCtx } from "../_generated/server";
-import { internalMutation, internalMutationWriteBehind } from "./lib/rowWatch/mutations";
+import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import type { ObjectType } from "convex/values";
-import { keepConnection, objectPair, switchedPerson } from "./lib/accessHandOff/objectMint";
+import { keepConnection, objectPair, switchedPerson, notReadyYet } from "./lib/accessHandOff/objectMint";
 import { requireSwitched } from "./accessConnections";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
 import { SCOPE_PRIVATE, SCOPE_READ, clampScopes, hasOperationScope } from "./lib/consentScopes";
 import { hashToken } from "./lib/crypto";
-import { randomOpaqueToken } from "./lib/gatewayAuth";
 import { consumeRateLimit } from "./lib/rateLimit";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
 
@@ -26,7 +25,7 @@ import { requireWorkspaceAccess } from "./lib/workspaceAuth";
  *
  *  - **A real refresh token.** The extension refreshes it at the gateway's
  *    token endpoint, with the rotation and reuse detection every MCP client
- *    gets (`rotateGrantHandler`), so a phone that has not opened the app in a
+ *    gets, in their person's object, so a phone that has not opened the app in a
  *    week still loads its cards.
  *  - **One per phone.** Keyed on a device id the app keeps, so minting again on
  *    the same phone replaces the old pair (revoking it) and each phone is its
@@ -61,10 +60,10 @@ export const mintCardsKey = action({
     const userId = await getAuthUserId(ctx);
     if (userId === null) throw new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
     if (!DEVICE_ID.test(args.deviceId)) throw new ConvexError({ code: "INVALID_ARGUMENT", message: "Invalid device." });
-    // A person whose connections live in their object gets a pair naming it (`lib/accessHandOff/objectMint.ts`).
+    // The pair names the person's own object, which is what answers it (`lib/accessHandOff/objectMint.ts`).
     const personal = await switchedPerson(ctx, userId as Id<"users">);
-    const { accessToken, refreshToken } =
-      personal === null ? { accessToken: `cat_${randomOpaqueToken(32)}`, refreshToken: `crt_${randomOpaqueToken(32)}` } : objectPair(personal);
+    if (personal === null) throw notReadyYet();
+    const { accessToken, refreshToken } = objectPair(personal);
     const expiresAt = Date.now() + CARDS_KEY_TTL_MS;
     const key = {
       actorUserId: userId as Id<"users">,
@@ -74,13 +73,9 @@ export const mintCardsKey = action({
       hashedRefreshToken: await hashToken(refreshToken),
       expiresAt,
     };
-    if (personal !== null) {
-      const { granted, grantId } = await ctx.runMutation(internal.functions.cardsKey.applyCardsKeyBehind, key);
-      await keepConnection(ctx, personal, grantId, userId as Id<"users">);
-      return { clientId: CARDS_CLIENT_ID, accessToken, refreshToken, expiresAt, scopes: granted };
-    }
-    const scopes: string[] = await ctx.runMutation(internal.functions.cardsKey.applyCardsKey, key);
-    return { clientId: CARDS_CLIENT_ID, accessToken, refreshToken, expiresAt, scopes };
+    const { granted, grantId } = await ctx.runMutation(internal.functions.cardsKey.applyCardsKeyBehind, key);
+    await keepConnection(ctx, personal, grantId, userId as Id<"users">);
+    return { clientId: CARDS_CLIENT_ID, accessToken, refreshToken, expiresAt, scopes: granted };
   },
 });
 
@@ -93,13 +88,7 @@ const applyCardsKeyArgs = {
   expiresAt: v.number(),
 };
 
-export const applyCardsKey = internalMutation({
-  args: applyCardsKeyArgs,
-  returns: v.array(v.string()),
-  handler: async (ctx, args) => (await applyCardsKeyWork(ctx, args)).granted,
-});
-
-/** `applyCardsKey` written behind a switched person's object (`lib/accessHandOff/objectMint.ts`). */
+/** Written behind the person's object, which is then given the connection (`lib/accessHandOff/objectMint.ts`). */
 export const applyCardsKeyBehind = internalMutationWriteBehind({
   args: applyCardsKeyArgs,
   returns: v.object({ granted: v.array(v.string()), grantId: v.id("oauthGrants") }),

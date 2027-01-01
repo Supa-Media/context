@@ -2,7 +2,7 @@
  * HSTS and nosniff on the control plane's own HTTP answers
  * (`functions/lib/httpSecurityHeaders.ts`; CASA ZAP, 2026-10-29, flagged both
  * missing on `/.well-known/jwks.json`, `/.well-known/openid-configuration`,
- * `/gateway/binding`, `/gateway/session` and `/gateway/sessions/by-grant`).
+ * `/gateway/binding`, `/gateway/sessions/by-grant`).
  *
  * Sabotage record (applied, run, observed failing, reverted):
  *  1. `auth.addHttpRoutes(http)` in place of `addAuthHttpRoutes` fails "the
@@ -60,7 +60,7 @@ describe("the control plane's HTTP answers carry HSTS and nosniff", () => {
 
   test("a gateway answer, with its own no-store kept", async () => {
     const t = setupTest();
-    for (const path of ["/gateway/session", "/gateway/sessions/by-grant", "/gateway/binding"]) {
+    for (const path of ["/gateway/sessions/by-grant", "/gateway/binding"]) {
       const response = await gatewayPost(t, path, {});
       expectSecured(response);
       expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -69,8 +69,8 @@ describe("the control plane's HTTP answers carry HSTS and nosniff", () => {
 
   test("a refused gateway call carries them too, and every refusal still looks the same", async () => {
     const t = setupTest();
-    const none = await gatewayPost(t, "/gateway/session", {}, { secret: null });
-    const wrong = await gatewayPost(t, "/gateway/session", {}, { secret: "not-the-secret" });
+    const none = await gatewayPost(t, "/gateway/binding", {}, { secret: null });
+    const wrong = await gatewayPost(t, "/gateway/binding", {}, { secret: "not-the-secret" });
     expect(none.status).toBe(401);
     expectSecured(none);
     expect([...wrong.headers.entries()]).toEqual([...none.headers.entries()]);

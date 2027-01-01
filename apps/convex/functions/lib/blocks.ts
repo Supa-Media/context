@@ -11,7 +11,7 @@
  *    a blocked inviter leaves the blocker's list and cannot be accepted.
  *  - `claimInvitationEmail` (`functions/invitationEmail.ts`): an invitation
  *    from a blocked inviter is not mailed to the blocker.
- *  - `guestViewOf` (`lib/grants/outsider.ts`): a note or folder a blocked
+ *  - the workspace object's `ws.grants.view` (`lib/grants/fromObject.ts` names who was blocked): a note or folder a blocked
  *    person named the blocker on, in a workspace the blocker is not in,
  *    leaves @shared and refuses to open, unless someone else also named them.
  *

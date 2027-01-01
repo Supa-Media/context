@@ -13,11 +13,10 @@ async function setup() {
 }
 
 describe("one minute check for missing access pushes", () => {
-  test("no jobs for empty, fresh, or parked queues", async () => {
+  test("no jobs for empty or fresh queues", async () => {
     const { t, workspaceId, recover } = await setup();
     expect(await recover()).toEqual([]);
     await t.run(async ctx => {
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: "parked", at: 1 });
       await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach"], at: Date.now() - 40_000 });
     });
     expect(await recover()).toEqual([]);
@@ -31,28 +30,9 @@ describe("one minute check for missing access pushes", () => {
     expect(await recover()).toEqual(["accessObjectPush:drain"]);
   });
 
-  test("a handful of parked sharing records wake nothing", async () => {
+  test("one parked before 2027 is sent like any other", async () => {
     const { t, workspaceId, recover } = await setup();
-    await t.run(async ctx => {
-      for (let i = 0; i < 10; i++) {
-        await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: "parked", at: 1 });
-      }
-    });
-    expect(await recover()).toEqual([]);
-    await t.run(async ctx => {
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach"], at: 1 });
-    });
-    expect(await recover()).toEqual(["accessObjectPush:drain"]);
-  });
-
-  test("many parked retries never hide a change that waits", async () => {
-    const { t, workspaceId, recover } = await setup();
-    await t.run(async ctx => {
-      for (let i = 0; i < 40; i++) {
-        await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: "parked", at: 1 });
-      }
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach"], at: 1 });
-    });
+    await t.run(async ctx => { await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: "parked", at: 1 }); });
     expect(await recover()).toEqual(["accessObjectPush:drain"]);
   });
 });

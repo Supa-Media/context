@@ -3,15 +3,10 @@
  * (`workspaceStore/rows.js`), and the member and guest rules rendered from them here
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "The object renders its own rules").
  *
- * Until the access writers move onto the object, the control plane still decides every access change and sends
- * the result with its push (`ws.apply` `access`): the whole set of rows that carry a setting, each as its base and
- * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` and `grantedAt` on a person's grant), at the workspace's
- * access version. The object keeps the set, renders the rules from it exactly as
- * `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
- * `renderAccess`, `privacy/rowAccess.js`, and the same overlays: private pending paths, `accounts` only in the pinned
- * workspace, the pinned workspace's sealed chat homes), and records whether its rendering equals the rules the push
- * carried. Nothing serves the rendered rules yet: the pushed rules stay what every read is judged by, so a
- * difference here is a finding, never a wider read.
+ * A new object opens with the set the control plane states (`apps/convex/functions/lib/nodes/firstAccess.ts`),
+ * with the rules it renders to, and `check` compares those with its own rendering (`renderAccess`,
+ * `privacy/rowAccess.js`, and the overlays: private pending paths, `accounts` only in the pinned workspace, the sealed
+ * chat homes). Every setting after that is written here, and every read is judged by what the object renders.
  *
  * Each record is keyed by its token id (the note id a grant's `@#<id>` names; a folder with none, its row id) and
  * kind. Its path is the object's own live row's when it holds one, so a move the object makes carries the rule with
@@ -28,7 +23,7 @@ import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
 /**
  * The pinned workspace's chat homes folder (`@context/shared` `CHAT_HOMES_FOLDER`), written out so the object's own
- * code loads no TypeScript; `apps/convex/__tests__/nodes/objectAccessParity.test.ts` pins the two equal.
+ * code loads no TypeScript; `apps/convex/__tests__/nodes/firstAccess.test.ts` pins the two equal.
  */
 export const CHAT_HOMES_FOLDER = "tex/groups";
 
@@ -103,7 +98,7 @@ const MAX_CHAT_HOMES = 20_000;
 
 /**
  * The chat homes' keys by their words (`{ "kite-willow-rocket": "<64 hex>" }`), as the control plane sends them with the
- * pin's set (`lib/nodes/accessSet.ts`): every home it names a key for, so a home missing here has none there either.
+ * pin's set (`lib/nodes/firstAccess.ts`): every home it names a key for, so a home missing here has none there either.
  * Anything malformed is refused, never half kept.
  */
 function checkChatHomes(homes) {
@@ -144,10 +139,10 @@ export function checkAccessSet(set) {
     // Kept only as sent: a set without the map (an older control plane's) leaves every home's key to it.
     ...(set.sealsChats === true && set.chatHomes !== undefined && set.chatHomes !== null ? { chatHomes: checkChatHomes(set.chatHomes) } : {}),
     moving: Number.isFinite(set.moving) && set.moving > 0 ? set.moving : 0,
-    // Whether every person's grant here carries who wrote it, where its grant names a writer (`accessSet.ts`
+    // Whether every person's grant here carries who wrote it, where its grant names a writer (`firstAccess.ts`
     // `granters`). An older control plane's set says nothing, and is taken as carrying none.
     granters: set.granters === true,
-    // The same for when each was given (`accessSet.ts` `dated`).
+    // The same for when each was given (`firstAccess.ts` `dated`).
     dated: set.dated === true,
   };
 }

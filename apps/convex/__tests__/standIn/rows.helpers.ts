@@ -8,9 +8,14 @@ import { clearanceOf } from "../../functions/lib/clearance";
 import { listingValidator } from "../../functions/lib/filesFns/validators";
 import { folderJobsAndClaims } from "../../functions/lib/nodes/folderJobs";
 import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
-import { readerMirror } from "../../functions/lib/nodes/readerRules";
+import { accessVersionOf } from "../../functions/lib/nodes/accessRows";
 import { copyStale } from "../../functions/lib/nodes/treeCopyStop";
+import { objectAccessSet } from "./accessSet.helpers";
+import { chatRulesFrom, chatTokens } from "../../../mcp/src/workspaceStore/chatRules.js";
 import { listFolderFromNodes, treeServesNow } from "./listingRows.helpers";
+import { authorizeGrant, visibleGrantedPaths } from "./outsider.helpers";
+import { privacyEtagAt, readerMirror, readerViewFor } from "./readerRules.helpers";
+import { siteRootOfRows } from "./siteRoot.helpers";
 import { TAKEN_PATHS, treeTaken } from "./treeTaken.helpers";
 
 /** Rows one `listLive` call returns at most. */
@@ -161,4 +166,54 @@ export const ownerOf = internalQuery({
   returns: v.union(v.null(), v.id("users")),
   handler: async (ctx, { workspaceId }) =>
     (await ctx.db.query("workspaceMembers").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect()).find((member) => member.role === "owner")?.userId ?? null,
+});
+
+/** The grant an outsider holds on what the locator names, and, for a folder, the paths under it that open to them. */
+export const grant = internalQuery({
+  args: { userId: v.id("users"), workspaceId: v.id("workspaces"), noteId: v.optional(v.string()), path: v.optional(v.string()) },
+  returns: v.union(v.null(), v.object({ path: v.string(), kind: v.union(v.literal("file"), v.literal("folder")), names: v.array(v.string()), canEdit: v.boolean(), visible: v.array(v.string()) })),
+  handler: async (ctx, args) => {
+    const found = await authorizeGrant(ctx, args);
+    if (found === null) return null;
+    const under: string[] = [];
+    if (found.kind === "folder") await (await nodePaths(ctx.db, args.workspaceId)).walk(found.path, undefined, (doc) => void under.push(doc.path));
+    return { ...found, visible: await visibleGrantedPaths(ctx, { userId: args.userId, workspaceId: args.workspaceId, paths: under }) };
+  },
+});
+
+/** The rules the rows render for an audience, or for a chat's names. */
+export const authority = internalQuery({
+  args: { workspaceId: v.id("workspaces"), audience: v.optional(v.union(v.literal("member"), v.literal("guest"))), chatNames: v.optional(v.array(v.string())) },
+  returns: v.object({
+    etag: v.string(),
+    folders: v.array(v.object({ prefix: v.string(), visibility: v.string() })),
+    notes: v.array(v.object({ path: v.string(), visibility: v.string() })),
+    accessVersion: v.number(),
+    readOnly: v.optional(v.object({ folders: v.array(v.string()), notes: v.array(v.string()) })),
+  }),
+  handler: async (ctx, { workspaceId, audience = "member", chatNames }) => {
+    const view = await readerViewFor(ctx, workspaceId, chatNames === undefined ? audience : "guest");
+    const accessVersion = await accessVersionOf(ctx, workspaceId);
+    const held = {
+      folders: view.judged.rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis as string })),
+      notes: [...view.judged.overrides].map(([path, visibility]) => ({ path, visibility: visibility as string })),
+      accessVersion,
+    };
+    // A chat's reading is the object's own code, not a copy of it.
+    return { etag: privacyEtagAt(view.mirror, accessVersion), ...(chatNames === undefined ? held : chatRulesFrom(held, chatTokens(chatNames)!)) };
+  },
+});
+
+/** The whole access set the rows hold, as an object keeps it: what `fillObject.helpers.ts` starts one from. */
+export const accessSet = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.any(),
+  handler: async (ctx, { workspaceId }) => await objectAccessSet(ctx, workspaceId),
+});
+
+/** The folder doing the website's job (`siteRoot.helpers.ts`). */
+export const siteRoot = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.string(),
+  handler: async (ctx, { workspaceId }) => await siteRootOfRows(ctx.db, workspaceId),
 });

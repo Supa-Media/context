@@ -20,6 +20,15 @@ object would never reach the judge.
 ([object-row-writes](./object-row-writes.md), "Convex keeps no copy"): the object's rules are the only ones, a
 gateway holding none gets none, and the rollbacks and parity runs described here no longer exist.
 
+**Since 2027-01-01** Convex renders no rules at all: `nodesPrivacy.authority` is deleted, `/gateway/binding` never
+sends `privacy`, for any workspace, and the notice before a copy, move or archive (`lib/nodes/opening.ts`) compares
+settings in the object alone. Where the object does not answer, the gateway judges everything private and the app says
+it can't tell who would be able to open it. An AI client's move the object can't judge is not made
+(`/gateway/privacy` answers 503). Convex still states the access a new object opens with (`lib/nodes/firstAccess.ts`:
+no setting, or those somebody without storage made before then), and the object checks it against its own rendering
+before it takes it. Tests:
+`apps/convex/__tests__/bindingPrivacyStopped.test.ts`, `sharedFoldersOpening.test.ts`, `nodes/firstAccess.test.ts`.
+
 **Decision.**
 1. For `home: object`, the workspace object renders the reader's rules (the same `{etag, folders, notes,
    accessVersion, readOnly?}` shape, per audience: member, guest, Tex chat names, Tex setup) from its own access
@@ -34,7 +43,7 @@ gateway holding none gets none, and the rollbacks and parity runs described here
 4. **Parity before cutover.** The object's rendered rules are compared with `nodesPrivacy.authority` for every
    object-home workspace (the existing `workspaceObjectAccessParity` check) with zero diffs before the gateway
    switches, behind a flag that defaults off (staff first, then everyone after a clean week).
-5. Grant resolution for outsiders (`lib/grants/outsider.ts`) follows as its own entry and PR.
+5. Grant resolution for outsiders follows as its own entry and PR.
 
 **Rollback.** Turn the flag off; the binding route sends `privacy` from Convex again, and the copy is still written
 until `files.tree-copy-stopped` is on.
@@ -64,8 +73,11 @@ on 2026-12-23 compared 98 object-home workspaces, 98 equal, 0 differing, 0 faile
 reader it left for its own entry. It changes where the rows come from, never what they allow; if building it shows a
 rule has to change, it stops and asks the owner.*
 
-**Today.** Everything an outsider (an account that is not a member, named on a row by account or confirmed address)
-reaches is decided in `apps/convex/functions/lib/grants/outsider.ts` from Convex's copy: `guestViewOf` reads the
+*Done (2027-01-01):* Convex judges no outsider any more. `lib/grants/outsider.ts` and its callers' fallbacks are gone,
+so `served: false` refuses, whatever the workspace's home. What follows is how it got there.
+
+**Before.** Everything an outsider (an account that is not a member, named on a row by account or confirmed address)
+reached was decided in `apps/convex/functions/lib/grants/outsider.ts` from Convex's copy: `guestViewOf` reads the
 workspace's `nodeAccess` rows (`accessRowsOf`), derives the caller's names (`accessNamesFor`), drops names held only
 through grants written by someone the caller blocked (`blockedGrantNames`, which needs each grant's `grantedBy`), and
 renders the guest rules (`renderAccess(rows, "guest")`). `authorizeGrant` and `visibleGrantedPaths` then judge one
@@ -77,8 +89,8 @@ open, and one added there is missing.
 
 **Decision.**
 1. **The rows come from the workspace object.** For `home: object`, the object answers a caller's guest view from the
-   access set it already holds (`apps/mcp/src/workspaceStore/accessRows.js`, the same `renderAccess` as
-   `readerRules.ts`): given the caller's account id and confirmed addresses, the names they hold there, the guest
+   access set it already holds (`apps/mcp/src/workspaceStore/accessRows.js`, `renderAccess`):
+   given the caller's account id and confirmed addresses, the names they hold there, the guest
    rules and overrides, and the access version. A node is found by note id or path in the object's own tree rows, and
    is live only as the object holds it. Convex's `guestViewOf` keeps the same shape and refusals, fed by that answer.
 2. **Candidates come from what workspace objects tell the reader.** *Replaced 2026-12-24 (engineering design by
@@ -98,7 +110,7 @@ open, and one added there is missing.
    (`nodeAccessState.snapshotGranters`); an older snapshot sends `granters: false` until its next rebuild. The object
    keeps each writer through its own writes (a grant kept as it was keeps its writer; one added or given another role
    names the actor, as `setAccess` does) and never sends a writer on to the mirror or the share list. Tests:
-   `apps/convex/__tests__/accessSetGranters.test.ts`, `apps/mcp/test/accessWrite.test.mjs`.
+   `apps/mcp/test/accessWrite.test.mjs`.
    *Landed (2026-12-24, second PR):* the object's grant view (`ws.grants.view`, `workspaceStore/grantView.js`) takes
    the caller's blocked accounts and leaves out a row's view and edit names when every grant naming the caller on it
    was written by one of them (a grant with no writer is kept), as `blockedGrantNames` does. The control plane's
@@ -135,8 +147,7 @@ open, and one added there is missing.
    *Launched for everyone (2026-12-26, SUPA-483):* the switch is gone. Every object-home workspace's grants are judged
    by its object; `served: false` still asks Convex while the copy is kept.
 
-**Rollback.** Revert the launch: `guestViewOf` reads Convex's rows again, which stay written until
-`files.tree-copy-stopped` is on.
+**Rollback.** None to Convex: its rows stopped on 2026-12-26.
 
 **What a "simplification" would cost.** Reading the object's rows without the granter would reopen grants from
 people the caller blocked. Keeping the global indexes would leave `files.tree-copy-stopped` unable to turn on, since
@@ -177,8 +188,9 @@ for Convex to go without fallbacks (2026-12-30).*
    not answer is left out of that answer and the rest stand.
 7. **No live signal.** A new grant shows the next time the app opens.
 
-Convex's own rows still feed the live list, refused through the object (`sharedWithMeNow.ts`), and an object's row
-replaces Convex's copy of it. That half goes once every workspace has told its people.
+The live list (`shares.listSharedWithMe`) is the shares sent by name, which Convex holds, and nothing else (2027-01-01).
+Their titles come from the same answer, each read by the share's note id: a share made to a person opens its note
+wherever it lives (`readPath.ts`), so its title may be told, and a note that later took its path is never titled.
 
 **What a simplification would cost.** Sending changes instead of the whole would need every one to arrive, in order.
 Listing from the inbox without asking the workspace would show a grant taken back, or one from somebody blocked.

@@ -26,6 +26,7 @@
  * Everything in here is obviously fake. This repository is public.
  */
 
+import "../stubSessions.mjs";
 import { createEmailRoute } from "./email.mjs";
 import { createCalendarRoute } from "./calendar.mjs";
 import { createGoogleChatRoute } from "./googleChat.mjs";

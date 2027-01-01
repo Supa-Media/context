@@ -89,43 +89,10 @@
  * this worker turns that into a refusal — never a fallback to another store.
  *
  * ----------------------------------------------------------------------------
- * 1. POST /gateway/session — resolve an access token to a session
+ * 1. Resolving an access token is not asked here
  * ----------------------------------------------------------------------------
- * request:
- *   { "accessToken": "<the bearer token exactly as the client presented it>" }
- *
- * Verbatim, per the rule above: Convex hashes on arrival and looks the grant up
- * by that hash. A dump of the grants table therefore contains no working
- * credential, and the gateway secret alone opens nothing.
- *
- * response 200:
- *   { "session": {
- *       "grantId":         "<opaque string>",
- *       "clientId":        "<opaque string — the OAuth client, i.e. which AI app>",
- *       "actorUserId":     "<opaque string — the human this grant acts as>",
- *       "scopes":          ["context:read", "context:write"],
- *       "expiresAt":       1756070000000,          // epoch ms; access-token expiry
- *       "defaultWorkspaceId": "<workspaceId>",
- *       "workspaces": [
- *         { "workspaceId": "<id>", "slug": "seyi", "role": "owner" }
- *       ]
- *   } }
- *
- * or, for an unknown / revoked / expired token, a grant whose user is no longer
- * a member, or a client that has been removed:
- *   { "session": null }
- *
- * `workspaces` is the *set* of contexts this grant reaches. It has one member
- * today. It is a list because the workspace model says a session resolves to a
- * set, and because the `/@slug/mcp` path form selects within it.
- *
- * `role` is per-workspace and is the membership role — `owner` | `editor` |
- * `member`. The control plane MUST NOT return a workspace the grant does not
- * cover, and MUST re-check membership at resolution time so that removing
- * someone from a shared context cuts off their already-issued clients.
- *
- * The control plane SHOULD stamp `lastUsedAt` on the grant here. It MUST NOT
- * fail the resolution if that write fails.
+ * A token names the object that answers it (`cat1.<id>.…`, `controlPlane/tokenSession.js`): the person's, or a group
+ * chat's. The control plane keeps no list of what a session reaches and has no route for one (2027-01-01).
  *
  * ----------------------------------------------------------------------------
  * 1a. POST /gateway/sessions/by-grant — re-check a room's current members
@@ -397,30 +364,11 @@
  * outlive the moment it was issued, and someone removed from a workspace in
  * between must not end up holding a working grant to it.
  *
- * response 200: { "grantId": "<id>" }
+ * response 200: { "grantId": "<id>", "connection": { … } }
  *
- * ----------------------------------------------------------------------------
- * 8. POST /gateway/grants/rotate — refresh, with mandatory rotation
- * ----------------------------------------------------------------------------
- * request:
- *   { "refreshToken":           "<verbatim — the token the client presented>",
- *     "clientId":               "<id>",
- *     "newHashedRefreshToken":  "<64 hex>",
- *     "newHashedAccessToken":   "<64 hex>",
- *     "accessTokenExpiresAt":   1756070000000,
- *     "scopes":                 ["context:read"] | null }   // narrowing only
- *
- * Atomic: resolve, verify `active` and that `clientId` matches the grant, then
- * replace both hashes in one transaction.
- *
- * OAuth 2.1 §4.3.1 requires rotation for public clients, which means reuse
- * detection is not optional: **if the presented refresh token hashes to a
- * grant's *previous* hash rather than its current one, the control plane MUST
- * revoke the grant and return `null`.** A replayed refresh token means the
- * token leaked; keeping the grant alive would keep the thief alive with it.
- *
- * response 200: { "grant": { "grantId", "workspaceId", "userId", "clientId",
- *                            "scopes": [...] } } or { "grant": null }
+ * The row is written behind the person's object, which keeps `connection` and is the one that answers its tokens,
+ * renews them and spots one used twice (`oauth/objectGrants.js`). Somebody whose object does not decide their
+ * connections is refused with a 400.
  *
  * ----------------------------------------------------------------------------
  * 9. POST /gateway/grants/revoke — RFC 7009

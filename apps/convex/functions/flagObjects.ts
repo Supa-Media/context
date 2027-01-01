@@ -10,8 +10,8 @@
  *   moved since the last push (`flagsPushed` on their homes row): a push that failed, a person switched since, a new
  *   account and a flag launched or removed in code are all caught there.
  *
- * Ids only, never who else has a flag. A person not yet answered by their object gets their set from the control
- * plane's session instead (`controlPlane.resolveGatewaySession`).
+ * Ids only, never who else has a flag. A person's first set is pushed as they are put on their object
+ * (`accessObjects.ts`).
  */
 
 import { v } from "convex/values";

@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
+import { sessionSaid, switchPerson } from "../tokenSession.helpers";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { api, internal } from "../../_generated/api";
 import { hashToken } from "../../functions/lib/crypto";
-import { TOUCH_GRANT_EVERY_MS } from "../../functions/lib/controlPlane/session";
 import {
   TEST_GATEWAY_SECRET,
   addMember,
@@ -34,7 +34,6 @@ describe("the gateway secret is necessary", () => {
   test("a request with no Authorization header is refused, on every route", async () => {
     const { t } = await twoConnectedTenants();
     for (const path of [
-      "/gateway/session",
       "/gateway/sessions/by-grant",
       "/gateway/binding",
       "/gateway/clients/register",
@@ -42,7 +41,6 @@ describe("the gateway secret is necessary", () => {
       "/gateway/authorize/start",
       "/gateway/codes/consume",
       "/gateway/grants/create",
-      "/gateway/grants/rotate",
       "/gateway/grants/revoke",
       "/gateway/grants/tools-listed",
     ]) {
@@ -55,16 +53,10 @@ describe("the gateway secret is necessary", () => {
 
   test("a wrong secret is refused, and identically to no secret at all", async () => {
     const { t } = await twoConnectedTenants();
-    const wrong = await gatewayPost(
-      t,
-      "/gateway/session",
-      { accessToken: ACCESS_A },
+    const wrong = await gatewayPost(t, "/gateway/grants/tools-listed", { accessToken: ACCESS_A },
       { secret: "not-the-gateway-secret" },
     );
-    const absent = await gatewayPost(
-      t,
-      "/gateway/session",
-      { accessToken: ACCESS_A },
+    const absent = await gatewayPost(t, "/gateway/grants/tools-listed", { accessToken: ACCESS_A },
       { secret: null },
     );
 
@@ -75,10 +67,7 @@ describe("the gateway secret is necessary", () => {
   test("a secret of the wrong length is refused without leaking that it was wrong", async () => {
     const { t } = await twoConnectedTenants();
     for (const secret of ["", "t", `${TEST_GATEWAY_SECRET}x`, TEST_GATEWAY_SECRET.slice(0, -1)]) {
-      const response = await gatewayPost(
-        t,
-        "/gateway/session",
-        { accessToken: ACCESS_A },
+      const response = await gatewayPost(t, "/gateway/grants/tools-listed", { accessToken: ACCESS_A },
         { secret },
       );
       expect(response.status, `"${secret.slice(0, 4)}…" was accepted`).toBe(401);
@@ -114,7 +103,7 @@ describe("the gateway secret is never sufficient", () => {
 
   test("a session carries the client's own name, for the activity file", async () => {
     const { t } = await twoConnectedTenants();
-    const response = await gatewayPost(t, "/gateway/session", {
+    const response = await sessionSaid(t, {
       accessToken: ACCESS_A,
     });
     const body = (await bodyOf(response)) as {
@@ -129,7 +118,7 @@ describe("the gateway secret is never sufficient", () => {
 
   test("it resolves no session on its own", async () => {
     const { t } = await twoConnectedTenants();
-    const response = await gatewayPost(t, "/gateway/session", {
+    const response = await sessionSaid(t, {
       accessToken: "not-a-token",
     });
     expect(await bodyOf(response)).toEqual({ session: null });
@@ -139,7 +128,7 @@ describe("the gateway secret is never sufficient", () => {
     const { t, aliceWs } = await twoConnectedTenants();
     const said: string[] = [];
     for (const [path, body] of [
-      ["/gateway/session", { accessToken: ACCESS_A }],
+      ["/gateway/grants/tools-listed", { accessToken: ACCESS_A }],
       ["/gateway/binding", { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs }],
       ["/gateway/clients/get", { clientId: CLIENT_A }],
       ["/gateway/codes/consume", { code: "nope", clientId: CLIENT_A }],
@@ -152,11 +141,12 @@ describe("the gateway secret is never sufficient", () => {
 
   test("it never appears in an audit record", async () => {
     const { t, aliceWs, alice } = await twoConnectedTenants();
-    await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A });
+    await sessionSaid(t, { accessToken: ACCESS_A });
     await gatewayPost(t, "/gateway/binding", {
       accessToken: ACCESS_A,
       expectedWorkspaceId: aliceWs,
     });
+    await switchPerson(t, aliceWs);
     await gatewayPost(t, "/gateway/grants/create", {
       workspaceId: aliceWs,
       userId: alice,
@@ -183,10 +173,10 @@ describe("the gateway secret is never sufficient", () => {
 });
 
 /* -------------------------------------------------------------------------- */
-/* 2. /gateway/session                                                        */
+/* 2. What Convex reads of a token, for its routes that act for one           */
 /* -------------------------------------------------------------------------- */
 
-describe("/gateway/session", () => {
+describe("what a token resolves to", () => {
   test("resolves live relay grant metadata and preserves invalid batch slots", async () => {
     const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
     const body = await bodyOf(
@@ -353,6 +343,7 @@ describe("/gateway/session", () => {
     const member = await createUser(t, "group-member@example.invalid");
     const workspaceId = await createWorkspace(t, owner, "group-home", { kind: "shared" });
     await addMember(t, workspaceId, member, "member", owner);
+    await createWorkspace(t, member, "group-member-own");
     const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
       workspaceId,
       label: "readers",
@@ -368,10 +359,11 @@ describe("/gateway/session", () => {
       { workspaceId },
     );
     const consoleSession = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: consoleGrant.accessToken }),
+      await sessionSaid(t, { accessToken: consoleGrant.accessToken }),
     );
     expect((consoleSession.session as any).workspaces[0].grantedNames).toEqual([
       "group-home-readers",
+      "group-member-own",
     ]);
     const relayGrantId = (consoleSession.session as any).grantId as string;
     const relay = await bodyOf(
@@ -382,6 +374,7 @@ describe("/gateway/session", () => {
     );
     expect((relay.sessions as any[])[0].grantedNames).toEqual([
       "group-home-readers",
+      "group-member-own",
     ]);
 
     // The membership is read on every resolution. Removing it must retract the
@@ -392,16 +385,16 @@ describe("/gateway/session", () => {
       userId: member,
     });
     const afterRemoval = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: consoleGrant.accessToken }),
+      await sessionSaid(t, { accessToken: consoleGrant.accessToken }),
     );
-    expect((afterRemoval.session as any).workspaces[0].grantedNames).toEqual([]);
+    expect((afterRemoval.session as any).workspaces[0].grantedNames).toEqual(["group-member-own"]);
     const relayAfterRemoval = await bodyOf(
       await gatewayPost(t, "/gateway/sessions/by-grant", {
         expectedWorkspaceId: workspaceId,
         grantIds: [relayGrantId],
       }),
     );
-    expect((relayAfterRemoval.sessions as any[])[0].grantedNames).toEqual([]);
+    expect((relayAfterRemoval.sessions as any[])[0].grantedNames).toEqual(["group-member-own"]);
 
     // An AI connection holds the person's names as the app does (Dev, 2026-11-03): a note shared with them by name or
     // through a group, and a Tex chat's sealed home, open to their Claude too. Live, so the removal above shows.
@@ -415,19 +408,19 @@ describe("/gateway/session", () => {
       scopes: ["context:read"],
     });
     const narrowSession = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: narrowToken }),
+      await sessionSaid(t, { accessToken: narrowToken }),
     );
-    expect((narrowSession.session as any).workspaces[0].grantedNames).toEqual([]);
+    expect((narrowSession.session as any).workspaces[0].grantedNames).toEqual(["group-member-own"]);
     await asUser(t, owner).mutation(api.functions.groups.addGroupMember, { workspaceId, groupId: group.groupId, userId: member });
-    const rejoined = await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: narrowToken }));
-    expect((rejoined.session as any).workspaces[0].grantedNames).toEqual(["group-home-readers"]);
+    const rejoined = await bodyOf(await sessionSaid(t, { accessToken: narrowToken }));
+    expect((rejoined.session as any).workspaces[0].grantedNames).toEqual(["group-home-readers", "group-member-own"]);
     // Context's own background clients (`context_*`) hold none: textGroupHome.test.ts.
   });
 
   test("resolves a live grant to the documented shape", async () => {
     const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
     const body = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }),
+      await sessionSaid(t, { accessToken: ACCESS_A }),
     );
     const session = body.session as Record<string, unknown>;
 
@@ -445,7 +438,7 @@ describe("/gateway/session", () => {
   test("a session covers what its person is a member of, and never another tenant's", async () => {
     const { t, bobWs } = await twoConnectedTenants();
     const body = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }),
+      await sessionSaid(t, { accessToken: ACCESS_A }),
     );
     const workspaces = (body.session as { workspaces: { workspaceId: string }[] })
       .workspaces;
@@ -470,7 +463,7 @@ describe("/gateway/session", () => {
     await addMember(t, bobWs, alice, "member");
 
     const body = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }),
+      await sessionSaid(t, { accessToken: ACCESS_A }),
     );
     const session = body.session as {
       defaultWorkspaceId: string;
@@ -486,19 +479,10 @@ describe("/gateway/session", () => {
     expect(session.defaultWorkspaceId).toBe(aliceWs);
   });
 
-  test("stamps lastUsedAt, which is how a person spots a client they do not recognise", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    expect((await t.run((ctx) => ctx.db.get(grantA)))?.lastUsedAt).toBeUndefined();
-
-    await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A });
-    const grant = await t.run((ctx) => ctx.db.get(grantA));
-    expect(grant?.lastUsedAt).toBeGreaterThan(0);
-  });
-
   test("tools-listed stamps only the presenting grant, and the session reports when", async () => {
     const { t, grantA, grantB } = await twoConnectedTenants();
     type Listed = { session: { toolsListedAt: number } };
-    const before = (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }))) as Listed;
+    const before = (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A }))) as Listed;
     const created = (await t.run((ctx) => ctx.db.get(grantA)))!.createdAt;
     // Never listed since the field existed: stale since the grant was made.
     expect(before.session.toolsListedAt).toBe(created);
@@ -509,7 +493,7 @@ describe("/gateway/session", () => {
     expect(stamped).toBeGreaterThan(0);
     expect((await t.run((ctx) => ctx.db.get(grantB)))?.toolsListedAt).toBeUndefined();
 
-    const after = (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }))) as Listed;
+    const after = (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A }))) as Listed;
     expect(after.session.toolsListedAt).toBe(stamped);
   });
 
@@ -535,7 +519,7 @@ describe("/gateway/session", () => {
 
     expect(
       await bodyOf(
-        await gatewayPost(t, "/gateway/session", { accessToken: expiredToken }),
+        await sessionSaid(t, { accessToken: expiredToken }),
       ),
     ).toEqual({ session: null });
   });
@@ -558,7 +542,7 @@ describe("/gateway/session", () => {
 
     expect(
       await bodyOf(
-        await gatewayPost(t, "/gateway/session", { accessToken: legacyToken }),
+        await sessionSaid(t, { accessToken: legacyToken }),
       ),
     ).toEqual({ session: null });
   });
@@ -569,7 +553,7 @@ describe("/gateway/session", () => {
       ctx.db.patch(grantA, { status: "revoked", revokedAt: Date.now() }),
     );
     expect(
-      await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })),
+      await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })),
     ).toEqual({ session: null });
   });
 
@@ -577,7 +561,7 @@ describe("/gateway/session", () => {
     const { t, alice, aliceWs } = await twoConnectedTenants();
     // While a member, it resolves.
     expect(
-      (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })))
+      (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })))
         .session,
     ).not.toBeNull();
 
@@ -585,7 +569,7 @@ describe("/gateway/session", () => {
 
     // Removed: gone, with no waiting for a token to expire.
     expect(
-      await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })),
+      await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })),
     ).toEqual({ session: null });
   });
 
@@ -599,7 +583,7 @@ describe("/gateway/session", () => {
       if (client !== null) await ctx.db.delete(client._id);
     });
     expect(
-      await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })),
+      await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })),
     ).toEqual({ session: null });
   });
 
@@ -624,11 +608,8 @@ describe("/gateway/session", () => {
         { accessToken: ACCESS_B },
         // A stored hash, replayed as if it were the token.
         { accessToken: await hashToken(ACCESS_A) },
-        // Not a string at all.
-        { accessToken: 42 },
-        {},
       ].map(async (body) =>
-        responseFingerprint(await gatewayPost(t, "/gateway/session", body)),
+        responseFingerprint(await sessionSaid(t, body)),
       ),
     );
 
@@ -638,61 +619,9 @@ describe("/gateway/session", () => {
     // Non-vacuity: the live token must NOT produce the same answer, or the
     // assertion above is satisfied by everything failing.
     const live = await responseFingerprint(
-      await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }),
+      await sessionSaid(t, { accessToken: ACCESS_A }),
     );
     expect(live).not.toBe(fingerprints[0]);
     expect(live).toContain(grantA);
   });
 });
-
-/* -------------------------------------------------------------------------- */
-/* 3. The read that decides whether lastUsedAt is stamped                     */
-/* -------------------------------------------------------------------------- */
-
-describe("resolveGatewaySession (the read behind lastUsedAt)", () => {
-  const resolve = (t: Awaited<ReturnType<typeof twoConnectedTenants>>["t"], hashedAccessToken: string) =>
-    t.query(internal.functions.controlPlane.resolveGatewaySession, { hashedAccessToken });
-
-  test("an unknown token resolves to no session and asks for no touch", async () => {
-    const { t } = await twoConnectedTenants();
-    // No feature flags either: there is nobody to have any, and no staging chat (`lib/stagingChat.ts`).
-    expect(await resolve(t, await hashToken("not-a-token"))).toEqual({ session: null, touchDue: false, flags: [], stagingChat: null, labChat: null });
-  });
-
-  test("a live grant never stamped is due, and the session names that grant", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    const result = await resolve(t, await hashToken(ACCESS_A));
-    expect(result.touchDue).toBe(true);
-    expect(result.session?.grantId).toBe(grantA);
-  });
-
-  test("a grant stamped just now is not due again", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    await t.run((ctx) => ctx.db.patch(grantA, { lastUsedAt: Date.now() }));
-    const result = await resolve(t, await hashToken(ACCESS_A));
-    expect(result.session?.grantId).toBe(grantA);
-    expect(result.touchDue).toBe(false);
-  });
-
-  test("a grant last stamped just over the interval ago is due", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    await t.run((ctx) =>
-      ctx.db.patch(grantA, { lastUsedAt: Date.now() - TOUCH_GRANT_EVERY_MS - 1 }),
-    );
-    const result = await resolve(t, await hashToken(ACCESS_A));
-    expect(result.touchDue).toBe(true);
-  });
-
-  test("the route stamps on first use and leaves a fresh stamp alone", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    expect((await t.run((ctx) => ctx.db.get(grantA)))?.lastUsedAt).toBeUndefined();
-
-    await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A });
-    const first = (await t.run((ctx) => ctx.db.get(grantA)))?.lastUsedAt;
-    expect(first).toBeGreaterThan(0);
-
-    await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A });
-    expect((await t.run((ctx) => ctx.db.get(grantA)))?.lastUsedAt).toBe(first);
-  });
-});
-

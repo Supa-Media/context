@@ -4,8 +4,8 @@
  *
  * A texted turn run in Tex's Worker reaches Context only over the `TexMcp` door (`texMcpDoor.js`), one request per tool
  * or action, and each request resolved its token again: a warm simple text made about twenty door calls before its
- * model, each a `/gateway/session` round trip the in-process `/agent` made once (`test/agentWarmBudgetWorker.test.mjs`).
- * This keeps the control plane's answer about a token, its session, in the gateway isolate for the door's next call
+ * model, each a session lookup the in-process `/agent` made once (`test/agentWarmBudgetWorker.test.mjs`).
+ * This keeps the answer about a token, its session, in the gateway isolate for the door's next call
  * with the same token.
  *
  * **Only the session, never the binding.** A storage binding carries a decrypted credential, and a credential is

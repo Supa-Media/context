@@ -321,7 +321,7 @@ describe("reporting", () => {
       expect(envelope).toContain("This keeps arriving.");
     }
     expect(sent[0]).toContain(`"personId":"${ana}"`);
-    expect(sent[1]).toContain('"noteId":"note-0001"');
+    expect(sent[1]).not.toContain("note-0001");
     expect(sent[1]).toContain(`"workspaceId":"${atlas}"`);
   });
 

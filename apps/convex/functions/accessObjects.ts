@@ -28,10 +28,9 @@ const chunkOf = (table: AccessTable): number => (table === "connections" ? CONNE
 /** One scope's expected rows. */
 export interface Expected {
   tables: Partial<Record<AccessTable, unknown[]>>;
-  /** Convex rows the contract cannot hold (a member with no personal workspace yet, a share whose note is gone). */
+  /** Convex rows the contract cannot hold (a member with no personal workspace yet). */
   skipped: number;
-  sharedSkipped?: number;
-  /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
+  /** A person's: the workspaces they are in, whose rows may name an address of theirs (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
 }
 
@@ -52,7 +51,6 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
     return {
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
-      sharedSkipped: person.sharedToMe.skipped,
       naming: person.naming,
     };
   }
@@ -144,7 +142,7 @@ async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, sc
     const now = Date.now();
     const expected = await expectedFor(ctx, workspaceId, scope, personId, now);
     // A listing that left somebody out may not become what decides: Convex goes on deciding until a whole one is read.
-    if (expected.skipped > 0 || (expected.sharedSkipped ?? 0) > 0) throw new Error(`access ${scope}: incomplete`);
+    if (expected.skipped > 0) throw new Error(`access ${scope}: incomplete`);
     for (const table of TABLES_OF[scope]) await writeTable(door, table, expected.tables[table] ?? [], now);
     await door.setHome("object", personId === null ? null : String(personId));
     if (await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home: "object", now: Date.now(), copied: entries.map((entry) => entry.id) })) return;

@@ -534,7 +534,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );
 
-  return { rename, duplicate, download, workspaceExport, imageExport, archive, destroy, dropBlank, firstSave, paste, copyTo };
+  return { rename, duplicate, download, workspaceExport, imageExport, archive, destroy, dropBlank, firstSave, writeHeld, paste, copyTo };
 }
 
 export type RowCommandsValues = ReturnType<typeof useRowCommands>;

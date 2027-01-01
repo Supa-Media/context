@@ -18,40 +18,15 @@
 import { v, type Infer } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
-import type { ActionCtx, DatabaseReader, MutationCtx } from "../../../_generated/server";
+import type { ActionCtx, MutationCtx } from "../../../_generated/server";
 import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
 import { currentCover } from "./coverPicture";
 import { coverInOldRows, isCoverable } from "./pageCover";
 import { objectPathOf, objectRowAt } from "../nodes/objectFacts";
-import { located } from "../nodes/paths";
 import { forwardPath } from "../../../../mcp/src/forwarding.js";
 
 /** Rows one stamping pass reads. */
 export const STAMP_PAGE = 100;
-/** Rows read for one id: the live one, and the tombstones queued moves leave holding it. */
-const ID_ROWS_READ = 16;
-
-/**
- * Where a share's note was in Convex's tree copy, for the copy of access into the person objects
- * (`accessObjects/expected.ts`) and `seatNoteShares.ts` only. A share is never read through it.
- */
-export async function liveEntryOf(
-  db: DatabaseReader,
-  share: Pick<Doc<"noteShares">, "workspaceId" | "entryPath" | "entryNoteId" | "entryKind">,
-): Promise<{ path: string; byId: boolean }> {
-  const minted = { path: share.entryPath, byId: false };
-  if (share.entryNoteId === undefined) return minted;
-  const rows = await db
-    .query("nodes")
-    .withIndex("by_workspace_noteId", (q) => q.eq("workspaceId", share.workspaceId).eq("noteId", share.entryNoteId as string))
-    .take(ID_ROWS_READ);
-  const kind = share.entryKind === "folder" ? "folder" : "file";
-  const live = rows.filter((row) => row.goneAt === undefined && row.kind === kind);
-  if (live.length !== 1) return minted;
-  // Where the note is now, from its parents: the name the share follows it to.
-  const at = await located(db, live[0]);
-  return at === null ? minted : { path: at.path, byId: true };
-}
 
 /** Shares minted in these days took their id from Convex's tree copy after it had stopped changing: `repair` checks them. */
 const REPAIR_FROM = Date.UTC(2026, 11, 25);

@@ -3,9 +3,9 @@
  * asks it through `nodesAccessObjects.shareListNow` and the gateway through `/gateway/privacy` (op `opening`), so every
  * way of moving something is told the same people.
  *
- * Which settings to compare is `openingPairs` (`apps/mcp/src/privacy/opening.js`), worked out in the workspace object
- * where it serves the tree and over Convex's own rows otherwise. Here each setting becomes the people it reaches, and
- * whoever the new one reaches and the old one didn't is somebody new.
+ * Which settings to compare is `openingPairs` (`apps/mcp/src/privacy/opening.js`), worked out in the workspace object.
+ * Here each setting becomes the people it reaches, and whoever the new one reaches and the old one didn't is somebody new.
+ * An object that does not answer is no answer (`null`), and the app then warns that it can't tell (`useOpeningNotice.ts`).
  *
  * `readers` is `null` when nobody new would see anything, and when the caller could not see the place it would go: the copy
  * or move then answers for itself, as it did before. Names go to owners alone, who see every folder's list already.
@@ -20,17 +20,11 @@ import { v, type Infer } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
-import { archiveDestination } from "@context/shared/src/archiveMirror.cjs";
-import { openingLeaves, openingPairs } from "../../../../mcp/src/privacy/opening.js";
 import { resolveGroupMembers } from "../../groups";
-import { archiveRoot } from "../archiveRoots";
 import { hashToken } from "../crypto";
 import { ARCHIVE_REFUSALS, CHAT_COPY_NOT_ALLOWED, CHAT_MOVE_NOT_ALLOWED, COPY_NOT_ALLOWED, MOVE_REFUSALS } from "../fileOps/refusals";
 import { getMembership } from "../workspaceAuth";
-import { accessRowsOf } from "./accessRows";
-import { folderJobsOf } from "./folderJobs";
 import { objectTreeClient } from "./objectTreeStore";
-import { renderAccess } from "./rowAccess";
 import { entriesOf, granteeValidator, type Grantee } from "./shareList";
 
 /** The names a notice says before "and N others". */
@@ -82,8 +76,8 @@ export const openingPeopleArgs = v.object({
   before: v.optional(v.string()),
   /** An owner's connection that may not act as one: answered as an editor, as its move is judged. */
   asEditor: v.optional(v.boolean()),
-  /** What the workspace object answered, or absent where Convex's rows must. */
-  compared: v.optional(comparedValidator),
+  /** What the workspace object answered. */
+  compared: comparedValidator,
 });
 
 export const openingValidator = v.object({
@@ -118,42 +112,31 @@ export type Opening = Infer<typeof openingValidator>;
 
 type Asked = Infer<typeof openingArgs> & { workspaceId: Id<"workspaces">; userId: Id<"users">; asEditor?: boolean };
 
-/** The object's own comparison, or `undefined` where Convex's rows must answer. */
-async function comparedByObject(ctx: ActionCtx, { workspaceId, action, items, owner }: Asked & { owner: boolean }): Promise<Compared | undefined> {
+/** The object's comparison, or `null` where it does not answer. */
+async function comparedByObject(ctx: ActionCtx, { workspaceId, action, items, owner }: Asked & { owner: boolean }): Promise<Compared | null> {
   try {
     const client = await objectTreeClient(ctx, workspaceId);
     const answer = (await client?.shares.opening({ action, items, owner })) as ({ served?: boolean } & Partial<Compared>) | undefined;
-    return answer?.served === true && Array.isArray(answer.pairs) && Array.isArray(answer.leaves) ? { pairs: answer.pairs, leaves: answer.leaves } : undefined;
+    return answer?.served === true && Array.isArray(answer.pairs) && Array.isArray(answer.leaves) ? { pairs: answer.pairs, leaves: answer.leaves } : null;
   } catch {
-    // An older gateway, or one that can't be reached.
-    return undefined;
+    return null;
   }
 }
 
-/** Who `asked` would newly open something to, or `null` for a question that names nothing to answer. Nothing is written. */
+/** Who `asked` would newly open something to, or `null` where nobody can say: the object did not answer, or the question names nothing. Never
+ * read it as "nobody new". Nothing is written. */
 export async function openingFor(ctx: ActionCtx, asked: Asked): Promise<Opening | null> {
   const { workspaceId, userId, action, items, before, asEditor = false } = asked;
   if (items.length === 0 || items.length > MAX_ITEMS) return null;
   if (action !== "archive" && items.some((item) => item.to === undefined)) return null;
   const role = await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId: userId, workspaceId, minimum: "member" });
   const compared = await comparedByObject(ctx, { ...asked, owner: role.role === "owner" && !asEditor });
+  if (compared === null) return null;
   return (await ctx.runQuery(internal.functions.nodesAccessObjects.shareEntries, {
     workspaceId,
     grantees: [],
-    opening: { userId, action, items, asEditor, ...(before === undefined ? {} : { before }), ...(compared === undefined ? {} : { compared }) },
+    opening: { userId, action, items, asEditor, ...(before === undefined ? {} : { before }), compared },
   })) as Opening | null;
-}
-
-/** The same comparison over Convex's own rows. */
-async function comparedByRows(ctx: QueryCtx, workspaceId: Id<"workspaces">, action: Asked["action"], items: Asked["items"], owner: boolean): Promise<Compared> {
-  const rows = await accessRowsOf(ctx, workspaceId);
-  let placed = items as { from: string; to: string }[];
-  if (action === "archive") {
-    const root = (await folderJobsOf(ctx.db, workspaceId)).jobs.archive ?? archiveRoot(renderAccess(rows, "member").rules);
-    if (root === null || root === undefined) return { pairs: [], leaves: [] };
-    placed = items.map(({ from }) => ({ from, to: archiveDestination(root, from) }));
-  }
-  return { pairs: openingPairs(rows, { action, items: placed, owner }), leaves: openingLeaves(rows, { action, items: placed }) } as Compared;
 }
 
 /** Each person a setting reaches besides the owners, by a key two settings share for one person: an account, or an address. */
@@ -204,7 +187,7 @@ export async function openingOf(
   const me = `user:${userId}`;
   const judged: { was: People; there: People; to: Setting; kept: boolean }[] = [];
   let refused: string | undefined;
-  const { pairs, leaves } = compared ?? (await comparedByRows(ctx, workspaceId, action, items, owner));
+  const { pairs, leaves } = compared;
   for (const pair of pairs) {
     const was = await peopleOf(ctx, workspaceId, pair.was);
     // Something the caller can't open is never spoken of.

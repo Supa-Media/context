@@ -1,21 +1,22 @@
 /**
  * A switched person's AI client connections, held by their person object (`functions/accessConnections.ts`,
- * `functions/controlPlane.ts` rotate and revoke, `functions/accessMirror.ts` `rotate_connection`, and the gateway
+ * `functions/controlPlane.ts` revoke, `functions/accessMirror.ts` `rotate_connection`, and the gateway
  * routes that answer with the person). Covers who is switched, that a connection is refused unless it is held, that
- * refresh reuse and revocation are left to the object, and that the copy behind it follows the object's rotation.
+ * revocation is left to the object, and that the copy behind it follows the object's rotation.
  *
- * Sabotage, each confirmed to fail a case here: let `createHeld` run for an unswitched person; let `rotateGrant` write
- * for a switched grant; let `revokeGrantByToken` revoke a switched grant in Convex; drop the personal-workspace check
+ * Sabotage, each confirmed to fail a case here: let `createHeld` run for an unswitched person; let `revokeGrantByToken` revoke a switched grant in Convex; drop the personal-workspace check
  * from `rotate_connection`.
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { hasUsedAgent } from "../functions/lib/agentUse";
 import { clampScopes } from "../functions/lib/consentScopes";
 import { hashToken } from "../functions/lib/crypto";
 import { createUser, createWorkspace, captureError, errorCode, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 import { registerClient } from "./controlPlane/fixtures.helpers";
+import { switchPerson } from "./tokenSession.helpers";
 
 const CLIENT = "mcp_client_held";
 const REDIRECT_URI = "https://client.example/callback";
@@ -32,11 +33,6 @@ async function world() {
   const bobWs = await createWorkspace(t, bob, "connections-bob");
   expect((await registerClient(t, CLIENT)).status).toBe(200);
   return { t, alice, aliceWs, bob, bobWs };
-}
-
-/** Switch a person: their personal workspace's `personAccess` is `object`. */
-async function switchPerson(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
-  await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 }));
 }
 
 /** A live grant inserted directly, as the object would have left one. */
@@ -61,6 +57,10 @@ const createArgs = (workspaceId: Id<"workspaces">, userId: Id<"users">, hashedRe
   accessTokenExpiresAt: Date.now() + HOUR,
 });
 
+/** These are about somebody who is not on their object yet, which the stand-ins otherwise rule out (`standIn/door.helpers.ts`). */
+beforeEach(() => void vi.stubEnv("NO_OBJECTS", "1"));
+afterEach(() => void vi.unstubAllEnvs());
+
 describe("who is switched", () => {
   test("personOf answers convex for an unswitched person and object once their personal workspace is switched", async () => {
     const { t, alice, aliceWs } = await world();
@@ -79,7 +79,7 @@ describe("createHeld", () => {
     expect(await t.run((ctx) => ctx.db.query("oauthGrants").collect())).toEqual([]);
   });
 
-  test("a switched person's grant comes back with its connection row, clamped as createGrant clamps, and is not written behind to the outbox", async () => {
+  test("a switched person's grant comes back with its connection row, clamped to their role, and is not written behind to the outbox", async () => {
     const { t, alice, aliceWs } = await world();
     await switchPerson(t, aliceWs);
     const hashedRefreshToken = await hashToken(REFRESH);
@@ -101,6 +101,8 @@ describe("createHeld", () => {
     expect(stored?.scopes).toEqual(clampScopes(requested, "owner"));
     expect(stored?.status).toBe("active");
     expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
+    // The invite card opens once somebody has connected an AI client.
+    expect(await t.run((ctx) => hasUsedAgent(ctx.db, alice))).toBe(true);
   });
 
   test("refuses the texting client even for a switched person", async () => {
@@ -112,13 +114,12 @@ describe("createHeld", () => {
   });
 });
 
-describe("/gateway/grants/create with heldBy object", () => {
+describe("/gateway/grants/create", () => {
   test("answers grantId and connection for a switched person, and 400 for an unswitched one", async () => {
     const { t, alice, aliceWs, bob, bobWs } = await world();
     await switchPerson(t, aliceWs);
     const body = (workspaceId: Id<"workspaces">, userId: Id<"users">) => ({
       ...createArgs(workspaceId, userId, `${"c".repeat(64)}`, `${"d".repeat(64)}`),
-      heldBy: "object",
     });
 
     const held = await gatewayPost(t, "/gateway/grants/create", body(aliceWs, alice));
@@ -128,53 +129,6 @@ describe("/gateway/grants/create with heldBy object", () => {
     expect(answer.connection.grantId).toBe(answer.grantId);
 
     expect((await gatewayPost(t, "/gateway/grants/create", body(bobWs, bob))).status).toBe(400);
-  });
-});
-
-describe("rotateGrant for a switched grant", () => {
-  test("returns null and leaves the grant's refresh hash alone", async () => {
-    const { t, alice, aliceWs } = await world();
-    await switchPerson(t, aliceWs);
-    const current = await hashToken(REFRESH);
-    const grantId = await insertGrant(t, { workspaceId: aliceWs, userId: alice, hashedRefreshToken: current, hashedAccessToken: await hashToken(ACCESS) });
-
-    const result = await t.mutation(internal.functions.controlPlane.rotateGrant, {
-      hashedRefreshToken: current,
-      clientId: CLIENT,
-      newHashedRefreshToken: await hashToken(`${REFRESH}-next`),
-      newHashedAccessToken: await hashToken(`${ACCESS}-next`),
-      accessTokenExpiresAt: Date.now() + HOUR,
-      scopes: null,
-    });
-    expect(result).toBeNull();
-    expect((await grantRow(t, grantId))?.hashedRefreshToken).toBe(current);
-  });
-
-  test("presenting the spent refresh token does not revoke a switched grant, though it does for an unswitched one", async () => {
-    const { t, alice, aliceWs, bob, bobWs } = await world();
-    await switchPerson(t, aliceWs);
-    // Distinct pairs: the reuse lookup is unique per previous hash.
-    const spent = await hashToken(`${REFRESH}-spent`);
-    const current = await hashToken(`${REFRESH}-current`);
-    const plainSpent = await hashToken(`${REFRESH}-plain-spent`);
-    const plainCurrent = await hashToken(`${REFRESH}-plain-current`);
-    const switchedGrant = await insertGrant(t, { workspaceId: aliceWs, userId: alice, hashedRefreshToken: current, previousHashedRefreshToken: spent });
-    const plainGrant = await insertGrant(t, { workspaceId: bobWs, userId: bob, hashedRefreshToken: plainCurrent, previousHashedRefreshToken: plainSpent });
-    const rotate = (hashedRefreshToken: string) =>
-      t.mutation(internal.functions.controlPlane.rotateGrant, {
-        hashedRefreshToken,
-        clientId: CLIENT,
-        newHashedRefreshToken: "e".repeat(64),
-        newHashedAccessToken: "f".repeat(64),
-        accessTokenExpiresAt: Date.now() + HOUR,
-        scopes: null,
-      });
-
-    expect(await rotate(spent)).toBeNull();
-    expect((await grantRow(t, switchedGrant))?.status).toBe("active");
-    // The contrast: the same presentation on an unswitched person's grant is reuse, and it revokes.
-    expect(await rotate(plainSpent)).toBeNull();
-    expect((await grantRow(t, plainGrant))?.status).toBe("revoked");
   });
 });
 
@@ -220,6 +174,19 @@ describe("accessMirror rotate_connection", () => {
 
     expect(await t.mutation(internal.functions.accessMirror.apply, { workspaceId: aliceWs, change })).toEqual({ applied: false });
     expect(await grantRow(t, grantId)).toEqual(after);
+  });
+});
+
+describe("a spent refresh token that came back", () => {
+  test("ends the copy, and the record names the reason and no token", async () => {
+    const { t, alice, aliceWs } = await world();
+    await switchPerson(t, aliceWs);
+    const grantId = await insertGrant(t, { workspaceId: aliceWs, userId: alice, hashedRefreshToken: "a".repeat(64) });
+    const change = { op: "revoke_connection" as const, grantId: String(grantId), at: 2, reason: "refresh_token_reuse" as const };
+    expect(await t.mutation(internal.functions.accessMirror.apply, { workspaceId: aliceWs, change })).toEqual({ applied: true });
+    expect((await grantRow(t, grantId))?.status).toBe("revoked");
+    const events = await t.run((ctx) => ctx.db.query("auditEvents").collect());
+    expect(events.filter((event) => event.action === "grant.revoked").map((event) => event.details)).toEqual([{ reason: "refresh_token_reuse", via: "object" }]);
   });
 });
 

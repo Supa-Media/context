@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { sessionSaid } from "../tokenSession.helpers";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -33,11 +34,10 @@ describe("a dump of the grants table plus the gateway secret is inert", () => {
     const { t, grantA, aliceWs } = await twoConnectedTenants();
     const grant = await t.run((ctx) => ctx.db.get(grantA));
     const storedAccess = grant!.hashedAccessToken as string;
-    const storedRefresh = grant!.hashedRefreshToken;
 
     expect(
       await bodyOf(
-        await gatewayPost(t, "/gateway/session", { accessToken: storedAccess }),
+        await sessionSaid(t, { accessToken: storedAccess }),
       ),
     ).toEqual({ session: null });
 
@@ -52,19 +52,6 @@ describe("a dump of the grants table plus the gateway secret is inert", () => {
 
     expect(
       await bodyOf(
-        await gatewayPost(t, "/gateway/grants/rotate", {
-          refreshToken: storedRefresh,
-          clientId: CLIENT_A,
-          newHashedRefreshToken: await hashToken("crt_thief_000000000000000000000"),
-          newHashedAccessToken: await hashToken("cat_thief_000000000000000000000"),
-          accessTokenExpiresAt: Date.now() + 3_600_000,
-          scopes: null,
-        }),
-      ),
-    ).toEqual({ grant: null });
-
-    expect(
-      await bodyOf(
         await gatewayPost(t, "/gateway/grants/revoke", {
           token: storedAccess,
           tokenType: "access",
@@ -76,7 +63,7 @@ describe("a dump of the grants table plus the gateway secret is inert", () => {
     // …and the real token still works, so the grant was not collaterally killed
     // by the attempts above.
     expect(
-      (await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A })))
+      (await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })))
         .session,
     ).not.toBeNull();
   });

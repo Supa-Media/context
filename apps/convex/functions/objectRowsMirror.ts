@@ -39,20 +39,21 @@ function movedLine({ from, to }: Move, { action, files, archived }: Infer<typeof
  */
 export const tree = internalMutation({
   args: { workspaceId: v.id("workspaces"), moves: v.array(moveValidator), trash: v.boolean(), at: v.number(), asked: v.optional(askedValidator) },
-  returns: v.null(),
+  /** Whether the site may be nested where only the object knows (`markNestedSite`). */
+  returns: v.boolean(),
   handler: async (ctx, { workspaceId, moves, trash, at, asked }) => {
     if (asked !== undefined && moves[0] !== undefined) {
       const actorUserId = ctx.db.normalizeId("users", asked.actorUserId) ?? undefined;
       await recordAudit(ctx, { workspaceId, actorUserId, ...movedLine(moves[0], asked) });
     }
-    if (moves.length === 0) return null;
-    await recordRouteChangeAtHandler(ctx, { workspaceId, paths: moves.flatMap(({ from, to }) => [from, to]), unsafe: true });
-    if (trash) return null;
+    if (moves.length === 0) return false;
+    const nested = (await recordRouteChangeAtHandler(ctx, { workspaceId, paths: moves.flatMap(({ from, to }) => [from, to]), unsafe: true })) === "elsewhere";
+    if (trash) return nested;
     for (const { from, to } of moves) await followFolderSettings(ctx, workspaceId, from, to);
     const seen = moves.filter(({ from, to }) => !isPlumbing(from) && !isPlumbing(to));
     // Only the links to what moved (`inbound`): more moves can land before the pass runs, and those mean the same then.
     await queueFileLinks(ctx, workspaceId, seen.map(linkPair), at, true, seen.map(({ from, to }) => ({ from, to })));
-    return null;
+    return nested;
   },
 });
 

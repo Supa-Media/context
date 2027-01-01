@@ -76,7 +76,7 @@ const FUTURE = () => Date.now() + 3_600_000;
 
 /** The control plane as the gateway sees it: what it was asked, and the answers a switched person's flow needs. */
 function controlPlaneFake({ person = null, mirrorFails = false } = {}) {
-  const asked = { held: [], mirror: [], rotate: 0, create: 0, revoke: [] };
+  const asked = { held: [], mirror: [], revoke: [] };
   let next = 1;
   const self = {
     asked,
@@ -95,15 +95,6 @@ function controlPlaneFake({ person = null, mirrorFails = false } = {}) {
         grantId,
         connection: { grantId, clientId: self.connectionClient ?? grant.clientId, clientName: "Claude", workspaceId: grant.workspaceId, scopes: grant.scopes, tokenHash: grant.hashedAccessToken, refreshHash: grant.hashedRefreshToken, previousRefreshHash: null, expiresAt: grant.accessTokenExpiresAt, status: "active", lastUsedAt: null, createdAt: 1, machine: false, at: 5 },
       };
-    },
-    async createGrant() {
-      asked.create += 1;
-      return "legacy-grant";
-    },
-    rotates: null,
-    async rotateGrant() {
-      asked.rotate += 1;
-      return self.rotates;
     },
     async revokeGrantAnswer(token, type) {
       asked.revoke.push(type);
@@ -147,7 +138,6 @@ test("the exchange for a switched person mints tokens naming their object and ke
   const body = await response.json();
   assert.match(body.access_token, /^cat1\.pAlice\.[A-Za-z0-9_-]{43}$/);
   assert.match(body.refresh_token, /^crt1\.pAlice\.[A-Za-z0-9_-]{43}$/);
-  assert.equal(controlPlane.asked.create, 0, "the ordinary grant is never made for a switched person");
   assert.equal(controlPlane.asked.held.length, 1);
   assert.equal(controlPlane.asked.held[0].hashedAccessToken, await sha256Hex(body.access_token));
   const session = await sessionOf(client, body.access_token);
@@ -156,34 +146,24 @@ test("the exchange for a switched person mints tokens naming their object and ke
   assert.deepEqual(controlPlane.asked.mirror, [], "nothing to write behind: the copy was made first");
 });
 
-test("a person not switched gets the old tokens from the control plane, untouched", { skip }, async () => {
+test("no token is handed out that no object would answer: to somebody with no workspace of their own, or one not ready yet", { skip }, async () => {
   const { env } = await alice({ home: ACCESS_HOMES.DUAL });
-  for (const person of [null, { personalWorkspaceId: "pAlice", access: ACCESS_HOMES.DUAL }]) {
+  for (const [person, status, error] of [[null, 400, "invalid_grant"], [{ personalWorkspaceId: "pAlice", access: ACCESS_HOMES.DUAL }, 500, "server_error"]]) {
     const controlPlane = controlPlaneFake({ person });
-    const body = await (await exchange(env, controlPlane)).json();
-    assert.match(body.access_token, /^cat_/);
-    assert.equal(controlPlane.asked.create, 1);
+    const answer = await exchange(env, controlPlane);
+    const body = await answer.json();
+    assert.deepEqual([answer.status, body.error, body.access_token], [status, error, undefined]);
     assert.equal(controlPlane.asked.held.length, 0);
   }
 });
 
-test("every token answer names the same account, from the object and from the control plane alike", { skip }, async () => {
+test("every token answer names the same account, made and rotated", { skip }, async () => {
   const { env } = await alice();
   const switched = controlPlaneFake({ person: SWITCHED });
   const made = await (await exchange(env, switched)).json();
   assert.match(made.account, /^[0-9a-f]{64}$/);
   const rotated = await (await refresh(env, switched, made.refresh_token)).json();
-
-  const old = controlPlaneFake();
-  const before = await (await exchange(env, old)).json();
-  old.rotates = { grantId: "g9", workspaceId: "pAlice", userId: "uAlice", clientId: CLIENT, scopes: ["context:write"] };
-  const refreshed = await (await refresh(env, old, "crt_old")).json();
-  assert.deepEqual([rotated.account, before.account, refreshed.account], [made.account, made.account, made.account]);
-
-  old.rotates = { ...old.rotates, userId: "uBob" };
-  assert.notEqual((await (await refresh(env, old, "crt_old")).json()).account, made.account);
-  delete old.rotates.userId;
-  assert.equal("account" in (await (await refresh(env, old, "crt_old")).json()), false, "not known is left out");
+  assert.equal(rotated.account, made.account);
 });
 
 test("a connection the object refuses fails the exchange and is revoked in the copy", { skip }, async () => {
@@ -202,7 +182,6 @@ test("a refresh rotates in the object; the old pair dies, a replay revokes the g
   const first = await (await exchange(env, controlPlane)).json();
   const second = await (await refresh(env, controlPlane, first.refresh_token)).json();
   assert.match(second.access_token, /^cat1\.pAlice\./);
-  assert.equal(controlPlane.asked.rotate, 0, "the control plane never rotates a switched person's grant");
   assert.equal(await sessionOf(client, first.access_token), null, "the old access token died with the rotation");
   assert.equal((await sessionOf(client, second.access_token)).grantId, "g1");
   const copy = controlPlane.asked.mirror.at(-1).change;
@@ -214,6 +193,8 @@ test("a refresh rotates in the object; the old pair dies, a replay revokes the g
   const replay = await refresh(env, controlPlane, first.refresh_token);
   assert.equal((await replay.json()).error, "invalid_grant");
   assert.equal(await sessionOf(client, second.access_token), null, "a replayed refresh token revoked the grant");
+  const ended = controlPlane.asked.mirror.at(-1).change;
+  assert.deepEqual([ended.op, ended.grantId, ended.reason, ended.by], ["revoke_connection", "g1", "refresh_token_reuse", undefined]);
 });
 
 test("another client can neither refresh nor revoke a grant, and a token aimed at another object is refused", { skip }, async () => {
@@ -250,19 +231,20 @@ test("an old refresh token is found through its index and rotated in the switche
   ]);
   const body = await (await refresh(env, controlPlane, legacy)).json();
   assert.match(body.access_token, /^cat1\.pAlice\./, "the new pair names the object");
-  assert.equal(controlPlane.asked.rotate, 0);
   assert.equal((await sessionOf(client, body.access_token)).grantId, "gOld");
 });
 
-test("an old refresh token of a person not yet switched still goes to the control plane", { skip }, async () => {
+test("an old refresh token no object may renew is refused", { skip }, async () => {
   const { env, client } = await alice({ home: ACCESS_HOMES.DUAL });
   const controlPlane = controlPlaneFake();
   const legacy = `crt_${"M".repeat(43)}`;
   await client.connections.put([
     { grantId: "gDual", clientId: CLIENT, workspaceId: "pAlice", scopes: ["context:read"], tokenHash: "2".repeat(64), refreshHash: await sha256Hex(legacy), expiresAt: FUTURE(), status: "active", at: 2 },
   ]);
-  await refresh(env, controlPlane, legacy);
-  assert.equal(controlPlane.asked.rotate, 1);
+  const answer = await refresh(env, controlPlane, legacy);
+  const body = await answer.json();
+  // `invalid_grant`, so the client signs in again rather than asking for ever.
+  assert.deepEqual([answer.status, body.error, body.access_token], [400, "invalid_grant", undefined]);
   // And the object itself refuses to rotate before the switch, so the two copies cannot fork.
   assert.equal(await client.connections.rotate({ refreshHash: await sha256Hex(legacy), clientId: CLIENT, next: { tokenHash: "3".repeat(64), refreshHash: "4".repeat(64), expiresAt: FUTURE() }, at: 3 }), null);
 });

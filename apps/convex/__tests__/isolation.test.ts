@@ -33,6 +33,7 @@ import {
   setupTest,
   type TestConvex,
 } from "./fixtures.helpers";
+import { createGrant, grantOfRefresh } from "./tokenSession.helpers";
 
 /**
  * A syntactically valid workspace id that refers to nothing.
@@ -423,11 +424,7 @@ describe("membership is the boundary, and it is checked every time", () => {
     await seedGrant(t, aliceWs, mallory, "codex", "hash-mallory-codex");
 
     // While a member, the gateway resolves her token.
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "hash-mallory-codex",
-      }),
-    ).not.toBeNull();
+    expect(await grantOfRefresh(t, "hash-mallory-codex")).not.toBeNull();
 
     await t.run(async (ctx) => {
       const membership = await ctx.db
@@ -440,17 +437,13 @@ describe("membership is the boundary, and it is checked every time", () => {
     });
 
     // Once removed, the same token resolves to nothing — no waiting for expiry.
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "hash-mallory-codex",
-      }),
-    ).toBeNull();
+    expect(await grantOfRefresh(t, "hash-mallory-codex")).toBeNull();
   });
 
   test("a grant cannot be created for a workspace its user does not belong to", async () => {
     const { t, mallory, aliceWs } = await twoTenants();
     const error = await captureError(() =>
-      t.mutation(internal.functions.grants.createGrant, {
+      createGrant(t, {
         workspaceId: aliceWs,
         userId: mallory,
         clientId: "claude",

@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
+import { noteAgentUse } from "../functions/lib/agentUse";
 import { allowanceFor, FRIEND_WAIT_MS, INVITE_TTL_MS, SENDS_PER_DAY } from "../functions/lib/referrals";
 import { isAdmitted, OPEN_SIGNUP_ENV_VAR } from "../functions/lib/waitlist";
 import { setupTest, type TestConvex } from "./fixtures.helpers";
@@ -123,10 +124,11 @@ describe("sending an invite", () => {
       });
       return { console, claude };
     });
+    const used = async (id: typeof grantId.claude) => await t.run(async (ctx) => await noteAgentUse(ctx.db, (await ctx.db.get(id))!, Date.now()));
     // The console's own grant is the person's hand, not an AI client.
-    await t.mutation(internal.functions.grants.touchGrant, { grantId: grantId.console });
+    await used(grantId.console);
     expect((await as(t, fresh).query(api.functions.referrals.mine, {}))?.locked).toBe("setup");
-    await t.mutation(internal.functions.grants.touchGrant, { grantId: grantId.claude });
+    await used(grantId.claude);
     expect((await as(t, fresh).query(api.functions.referrals.mine, {}))?.locked).toBeNull();
     const rows = await t.run(async (ctx) => ctx.db.query("agentUse").collect());
     expect(rows.map((row) => row.userId)).toEqual([fresh]);

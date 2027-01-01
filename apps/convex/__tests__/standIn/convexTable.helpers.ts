@@ -13,7 +13,7 @@ import { roleForNewFolder } from "../../functions/lib/nodes/folderJobs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { nodePath, type LeftAudiences, type NodeTable, type StoredNode } from "../../functions/lib/nodes/table";
-import { readerMirror } from "../../functions/lib/nodes/readerRules";
+import { readerMirror } from "./readerRules.helpers";
 import { NODE_LOG_PRUNE, audiencesNow, expiredBefore, mirrorRules, nextSeq, type Rules } from "../../functions/lib/nodes/log";
 import { newNoteId } from "../../functions/lib/nodes/noteIds";
 import { applyPendingAccess } from "./pendingAccessRow.helpers";

@@ -310,8 +310,7 @@ export const listMembers = query({
  *
  * Nothing here touches `oauthGrants`, and that is the design rather than an
  * omission. Every path that turns a token into authority — the access-token
- * resolution in `functions/controlPlane.ts`, the refresh rotation beside it,
- * and `resolveGrantByRefreshToken` in `functions/grants.ts` — re-reads
+ * resolution in `functions/controlPlane.ts`, and their object's own — re-reads
  * membership on every single call, so deleting this one row cuts off every
  * client the person had connected, in the same instant, without a sweep or a
  * revocation list to get wrong. Marking the grants revoked here as well would

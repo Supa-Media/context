@@ -66,7 +66,7 @@ saves. Tests: added with each step, named in this file as they land.
 The first step of moving access writes: the object holds the grant rows and renders the member and guest rules
 itself, before anything is judged by them. Every push that carried rules (the push went on 2027-01-01) also carried the
 **access set** they were rendered from, read beside them (`nodesPrivacy.accessSet`,
-`lib/nodes/accessSet.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
+since 2027-01-01 only the set a new object opens with, `lib/nodes/firstAccess.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
 and its grantees in the `nodeAccess` shape (`{kind, id, role}`), the access version, the private paths still pending
 their row, and whether `accounts` grants are honoured and the chat homes sealed here. It rides the round's last
 call, once every row of the round is held. The object keeps it in `ws_access` (`workspaceStore/accessRows.js`),
@@ -79,8 +79,7 @@ skipped: its rules name both paths.
 Nothing reads the rendered rules yet, and a set the object refuses never fails the push it rides on: the pushed rules
 stay the only thing reads are judged by until the access writers move onto `ws.write.access` and the parity report has
 stayed equal. A grant taken back is gone from the next set, and an older set never replaces a newer one, so a
-replayed push cannot bring it back (`apps/mcp/test/workspaceAccessRows.test.mjs`,
-`apps/convex/__tests__/nodes/objectAccessParity.test.ts`).
+replayed push cannot bring it back (`apps/mcp/test/workspaceAccessRows.test.mjs`).
 
 ## The route behind the object (`/gateway/rows/mirror`)
 

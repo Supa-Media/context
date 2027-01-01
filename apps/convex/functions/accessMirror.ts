@@ -31,14 +31,15 @@ import { personalWorkspaceOf } from "./lib/faces/people";
 import { isPending } from "./lib/invitations/forCaller";
 import { invalidateInvitationSignInCode } from "./invitationEmail";
 import { TOKEN_HASH_PATTERN } from "./lib/crypto";
+import { noteAgentUse } from "./lib/agentUse";
 import { clampAccessTokenExpiry } from "./lib/consentScopes";
 
 export const accessChangeValidator = v.union(
   v.object({ op: v.literal("remove_member"), userId: v.string(), at: v.number(), by: v.string() }),
   v.object({ op: v.literal("set_role"), userId: v.string(), role: v.union(v.literal("editor"), v.literal("member")), at: v.number(), by: v.string() }),
   v.object({ op: v.literal("revoke_invite"), invitationId: v.string(), at: v.number(), by: v.string() }),
-  // `by` is absent when the client revoked its own grant (RFC 7009): the person acted through it.
-  v.object({ op: v.literal("revoke_connection"), grantId: v.string(), at: v.number(), by: v.optional(v.string()) }),
+  // `by` is absent when the client revoked its own grant (RFC 7009): the person acted through it. `reason`: nobody did, a spent refresh token came back.
+  v.object({ op: v.literal("revoke_connection"), grantId: v.string(), at: v.number(), by: v.optional(v.string()), reason: v.optional(v.literal("refresh_token_reuse")) }),
   // A refresh the object made: the copy takes the new pair, keeping the spent refresh token so its reuse is still named.
   v.object({
     op: v.literal("rotate_connection"),
@@ -139,6 +140,7 @@ export const apply = internalMutationWriteBehind({
         scopes: scopes.length > 0 ? scopes : grant.scopes,
         lastUsedAt: now,
       });
+      await noteAgentUse(ctx.db, grant, now);
       return { applied: true };
     }
     // A console row can be reused while a failed put is in flight. Only roll back the mint that failed.
@@ -158,7 +160,8 @@ export const apply = internalMutationWriteBehind({
       actorUserId: by,
       actorClientId: grant.clientId,
       action: "grant.revoked",
-      details: { onBehalfOfSelf: by === grant.userId, via: "object" },
+      // The reason, never the token or its hash: who reads this needs to know a leak was noticed, not what leaked.
+      details: change.reason === undefined ? { onBehalfOfSelf: by === grant.userId, via: "object" } : { reason: change.reason, via: "object" },
     });
     return { applied: true };
   },

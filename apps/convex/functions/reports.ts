@@ -24,8 +24,8 @@
  *
  * ## And block them
  *
- * `alsoBlock` on a share or an invitation blocks the person who sent it, in
- * the same transaction that resolved it (`lib/blocks.ts`). On a target that
+ * `alsoBlock` on a share, a grant or an invitation blocks the person who sent
+ * it, in the same transaction that resolved it (`lib/blocks.ts`). On a target that
  * did not resolve it does nothing, which the caller cannot tell from the
  * receipt either.
  */
@@ -44,13 +44,14 @@ import {
 } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { action } from "../_generated/server";
+import { action, type ActionCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { grantsInObjects } from "./lib/shares/objectGrants";
 import { insertBlock } from "./lib/blocks";
 import { deliverFeedback } from "./lib/feedback/deliver";
 import { feedbackRoute } from "./lib/feedback/route";
 import type { FeedbackReport } from "./lib/feedback/report";
-import { reportTargetValidator, resolveReportTarget, type ReportTarget } from "./lib/reports/target";
+import { heldGrantValidator, reportTargetValidator, resolveReportTarget, type HeldGrant, type ReportTarget } from "./lib/reports/target";
 
 const KIND_LABELS: Record<ReportTarget["kind"], string> = {
   share: "a note shared with them",
@@ -96,6 +97,18 @@ export function buildContentReport(input: {
   return report;
 }
 
+/**
+ * The grant a report names, when the reporter's own "Shared with me" holds it: the workspace objects are asked for all of
+ * it, whatever was named, so the time taken says nothing about what exists. A report goes unresolved rather than failing.
+ */
+async function grantReported(ctx: ActionCtx, userId: Id<"users">, target: ReportTarget): Promise<HeldGrant | undefined> {
+  if (target.kind !== "grant") return undefined;
+  const mine = await ctx.runQuery(internal.functions.sharedTitles.titleAsks, {});
+  if ("about" in mine) return undefined;
+  const held = (await grantsInObjects(ctx, userId, mine.personal).catch(() => [])).find((item) => item.workspaceId === target.workspaceId && item.noteId === target.noteId);
+  return held && { workspaceId: held.workspaceId, noteId: held.noteId, ...(held.sharedBy === null ? {} : { sharedBy: held.sharedBy }) };
+}
+
 export const submitReport = action({
   args: {
     /** The app's id for this report, so a retry is the same report. */
@@ -104,7 +117,7 @@ export const submitReport = action({
     reason: v.string(),
     /** The reporter's own words. Optional, and bounded. */
     details: v.optional(v.string()),
-    /** Also block the person who sent it. Share and invitation only. */
+    /** Also block the person who sent it. Share, grant and invitation only. */
     alsoBlock: v.optional(v.boolean()),
     platform: v.optional(v.string()),
     build: v.optional(v.string()),
@@ -130,9 +143,10 @@ export const submitReport = action({
     if (!oneOf(platform, FEEDBACK_PLATFORMS)) refuse("platform");
     if (args.build !== undefined && !VERSION_PATTERN.test(args.build)) refuse("build");
 
+    const grant = await grantReported(ctx, userId, args.target);
     const resolved: { resolved: boolean; ids: Record<string, string> } = await ctx.runMutation(
       internal.functions.reports.resolveForReport,
-      { userId, target: args.target, alsoBlock: args.alsoBlock === true },
+      { userId, target: args.target, alsoBlock: args.alsoBlock === true, ...(grant === undefined ? {} : { grant }) },
     );
 
     const report = buildContentReport({
@@ -169,10 +183,10 @@ export const submitReport = action({
  * INTERNAL: `userId` comes from the action, which read it from the session.
  */
 export const resolveForReport = internalMutation({
-  args: { userId: v.id("users"), target: reportTargetValidator, alsoBlock: v.boolean() },
+  args: { userId: v.id("users"), target: reportTargetValidator, alsoBlock: v.boolean(), grant: v.optional(heldGrantValidator) },
   returns: v.object({ resolved: v.boolean(), ids: v.record(v.string(), v.string()) }),
-  handler: async (ctx, { userId, target, alsoBlock }) => {
-    const reached = await resolveReportTarget(ctx, userId, target);
+  handler: async (ctx, { userId, target, alsoBlock, grant }) => {
+    const reached = await resolveReportTarget(ctx, userId, target, grant);
     // Your own share to yourself has nobody else to block; the report still goes.
     if (alsoBlock && reached.personId !== null && reached.personId !== userId) {
       await insertBlock(ctx, userId, reached.personId);

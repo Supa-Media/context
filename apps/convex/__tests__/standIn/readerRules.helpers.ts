@@ -1,16 +1,17 @@
 /**
- * The `{rules, overrides}` every Convex reader judges by (`canSee`).
+ * The `{rules, overrides}` every Convex reader judged by (`canSee`) until the workspace objects did, for the worlds in
+ * the tests whose notes have no object.
  *
  * They come from the access rows, rendered for an audience (`renderAccess`). Every reader that judges privacy in
  * Convex goes through here, so the answer has one place to be read. Names come from `grantedNames.ts`.
  */
 
-import type { Id } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
-import { accessRowsOf, accessVersionOf } from "./accessRows";
-import type { Rules } from "./log";
-import { renderAccess, type AccessRow, type Audience } from "./rowAccess";
-import type { PrivacyMirror } from "./table";
+import type { Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { accessRowsOf, accessVersionOf } from "../../functions/lib/nodes/accessRows";
+import type { Rules } from "../../functions/lib/nodes/log";
+import { renderAccess, rowsEtag, type AccessRow, type Audience } from "../../functions/lib/nodes/rowAccess";
+import type { PrivacyMirror } from "../../functions/lib/nodes/table";
 
 /**
  * The rules the access rows give an audience, as `renderAccess` renders them. A member's unless the reader's names
@@ -107,15 +108,4 @@ export async function privacyEtagFrom(ctx: QueryCtx, workspaceId: Id<"workspaces
 /** `privacyEtagFrom` with the access version (`accessVersionOf`) already read in this query, so it is read once. */
 export function privacyEtagAt(mirror: PrivacyMirror, accessVersion: number): string {
   return `${mirror.etag}.${accessVersion}`;
-}
-
-/** A version of the rows' rules: a 32-bit FNV-1a of what they say, so it moves exactly when they do. */
-export function rowsEtag(folders: { prefix: string; visibility: string }[], notes: { path: string; visibility: string }[]): string {
-  const text = JSON.stringify([folders, notes]);
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `rows:${hash.toString(16)}`;
 }

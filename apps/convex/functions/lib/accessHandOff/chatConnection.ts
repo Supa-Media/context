@@ -32,7 +32,7 @@ export interface ChatKey {
 export const keptChatValidator = v.object({ personal: v.id("workspaces"), row: v.any() });
 export type KeptChat = { personal: Id<"workspaces">; row: Record<string, unknown> };
 
-/** A mint that has no holder yet. `hashedAccessToken` is its token where the holder's object decides nothing. */
+/** A mint that has no holder yet. `hashedAccessToken` is of a value nobody is given, until `heldBy` names the token. */
 export const chatKey = (args: { secret?: string; hashedAccessToken: string }): ChatKey => ({ secret: args.secret, hashedAccessToken: args.hashedAccessToken, personal: null });
 
 /** Name `userId`'s object in the token, when their connections are decided there. Called before the grant is written. */

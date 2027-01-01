@@ -18,7 +18,7 @@
  * refusal to tell the person, given only after the caller cleared.
  */
 
-import { ConvexError } from "convex/values";
+import { ConvexError, type Infer } from "convex/values";
 import { integrationsSettingsPath } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
@@ -38,6 +38,8 @@ import { readsAsChat } from "../nodes/chatFolders";
 import { audienceOfNames } from "../pinnedReaders";
 import { toConvexError } from "../filesFns/operationErrors";
 import { giveJob, jobFolderPath } from "../../builtInFolders";
+import type { namedValidator } from "../accessObjects/grantFacts";
+import { consoleWorkspaceClient } from "../workspaceObjects/door";
 
 const SCOPE_WRITE = "context:write";
 const SCOPE_PRIVATE = "context:private";
@@ -312,6 +314,18 @@ export async function gatewayWorkspacesMembersHandler(ctx: ActionCtx, body: Reco
   }
 }
 
+/** How many folders and notes are shared with a group by name, as the workspace's object counts them; nothing where it can't say. */
+async function sharedWithGroups(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<(groupId: string) => { shared?: number }> {
+  try {
+    const named = (await consoleWorkspaceClient(ctx, workspaceId, { caller: "groups" })?.grantFacts.named()) as Infer<typeof namedValidator> | undefined;
+    if (!Array.isArray(named?.groups)) return () => ({});
+    const counts = new Map(named.groups.map(({ id, rows }) => [id, rows]));
+    return (groupId) => ({ shared: counts.get(groupId) ?? 0 });
+  } catch {
+    return () => ({});
+  }
+}
+
 /** The group ops of `/gateway/workspaces/members`, cleared the same way: a shared workspace, by its owner. */
 async function groupsHandler(ctx: ActionCtx, body: Record<string, unknown>, op: string): Promise<Response> {
   const group = stringField(body, "group");
@@ -330,10 +344,14 @@ async function groupsHandler(ctx: ActionCtx, body: Record<string, unknown>, op: 
   const workspaceId = entry.workspaceId as Id<"workspaces">;
   try {
     if (op === "groups") {
-      const listed = await ctx.runQuery(internal.functions.gatewayMembers.list, { actorUserId: cleared.actorUserId, workspaceId, what: "groups" });
-      return json({ members: { ok: true, ...listed } });
+      const [listed, shared] = await Promise.all([
+        ctx.runQuery(internal.functions.gatewayMembers.list, { actorUserId: cleared.actorUserId, workspaceId, what: "groups" }),
+        sharedWithGroups(ctx, workspaceId),
+      ]);
+      const groups = "groups" in listed ? listed.groups.map(({ groupId, ...rest }: { groupId: Id<"workspaceGroups"> }) => ({ ...rest, ...shared(groupId) })) : [];
+      return json({ members: { ok: true, groups } });
     }
-    const done = await ctx.runMutation(internal.functions.gatewayMembers.change, {
+    const { groupId, ...done } = await ctx.runMutation(internal.functions.gatewayMembers.change, {
       actorUserId: cleared.actorUserId,
       actorClientId: cleared.clientId,
       workspaceId,
@@ -341,7 +359,7 @@ async function groupsHandler(ctx: ActionCtx, body: Record<string, unknown>, op: 
       group: (group as string).trim(),
       ...(who === null || op === "make_group" || op === "delete_group" ? {} : { who: who.trim() }),
     });
-    return json({ members: { ok: true, ...done } });
+    return json({ members: { ok: true, ...done, ...(groupId === undefined ? {} : (await sharedWithGroups(ctx, workspaceId))(groupId)) } });
   } catch (error) {
     return json({ members: refusal(toConvexError(error)) });
   }

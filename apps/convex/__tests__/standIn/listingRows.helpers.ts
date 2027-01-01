@@ -10,7 +10,7 @@ import { folderVisibleAtScope, listFolder, type FolderListing } from "../../func
 import { requireFolderPath } from "../../functions/lib/fileOps/paths";
 import type { FileStore } from "../../functions/lib/fileOps/store";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
-import { readerView } from "../../functions/lib/nodes/readerRules";
+import { readerView } from "./readerRules.helpers";
 import { audienceOfNames } from "../../functions/lib/pinnedReaders";
 import { NODE_PRIVACY_KEY, type PrivacyMirror } from "../../functions/lib/nodes/table";
 import { folderJobsOf } from "../../functions/lib/nodes/folderJobs";
@@ -134,7 +134,7 @@ export async function listFolderFromNodes(
   // The same refusal the bucket listing gives a malformed path, before any read.
   const folder = requireFolderPath(path);
   const { rows, more } = await childrenOf(ctx, workspaceId, folder);
-  // The rules readers judge by (`readerRules.ts`): the mirror's own, or the access rows' once they are the source.
+  // The rules readers judge by (`readerRules.helpers.ts`): the mirror's own, or the access rows' once they are the source.
   // A pin reader's names say they read as a guest (`lib/pinnedReaders.ts`), and they are judged by a guest's rules.
   const { mirror, judged } = await readerView(ctx, workspaceId, audienceOfNames(clearance.names));
   const manifestUsable = mirror !== null && mirror.etag !== undefined && !mirror.invalid;

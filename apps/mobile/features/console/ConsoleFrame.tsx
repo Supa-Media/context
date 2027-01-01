@@ -90,7 +90,7 @@ import { ConsolePalette } from "./layout/ConsolePaletteEntry";
 import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
-import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
+import { hasTrashPage, TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import type { MailAddress } from "./mailPage/mailAddress";
 import type { OrgAddress } from "./orgApp/orgAddress";
@@ -292,7 +292,7 @@ export function ConsoleFrame({
   const previousPage = usePreviousPage();
   usePhoneHistoryEnd();
   const trashRoute = useConsoleTrashRoute(router, params.trashOpen === true, { // `?trash=1`, in the same slot
-    available: !data.demo && visitor === undefined,
+    available: hasTrashPage({ demo: data.demo === true, visiting: visitor !== undefined, hosting: current?.hosting }),
     workspaceId: data.selectedContextId,
     selectedPath: data.files.selectedPath,
   });

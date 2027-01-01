@@ -229,8 +229,9 @@ function inMemory() {
       const form = rows.get(raw.form as string);
       const kept = [...rows.values()].find((row) => pathOf(row) === command.path);
       const id = /^<!-- context:form responses id=(\S+) /.exec(kept?.markdown ?? "")?.[1];
-      const names = form?.markdown.includes("```form\n") && form.markdown.includes(`\nid: ${id}\n`) && form.markdown.includes(`\nresponses: ${command.path}\n`);
-      if (form === undefined || reach(rules, form.id) === null || kept === undefined || id === undefined || !names) return no(404);
+      const sheet = command.path!.endsWith(".csv") && /^Id(:[^,\n]*)?,By(:[^,\n]*)?,At\b/.test(kept?.markdown ?? "");
+      const names = form?.markdown.includes("```form\n") && (sheet || form.markdown.includes(`\nid: ${id}\n`)) && form.markdown.includes(`\nresponses: ${command.path}\n`);
+      if (form === undefined || reach(rules, form.id) === null || kept === undefined || (id === undefined && !sheet) || !names) return no(404);
       if (command.op === "answers_read") return { ok: true, value: { id: kept.id, version: kept.version, markdown: kept.markdown } };
       const saved = answer({ op: "save", id: kept.id, expected: command.expected, markdown: command.markdown } as Command);
       return saved.ok ? { ok: true, value: { id: kept.id, version: kept.version } } : saved;

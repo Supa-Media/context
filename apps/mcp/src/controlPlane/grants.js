@@ -1,6 +1,6 @@
 /**
  * OAuth client registration and grant lifecycle: register, authorize,
- * consume a code, create/rotate/revoke a grant.
+ * consume a code, make a grant's row and revoke one.
  */
 import { ControlPlaneError } from "./client.js";
 
@@ -45,17 +45,10 @@ export function createGrantMethods({ post, required }) {
       return required(await post("/gateway/codes/consume", { code, clientId }), "authorization");
     },
 
-    async createGrant(grant) {
-      const grantId = required(await post("/gateway/grants/create", grant), "grantId");
-      if (typeof grantId !== "string" || !grantId) {
-        throw new ControlPlaneError("malformed grant id");
-      }
-      return grantId;
-    },
-
     /**
-     * A grant for a switched person, written behind their object (`oauth/objectGrants.js`): the control plane makes the
-     * row, as `createGrant` does, and answers the connection row the object is to keep.
+     * A grant, written behind its person's object (`oauth/objectGrants.js`): the control plane makes the row and answers
+     * the connection row the object is to keep. `heldBy` is for a control plane one release back (a revert): this one
+     * makes no other kind.
      */
     async createHeldGrant(grant) {
       const parsed = await post("/gateway/grants/create", { ...grant, heldBy: "object" });
@@ -65,10 +58,6 @@ export function createGrantMethods({ post, required }) {
         throw new ControlPlaneError("malformed held grant");
       }
       return { grantId, connection };
-    },
-
-    async rotateGrant(rotation) {
-      return required(await post("/gateway/grants/rotate", rotation), "grant");
     },
 
     /**

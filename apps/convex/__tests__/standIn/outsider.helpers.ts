@@ -1,68 +1,22 @@
 /**
- * What an outsider reaches: an account that is not a member of a workspace, but
- * that a row's access list names, by account or by a confirmed address.
- *
- * ## The rule, in one line
- *
- * A path is open to an outsider exactly when the **guest** rendering of the
- * workspace's **live** access rows says so, for the names the outsider holds
- * there (`canSee` at `team` scope with those names). Nothing else decides it.
- *
- * ## Why the candidate row is not the authority
- *
- * `nodeAccess` is found through two global indexes (`by_grantee_user`,
- * `by_grantee_email`), which are how an account finds its grants across every
- * workspace. A candidate is only a candidate. Its workspace's rows are read
- * again (`accessRowsOf`), the names are derived from those rows
- * (`accessNamesFor`), and the node has to be live. A grant row the rows no longer
- * name — a removed grant, a snapshot that has moved on, an address two accounts
- * now hold — grants nothing, however the row itself looks.
- *
- * ## Why the guest rendering, not the member one
- *
- * `renderAccess(rows, "member")` lets a `team` row reach every member, and the
- * outsider is not one. `renderAccess(rows, "guest")` never shows `team`: a row
- * with no list is `private` to an outsider, and a listed row is its token. So
- * the same `canSee` the engine runs decides for an outsider exactly what it
- * decides for everybody else, with the outsider's own rendering of the rows.
- *
- * ## What is not here
- *
- * Members never take this path: their reach is `grantedNamesFor`, unchanged.
- *
- * ## Edit
- *
- * An outsider may write a note's body when the row that governs it
- * (`governingRowOf`, the walk `canSee` makes) names them with `edit`, the same
- * rule a member's edit grant follows (`lib/filesFns/memberWrite.ts`). Only a
- * body write over a version they read: never a create, a move, a rename or a
- * form block. `canEdit` on a `GrantedNode` is that answer; the write itself is
- * `writeGrantedNote` in `lib/shares/grantedRead.ts`.
- *
- * ## A block takes the blocked person's grants away from the blocker
- *
- * Someone who blocks the person who shared a note with them by name stops
- * seeing it, here and in @shared, the way a blocked sharer's share link stops
- * (`lib/blocks.ts`). A row stays open when anyone the caller has not blocked
- * also named them on it, and a grant that records no granter is kept: only a
- * grant the blocked person wrote is taken away.
+ * A granted read judged over rows kept in Convex, as production did until the workspace objects judged them all
+ * (`functions/lib/grants/fromObject.ts`), for the worlds of the tests that have no object. Used by `./fromObject.helpers.ts`.
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
-import { clearanceOf } from "../clearance";
-import { normalizePath } from "../fileOps";
-import { isCanonicalPath } from "../filesFns/memberWrite";
-import { accessRowsOf } from "../nodes/accessRows";
-import { blockedBy } from "../blocks";
-import { governingRowOf } from "../nodes/governingRow";
-import { accessNamesFor, editNameFor, renderAccess, viewNameFor, type AccessRow } from "../nodes/rowAccess";
-import { canSee, type PrivacyOverrides, type PrivacyRule } from "../privacy";
-import { ownedConfirmedEmailsOf } from "../signInEmails";
-import { getMembership } from "../workspaceAuth";
-import { isReservedReviewer } from "../reviewerAccount";
-import { located, nodeAt } from "../nodes/paths";
-import { copyStale } from "../nodes/treeCopyStop";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { clearanceOf } from "../../functions/lib/clearance";
+import { normalizePath } from "../../functions/lib/fileOps";
+import { isCanonicalPath } from "../../functions/lib/filesFns/memberWrite";
+import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
+import { blockedBy } from "../../functions/lib/blocks";
+import { governingRowOf } from "../../functions/lib/nodes/governingRow";
+import { accessNamesFor, editNameFor, renderAccess, viewNameFor, type AccessRow } from "../../functions/lib/nodes/rowAccess";
+import { canSee, type PrivacyOverrides, type PrivacyRule } from "../../functions/lib/privacy";
+import { ownedConfirmedEmailsOf } from "../../functions/lib/signInEmails";
+import { getMembership } from "../../functions/lib/workspaceAuth";
+import { isReservedReviewer } from "../../functions/lib/reviewerAccount";
+import { located, nodeAt } from "../../functions/lib/nodes/paths";
 
 /**
  * The most grant rows one lookup reads, across both indexes.
@@ -90,25 +44,6 @@ export interface GrantedNode {
   names: string[];
   /** Whether the outsider holds `edit` on the row that governs this note (`guestCanEdit`). Never for a folder. */
   canEdit: boolean;
-}
-
-/**
- * One grant the caller holds, as the live rows confirm it.
- *
- * `at` and `grantedBy` come from the grant row itself, and `props` from the
- * live node: what the Shared with me list titles it with (`./../shares/inboxTitle.ts`).
- * Reading them does not widen anything: the node is already judged by `guestCanSee`.
- */
-export interface OutsiderGrant {
-  workspaceId: Id<"workspaces">;
-  nodeId: Id<"nodes">;
-  noteId: string;
-  path: string;
-  kind: "file" | "folder";
-  props: string | undefined;
-  at: number;
-  /** The account that wrote the row, where the row records one. */
-  grantedBy: Id<"users"> | null;
 }
 
 /**
@@ -255,10 +190,6 @@ export async function authorizeGrant(
   ctx: QueryCtx,
   args: { userId: Id<"users">; workspaceId: Id<"workspaces">; noteId?: string; path?: string },
 ): Promise<GrantedNode | null> {
-  // A stopped (or marked stale) copy cannot name grantees, grant rules or nodes for an outsider (SUPA-93). The
-  // granted-read action asks the object instead (`../grants/fromObject.ts` `resolveGrant`); query and mutation
-  // callers that cannot ask it (`noteLinks.ts` `target`, `reports/target.ts`) fail closed here on purpose.
-  if (await copyStale(ctx, args.workspaceId)) return null;
   const view = await guestViewOf(ctx, args.userId, args.workspaceId);
   if (view === null) return null;
   const node = await liveNodeFor(ctx, args.workspaceId, { noteId: args.noteId, path: args.path });
@@ -280,82 +211,7 @@ export async function visibleGrantedPaths(
   ctx: QueryCtx,
   args: { userId: Id<"users">; workspaceId: Id<"workspaces">; paths: readonly string[] },
 ): Promise<string[]> {
-  if (await copyStale(ctx, args.workspaceId)) return [];
   const view = await guestViewOf(ctx, args.userId, args.workspaceId);
   if (view === null) return [];
   return args.paths.filter((path) => guestCanSee(view, path));
-}
-
-/**
- * Every grant this account holds in a workspace it is not a member of, as the
- * live rows confirm it. Bounded by `MAX_OUTSIDER_GRANTS_SCANNED`.
- *
- * Candidates come from `by_grantee_user` and from `by_grantee_email`, once per
- * address `ownedConfirmedEmailsOf` gives this account. Each candidate is kept
- * only if its workspace's live rows still name this caller on that row and the
- * node is live and open to them (`guestCanSee`). For a workspace on its object
- * the candidate list is narrowed by the object (`sharedWithMeNow.ts`); a caller
- * that does not ask the object must refuse a stopped copy (`copyStale`) itself.
- */
-export async function outsiderGrantsFor(ctx: QueryCtx, userId: Id<"users">): Promise<OutsiderGrant[]> {
-  const emails = await ownedConfirmedEmailsOf(ctx, userId);
-  const candidates = await candidateGrants(ctx, userId, emails);
-
-  // A grant can be found by both indexes (an account, and an address it also holds), so each row is judged once.
-  const byWorkspace = new Map<Id<"workspaces">, Doc<"nodeAccess">[]>();
-  const seen = new Set<string>();
-  for (const grant of candidates) {
-    if (seen.has(grant._id)) continue;
-    seen.add(grant._id);
-    const list = byWorkspace.get(grant.workspaceId) ?? [];
-    list.push(grant);
-    byWorkspace.set(grant.workspaceId, list);
-  }
-
-  const out: OutsiderGrant[] = [];
-  for (const [workspaceId, grants] of byWorkspace) {
-    const view = await guestViewOf(ctx, userId, workspaceId, emails);
-    if (view === null) continue;
-    for (const grant of grants) {
-      const node = await ctx.db.get(grant.nodeId);
-      if (node === null || node.workspaceId !== workspaceId || node.goneAt !== undefined) continue;
-      const noteId = node.noteId ?? node._id;
-      // The live rows must still name this caller on this very row, and the path must still open to them.
-      if (!view.names.includes(viewNameFor(noteId))) continue;
-      if (!guestCanSee(view, node.path)) continue;
-      out.push({
-        workspaceId,
-        nodeId: node._id,
-        noteId,
-        path: node.path,
-        kind: node.kind,
-        props: node.props,
-        at: grant.at,
-        grantedBy: grant.grantedBy ?? null,
-      });
-    }
-  }
-  return out;
-}
-
-/** The grant rows an account is named on, found through the two global indexes and bounded. */
-async function candidateGrants(
-  ctx: QueryCtx,
-  userId: Id<"users">,
-  emails: readonly string[],
-): Promise<Doc<"nodeAccess">[]> {
-  const found = await ctx.db
-    .query("nodeAccess")
-    .withIndex("by_grantee_user", (q) => q.eq("granteeUserId", userId))
-    .take(MAX_OUTSIDER_GRANTS_SCANNED);
-  for (const email of emails) {
-    const room = MAX_OUTSIDER_GRANTS_SCANNED - found.length;
-    if (room <= 0) break;
-    const byEmail = await ctx.db
-      .query("nodeAccess")
-      .withIndex("by_grantee_email", (q) => q.eq("granteeEmail", email))
-      .take(room);
-    found.push(...byEmail);
-  }
-  return found;
 }

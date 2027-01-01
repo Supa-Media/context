@@ -397,6 +397,7 @@ test/searchSplitFindings.test.mjs
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
 test/moveAcrossComputer.test.mjs
+test/moveAcrossRoute.test.mjs
 test/moveWholeFolder.test.mjs
 test/moveWholeFolderFold.test.mjs
 test/moveWholeFolderArchive.test.mjs
@@ -431,7 +432,8 @@ test/appParts.test.mjs
 test/machineHost.test.mjs
 test/meetingsApp.test.mjs
 test/areasApp.test.mjs
-test/sessionFromConvex.test.mjs
+test/tokenSession.test.mjs
 test/objectIdHooks.test.mjs
 test/boundTokens.test.mjs
 test/organizationApart.test.mjs
+test/chatViewOnly.test.mjs

@@ -3,8 +3,7 @@
  * dialog shows for one row. Unfiltered, as `ws.facts.rows` is: the caller judges what it shows.
  *
  * - `ws.share.entry` `{noteId, kind}` → `{served, path}`: the path of the one live row of that kind holding the note
- *   id, or `null` when there is none or two hold it (a duplicate the repair has not fixed). Mirrors
- *   `lib/shares/entryNote.ts` `liveEntryOf`.
+ *   id, or `null` when there is none or two hold it (a duplicate the repair has not fixed).
  * - `ws.share.list` `{path}` → `{served, row, own, inherited}`: the live row at `path` (its kind and note id; `row: null` when none), its own
  *   grant record when that has a setting, else the nearest folder above it that has one. Mirrors `lib/nodes/shareList.ts`.
  * - `ws.share.opening` `{action, items, owner}` → `{served, pairs, leaves}`: the settings a copy, move or archive would take

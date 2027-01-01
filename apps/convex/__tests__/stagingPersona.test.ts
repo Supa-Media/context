@@ -169,29 +169,8 @@ describe("staging reaches only the staging test account", () => {
     expect(await t.run(async (ctx) => await ctx.db.query("textSetups").collect())).toEqual([]);
   });
 
-  test("the gateway's session says texLivePersona for the test account's grant alone", async () => {
+  test("texLivePersona is the test account's alone, asked by id", async () => {
     // Alice stands in for the test account (her address is TEX_LIVE_EMAIL here), Bob for a staff member.
-    const { t, alice, bob, aliceWs, bobWs } = await twoConnectedTenants();
-    const flag = async (accessToken: string) => {
-      const answer = (await (await gatewayPost(t, "/gateway/session", { accessToken })).json()) as { session: Record<string, unknown> | null };
-      expect(answer.session).not.toBeNull();
-      return answer.session?.texLivePersona;
-    };
-    vi.stubEnv("TEX_LIVE_EMAIL", "alice@example.invalid");
-    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
-    expect(await flag(ACCESS_A)).toBe(true);
-    expect(await flag(ACCESS_B)).toBeUndefined();
-    // The setting pointed at the staff member's own ids: still not the test account.
-    vi.stubEnv("TEX_STAGING_PERSONA", `${bob} ${bobWs}`);
-    expect(await flag(ACCESS_B)).toBeUndefined();
-    // Unset, nobody is.
-    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
-    vi.stubEnv("TEX_LIVE_EMAIL", "");
-    expect(await flag(ACCESS_A)).toBeUndefined();
-  });
-
-  test("the gateway's word for a person object's session is the same, asked by id", async () => {
-    // A token its person object answers never passes /gateway/session; the gateway asks this for the persona's id alone.
     const { t, alice, bob, aliceWs, bobWs } = await twoConnectedTenants();
     const word = async (userId: unknown) => ((await (await gatewayPost(t, "/gateway/staging-persona", { userId })).json()) as { texLivePersona: boolean }).texLivePersona;
     vi.stubEnv("TEX_LIVE_EMAIL", "alice@example.invalid");
@@ -201,6 +180,10 @@ describe("staging reaches only the staging test account", () => {
     expect(await word(undefined)).toBe(false);
     vi.stubEnv("TEX_STAGING_PERSONA", `${bob} ${bobWs}`);
     expect(await word(bob)).toBe(false);
+    // Unset, nobody is.
+    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
+    vi.stubEnv("TEX_LIVE_EMAIL", "");
+    expect(await word(alice)).toBe(false);
   });
 
   test("setUp makes the test account's personal workspace once and answers its ids, and refuses while unset", async () => {

@@ -23,15 +23,14 @@
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
-import { boundSecret, type BoundSecret, boundToken } from "../accessHandOff/boundMint";
+import { boundToken } from "../accessHandOff/boundMint";
+import { objectSecret } from "../accessHandOff/objectMint";
 import { textsAhead, textsNotKept } from "../accessHandOff/textsMint";
+import { insideByRows } from "../controlPlane/seatNoteShares";
 import { hashToken } from "../crypto";
 import { json, randomOpaqueToken, stringArrayField, stringField } from "../gatewayAuth";
 import { OWN_SESSION } from "../../texMail";
 import { TEXTS_GRANT_TTL_MS } from "../../textLinks";
-
-/** A seat run's token has this prefix where Convex still answers it. */
-const SEAT_TOKEN_PREFIX = "cat_";
 
 export async function gatewayMailJoinHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
@@ -160,7 +159,8 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
   // Whether a seat run's note is open only inside the workspace, asked before its answer is written.
   if (body.seatShareCheck === true) {
     if (workspaceId === null || path === null) return json({ workspaceOnly: false });
-    const workspaceOnly = await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: true });
+    const ids = await insideByRows(ctx, workspaceId, path);
+    const workspaceOnly = ids !== null && (await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: ids }));
     return json({ workspaceOnly: workspaceOnly === true });
   }
   // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from
@@ -171,11 +171,13 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
     const since = typeof body.since === "number" ? body.since : null;
     const asks = seatAsksField(body.asks);
     if (workspaceId === null || path === null || seatOwner === null || since === null || asks === null) return json({ owner: null });
+    const ids = await insideByRows(ctx, workspaceId, path);
+    if (ids === null) return json({ owner: null });
     const seated = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
       workspaceId,
       path,
       mailboxId: `mb_${randomOpaqueToken(8)}`,
-      seat: { owner: seatOwner, since, asks },
+      seat: { owner: seatOwner, since, ids, asks },
     });
     return json(seated === null || !("mailboxId" in seated) || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
   }
@@ -247,16 +249,16 @@ export async function agentTexMailDueHandler(ctx: ActionCtx, body: Record<string
   const expiresAt = Date.now() + TEXTS_GRANT_TTL_MS;
   const own = record === null || record.paused || record.scopes.length === 0 ? null : await textsAhead(ctx, record.userId, expiresAt);
   if (own === null && record !== null && !record.paused && record.scopes.length > 0) return textsNotKept();
-  const tokens: BoundSecret[] = [];
+  const secrets: string[] = [];
   const runIds: string[] = [];
   for (let i = 0; i < 3; i += 1) {
-    tokens.push(await boundSecret(SEAT_TOKEN_PREFIX));
+    secrets.push(objectSecret());
     runIds.push(`texmail_${randomOpaqueToken(16)}`);
   }
-  const claimed = await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds, tokens, ...(own === null ? {} : { own: { ...own.hashes, expiresAt } }) });
-  const runs = await Promise.all(claimed.map(async ({ run: _id, token, kept, ...run }) => ({ ...run, accessToken: token === OWN_SESSION ? own!.accessToken : await boundToken(ctx, SEAT_TOKEN_PREFIX, tokens[token]!.secret, kept) })));
+  const claimed = await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds, secrets, ...(own === null ? {} : { own: { ...own.hashes, expiresAt } }) });
+  const runs = await Promise.all(claimed.map(async ({ run: _id, token, kept, ...run }) => ({ ...run, accessToken: token === OWN_SESSION ? own!.accessToken : await boundToken(ctx, secrets[token]!, kept!) })));
   if (runs.every((run) => run.accessToken !== null)) return json({ runs });
   // A seat run its object did not take would be lost, claimed: all go back to waiting, and the Worker asks again.
-  await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds: [], tokens: [], giveBack: claimed.map(({ run }) => run) });
+  await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds: [], secrets: [], giveBack: claimed.map(({ run }) => run) });
   return textsNotKept();
 }

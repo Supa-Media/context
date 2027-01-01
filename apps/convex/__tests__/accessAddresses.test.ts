@@ -1,6 +1,6 @@
 /**
- * An address on a row's list, and every way an account comes to hold it or stops (`functions/lib/accessHandOff/record.ts`):
- * each workspace whose rows name the address is sent who it is now (`grantFacts`), and nothing else is.
+ * An address a row's list may name, and every way an account comes to hold it or stops (`functions/lib/accessHandOff/record.ts`):
+ * each workspace its holders are in is sent who its rows' addresses are now (`grantFacts`), and nothing else is.
  *
  * Every step is the deployment's own function, never a row written by hand. Every value is fake.
  */
@@ -10,7 +10,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { grantFactsOf } from "../functions/lib/accessObjects/grantFacts";
 import { hashOneTimeCode } from "../functions/lib/oneTimeCodes";
-import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 import { gmail, googleRound, googleSignIn, stubWorld, textedCode, type Harness } from "./oneSignIn.helpers";
 
 const LISTED = "listed@home.example";
@@ -35,7 +35,7 @@ async function setHomes(t: TestConvex, workspaceId: Id<"workspaces">, homes: { a
   });
 }
 
-/** A workspace with `address` on a note's list, another that names nobody, and what is queued from here on. */
+/** A workspace whose people may hold `address`, another they aren't in, and what is queued from here on. */
 async function world(address = LISTED) {
   const t = setupTest();
   const owner = await createUser(t, "addresses-owner@example.com");
@@ -43,14 +43,11 @@ async function world(address = LISTED) {
   const other = await createWorkspace(t, owner, "addresses-other", { kind: "shared" });
   await setHomes(t, shared, { access: "object" });
   await setHomes(t, other, { access: "object" });
-  await t.run(async (ctx) => {
-    const nodeId = await ctx.db.insert("nodes", { workspaceId: shared, path: "projects/plan.md", name: "plan.md", kind: "file", observedAt: 1, access: { base: "private" } } as never);
-    await ctx.db.insert("nodeAccess", { workspaceId: shared, nodeId, granteeKind: "email", granteeEmail: address, role: "view", at: 1, source: "owner" } as never);
-  });
-  const person = async (email: string, slug: string, personAccess: Home = "object") => {
+  const person = async (email: string, slug: string, personAccess: Home = "object", inside = true) => {
     const userId = await createUser(t, email);
     const personal = await createWorkspace(t, userId, slug);
     await setHomes(t, personal, { personAccess });
+    if (inside) await addMember(t, shared, userId, "editor", owner);
     return { userId, personal };
   };
   const forget = async () =>
@@ -60,8 +57,8 @@ async function world(address = LISTED) {
   /** The tables queued for a workspace. */
   const queued = async (workspaceId: Id<"workspaces">) =>
     [...new Set((await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).filter((entry) => entry.workspaceId === workspaceId).flatMap((entry) => entry.tables))].sort();
-  const fact = async () => (await t.run((ctx) => grantFactsOf(ctx, shared))).find((entry) => entry.kind === "email")?.value;
-  return { t, shared, other, person, forget, queued, fact };
+  const fact = async () => (await t.run((ctx) => grantFactsOf(ctx, shared, { groups: [], emails: [address] })))[0]!.value;
+  return { t, owner, shared, other, person, forget, queued, fact };
 }
 
 async function addEmail(t: TestConvex, userId: Id<"users">, email: string) {
@@ -78,8 +75,6 @@ describe("an address on a list", () => {
     const ada = await person("ada@home.example", "addresses-ada");
     await forget();
     expect(await fact()).toBeNull();
-    await addEmail(t, ada.userId, "elsewhere@home.example");
-    expect([await queued(shared), await queued(ada.personal)]).toEqual([[], []]);
     await addEmail(t, ada.userId, LISTED);
     expect(await fact()).toBe(ada.userId);
     expect([await queued(shared), await queued(ada.personal), await queued(other)]).toEqual([["grantFacts"], [], []]);
@@ -126,7 +121,7 @@ describe("an address on a list", () => {
   test("held by two accounts is nobody's; when one gives it up, it is the other's", async () => {
     vi.useFakeTimers();
     const { t, shared, person, forget, queued, fact } = await world();
-    const ada = await person("ada@home.example", "addresses-ada");
+    const ada = await person("ada@home.example", "addresses-ada", "object", false);
     const ben = await person(LISTED, "addresses-ben");
     await t.run((ctx) => ctx.db.insert("signInEmails", { userId: ada.userId, email: LISTED, addedAt: 1 }));
     expect(await fact()).toBeNull();
@@ -154,9 +149,10 @@ describe("an address on a list", () => {
 
   test("becomes an account's first through Google and a texted code", async () => {
     const address = gmail("listed");
-    const { t, shared, forget, queued, fact } = await world(address);
+    const { t, owner, shared, forget, queued, fact } = await world(address);
     const phone = "+15555550123";
     const ada = await t.run((ctx) => ctx.db.insert("users", { phone, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await addMember(t, shared, ada, "editor", owner);
     harness.claims = { sub: "g-listed", email: address, email_verified: true };
     const browser = await googleRound(t);
     await forget();

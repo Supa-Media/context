@@ -1,5 +1,6 @@
 // Typing together in a note kept on somebody's computer: the document, the room and each keystroke, held to what that
 // computer says each person may do.
+import "./stubSessions.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as Y from "yjs";

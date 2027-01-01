@@ -123,7 +123,7 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         A guest's or a Tex guest chat's reading (a pin reader, a group chat's grant): the control plane resolved that
         session for this workspace, and it reads by its own, narrower rules, never a member's. The guest rules as held, or
         as the chat's names render them (`chatRules.js`), the same rendering the control plane gives its binding answer
-        (`nodesPrivacy.authority` with `audience: "guest"` or `chatNames`). Only the gateway asks this; the door refuses
+        (a guest's rules, or a chat's names'). Only the gateway asks this; the door refuses
         `ws.open`.
       */
       if (fields.audience === "guest" || fields.audience === "chat") {

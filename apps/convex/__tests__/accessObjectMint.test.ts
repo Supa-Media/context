@@ -1,26 +1,28 @@
 /**
  * The AI client grants a switched person's object decides (`functions/lib/accessHandOff/objectMint.ts`), as the console
  * and card-key mints (`functions/agentGrant.ts`, `functions/cardsKey.ts`) and the Tex job grants (`functions/lib/texJobs.ts`)
- * issue them. Covers: an unswitched person still gets legacy tokens and an active row; a switched person's plain writes
- * to `oauthGrants` are refused by the rowWatch guard while the write-behind twins succeed; the twins refuse an
- * unswitched person; a switched mint that the object does not keep is revoked and fails; `keepConnection` hands the
- * object one row and revokes on an error answer or a throw; `objectPair` names its person object in both tokens; the
+ * issue them. Covers: a person whose object isn't there yet gets no token from any mint; the write-behind mutations
+ * refuse them too; a mint that the object does not keep is revoked and fails; `keepConnection` hands the object one row and revokes on an error answer or a throw; `objectPair` names its person object in both tokens; the
  * Tex job clients pass the guard and `claude` does not; the Convex and gateway lists of control-plane clients are equal.
  *
  * `t.run` skips the watched mutation wrapper, so the guard is exercised through a watched `internalMutation` defined
  * below (the same builder every production mutation uses) and its `_handler`. Every value is fake (example.com).
  *
  * Sabotage, each confirmed to fail a case here: drop `requireSwitched` from `applyConsoleGrantBehind`; skip the revoke
- * when the object does not keep the connection; drop `context_routines` from `CONVEX_ONLY_CLIENTS`; let `mintCardsKey`
- * mint legacy tokens for a switched person.
+ * when the object does not keep the connection; drop `context_routines` from `CONVEX_ONLY_CLIENTS`; let
+ * `openTexts` answer a token for nobody's object.
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { v } from "convex/values";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
+import { boundKey } from "../functions/lib/accessHandOff/boundMint";
+import { chatMint } from "../functions/lib/accessHandOff/chatMint";
+import { mintJobGrant } from "../functions/lib/accessHandOff/jobMint";
 import { keepConnection, objectPair } from "../functions/lib/accessHandOff/objectMint";
+import { openTexts, textsAhead, textsSecret } from "../functions/lib/accessHandOff/textsMint";
 import { CONVEX_ONLY_CLIENTS } from "../functions/lib/accessHandOff/record";
 import { internalMutation as watchedInternalMutation } from "../functions/lib/rowWatch/mutations";
 import { applyTexJobGrant } from "../functions/lib/texJobs";
@@ -101,28 +103,23 @@ type Raw = { _handler: (ctx: unknown, args: unknown) => Promise<unknown> };
 const runTexJob = (t: TestConvex, clientId: string, userId: Id<"users">, workspaceId: Id<"workspaces">) =>
   t.run((ctx) => (grantTexJob as unknown as Raw)._handler(ctx, { clientId, userId, workspaceId }));
 
-describe("an unswitched person", () => {
-  test("mintConsoleGrant returns a legacy access token and an active row", async () => {
-    const { t, alice, aliceWs } = await world();
-    const minted = await asUser(t, alice).action(api.functions.agentGrant.mintConsoleGrant, { workspaceId: aliceWs });
-    expect(minted.accessToken).toMatch(/^cat_/);
-    expect(parseToken(minted.accessToken)).toEqual({ format: "legacy", kind: "access" });
-    const rows = await grantsFor(t, "context_console");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ status: "active", userId: alice, workspaceId: aliceWs });
-  });
+afterEach(() => vi.unstubAllEnvs());
 
-  test("mintCardsKey returns a legacy access and refresh token and an active row", async () => {
+describe("a person whose object isn't there yet", () => {
+  test("gets no token from either mint, leaves no row, and the log says the gateway isn't named", async () => {
+    vi.stubEnv("NO_OBJECTS", "1");
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
     const { t, alice, aliceWs } = await world();
-    const key = await asUser(t, alice).action(api.functions.cardsKey.mintCardsKey, { workspaceId: aliceWs, deviceId: DEVICE });
-    expect(key.accessToken).toMatch(/^cat_/);
-    expect(parseToken(key.refreshToken)).toEqual({ format: "legacy", kind: "refresh" });
-    const rows = await grantsFor(t, "context_cards");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.status).toBe("active");
+    const console_ = await captureError(() => asUser(t, alice).action(api.functions.agentGrant.mintConsoleGrant, { workspaceId: aliceWs }));
+    const cards = await captureError(() => asUser(t, alice).action(api.functions.cardsKey.mintCardsKey, { workspaceId: aliceWs, deviceId: DEVICE }));
+    expect([errorCode(console_), errorCode(cards)]).toEqual(["NOT_READY", "NOT_READY"]);
+    expect(said.mock.calls.filter(([line]) => String(line).includes("gateway_origin_missing"))).toHaveLength(2);
+    said.mockRestore();
+    expect([...(await grantsFor(t, "context_console")), ...(await grantsFor(t, "context_cards"))]).toEqual([]);
   });
 
   test("applyConsoleGrantBehind and applyCardsKeyBehind refuse with NOT_SWITCHED", async () => {
+    vi.stubEnv("NO_OBJECTS", "1");
     const { t, alice, aliceWs } = await world();
     const console_ = await captureError(async () => t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(t, alice, aliceWs)));
     expect(errorCode(console_)).toBe("NOT_SWITCHED");
@@ -131,49 +128,50 @@ describe("an unswitched person", () => {
     expect(await grantsFor(t, "context_console")).toEqual([]);
     expect(await grantsFor(t, "context_cards")).toEqual([]);
   });
+
+  test("gets no token for a scheduled turn, a text, a group chat or a bounded run either", async () => {
+    vi.stubEnv("NO_OBJECTS", "1");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { t, alice } = await world();
+    const make = vi.fn(async () => null);
+    const got = await t.action(async (ctx) => [
+      (await mintJobGrant(ctx, alice, make)).status,
+      await textsAhead(ctx, alice, Date.now() + HOUR),
+      await openTexts(ctx, null, alice, await textsSecret(), Date.now() + HOUR),
+      await (await chatMint()).token(ctx, undefined),
+    ]);
+    expect(got).toEqual(["not_kept", null, null, null]);
+    expect(make).not.toHaveBeenCalled();
+    expect(await t.run((ctx) => boundKey(ctx, alice, "a-fake-secret"))).toBeNull();
+  });
 });
 
-describe("a switched person", () => {
-  test("the plain console apply is refused by the guard, and the behind twin writes the active row", async () => {
+describe("a person on their object", () => {
+  test("applyConsoleGrantBehind and applyCardsKeyBehind write the active row", async () => {
     const { t, alice, aliceWs } = await world();
     await switchPerson(t, aliceWs);
-    const refused = await captureError(async () => t.mutation(internal.functions.agentGrant.applyConsoleGrant, await consoleArgs(t, alice, aliceWs)));
-    expect(errorCode(refused)).toBe("workspace_switched");
-    expect(await grantsFor(t, "context_console")).toEqual([]);
-
-    const { granted, grantId } = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(t, alice, aliceWs));
-    expect(granted.length).toBeGreaterThan(0);
-    expect(await grantRow(t, grantId)).toMatchObject({ status: "active", clientId: "context_console" });
+    const console_ = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, await consoleArgs(t, alice, aliceWs));
+    expect(console_.granted.length).toBeGreaterThan(0);
+    expect(await grantRow(t, console_.grantId)).toMatchObject({ status: "active", clientId: "context_console" });
+    const cards = await t.mutation(internal.functions.cardsKey.applyCardsKeyBehind, await cardsArgs(alice, aliceWs));
+    expect(cards.granted.length).toBeGreaterThan(0);
+    expect(await grantRow(t, cards.grantId)).toMatchObject({ status: "active", clientId: "context_cards" });
   });
 
-  test("the plain cards apply is refused by the guard, and the behind twin writes the active row", async () => {
+  test.each([
+    ["mintConsoleGrant", "context_console"],
+    ["mintCardsKey", "context_cards"],
+  ])("%s fails CONNECTION_NOT_KEPT when the object can't be reached, and leaves its row revoked", async (mint, clientId) => {
+    vi.stubEnv("NO_OBJECTS", "1");
     const { t, alice, aliceWs } = await world();
     await switchPerson(t, aliceWs);
-    const refused = await captureError(async () => t.mutation(internal.functions.cardsKey.applyCardsKey, await cardsArgs(alice, aliceWs)));
-    expect(errorCode(refused)).toBe("workspace_switched");
-    expect(await grantsFor(t, "context_cards")).toEqual([]);
-
-    const { granted, grantId } = await t.mutation(internal.functions.cardsKey.applyCardsKeyBehind, await cardsArgs(alice, aliceWs));
-    expect(granted.length).toBeGreaterThan(0);
-    expect(await grantRow(t, grantId)).toMatchObject({ status: "active", clientId: "context_cards" });
-  });
-
-  test("mintConsoleGrant fails CONNECTION_NOT_KEPT in the test env and leaves its row revoked", async () => {
-    const { t, alice, aliceWs } = await world();
-    await switchPerson(t, aliceWs);
-    const error = await captureError(() => asUser(t, alice).action(api.functions.agentGrant.mintConsoleGrant, { workspaceId: aliceWs }));
+    const error = await captureError(() =>
+      mint === "mintCardsKey"
+        ? asUser(t, alice).action(api.functions.cardsKey.mintCardsKey, { workspaceId: aliceWs, deviceId: DEVICE })
+        : asUser(t, alice).action(api.functions.agentGrant.mintConsoleGrant, { workspaceId: aliceWs }),
+    );
     expect(errorCode(error)).toBe("CONNECTION_NOT_KEPT");
-    const rows = await grantsFor(t, "context_console");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.status).toBe("revoked");
-  });
-
-  test("mintCardsKey fails CONNECTION_NOT_KEPT in the test env and leaves its row revoked", async () => {
-    const { t, alice, aliceWs } = await world();
-    await switchPerson(t, aliceWs);
-    const error = await captureError(() => asUser(t, alice).action(api.functions.cardsKey.mintCardsKey, { workspaceId: aliceWs, deviceId: DEVICE }));
-    expect(errorCode(error)).toBe("CONNECTION_NOT_KEPT");
-    const rows = await grantsFor(t, "context_cards");
+    const rows = await grantsFor(t, clientId);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.status).toBe("revoked");
   });

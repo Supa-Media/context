@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import { addMember, asUser, gatewayPost, seedStorageBinding } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
@@ -78,7 +79,7 @@ async function dailyRoutine(f: RoutineFixture, writer = f.editor, text = DAILY_T
 }
 
 async function session(f: RoutineFixture, accessToken: string) {
-  const response = await gatewayPost(f.t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(f.t, { accessToken });
   return ((await response.json()) as { session: Record<string, unknown> | null }).session;
 }
 
@@ -89,7 +90,7 @@ describe("handing out a due run", () => {
     const runs = await due(f.t);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ path: DAILY, timeZone: "America/New_York", send: "text" });
-    expect(runs[0]!.accessToken).toMatch(/^cat_/);
+    expect(runs[0]!.accessToken).toMatch(/^cat1\./);
 
     const grant = await f.t.run(async (ctx) =>
       (await ctx.db.query("oauthGrants").collect()).find((row) => row.clientId === "context_routines"),

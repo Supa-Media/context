@@ -17,6 +17,7 @@ import { objectCarry } from "../filesFns/jobLens";
 import { isEncryptedNote } from "../noteEncryption";
 import { PROPS_AT_PATHS } from "../nodes/facts";
 import { mirrorRules } from "../nodes/log";
+import { objectFactRows } from "../nodes/objectFacts";
 import { mirrorOfHeld } from "../nodes/objectTreeStore";
 import { storePrivacyAuthority } from "../nodes/storeAuthority";
 import { canSee } from "../privacy";
@@ -43,15 +44,15 @@ type IndexKeys = { served?: boolean; behind?: boolean; rows?: Array<{ path: stri
 type PropsAnswer = { served?: boolean; props?: Array<{ path: string; version: string | null; sealed: boolean; props: string | null }> };
 
 /** The folder doing the website's job, by the object's word on which folder does each job. */
-async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string> {
-  const [root] = await objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT]);
+async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: { timeoutMs?: number } = {}): Promise<string> {
+  const [root] = await objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], (from, id) => objectFactRows(from, id, options));
   return root ?? DEFAULT_WEBSITE_ROOT;
 }
 
-/** Where the website's folder is now, wherever it is nested (`./siteRoot.ts`). Throws where nobody can say. */
-export async function siteRootFor(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string> {
-  if (await onObject(ctx, workspaceId)) return await rootInObject(ctx, workspaceId);
-  return await ctx.runQuery(internal.functions.websites.siteRootNow, { workspaceId });
+/** Where the website's folder is now, wherever it is nested (`./siteRoot.ts`). Throws where nobody can say, `timeoutMs` at most. */
+export async function siteRootFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: { timeoutMs?: number } = {}): Promise<string> {
+  // With no storage there are no folders, so nothing was moved.
+  return (await onObject(ctx, workspaceId)) ? await rootInObject(ctx, workspaceId, options) : DEFAULT_WEBSITE_ROOT;
 }
 
 /** The notes among `paths` the object holds and `clearance` may see, judged by the object's own rules. Throws where it does not answer. */
@@ -221,13 +222,14 @@ export async function visibleSiteNotes(
   }
 }
 
-/** What the website folder holds beside `form` (`agentSiteOn.ts` `formSiteStartHandler`), wherever the notes live. */
+/** What the website folder holds beside `form` , at the folder doing the website's job now: whether the form's
+ * page is there, and whether any other live file is. Throws where the object does not answer. */
 export async function formSiteStartFor(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   form: string,
 ): Promise<{ formFound: boolean; others: number }> {
-  if (!(await onObject(ctx, workspaceId))) return await ctx.runQuery(internal.functions.websites.formSiteStart, { workspaceId, form });
+  if (!(await onObject(ctx, workspaceId))) return { formFound: false, others: 0 };
   const root = await rootInObject(ctx, workspaceId);
   const formAt = realSitePath(root, form);
   const call = objectDoor(ctx, workspaceId, { caller: "website" });

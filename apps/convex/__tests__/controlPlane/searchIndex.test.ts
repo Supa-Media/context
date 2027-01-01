@@ -9,6 +9,9 @@ import {
 } from "../fixtures.helpers";
 import { ACCESS_A, twoConnectedTenants, bodyOf } from "./fixtures.helpers";
 
+/** The answer as the gateway's store takes it: the rules come from the workspace's object, never from Convex. */
+const withObjectRules = (wire: string) => JSON.stringify({ ...JSON.parse(wire), privacy: { etag: "fake", folders: [], notes: [] } });
+
 /* 3b. /gateway/binding — the search-index credential beside it               */
 /* -------------------------------------------------------------------------- */
 
@@ -199,7 +202,7 @@ describe("/gateway/binding — the search index", () => {
       { CONTROL_PLANE_URL: "https://control-plane.test", GATEWAY_SECRET: TEST_GATEWAY_SECRET },
       {
         fetchImpl: async () =>
-          new Response(wire, { status: 200, headers: { "Content-Type": "application/json" } }),
+          new Response(withObjectRules(wire), { status: 200, headers: { "Content-Type": "application/json" } }),
       },
     );
 
@@ -264,8 +267,8 @@ describe("/gateway/binding — the search index", () => {
     expect(response.status).toBe(200);
     expect(text).not.toContain("searchIndex");
     const body = JSON.parse(text) as Record<string, unknown>;
-    // The rows' access rules and `keyed` (every workspace is) ride beside the binding; no search index does.
-    expect(Object.keys(body).sort()).toEqual(["binding", "idLayout", "keyed", "ownerTimeZone", "privacy"]);
+    // `keyed` (every workspace is) rides beside the binding; no search index does.
+    expect(Object.keys(body).sort()).toEqual(["binding", "idLayout", "keyed", "ownerTimeZone"]);
     expect((body.binding as { bucket: string }).bucket).toBe("tenant-a");
   });
 
