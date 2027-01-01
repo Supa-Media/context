@@ -11,7 +11,7 @@
 
 import { REVISIONS } from "../workspaceStore/api.js";
 
-const DOCUMENTS = ".context/collaboration/v1/documents/";
+export const DOCUMENTS = ".context/collaboration/v1/documents/";
 /** A state larger than this is not read inside a request to sweep its document. */
 export const SWEEP_STATE_MAX_BYTES = 2 * 1024 * 1024;
 /** Workspaces whose place in the walk one isolate remembers; past it the oldest is forgotten and starts over. */

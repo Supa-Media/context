@@ -39,7 +39,7 @@ import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { SeatReadOnly } from "../workspaceStore/seatCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 import { ownSave } from "./ownSave.js";
-import { sweepOneDocument } from "./revisionSweep.js";
+import { DOCUMENTS, sweepOneDocument } from "./revisionSweep.js";
 import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
 
 /** A saved version larger than this is not copied back to the bucket inside a request (`remirror`). */
@@ -182,6 +182,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         return;
       }
       await store.put(key, new Uint8Array(await found.arrayBuffer()), { onlyIf: { absent: true } });
+      // Its document may have been purged while this was on its way. The document's state says so and not the version
+      // itself, which a prune may have just dropped for this very copy.
+      const state = await object.head(`${DOCUMENTS}${key.slice(REVISIONS.length).split("/")[0]}.json`);
+      if (state === null || state === undefined) return void (await store.delete(key));
       log("workspace_revision_remirrored", { workspaceId, key });
     } catch (error) {
       log("workspace_mirror_failed", { workspaceId, op: "remirror", key, error: String(error?.message ?? error) });

@@ -390,6 +390,19 @@ test("object: a version the bucket lacks is copied there by the next saves, a fe
   assert.equal((await object.list({ prefix: `.context/collaboration/v1/revisions/${DOC}/` })).objects.length, 0, "then pruned from the object");
 });
 
+test("object: a version being copied to the bucket while its document is purged is not left there", { skip }, async () => {
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  await object.put(revisionKey("r-lost"), "the words");
+  const put = bucket.put.bind(bucket);
+  bucket.put = async (key, ...rest) => {
+    // The purge comes between the copy's read and its landing.
+    if (key === revisionKey("r-lost")) for (const gone of [stateKey, key]) await object.delete(gone);
+    return await put(key, ...rest);
+  };
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.equal(await bucket.get(revisionKey("r-lost")), null);
+});
+
 // A document saved once and never again kept its older versions in the object for good, since only its own save pruned
 // them (SUPA-174). Every save now sweeps one other document, round the workspace, under the same caps and checks.
 const OTHER = "d-0199a000-0000-7000-8000-0000000000aa";
