@@ -66,6 +66,8 @@ const OBJECT_NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
 
 /** A listing that could name an older saved version, which only the bucket holds whole. */
 const coversRevisions = (prefix) => typeof prefix === "string" && (REVISIONS.startsWith(prefix) || prefix.startsWith(REVISIONS));
+/** Whether a listing asks for one document's saved versions, and no more. */
+const ofOneDocument = (prefix) => typeof prefix === "string" && prefix.startsWith(REVISIONS) && prefix.length > REVISIONS.length;
 /**
  * How long a saved version no document names yet is kept in the object: a version kept when its person went idle,
  * or one an older writer made before the document that names it (`commitSnapshot`), may still be in flight.
@@ -312,7 +314,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       if (held.home === HOMES.OBJECT) {
         for (const key of moving) {
           const removed = await object.delete(key, ...rest);
-          if (conditional && removed === null) return null;
+          if (!conditional || removed !== null) continue;
+          // An older saved version only the bucket keeps: the version the caller read was the bucket's, so it decides.
+          if (!isRevisionKey(key) || (await object.head(key)) !== null) return null;
+          if ((await store.delete(key, ...rest)) === null) return null;
         }
         // The bucket's copy follows unconditionally: the condition named the object's version, not the bucket's.
         return await store.delete(keys, ...(conditional ? [plainOptions(options), ...more] : rest));
@@ -347,6 +352,21 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     };
   }
 
+  /**
+   * The bucket's page of one document's saved versions, each the object also holds under the version the object gives it,
+   * which is the one a read answers and a conditional delete is held to. The bucket's differ where its copies are sealed.
+   */
+  const withObjectVersions = async (page, prefix) => {
+    const held = new Map();
+    for (let cursor; ; ) {
+      const found = await object.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
+      for (const entry of found?.objects ?? []) held.set(entry.key, entry.etag);
+      if (!found?.truncated || !found.cursor || found.cursor === cursor) break;
+      cursor = found.cursor;
+    }
+    return { ...page, objects: (page.objects ?? []).map((entry) => (held.has(entry.key) ? { ...entry, etag: held.get(entry.key) } : entry)) };
+  };
+
   if (typeof store.list === "function") {
     wrapped.list = async (options = {}) => {
       if (!routedPrefix(options?.prefix)) return await store.list(options);
@@ -355,7 +375,8 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       // Saved versions never are the object's whole (it keeps the current ones), so a listing that reaches them
       // (an export, a purge) is the bucket's, which every version is written to.
       if (home === HOMES.OBJECT && typeof backfilledAt === "number" && !coversRevisions(options?.prefix)) return await object.list(options);
-      return await store.list(options);
+      const page = await store.list(options);
+      return home === HOMES.OBJECT && ofOneDocument(options?.prefix) ? await withObjectVersions(page, options.prefix) : page;
     };
   }
 

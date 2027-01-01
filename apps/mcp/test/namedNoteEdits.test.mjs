@@ -143,6 +143,10 @@ test("an editor named to edit may put it in the trash", { skip }, withBucket(asy
 
 test("a member named to edit changes that note, and nothing else", { skip }, withBucket(async () => {
   const w = await named("member", me("edit"));
+  // A form's answers file would be a note of its own, which they may not make.
+  const form = ["```form", "id: rsvp", "responses: areas/answers.md", "fields:", "  - { name: who, type: line }", "```", ""].join("\n");
+  const seeded = await save(w, { path: SECRET, text: form, expectedEtag: (await open(w, SECRET)).body.etag });
+  assert.deepEqual([seeded.status, seeded.body.code], [403, "INSUFFICIENT_ROLE"]);
   const read = await open(w, SECRET);
   assert.equal(read.status, 200, JSON.stringify(read));
   const done = await save(w, { path: SECRET, text: "# Changed\n", expectedEtag: read.body.etag });

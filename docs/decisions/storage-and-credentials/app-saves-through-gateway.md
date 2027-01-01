@@ -100,7 +100,7 @@ carries them now; `noteWriteRoute.test.mjs` fails ("a save over a note…") if t
 agreed, after the staff save-error read showed no new error class). Neither the app nor the gateway checks a flag:
 the app sends a Markdown save to the gateway whenever it knows the workspace's slug, and the gateway serves it when the
 workspace's notes are in its object. Everything else still answers 409 `not_object` and goes to `files.writeNote` as
-before, so the control plane's save stays for what the route hands back. Rollback is a revert.
+before, so the control plane's save stays for what the route hands back (until 2027-01-01, below). Rollback is a revert.
 
 ## Sheets come too (2026-12-31)
 
@@ -118,3 +118,24 @@ not put in the search copies, where nothing follows it when it is moved or made 
 
 `sheetWriteRoute.test.mjs` fails if a stale sheet lands, if a sheet's words are changed or refused, or if a save is not
 handed over; `gatewayNoteWrite.test.ts` fails if the app stops asking the gateway first.
+
+## The gateway settles every save (2027-01-01)
+
+Dev2, 2026-12-30: take out of Convex what isn't sign-in, and keep no fallback to it. So `POST /files/write` no longer hands
+any save back. It saves what it used to answer `not_object` for, by the control plane's rules (`apps/mcp/src/live/storedNoteWrite.js`):
+
+- **a passphrase-locked note**: the device seals it, so the gateway receives ciphertext. Over a locked note it lands only as
+  another envelope for the same recipients (`encryption/replace.js`). Plain words land only with `unlock: true`, which the app
+  sends from "Remove encryption" and nothing else. Locking a note seals its editing history with it;
+- **any other text file**, and a note with no editing history: never merged, saved only over the version it was typed against;
+- **a form**: its answers file is made by the gateway on its author's save;
+- **Tex's folder, a group's folder and a name that twins another**: saved, or refused in words.
+
+Each refusal has a code and words, so the app shows them rather than asking anybody else. A 503 means nothing was decided and
+the app sends the save again. `not_object` is now only for a workspace whose notes are not in its object: the device keeps the words.
+
+A document's saved versions are listed and deleted by the version a read gives (`store/workspaceRouting.js`). The list came from the
+bucket, whose versions differ where its copies are sealed, so locking a note there was refused.
+
+`storedNoteWrite.test.mjs` fails if an ordinary save takes a lock off, if another person's envelope replaces a note, if the words
+stay in the history or the backup after a lock, or if somebody outside a group saves into its folder.

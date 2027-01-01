@@ -81,7 +81,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "meetings", visibility: "team" }, { prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }, { prefix: "leads", visibility: "@leads" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }, { path: "left.csv", visibility: "team" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "meetings", visibility: "team" }, { prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }, { prefix: "leads", visibility: "@leads" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }, { path: "left.csv", visibility: "team" }, { path: "left.md", visibility: "team" }] };
 export const PWID = "pAlice";
 export const USER = "uAlice";
 export const SLUG = "alice";
@@ -180,7 +180,7 @@ export function withBucket(run) {
       if (request.method === "GET" && url.searchParams.get("list-type") === "2") {
         const bucketRoot = `/${key.split("/")[1]}/`;
         const prefix = url.searchParams.get("prefix") ?? "";
-        const listed = [...kept.keys()].filter((each) => each.startsWith(bucketRoot + prefix)).map((each) => `<Contents><Key>${each.slice(bucketRoot.length)}</Key><Size>${kept.get(each).byteLength}</Size><ETag>"1"</ETag></Contents>`);
+        const listed = [...kept.keys()].filter((each) => each.startsWith(bucketRoot + prefix)).map((each) => `<Contents><Key>${each.slice(bucketRoot.length)}</Key><Size>${kept.get(each).byteLength}</Size><ETag>${versions.get(each) ?? '"1"'}</ETag></Contents>`);
         return new Response(`<ListBucketResult>${listed.join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`, { status: 200 });
       }
       if (!kept.has(key)) return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
@@ -214,4 +214,3 @@ export const stored = async (w, key) => {
 };
 export const TODO_KEY = "notes/0199a000-0000-7000-8000-000000000001.md";
 export const SECRET_KEY = "notes/0199a000-0000-7000-8000-000000000003.md";
-export const NOT_SERVED = { status: 409, body: { error: "not_object" } };
