@@ -225,6 +225,16 @@ function inMemory() {
       if (row === undefined || reach(rules, row.id) === null) return no(404);
       command = { ...command, id: row.id };
     }
+    if (command.op === "answers_read" || command.op === "answers_save") {
+      const form = rows.get(command.form!);
+      const kept = [...rows.values()].find((row) => pathOf(row) === command.path);
+      const id = /^<!-- context:form responses id=(\S+) /.exec(kept?.markdown ?? "")?.[1];
+      const names = form?.markdown.includes("```form\n") && form.markdown.includes(`\nid: ${id}\n`) && form.markdown.includes(`\nresponses: ${command.path}\n`);
+      if (form === undefined || reach(rules, form.id) === null || kept === undefined || id === undefined || !names) return no(404);
+      if (command.op === "answers_read") return { ok: true, value: { id: kept.id, version: kept.version, markdown: kept.markdown } };
+      const saved = answer({ op: "save", id: kept.id, expected: command.expected, markdown: command.markdown } as Command);
+      return saved.ok ? { ok: true, value: { id: kept.id, version: kept.version } } : saved;
+    }
     if (command.op === "together_save") {
       const held = reach(rules, command.id!);
       if (held === null) return no(404);

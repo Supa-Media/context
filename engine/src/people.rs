@@ -106,6 +106,18 @@ enum Asked {
         brief: bool,
     },
     TogetherSave(Change),
+    /// The answers of a form they may read, for somebody who may not open the note those are kept in (`people/answers.rs`).
+    /// Only the gateway asks: it knows who is asking and what the form lets them do, and shows them none of it.
+    AnswersRead {
+        form: String,
+        path: String,
+    },
+    AnswersSave {
+        form: String,
+        path: String,
+        expected: i64,
+        markdown: String,
+    },
 }
 
 /// The same person's word on files. Their bytes are beside the database, so these are not one transaction with it.
@@ -360,6 +372,7 @@ impl Engine {
                 | Asked::Find { .. }
                 | Asked::Read { .. }
                 | Asked::Query { .. }
+                | Asked::AnswersRead { .. }
                 | Asked::TogetherRead { .. }
                 | Asked::Looks
         );
@@ -543,6 +556,32 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             together::save(db, change)?;
             Seen::new(db, rules)?.node(&id)
         }
+        Asked::AnswersRead { form, path } => {
+            let held = answers::of(db, &seen, &form, &path)?;
+            Ok(json!({"id":held.node.id,"version":held.node.version,"markdown":held.markdown}))
+        }
+        Asked::AnswersSave {
+            form,
+            path,
+            expected,
+            markdown,
+        } => {
+            let held = answers::of(db, &seen, &form, &path)?;
+            if answers::marker(&markdown) != answers::marker(&held.markdown) {
+                return Err(Error::Forbidden);
+            }
+            let id = held.node.id;
+            Engine::apply(
+                db,
+                Role::Owner,
+                Command::Save {
+                    id: id.clone(),
+                    expected,
+                    markdown,
+                },
+            )?;
+            Ok(json!({"id":id,"version":tree::get(db, &id, Role::Owner)?.version}))
+        }
         Asked::Query { text, folder: at } => {
             let within: Option<HashSet<&str>> = at
                 .as_ref()
@@ -690,6 +729,7 @@ fn free(name: &str, taken: &HashSet<String>) -> String {
     found
 }
 
+mod answers;
 mod placed;
 pub(crate) use placed::init;
 use placed::place;

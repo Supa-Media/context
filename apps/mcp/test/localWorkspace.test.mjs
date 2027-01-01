@@ -226,7 +226,7 @@ test("a form is made, answered, changed and voted on, by whoever may edit its an
   assert.match(late.text, /^written: late-form\.md .*\n[^]*not collecting yet: hand → late\.md \(it couldn't be made/);
 });
 
-test("a form somebody may read and whose answers they may not edit is not answered, and says why", async () => {
+test("somebody who may read a form answers it, and learns nothing of the answers", async () => {
   const w = await world();
   await w.tool("create_form", { path: "projects/poll.md", fields: [{ name: "what", type: "line", max: 9 }] });
   const answer = (who) => w.tool("write", { action: "answer", args: { path: "projects/poll.md", values: [{ field: "what", value: "soup" }] } }, who);
@@ -236,8 +236,41 @@ test("a form somebody may read and whose answers they may not edit is not answer
   const { id } = (await (await w.app({ op: "find", path: "projects/poll.md" })).json()).result;
   await w.app({ op: "share", id, kind: "note", base: "team", people: [], expected: 0 });
   assert.match((await w.fetch("projects/poll.md")).text, /visibility: team/);
-  for (const who of ["editor"]) assert.match((await answer(who)).text, /only somebody who can edit a form's answers/);
-  assert.equal(w.mac.asked.some(({ command }) => command.op === "save"), false);
+  const ANSWERS = "projects/poll-responses.md";
+  const act = (action, args, who) => w.tool("write", { action, args: { path: "projects/poll.md", ...args } }, who);
+  const ids = {};
+  for (const who of ["member", "editor"]) {
+    const said = await answer(who);
+    assert.equal(said.error, false, said.text);
+    ids[who] = /submitted: (\S+)/.exec(said.text)[1];
+    assert.match((await w.tool("fetch", { id: ANSWERS }, who)).text, /not found/);
+  }
+  assert.match((await w.fetch(ANSWERS)).text, /@member[^]*@editor/);
+  // Their own they may change. An editor of the workspace who can't edit this file is no editor of it.
+  assert.match((await act("update_answer", { response_id: ids.member, values: [{ field: "what", value: "mine" }] }, "editor")).text, /permission denied/);
+  assert.match((await act("retract_answer", { response_id: ids.member }, "editor")).text, /permission denied/);
+  assert.equal((await act("update_answer", { response_id: ids.member, values: [{ field: "what", value: "rice" }] }, "member")).error, false);
+  // Two at once are both kept.
+  const both = await Promise.all(["member", "editor"].map(answer));
+  assert.deepEqual(both.map(({ error }) => error), [false, false]);
+  assert.equal((await w.fetch(ANSWERS)).text.match(/r-[0-9a-f]{8}/g).length, 4);
+  // No client sends these itself.
+  for (const op of ["answers_read", "answers_save"]) {
+    assert.equal((await w.app({ op, form: id, path: ANSWERS, ...(op === "answers_save" ? { expected: 1, markdown: "x" } : {}) }, "member")).status, 400);
+  }
+  // Every fault in the file is one answer: gone, or somebody's note. An older app is said as what it is.
+  const unusable = /^this form is not collecting responses right now/;
+  const real = (await w.fetch(ANSWERS)).text;
+  await w.move({ source: ANSWERS, destination: "kept.md" });
+  assert.match((await answer("member")).text, unusable);
+  await w.save({ path: ANSWERS, content: "my own words" });
+  assert.match((await answer("member")).text, unusable);
+  assert.ok((await w.fetch(ANSWERS)).text.endsWith("my own words"));
+  assert.ok(real.includes("rice"));
+  const { localNotesFor } = w.mac;
+  w.mac.localNotesFor = (rules, command) => (command.op === "answers_read" ? { ok: false, status: 400 } : localNotesFor(rules, command));
+  assert.match((await answer("member")).text, /needs the newest Context app/);
+  w.mac.localNotesFor = localNotesFor;
   // Two forms of an editor's own: one's answers can be made, the other's name is taken by a note they can't see.
   await w.save({ path: "team/seen.md", content: "x" });
   await w.save({ path: "team/secret.md", content: "mine" });

@@ -2,8 +2,8 @@
  * Forms in a workspace kept on a computer (`localWorkspace.js`): the ordinary form tools over `store/macStore.js`, and
  * what has to be said differently there.
  *
- * - The computer decides who may change the answers file, so answering takes edit access to it. In the cloud somebody who
- *   may only read the form can answer it; that needs a command of the computer's own and isn't built.
+ * - Whoever may read a form may answer it, as in the cloud. Where they can't edit the answers file, the computer reads
+ *   and saves it for the gateway by the form itself (`answersFor`), and they are told nothing of what is in it.
  * - Nobody is emailed about an answer: the cloud reads the answer back to write that mail, and keeps none of these.
  * - Answers are kept in a Markdown note. A `.csv` answers sheet is a file there, not a note.
  */
@@ -21,6 +21,50 @@ const CHANGES = {
 };
 
 export const answerForm = (name, ...args) => CHANGES[name](...args);
+
+/** Any row's token: a tier nobody asking here holds, so the file counts as closed to them and as not theirs to edit. */
+const CLOSED = "@#answers-closed";
+
+/**
+ * Readies `store` for somebody who may open `form` and is not the computer's own owner: each answers file it names that
+ * they can't edit is read and saved by the form's own say. What they may do there is judged by the form tools at the team
+ * tier, as for anybody in the cloud who can't open the file: every fault in it has one answer.
+ */
+export async function answersFor(mac, store, overrides, form) {
+  const text = (await (await store.get(form.path))?.text()) ?? "";
+  overrides.set(form.path, "team");
+  const closed = new Set();
+  for (const { config } of parseFormBlocks(text)) {
+    const path = config === undefined ? null : normalizePath(config.responses);
+    if (path === null || path === form.path || isCsvResponses(config)) continue;
+    const editable = (await mac.find(path))?.editable === true;
+    overrides.set(path, editable ? "team" : CLOSED);
+    if (!editable) closed.add(path);
+  }
+  const { get, put } = store;
+  const kept = async (command) => {
+    try {
+      return await mac.answers({ form: form.id, ...command });
+    } catch (error) {
+      if (["not_found", "conflict"].includes(error?.code)) return null;
+      store.failure ??= error;
+      throw error;
+    }
+  };
+  store.get = async (key) => {
+    if (!closed.has(key)) return await get(key);
+    const held = await kept({ op: "answers_read", path: key });
+    return held === null ? null : { etag: `${held.id}-${held.version}`, text: async () => held.markdown };
+  };
+  store.put = async (key, value, options = {}) => {
+    if (!closed.has(key)) return await put(key, value, options);
+    const expected = Number(/-(\d+)$/.exec(options.onlyIf?.etagMatches ?? "")?.[1]);
+    const saved = await kept({ op: "answers_save", path: key, expected, markdown: value });
+    if (saved === null) return null;
+    store.landed = { path: key, etag: `${saved.id}-${saved.version}` };
+    return { etag: store.landed.etag };
+  };
+}
 
 /** Why a note with this text is not saved, or null. */
 export function formProblem(markdown) {
@@ -55,7 +99,7 @@ export async function formLines(store, rules, overrides, markdown, path) {
     }
     try {
       const { created, occupied } = await ensureFormResponseFiles(store, "private", rules, overrides, [block], path);
-      for (const made of created) lines.push(`response file created: ${made} (${overrideFor(overrides, made)}). Only people who can edit it can answer the form.`);
+      for (const made of created) lines.push(`response file created: ${made} (${overrideFor(overrides, made)}). Anybody who can read the form can answer it, once the computer that keeps it has the newest Context app.`);
       occupied.forEach(not);
       // Neither made nor there to be read: the name is taken, by something this person may not open or since a moment ago.
       if (created.length + occupied.length === 0 && await store.head(normalizePath(config.responses)) === null) {
