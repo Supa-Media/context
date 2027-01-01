@@ -22,7 +22,7 @@ const said = (text: string, language: string, probability?: number) => ({
 });
 const silence = { text: "", segments: [], transcription_info: { language: "en", language_probability: 1, duration: 2 } };
 
-/** An engine that answers each call in turn. */
+/** An engine that answers each call in turn. A function answers from when it is asked. */
 async function hear(answers: unknown[], body: Record<string, unknown> = {}) {
   const calls: { model: string; input: Record<string, unknown> }[] = [];
   const binding = {
@@ -30,7 +30,7 @@ async function hear(answers: unknown[], body: Record<string, unknown> = {}) {
       calls.push({ model, input });
       const answer = answers[calls.length - 1];
       if (answer instanceof Error) throw answer;
-      return answer;
+      return typeof answer === "function" ? answer() : answer;
     },
   };
   const response = await handleRequest(
@@ -77,7 +77,7 @@ describe("a second hearing that would cost words", () => {
   async function letTimePass<T>(work: Promise<T>): Promise<T> {
     let done = false;
     void work.finally(() => (done = true)).catch(() => {});
-    for (let second = 0; second < 45 && !done; second += 1) {
+    while (!done) {
       await new Promise((resolve) => setImmediate(resolve));
       await vi.advanceTimersByTimeAsync(1_000);
     }
@@ -92,7 +92,7 @@ describe("a second hearing that would cost words", () => {
 
   it("is not asked for when the first one took most of the app's wait", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const slow = new Promise((resolve) => setTimeout(() => resolve(unsure), 30_000));
+    const slow = () => new Promise((resolve) => setTimeout(() => resolve(unsure), 30_000));
     const pending = letTimePass(hear([slow], ENGLISH));
     expect((await pending).calls).toHaveLength(1);
   });
