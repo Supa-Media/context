@@ -197,6 +197,17 @@ describe("website-first address resolution", () => {
     ).resolves.toEqual({ owned: false, title: null });
   });
 
+  test("a named share keeps its address from a page whose name only cleans to it, for a crawler too", async () => {
+    const f = await fixture();
+    await claimLegacyLink(f, "summer-camp");
+    await writeNote(f, "website/Summer Camp.md", "---\ntitle: Camp\n---\n\nCamp\n");
+    await publish(f);
+    const at = { handle: "atlas", routePath: "/summer-camp" };
+    await expect(f.t.action(api.functions.websites.resolveAddress, at)).resolves.toMatchObject({ kind: "legacy_short_link" });
+    await expect(f.t.action(api.functions.websites.resolvePage, at)).resolves.toMatchObject({ kind: "unavailable" });
+    await expect(f.t.action(api.functions.websites.resolveAddress, { ...at, routePath: "/Summer Camp" })).resolves.toMatchObject({ kind: "page", title: "Camp" });
+  });
+
   test("draft, broken, and stale website claims do not fall through to a named share", async () => {
     const f = await fixture();
     await claimLegacyLink(f, "intake");

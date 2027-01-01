@@ -19,11 +19,13 @@ import {
   type WebsiteRouteAudience,
 } from "@context/shared";
 import { internal } from "../../../_generated/api";
-import type { Id } from "../../../_generated/dataModel";
+import type { Doc, Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { findName } from "../nameClaims";
 import { isEncryptedNote } from "../noteEncryption";
+import { shortLinkTokenHandler } from "../shares/shortLinks";
 import { hasWorkspaceMembership } from "../shares/standing";
+import { shortLinkSlugFrom } from "../shareSlug";
 import { websiteTextRestricts } from "./changes";
 import {
   rewriteWebsiteLinks,
@@ -147,6 +149,18 @@ function compareNavigation(
   return left.nav - right.nav || left.routePath.localeCompare(right.routePath);
 }
 
+/**
+ * context.lc writes `/Summer Camp` as `/summer-camp` before anything looks it up (`cleanUrls.cjs`), so a page opens at that
+ * address too, when nothing is published there itself. Two pages that clean to one address open at neither, and a named
+ * share keeps its address (`addresses.ts` opens it there, so its card and its visits are the share's).
+ */
+async function pagesCleaningTo(ctx: QueryCtx, indexed: Doc<"websiteRouteIndex">[], handle: string, routePath: string) {
+  const clean = normalizeNotePath(routePath);
+  const pages = clean === null ? [] : indexed.filter((row) => row.status === "live" && row.routePath !== null && normalizeNotePath(row.routePath) === clean);
+  const slug = pages.length === 0 || routePath.slice(1).includes("/") ? null : shortLinkSlugFrom(routePath.slice(1));
+  return slug !== null && (await shortLinkTokenHandler(ctx, { handle, slug })) !== null ? [] : pages;
+}
+
 /** Database-only half: every refusal is decided before a bucket credential opens. */
 export async function websiteResolutionPlanHandler(
   ctx: QueryCtx,
@@ -228,10 +242,7 @@ export async function websiteResolutionPlanHandler(
   let claimants = claimantsOf(routePath);
   const alias = websiteFileAddressAlias(routePath);
   if (claimants.length === 0 && alias !== null) claimants = claimantsOf(alias);
-  // context.lc writes `/Capturing Sunday` as `/capturing-sunday` before anything looks it up (`cleanUrls.cjs`), so a page opens
-  // at that address too, when nothing is published there itself. Two pages that clean to one address open at neither.
-  const clean = claimants.length === 0 ? normalizeNotePath(routePath) : null;
-  if (clean !== null) claimants = indexed.filter((row) => row.status === "live" && row.routePath !== null && normalizeNotePath(row.routePath) === clean);
+  if (claimants.length === 0) claimants = await pagesCleaningTo(ctx, indexed, handle, routePath);
   const matches = claimants.filter((row) => row.status === "live");
   // A page nobody has published yet is not on the site, however complete
   // its file is: edits wait for Publish.
