@@ -30,10 +30,10 @@
     "at": "2027-01-01T12:38:41.979Z"
   },
   "wide-check": {
-    "state": "parked",
-    "tries": 3,
-    "failed": "node scripts/precheck-tests.mjs --suite gateway --base $START",
-    "at": "2027-01-01T12:59:10.762Z",
-    "why": "Gateway checks exceeded the write validation time limit and the Areas routine limits, which also failed on the starting commit for Areas."
+    "state": "open",
+    "tries": 0,
+    "again": "The Areas routine cost failure reproduced on the unchanged start during the clock-sensitive window.",
+    "parkedFor": "Gateway checks exceeded the write validation time limit and the Areas routine limits, which also failed on the starting commit for Areas.",
+    "at": "2027-01-01T13:19:01.259Z"
   }
 }
