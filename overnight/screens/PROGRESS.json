@@ -13,5 +13,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T14:16:26.962Z"
+  },
+  "mail-doors": {
+    "state": "open",
+    "tries": 1,
+    "failed": "node scripts/precheck-tests.mjs --suite mobile --base $START",
+    "at": "2027-01-01T15:10:56.777Z"
   }
 }
