@@ -6,9 +6,9 @@
 import { AreasView, type AreasViewProps } from "./areas/AreasView";
 import { BotsFolder, type BotsFolderProps } from "./bots/BotsFolder";
 import type { AreaParts } from "./areas/areaParts";
-import { DelegateBar } from "../../organization/folder/DelegateBar";
-import { PanelOwnerRows, PanelRules } from "../../organization/folder/PanelSeatFields";
-import { SeatDialog } from "../../organization/folder/SeatDialog";
+import { DelegateBar } from "../../appDoors/organization/folder";
+import { PanelOwnerRows, PanelRules } from "../../appDoors/organization/folder";
+import { SeatDialog } from "../../appDoors/organization/folder";
 
 const PARTS: AreaParts = { Owner: PanelOwnerRows, Rules: PanelRules, SeatEditor: SeatDialog };
 

@@ -23,7 +23,7 @@
  * `setProperty` reads, changes one line and writes against the version read.
  */
 
-import type { SeatIO } from "../../organization/folder/DelegateBar";
+import type { SeatIO } from "../../appDoors/organization/folder";
 import type { BotsOnTex } from "./bots/TexFirst";
 import type { BotRunIO } from "./bots/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
