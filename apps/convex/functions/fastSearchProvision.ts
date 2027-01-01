@@ -1,5 +1,6 @@
 /**
- * Deleting one workspace's old search database (D1), a copy of its notes that nothing fills or searches any more.
+ * Deleting one workspace's old search database (D1), a copy of its notes that nothing fills or searches any more, and
+ * before that carrying out the one thing only it holds: the replay's oldest lines.
  *
  * An `internalAction` reached only by a schedule edge ("scheduling is not calling",
  * `docs/decisions/storage-and-credentials.md`), so nothing that starts a release is a path to the credential it opens.
@@ -9,7 +10,10 @@
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
+import { oldDatabaseOf } from "./lib/fastSearch";
+import { consoleHistoryCopy } from "./lib/searchStoreWipe";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET, deleteDatabase, type D1Config } from "./lib/d1";
 
 /**
@@ -41,6 +45,26 @@ async function configFor(ctx: ActionCtx): Promise<D1Config | null> {
   return { accountId, apiToken };
 }
 
+/** Door calls one run makes, each about 15 seconds of copying. The next hourly sweep carries on. */
+const COPY_CALLS = 20;
+
+/** One workspace's old replay lines carried into its own tables (`apps/mcp/src/history/fromOldDatabase.js`), and kept as done. */
+async function copyHistory(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<void> {
+  const databaseId = oldDatabaseOf(await ctx.runQuery(internal.functions.fastSearch.bindingForWorkspace, { workspaceId }));
+  const config = databaseId === null ? null : await configFor(ctx);
+  const copy = config === null ? null : consoleHistoryCopy(ctx, workspaceId, { databaseId: databaseId!, ...config });
+  if (copy === null) return;
+  try {
+    for (let calls = 0; calls < COPY_CALLS; calls += 1) {
+      if (!(await copy())) continue;
+      await ctx.runMutation(internal.functions.fastSearch.forgetIndex, { workspaceId, historyCopied: true });
+      return;
+    }
+  } catch {
+    console.warn(JSON.stringify({ event: "old_history_copy_failed", workspaceId }));
+  }
+}
+
 /**
  * Delete a released workspace's database, then forget the row.
  *
@@ -53,8 +77,12 @@ async function configFor(ctx: ActionCtx): Promise<D1Config | null> {
  * says which database is left to delete.
  */
 export const releaseIndex = internalAction({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), history: v.optional(v.literal(true)) },
   handler: async (ctx, args): Promise<{ released: boolean }> => {
+    if (args.history === true) {
+      await copyHistory(ctx, args.workspaceId);
+      return { released: false };
+    }
     const binding = await ctx.runQuery(
       internal.functions.fastSearch.bindingForWorkspace,
       { workspaceId: args.workspaceId },

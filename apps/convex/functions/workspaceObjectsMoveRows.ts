@@ -9,6 +9,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { bindingIsManaged } from "./lib/billing/plan";
+import { historyWaits } from "./lib/fastSearchFns/internal";
 import { missedFirstTexts } from "./lib/scaffold/missedTexts";
 
 type Storage = "none" | "own" | "managed";
@@ -159,10 +160,11 @@ export async function moveCandidates(db: DatabaseReader, now: number): Promise<I
   return [...ids, ...textsOnly, ...people];
 }
 
+/** `history`: instead, the workspaces whose old replay lines are still to be carried over (`historyWaits`). */
 export const toMove = internalQuery({
-  args: { now: v.number() },
+  args: { now: v.number(), history: v.optional(v.literal(true)) },
   returns: v.array(v.id("workspaces")),
-  handler: (ctx, { now }) => moveCandidates(ctx.db, now),
+  handler: (ctx, { now, history }) => (history === true ? historyWaits(ctx.db) : moveCandidates(ctx.db, now)),
 });
 
 const homeCounts = () => ({ bucket: 0, dual: 0, object: 0 });
@@ -184,6 +186,8 @@ export const census = internalQuery({
       notMoved: 0,
       /** With storage, and its first notes' texts not looked for yet (`lib/scaffold/missedTexts.ts`). */
       firstTextsLeft: 0,
+      /** Old replay lines still only in the old search database (`lib/fastSearchFns/internal.ts` `historyWaits`). */
+      historyLeft: (await historyWaits(ctx.db)).length,
       next: {} as Record<string, number>,
       lastNote: {} as Record<string, number>,
       notes: homeCounts(),
@@ -192,12 +196,6 @@ export const census = internalQuery({
       texting: { convex: 0, object: 0 },
       /** Own-storage workspaces by notes home, also counted in `notes`: they move like managed ones since 2026-11-22. */
       ownNotes: homeCounts(),
-      /**
-       * Workspaces by how many live folders do the `tex` job: two or more is a state the job rules never leave, in which
-       * the workspace object asks the control plane where a new Tex note goes (`apps/mcp/src/workspaceStore/
-       * lookupMiss.js` `texFolderOf`). Counts only.
-       */
-      texFolders: { none: 0, one: 0, many: 0 },
       /** Members of somebody's workspace by whether they have one of their own, whose object answers who they are. */
       people: { withOwn: 0, withoutOwn: 0 },
     };
@@ -209,13 +207,6 @@ export const census = internalQuery({
       counts.workspaces += 1;
       if (facts.personal) personal.add(workspace._id);
       counts.storage[facts.storage] += 1;
-      const tex = (
-        await ctx.db
-          .query("nodes")
-          .withIndex("by_workspace_role", (q) => q.eq("workspaceId", workspace._id).eq("role", "tex"))
-          .take(8)
-      ).filter((row) => row.goneAt === undefined && row.kind === "folder").length;
-      counts.texFolders[tex === 0 ? "none" : tex === 1 ? "one" : "many"] += 1;
       if (facts.storage === "own") counts.ownNotes[facts.notes] += 1;
       if (facts.storage === "none") continue;
       counts.notes[facts.notes] += 1;

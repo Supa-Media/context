@@ -11,9 +11,11 @@
  * wipe runs even while the search split is off, because deleted text must never stay behind.
  */
 
+import { copyOldHistory } from "./history/fromOldDatabase.js";
 import { createControlPlane } from "./controlPlane.js";
 import { json } from "./http/responses.js";
 import { carriesGatewaySecret } from "./moves/mover.js";
+import { readSearchIndexBinding } from "./search/d1/client.js";
 import { searchStoreStub } from "./searchStore.js";
 import { workspaceTablesClient } from "./workspaceTables.js";
 
@@ -21,6 +23,14 @@ export const SEARCH_STORE_WIPE_PATH = "/internal/search-store/wipe";
 
 /** Empties the Messages backup's index alone, once an owner deleted the backup (`functions/messagesExport.ts`). */
 export const TEXTS_ERASE_PATH = "/internal/search-store/texts-erase";
+
+/**
+ * Carries the replay's old lines out of one workspace's old search database (`history/fromOldDatabase.js`), for a
+ * workspace nobody uses as much as any other (`apps/convex/functions/fastSearchProvision.ts`). Goes when they are all done.
+ */
+export const HISTORY_COPY_PATH = "/internal/search-store/history-copy";
+/** How long one call carries lines before it answers that there are more. */
+const COPY_MS = 15_000;
 
 /**
  * The workspace a control plane call names: both proofs hold, or the answer that refuses it.
@@ -85,5 +95,21 @@ export async function handleTextsErase(request, env, { controlPlane = null } = {
     return empty === true ? json({ ok: true, wiped: true, empty: true }) : json({ ok: false, empty: false }, 502);
   } catch {
     return json({ ok: false, empty: false }, 502);
+  }
+}
+
+/** `HISTORY_COPY_PATH`, under the same two proofs: `{done}`, or an error for the control plane to ask again later. */
+export async function handleHistoryCopy(request, env, { controlPlane = null, now = Date.now } = {}) {
+  const { workspaceId, refused } = await provenWorkspace(request, env, controlPlane);
+  if (refused) return refused;
+  const searchIndex = readSearchIndexBinding(await request.json().catch(() => null));
+  if (searchIndex === null) return json({ error: "bad_request" }, 400);
+  const tables = workspaceTablesClient(env, workspaceId);
+  if (tables === null) return json({ ok: false }, 503);
+  const until = now() + COPY_MS;
+  try {
+    return json({ ok: true, done: await copyOldHistory({ searchIndex }, tables, { budget: { take: () => now() < until } }) });
+  } catch {
+    return json({ ok: false }, 502);
   }
 }

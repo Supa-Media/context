@@ -35,6 +35,15 @@ export function fastSearchActive(
 }
 
 /**
+ * The old database's id while it may hold lines nothing else does, whatever its row's status: one that failed or never
+ * finished still has what it took. `null` for a released one, and for one from before they were ours.
+ */
+export function oldDatabaseOf(binding: Doc<"searchIndexes"> | null): string | null {
+  if (!fastSearchOptedIn(binding) || binding!.status === "releasing" || binding!.status === "off") return null;
+  return binding!.databaseId || null;
+}
+
+/**
  * Whether the gateway is told about this workspace's database. `null` is every reason not to (never turned on, turned
  * off, still being made, failed, no database id), and the caller cannot tell them apart: the answer decides whether a
  * D1 credential leaves this deployment.

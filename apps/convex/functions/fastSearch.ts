@@ -67,8 +67,11 @@ export const projectionTargetForWorkspace = internalQuery({
   handler: (ctx, args) => projectionTargetForWorkspaceHandler(ctx, args),
 });
 
-/** The release finished: the remote database is gone, so the row goes too. */
+/**
+ * The release finished: the remote database is gone, so the row goes too. `historyCopied`: nothing is released, the
+ * database's old replay lines are all in the workspace's own tables.
+ */
 export const forgetIndex = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), historyCopied: v.optional(v.literal(true)) },
   handler: (ctx, args) => forgetIndexHandler(ctx, args),
 });

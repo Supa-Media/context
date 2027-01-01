@@ -6,7 +6,8 @@
  * mirrored lines are therefore carried over as they are, with the time they begin (`activityFrom`), so the audit trail
  * is read again only from before it, exactly as it was. Nothing is written to the old database.
  *
- * It runs behind a change's response and before a replay's backfill, a page at a time, each page kept with its place.
+ * It runs behind a change's response, before a replay's backfill, and once from the control plane for a workspace
+ * nobody uses (`searchStoreDoor.js` `handleHistoryCopy`), a page at a time, each page kept with its place.
  * `history_copied` ends it for good. This file goes when the old databases do.
  */
 
@@ -52,7 +53,10 @@ export async function copyOldHistory(store, client, { budget = { take: () => tru
   const oldTime = (key) => Number(said.find((row) => row.key === key)?.value ?? NaN);
   const began = oldTime(HISTORY_STATE.activityFrom);
   if (!Number.isFinite(began)) return await finish([]);
-  const mirrored = await mirroredFrom(client, state, oldTime(HISTORY_STATE.mirrorFrom));
+  const oldMirror = oldTime(HISTORY_STATE.mirrorFrom);
+  const mirrored = await mirroredFrom(client, state, oldMirror);
+  // Carried before the file was ever mirrored here (`searchStoreDoor.js`): its first mirror then replaces the old one's span.
+  const span = state.mirrorFrom === null && Number.isFinite(oldMirror) ? setStateStatements({ [HISTORY_STATE.mirrorFrom]: oldMirror }) : [];
 
   let after = state.copyAfter ?? "activity:";
   for (let size = PAGE; ; ) {
@@ -74,6 +78,7 @@ export async function copyOldHistory(store, client, { budget = { take: () => tru
         { sql: "DELETE FROM history_events WHERE source = 'audit' AND at >= ?1", params: [began] },
         lowerStatement(HISTORY_STATE.activityFrom, began),
         { sql: "UPDATE index_state SET value = min(value, ?2) WHERE key = ?1", params: [HISTORY_STATE.auditBelow, auditBoundary(began)] },
+        ...span,
       ]);
     }
     after = rows.at(-1).id;
