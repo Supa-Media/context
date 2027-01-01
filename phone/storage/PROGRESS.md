@@ -10,9 +10,11 @@ All five open steps passed on the first proof. Nothing is parked.
 
 ## Review and checks
 
-Review caught a mislabeled titles write, a removal that affects two files, and migration risks around restarts, failed clears and session changes. We corrected those and timed the optional native module lookup. The SQLite review found no further faults.
+Review caught a mislabeled titles write, a removal that affects two files, and migration risks around restarts, failed clears and session changes. We corrected those and timed the optional native module lookup.
 
-The app typecheck passed. The final proof passed 18 targeted tests, 232 mirror tests and 609 broader tests, with some overlap. Earlier proofs covered stall timing, interruption during migration and a real SQLite file checked for leftover words after sign-out.
+The lead's integration review found three more cases. Files now keep pending pictures and their upload index. A reset marker survives file fallback and sign-out, so SQLite must clear before reuse. Multi-batch syncs publish completeness with their final rows. Damaged lists keep readable entries and replace rejected rows on repair.
+
+The app typecheck and tests passed in the initial run. Earlier proofs covered stall timing, interruption during migration and a real SQLite file checked for leftover words after sign-out.
 
 ## Still unverified
 
