@@ -255,22 +255,6 @@ describe("through a real mutation", () => {
 });
 
 describe("the push", () => {
-  test("a partial sharing refresh retains only that table until the next complete round", async () => {
-    const { t, guestPersonal: workspaceId } = await world();
-    await setHomes(t, workspaceId, { personAccess: "object" });
-    const id = await t.run((ctx) => ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach", "sharedToMe"], at: 1 }));
-    expect(await t.mutation(internal.functions.accessObjectPush.ack, { workspaceId, entryIds: [id], now: 2, retryShared: true })).toBe(false);
-    expect(await outbox(t)).toEqual([{ workspaceId, tables: ["sharedToMe"] }]);
-    const retry = await t.run((ctx) => ctx.db.query("accessObjectOutbox").unique());
-    expect(retry?.sharedRetry).toBe("waiting");
-    await t.mutation(internal.functions.accessObjectPush.ack, { workspaceId, entryIds: [retry!._id], now: 3, retryShared: true });
-    expect(await t.query(internal.functions.accessObjectPush.stale, { before: 100 })).toEqual([]);
-    const door = fakeDoor();
-    expect(await t.action(async (ctx) => await drainOnce(ctx, workspaceId, door.open))).toBe("done");
-    expect(door.writes.map(({ table }) => table)).toEqual(["sharedToMe"]);
-    expect(await outbox(t)).toEqual([]);
-  });
-
   test("sends each named table whole, then empties the outbox; a failed round keeps its entries", async () => {
     const { t, shared, guest } = await world();
     await setHomes(t, shared, { access: "dual" });

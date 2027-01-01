@@ -11,6 +11,7 @@ import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
 import { readerMirror } from "../../functions/lib/nodes/readerRules";
 import { copyStale } from "../../functions/lib/nodes/treeCopyStop";
 import { listFolderFromNodes, treeServesNow } from "./listingRows.helpers";
+import { authorizeGrant, visibleGrantedPaths } from "./outsider.helpers";
 import { TAKEN_PATHS, treeTaken } from "./treeTaken.helpers";
 
 /** Rows one `listLive` call returns at most. */
@@ -161,4 +162,17 @@ export const ownerOf = internalQuery({
   returns: v.union(v.null(), v.id("users")),
   handler: async (ctx, { workspaceId }) =>
     (await ctx.db.query("workspaceMembers").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect()).find((member) => member.role === "owner")?.userId ?? null,
+});
+
+/** The grant an outsider holds on what the locator names, and, for a folder, the paths under it that open to them. */
+export const grant = internalQuery({
+  args: { userId: v.id("users"), workspaceId: v.id("workspaces"), noteId: v.optional(v.string()), path: v.optional(v.string()) },
+  returns: v.union(v.null(), v.object({ path: v.string(), kind: v.union(v.literal("file"), v.literal("folder")), names: v.array(v.string()), canEdit: v.boolean(), visible: v.array(v.string()) })),
+  handler: async (ctx, args) => {
+    const found = await authorizeGrant(ctx, args);
+    if (found === null) return null;
+    const under: string[] = [];
+    if (found.kind === "folder") await (await nodePaths(ctx.db, args.workspaceId)).walk(found.path, undefined, (doc) => void under.push(doc.path));
+    return { ...found, visible: await visibleGrantedPaths(ctx, { userId: args.userId, workspaceId: args.workspaceId, paths: under }) };
+  },
 });

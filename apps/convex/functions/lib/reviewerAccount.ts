@@ -86,7 +86,7 @@ async function emailOf(ctx: QueryCtx, userId: Id<"users">): Promise<string | und
  * held to their own workspace: they
  * never join another workspace by invitation or email domain
  * (`invitations/join.ts`, `workspaceDomains.ts`), read nothing through a grant
- * or a share in a workspace they are not members of (`grants/outsider.ts`,
+ * or a share in a workspace they are not members of (`grants/fromObject.ts`,
  * `shares/standing.ts`), and keep the one address that names them
  * (`signInEmails.ts`). A row naming one grants nothing rather than erroring,
  * the same answer as for a stranger.

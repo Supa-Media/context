@@ -4,7 +4,7 @@
  *
  * Once they are no longer a member they are an outsider, and an account grant
  * left behind would be a read the owner never meant to keep: the outsider path
- * (`functions/lib/grants/outsider.ts`) would honour it. So `removeMember` and
+ * (`functions/lib/grants/fromObject.ts`) would honour it. So `removeMember` and
  * `leaveWorkspace` delete the person's `granteeKind: "user"` rows in that
  * workspace, and write one `access.list` audit row for the change, as every other
  * change to an access list does.

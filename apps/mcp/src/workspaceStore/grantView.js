@@ -1,14 +1,13 @@
 /**
- * An outsider's grant, judged by the workspace object that holds it (`ws.grants.view`): the object-side answer to
- * the control plane's `authorizeGrant` (`apps/convex/functions/lib/grants/outsider.ts`), so a grant the owner took
- * back here is refused at once, whatever Convex's copy of the rows still says.
+ * An outsider's grant, judged by the workspace object that holds it (`ws.grants.view`), so a grant the owner took
+ * back here is refused at once. Nothing else judges one.
  *
  * `{userId, emails, blocked?, noteId | path, list?}` → `{served: false}`, `{served: true, view: null}` or
  * `{served: true, view: {path, kind, noteId, names, mayEdit, entries?, more?}}`.
  *
  * - `served: false`: not this object's to judge. The notes or the access do not live here yet (home `object` for
  *   both), no access set or guest rules are held, or a mark is still open (`marks.js`): a narrowing Convex took may
- *   not have landed. The control plane then judges, as before. Also for a
+ *   not have landed. The control plane refuses then. Also for a
  *   reader who has blocked somebody (`blocked` names anyone) while the held set does not say who wrote each grant
  *   (`granters`, `accessRows.js`): the block rule below cannot be applied from rows that do not name their writers.
  * - `view: null`: every refusal, alike. A path that is not there, a trashed row, a note held back, a reader with no
@@ -20,8 +19,7 @@
  * The reader is who the control plane says (`grantReader.readerOf`, asked by `lib/grants/fromObject.ts` for the
  * signed-in caller): their user id and their confirmed addresses. Nothing a client sends names them.
  *
- * **A block takes the blocked person's grants away from the blocker** (`apps/convex/functions/lib/grants/outsider.ts`
- * `blockedGrantNames`, the same rule): `blocked` is every account the reader has blocked, from the control plane. A row
+ * **A block takes the blocked person's grants away from the blocker**: `blocked` is every account the reader has blocked, from the control plane. A row
  * whose every grant naming the reader (by account or by a confirmed address) was written by one of them gives up its
  * view and edit names; a row anyone else also named them on stays, and a grant that records no writer is kept.
  *

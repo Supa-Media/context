@@ -1,10 +1,8 @@
 /**
  * An outsider reads what was granted to them, through the share read path.
  *
- * The decision is `authorizeGrant` in `lib/grants/outsider.ts`, or, for a workspace on its object, the
- * object's own (`resolveGrant` in `lib/grants/fromObject.ts`): the caller is
- * an account that is not a member, the node is live, and `canSee` at `team`
- * scope with the caller's names opens it. This file is the reading half. It
+ * The decision is the workspace object's (`resolveGrant` in `lib/grants/fromObject.ts`): the caller is
+ * an account that is not a member, the note is live, and a list there names them. This file is the reading half. It
  * reuses `readThroughShare` (`./readPath.ts`) in its one-path mode, so the note
  * comes through the same credential barrier and the same comment stripping as a
  * share does, and never a second one.
@@ -24,7 +22,7 @@
  * governing row is `edit` (`guestCanEdit`). It is a body write over a version
  * they read, and nothing else: an `expectedEtag` is required (no etag would be a
  * create), a form block is refused (its responses are a creation), and the path
- * written is the one `authorizeGrant` resolved, never the one the caller typed.
+ * written is the one `resolveGrant` resolved, never the one the caller typed.
  * It goes through `runFileOperation` at `team` scope with the outsider's names,
  * the same barrier a member's edit grant writes through. A conflict is passed
  * through as the editor's own `CONFLICT`: the caller can already read the note,
@@ -48,7 +46,6 @@ import { parseFormBlocks } from "../../../../mcp/src/forms.js";
 import { personalNameFor } from "../filesFns/access";
 import { PERSONAL_HISTORY_FILE, takesOwnVisibility } from "../filesFns/visibility";
 import type { OperationResult } from "../filesFns/operationTypes";
-import { authorizeGrant, visibleGrantedPaths } from "../grants/outsider";
 import { resolveGrant } from "../grants/fromObject";
 import { grantFormRefused, notAuthenticated, shareUnavailable } from "./errors";
 import { readThroughShare } from "./readPath";
@@ -96,29 +93,8 @@ export const listGrantedFolderReturns = v.object({
   ),
 });
 
-export const authorizeGrantReadArgs = {
-  userId: v.id("users"),
-  ...locatorArgs,
-};
-export const authorizeGrantReadReturns = v.union(
-  v.null(),
-  v.object({
-    path: v.string(),
-    kind: v.union(v.literal("file"), v.literal("folder")),
-    names: v.array(v.string()),
-    canEdit: v.boolean(),
-  }),
-);
-
 export const grantWriterArgs = { userId: v.id("users") };
 export const grantWriterReturns = v.union(v.string(), v.null());
-
-export const visibleGrantedPathsArgs = {
-  userId: v.id("users"),
-  workspaceId: v.id("workspaces"),
-  paths: v.array(v.string()),
-};
-export const visibleGrantedPathsReturns = v.array(v.string());
 
 /** The signed-in caller, or the sign-in refusal. Identical whatever they asked for. */
 async function signedInUser(ctx: ActionCtx): Promise<Id<"users">> {
@@ -127,23 +103,9 @@ async function signedInUser(ctx: ActionCtx): Promise<Id<"users">> {
   return userId;
 }
 
-export async function authorizeGrantReadHandler(
-  ctx: QueryCtx,
-  args: ObjectType<typeof authorizeGrantReadArgs>,
-): Promise<Infer<typeof authorizeGrantReadReturns>> {
-  return await authorizeGrant(ctx, args);
-}
-
 /** The name a history entry is signed with for this writer: their personal workspace's handle. */
 export async function grantWriterHandler(ctx: QueryCtx, args: ObjectType<typeof grantWriterArgs>): Promise<string | null> {
   return await personalNameFor(ctx, args.userId);
-}
-
-export async function visibleGrantedPathsHandler(
-  ctx: QueryCtx,
-  args: ObjectType<typeof visibleGrantedPathsArgs>,
-): Promise<string[]> {
-  return await visibleGrantedPaths(ctx, args);
 }
 
 /** Read one granted note, or a granted Tex history file. A folder, or any other file that is not markdown, is refused. */
@@ -160,7 +122,7 @@ export async function readGrantedNoteHandler(
   // The history file is the chat's ledger as JSON, read only: never written through a grant, and nothing in it is a
   // Markdown comment to strip.
   const history = grant.path === PERSONAL_HISTORY_FILE;
-  // Scope `team` with the caller's names: the one path `authorizeGrant` has just decided, and no other.
+  // Scope `team` with the caller's names: the one path `resolveGrant` has just decided, and no other.
   const note = await readThroughShare(ctx, args.workspaceId, grant.path, userId, false, "team", grant.names, {
     keepComments: grant.canEdit || history,
   });
@@ -247,16 +209,6 @@ export async function listGrantedFolderHandler(
     name: entry.name,
     kind: entry.kind === "folder" ? ("folder" as const) : ("file" as const),
   }));
-  // Where the object judged the grant, its own list of what the reader may see inside (`ws.grants.view` with
-  // `list`); otherwise Convex's guest rendering, as before. Either can only narrow the engine's listing.
-  const open =
-    grant.visible ??
-    new Set(
-      await ctx.runQuery(internal.functions.shares.visibleGrantedPaths, {
-        userId,
-        workspaceId: args.workspaceId,
-        paths: entries.map((entry) => entry.path),
-      }),
-    );
-  return { path: grant.path, entries: entries.filter((entry) => open.has(entry.path)) };
+  // The object's own list of what the reader may see inside. It can only narrow the engine's listing.
+  return { path: grant.path, entries: entries.filter((entry) => grant.visible.has(entry.path)) };
 }

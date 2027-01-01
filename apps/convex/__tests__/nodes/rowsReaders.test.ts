@@ -22,7 +22,6 @@ import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { readerMirror } from "../../functions/lib/nodes/readerRules";
-import { shareableRules } from "../../functions/lib/shares/inboxTitle";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
 import { loadPrivacyState } from "../../functions/lib/fileOps/privacyState";
 import { PRE_PARSED_RULES } from "../../../mcp/src/privacy/engine.js";
@@ -187,15 +186,6 @@ describe("the remaining readers: facts and inbox titles", () => {
     const visible = await visibleSiteNotes({ runQuery: f.t.query } as unknown as ActionCtx, f.ws, ["1-projects/plan.md", "2-areas/mine.md"], { scope: "team", names: new Set() });
     expect(JSON.stringify(visible)).not.toContain("1-projects/plan.md");
     expect(JSON.stringify(visible)).toContain("2-areas/mine.md");
-  });
-
-  test("a shared note's title is judged by the rows' rules, which hold the row-private note back", async () => {
-    const f = await rowsWithPlanPrivate();
-    const held = await f.t.run(async (ctx) => {
-      const rules = await shareableRules(ctx, f.ws);
-      return rules === null ? null : [...rules.overrides.entries()];
-    });
-    expect(held).toContainEqual(["1-projects/plan.md", "private"]);
   });
 });
 

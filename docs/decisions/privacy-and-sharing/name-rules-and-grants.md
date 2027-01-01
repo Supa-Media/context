@@ -463,8 +463,8 @@ asked), so this slice leaves it and says so.
 nothing else with it. It is the member rule (`memberWrite.ts`, above) on the
 outsider's own view of the rows.
 
-- **Decided by the governing row, under the guest rendering.** `guestCanEdit`
-  (`lib/grants/outsider.ts`) asks that the path open to the outsider
+- **Decided by the governing row, under the guest rendering.** The workspace's
+  object (`workspaceStore/grantView.js`, `mayEdit`) asks that the path open to the outsider
   (`guestCanSee`), that it be canonical, and that the row `governingRowOf`
   finds for it names them with `edit`. A note's own list replaces its folder's,
   so a folder edit grant does not reach a note whose list gives them view. A
@@ -472,7 +472,7 @@ outsider's own view of the rows.
 - **A body write over a version they read.** `expectedEtag` is required (a
   write with none would create a note), a form block is refused with
   `GRANT_FORM_REFUSED` (its responses are a creation), and the path written is
-  the one `authorizeGrant` resolved, never the one typed. It goes through
+  the one the object resolved, never the one typed. It goes through
   `runFileOperation` at `team` scope with the outsider's names, the barrier a
   member's edit grant writes through. A conflict passes through as the editor's
   `CONFLICT`; every other refusal is `SHARE_UNAVAILABLE`. The save is audited in

@@ -1,5 +1,5 @@
 /**
- * Shared setup for the outsider read path (`functions/lib/grants/outsider.ts`,
+ * Shared setup for the outsider read path (`functions/lib/grants/fromObject.ts`,
  * `functions/lib/shares/grantedRead.ts`).
  *
  * An outsider is an account that is **not** a member of the workspace and holds

@@ -1,26 +1,19 @@
 /**
  * Report and block on a note shared with you by name (a grant), from @shared.
  *
- *  1. **A grant is reported by its workspace and note id**, resolved through
- *     `outsiderGrantsFor`, the same re-derivation @shared lists it with. The
- *     report carries ids only: never the path, the title or the body.
- *  2. **A report is never an oracle.** A grant the caller does not hold, a
- *     note id from another workspace and a made-up id all get the same receipt;
- *     only the team learns whether it resolved.
- *  3. **Blocking the person who granted it takes their grant away from the
- *     blocker**: the row leaves @shared and refuses to open, with the one
- *     refusal every other closed grant gets. A grant someone else also wrote
- *     keeps the note open. Unblocking restores it. Nothing is deleted.
+ *  1. **A grant no object vouches for is never resolved**, whatever Convex's old rows say. One it does vouch for is
+ *     `sharedTitles.test.ts`. The report carries ids only: never the path, the title or the body.
+ *  2. **A report is never an oracle.** A grant the caller holds, one they do not, a note id from another workspace and
+ *     a made-up id all get the same receipt.
+ *  3. **Blocking the person who granted it takes their grant away from the blocker**: it refuses to open, with the one
+ *     refusal every other closed grant gets. A grant someone else also wrote keeps the note open. Unblocking restores
+ *     it. Nothing is deleted. The rule here is the stand-in's (`standIn/outsider.helpers.ts`); the object's own is
+ *     `apps/mcp/test/grantView.test.mjs`.
  *
  * Sabotage (run by hand, each must fail a test here):
- *  - drop `blockedGrantNames` from `guestViewOf`: "report and block takes the
- *    granter's note out of @shared" and "and it no longer opens" fail;
- *  - keep a row if any grant on it is blocked (`&&` for `||` in the per-row
- *    fold): "a note someone else also granted stays open" fails;
- *  - resolve a grant target without `outsiderGrantsFor` (any note id in the
- *    workspace): "a note id the caller holds no grant on" fails;
- *  - drop the `copyStale` guard in `resolveReportTarget`: "a stopped copy
- *    resolves no grant to report or block" fails.
+ *  - keep a row if any grant on it is blocked (`&&` for `||` in the per-row fold): "a note someone else also granted
+ *    stays open" fails;
+ *  - answer a grant target `resolved: true`: "a grant only Convex's old rows hold" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -28,7 +21,6 @@ import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { noteIdOf, PLAN, PLAN_MARKER, readByNoteId, refusalOf, SALARIES, setListFor, world, type World } from "./outsider.helpers";
-import { putOnObject } from "../treeCopyStop.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -74,32 +66,15 @@ function reportGrant(w: World, who: Id<"users">, workspaceId: string, noteId: st
   });
 }
 
-async function grantRows(w: World, who: Id<"users">) {
-  const rows = (await asUser(w.t, who).query(api.functions.shares.listSharedWithMe, {})) as unknown as {
-    kind: string;
-    entryPath: string;
-  }[];
-  return rows.filter((row) => row.kind === "grant");
-}
-
 describe("a grant is reported by its note id", () => {
-  test("the report resolves, names the granter, and carries no path, title or body", async () => {
+  test("a grant only Convex's old rows hold is not resolved, and nobody is blocked", async () => {
     const w = await reportingWorld();
     await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
-    const noteId = await noteIdOf(w, PLAN);
-
-    await reportGrant(w, w.kola, w.ws, noteId);
-
+    await reportGrant(w, w.kola, w.ws, await noteIdOf(w, PLAN), true);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain('"resolved":"yes"');
-    expect(sent[0]).toContain(noteId);
-    expect(sent[0]).toContain(w.owner);
+    expect(sent[0]).toContain('"resolved":"no"');
     expect(sent[0]).not.toContain(PLAN);
-    expect(sent[0]).not.toContain("plan.md");
-    expect(sent[0]).not.toContain(PLAN_MARKER);
-    const rows = await w.t.run((ctx) => ctx.db.query("contentReports").collect());
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "grant", resolved: true, ids: { workspaceId: w.ws, noteId, personId: w.owner } });
+    expect(await w.t.run((ctx) => ctx.db.query("userBlocks").collect())).toEqual([]);
   });
 
   test("a note id the caller holds no grant on, one from another workspace and a made-up one get the same receipt", async () => {
@@ -123,35 +98,17 @@ describe("a grant is reported by its note id", () => {
   });
 });
 
-describe("a stopped copy resolves no grant to report or block", () => {
-  test("a stopped copy resolves no grant to report or block", async () => {
-    const w = await reportingWorld();
-    await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
-    const noteId = await noteIdOf(w, PLAN);
-    await putOnObject(w.t, w.ws);
-
-    await reportGrant(w, w.kola, w.ws, noteId, true);
-
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain('"resolved":"no"');
-    const rows = await w.t.run((ctx) => ctx.db.query("contentReports").collect());
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "grant", resolved: false });
-    expect(await w.t.run((ctx) => ctx.db.query("userBlocks").collect())).toEqual([]);
-  });
-});
+const block = (w: World, who: Id<"users">, blocked: Id<"users">) => w.t.run((ctx) => ctx.db.insert("userBlocks", { blockerId: who, blockedId: blocked, createdAt: 1 }));
 
 describe("blocking the granter takes their grant away from the blocker", () => {
-  test("report and block takes the granter's note out of @shared, and it no longer opens", async () => {
+  test("the granter's note no longer opens", async () => {
     const w = await reportingWorld();
     await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
     const noteId = await noteIdOf(w, PLAN);
-    expect(await grantRows(w, w.kola)).toHaveLength(1);
     expect(JSON.stringify(await readByNoteId(w, w.kola, noteId))).toContain(PLAN_MARKER);
 
-    await reportGrant(w, w.kola, w.ws, noteId, true);
+    await block(w, w.kola, w.owner);
 
-    expect(await grantRows(w, w.kola)).toHaveLength(0);
     const blocked = await captureError(() => readByNoteId(w, w.kola, noteId));
     const ungranted = await noteIdOf(w, SALARIES);
     const never = await captureError(() => readByNoteId(w, w.kola, ungranted));
@@ -167,12 +124,11 @@ describe("blocking the granter takes their grant away from the blocker", () => {
     const w = await reportingWorld();
     await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
     const noteId = await noteIdOf(w, PLAN);
-    await reportGrant(w, w.kola, w.ws, noteId, true);
-    expect(await grantRows(w, w.kola)).toHaveLength(0);
+    await block(w, w.kola, w.owner);
+    expect(errorCode(await captureError(() => readByNoteId(w, w.kola, noteId)))).toBe("SHARE_UNAVAILABLE");
 
     await asUser(w.t, w.kola).mutation(api.functions.blocks.unblockPerson, { userId: w.owner });
 
-    expect(await grantRows(w, w.kola)).toHaveLength(1);
     expect(JSON.stringify(await readByNoteId(w, w.kola, noteId))).toContain(PLAN_MARKER);
   });
 
@@ -195,7 +151,7 @@ describe("blocking the granter takes their grant away from the blocker", () => {
       }),
     );
 
-    await reportGrant(w, w.kola, w.ws, noteId, true);
+    await block(w, w.kola, w.owner);
 
     expect(JSON.stringify(await readByNoteId(w, w.kola, noteId))).toContain(PLAN_MARKER);
   });
@@ -207,9 +163,9 @@ describe("blocking the granter takes their grant away from the blocker", () => {
       { kind: "user", userId: w.carol, role: "view" },
     ]);
     const noteId = await noteIdOf(w, PLAN);
-    await reportGrant(w, w.carol, w.ws, noteId, true);
+    await block(w, w.carol, w.owner);
 
-    expect(await grantRows(w, w.carol)).toHaveLength(0);
-    expect(await grantRows(w, w.kola)).toHaveLength(1);
+    expect(errorCode(await captureError(() => readByNoteId(w, w.carol, noteId)))).toBe("SHARE_UNAVAILABLE");
+    expect(JSON.stringify(await readByNoteId(w, w.kola, noteId))).toContain(PLAN_MARKER);
   });
 });

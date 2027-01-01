@@ -7,14 +7,13 @@
  * note is there or not.
  *
  * Sabotage (run by hand, each must fail a test here):
- *  - answer `granted` without `authorizeGrant`: "a stranger hears none" fails;
- *  - drop the membership check: "a member goes to the console" fails (a member holds no outsider grant).
+ *  - drop the membership check: "a member goes to the console" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { asUser } from "../fixtures.helpers";
-import { GONE, PLAN, SECRET, grantUser, setBase, trashNote, world } from "./outsider.helpers";
+import { GONE, PLAN, grantUser, trashNote, world } from "./outsider.helpers";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -29,22 +28,10 @@ describe("a note link, signed in", () => {
     expect(await asUser(w.t, w.owner).query(api.functions.noteLinks.target, { slug: "@Acme", path: PLAN })).toEqual({ kind: "member" });
   });
 
-  test("an outsider named on the note opens it in @shared", async () => {
+  test("an outsider named on the note is told what a stranger is: this cannot ask the object", async () => {
     const w = await world();
     await grantUser(w, PLAN, w.kola);
-    expect(await asUser(w.t, w.kola).query(api.functions.noteLinks.target, { slug: "acme", path: PLAN })).toEqual({
-      kind: "granted",
-      workspaceId: w.ws,
-      path: PLAN,
-    });
-  });
-
-  test("an outsider named on a folder opens a note beneath it, and not a private one", async () => {
-    const w = await world();
-    await grantUser(w, "1-projects", w.kola);
-    await setBase(w, "1-projects/private", "private");
-    expect(await asUser(w.t, w.kola).query(api.functions.noteLinks.target, { slug: "acme", path: PLAN })).toMatchObject({ kind: "granted" });
-    expect(await asUser(w.t, w.kola).query(api.functions.noteLinks.target, { slug: "acme", path: SECRET })).toEqual({ kind: "none" });
+    expect(await asUser(w.t, w.kola).query(api.functions.noteLinks.target, { slug: "acme", path: PLAN })).toEqual({ kind: "none" });
   });
 
   test("a stranger hears none, for a note that is there, one that is gone, and a workspace that isn't", async () => {
