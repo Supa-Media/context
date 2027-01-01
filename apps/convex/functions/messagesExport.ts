@@ -20,7 +20,8 @@ import { action, internalAction } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { TEXTS_STATE, TEXTS_STATEMENTS } from "../../mcp/src/communications/textsIndex.js";
 import { recordAudit } from "./lib/audit";
-import { searchDatabaseClient } from "./lib/fastSearchFns/client";
+import { d1ConfigFor, runStatements } from "./lib/d1";
+import { oldDatabaseOf } from "./lib/fastSearch";
 import { consoleTextsErase } from "./lib/searchStoreWipe";
 import { callerId } from "./lib/filesFns/access";
 import type { MessagesErasedPage, MessagesLogPage, MessagesReadsPage } from "./lib/messagesBackup/exportLog";
@@ -108,9 +109,9 @@ export const eraseBackupPage = internalAction({
       const eraseTexts = consoleTextsErase(ctx, workspaceId);
       const erased = eraseTexts === null ? false : await eraseTexts().then(() => true, () => false);
       // The one from before 2027-01-01, in the old search database.
-      const target = await ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId });
-      const client = target === null ? null : await searchDatabaseClient(ctx, target);
-      if (client !== null) await client.runAll(TEXTS_ERASE_STATEMENTS);
+      const databaseId = oldDatabaseOf(await ctx.runQuery(internal.functions.fastSearch.bindingForWorkspace, { workspaceId }));
+      const config = databaseId === null ? null : await d1ConfigFor(ctx);
+      if (config !== null) await runStatements(config, databaseId!, TEXTS_ERASE_STATEMENTS);
       if (!erased) throw new Error("the gateway did not erase the texts index");
     } catch {
       // Never left half done in silence: the same page again, later. Idempotent, so a page that did land is passed over.

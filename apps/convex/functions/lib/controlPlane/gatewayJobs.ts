@@ -21,7 +21,6 @@ import type {
   GatewayBinding,
   GatewayEncryptionKey,
   GatewayKeyRotation,
-  GatewaySearchIndex,
 } from "./bindingShapes";
 
 export const GATEWAY_JOB_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -63,7 +62,6 @@ export interface LeasedGatewayJob {
 export interface OpenedGatewayJob {
   job: ClaimedGatewayJob;
   binding: GatewayBinding;
-  searchIndex?: GatewaySearchIndex;
   /** The owner's switch for search by meaning is on, whatever the index's health (`meaningSearch.meaningOnForWorkspace`). */
   meaningOn?: true;
   encryptionKey?: GatewayEncryptionKey;

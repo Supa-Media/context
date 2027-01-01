@@ -99,7 +99,7 @@ export const CARDS = [
 export const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [{ path: "bots/ada/hidden/about.md", visibility: "private" }] };
 export const answerFor = (workspaceId) => ({
   binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-folders.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-  searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+  meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
 });
 
 /** Ada owns the shared workspace `wsTeam` and Lin is a member of it; Mallory owns `wsOther`, whose bot is called `ledger` too. */

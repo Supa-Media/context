@@ -277,7 +277,6 @@ test("a move and a change followed in catch the object's meaning index up behind
 
 test("a removed note's catch-up is behind the response too", async () => {
   const { store, object, deferred } = objectHomed();
-  store.searchIndex = { state: "off" };
   await indexWrittenNotesAfterResponse(store, [{ path: "1-projects/gone.md", removed: true }]);
   await Promise.all(deferred);
   assert.equal(object.calls, 1);

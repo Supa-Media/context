@@ -19,8 +19,6 @@ import { storageMoverOrigin } from "./storageMover";
 const SEARCH_STORE_WIPE_PATH = "/internal/search-store/wipe";
 /** Keep in step with `TEXTS_ERASE_PATH` there: the Messages backup's index alone. */
 const TEXTS_ERASE_PATH = "/internal/search-store/texts-erase";
-/** Keep in step with `HISTORY_COPY_PATH` there. */
-const HISTORY_COPY_PATH = "/internal/search-store/history-copy";
 /** One call, as long as a Durable Object wipe may take. */
 const CALL_TIMEOUT_MS = 30_000;
 
@@ -94,15 +92,4 @@ export function consoleSearchStoreWipe(
 /** Empties the index of a deleted Messages backup, on the same terms; `null` when no gateway can be reached. */
 export function consoleTextsErase(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: Options = {}): (() => Promise<SearchStoreWipeAnswer>) | null {
   return consoleSearchStoreWipe(ctx, workspaceId, options, TEXTS_ERASE_PATH);
-}
-
-/** Carries old replay lines out of the old search database for a while, and answers whether none are left. */
-export function consoleHistoryCopy(
-  ctx: ActionCtx,
-  workspaceId: Id<"workspaces">,
-  searchIndex: { databaseId: string; accountId: string; apiToken: string },
-  options: Options = {},
-): (() => Promise<boolean>) | null {
-  const ask = searchStoreDoor(ctx, workspaceId, options);
-  return ask === null ? null : async () => (await ask(HISTORY_COPY_PATH, { searchIndex })).done === true;
 }

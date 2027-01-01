@@ -1,10 +1,13 @@
 /**
- * The old search databases (Cloudflare D1): the credential's names, and deleting one.
+ * The old search databases (Cloudflare D1): the credential's names, emptying one of its texts, and deleting one.
  *
  * Nothing here creates, fills or searches a database any more: a workspace's own object answers its searches
- * (`apps/mcp/src/workspaceStore/searchIndex.js`). What is left lets go of a workspace's old copy when its storage is
- * released, and lets the gateway read the older replay lines one still holds.
+ * (`apps/mcp/src/workspaceStore/searchIndex.js`), and nothing reads one. What is left lets go of a workspace's old copy
+ * when its storage is released, and of a Mac's texts in it when the Messages backup is deleted.
  */
+
+import { internal } from "../../_generated/api";
+import type { ActionCtx } from "../../_generated/server";
 
 export const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
 
@@ -14,6 +17,9 @@ export const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
  */
 export const D1_TOKEN_SECRET = "SEARCH_D1_API_TOKEN";
 export const D1_ACCOUNT_SECRET = "SEARCH_D1_ACCOUNT_ID";
+
+/** How long one call may take. */
+const CALL_TIMEOUT_MS = 20_000;
 
 export type D1ErrorCode =
   | "NOT_CONFIGURED"
@@ -132,6 +138,8 @@ async function call<T>(
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       redirect: "manual",
+      // One that never answers fails here, so the caller's own retry runs.
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
   } catch {
     // The caught error can quote the request, headers included. Dropped rather
@@ -150,6 +158,26 @@ async function call<T>(
     throw classify(response.status, body);
   }
   return body.result as T;
+}
+
+/** The platform's credential for these databases, or `null` where either half is missing: half is no credential. */
+export async function d1ConfigFor(ctx: ActionCtx): Promise<D1Config | null> {
+  const apiToken = await ctx.runAction(internal.functions.admin.readIntegrationSecret, { name: D1_TOKEN_SECRET });
+  const accountId = await ctx.runAction(internal.functions.admin.readIntegrationSecret, { name: D1_ACCOUNT_SECRET });
+  if (typeof apiToken !== "string" || apiToken.length === 0 || typeof accountId !== "string" || accountId.length === 0) return null;
+  return { accountId, apiToken };
+}
+
+/** Statements run one after another: each its own request, because D1 binds one list of values across a request. A database that is gone holds nothing to run them on. */
+export async function runStatements(config: D1Config, databaseId: string, statements: readonly { sql: string; params?: readonly unknown[] }[]): Promise<void> {
+  try {
+    for (const { sql, params = [] } of statements) {
+      await call<unknown>(config, `/accounts/${config.accountId}/d1/database/${databaseId}/query`, { method: "POST", body: { sql, params } });
+    }
+  } catch (error) {
+    if (error instanceof D1Error && error.code === "NOT_FOUND") return;
+    throw error;
+  }
 }
 
 export async function deleteDatabase(

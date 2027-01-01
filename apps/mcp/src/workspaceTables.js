@@ -16,7 +16,7 @@
  * ## Disposable
  *
  * Rows are rebuilt from the workspace's own storage (`history/backfill.js`, `textsCatchUp`), but for the replay's
- * oldest lines of changes made in the app, which were carried over (`history/fromOldDatabase.js`). Deleting the
+ * oldest lines of changes made in the app, which were carried over from it (2027-01-01). Deleting the
  * workspace empties the object and closes it; deleting the Messages backup empties the texts alone
  * (`searchStoreDoor.js`).
  */

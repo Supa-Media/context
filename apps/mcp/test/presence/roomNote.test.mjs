@@ -121,7 +121,7 @@ beforeEach(async () => {
   await putNote("0199a000-0000-7000-8000-000000000001", NOTE);
   const binding = {
     binding: { workspaceId: WORKSPACE, provider: "r2", endpoint: "https://s3.example-room.test", bucket: "b", accessKeyId: "k", secretAccessKey: "s", capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-    searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+    meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
   };
   object.binding.put({ sealed: await sealBinding(binding, { secret: SECRET, workspaceId: WORKSPACE }), at: Date.now(), epoch: object.binding.get().epoch });
 });

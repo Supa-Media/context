@@ -46,7 +46,7 @@ function objectWith(matches) {
 
 function objectStore({ meaningOn, meaningIndex = null, object = objectWith([]).client, model = ai } = {}) {
   const store = { actor: { workspaceId: "ws1" } };
-  attachSearchIndexes(store, { searchIndex: null, meaningIndex, meaningOn }, model);
+  attachSearchIndexes(store, { meaningIndex, meaningOn }, model);
   Object.defineProperty(store, "objectMeaning", { value: object, enumerable: false });
   return store;
 }
@@ -70,7 +70,7 @@ test("the owner's off stays off, even where the object holds an index", async ()
 
 test("a store whose notes are not in its object still needs a Vectorize index that takes writes", () => {
   const store = { actor: { workspaceId: "ws1" } };
-  attachSearchIndexes(store, { searchIndex: null, meaningIndex: null, meaningOn: true }, ai);
+  attachSearchIndexes(store, { meaningIndex: null, meaningOn: true }, ai);
   assert.equal(meaningSearchable(store), false);
 });
 

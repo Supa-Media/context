@@ -12,7 +12,6 @@ import {
   encryptionKeyValidator,
   keyRotationValidator,
   s3BindingValidator,
-  searchIndexValidator,
 } from "./bindingShapes";
 import { gatewayJobKindValidator } from "./gatewayJobs";
 
@@ -56,7 +55,6 @@ export const openStorageBindingReturns = v.union(
   v.null(),
   v.object({
     binding: s3BindingValidator,
-    searchIndex: v.optional(searchIndexValidator),
     meaningOn: v.optional(v.literal(true)),
     encryptionKey: v.optional(encryptionKeyValidator),
     rotation: v.optional(keyRotationValidator),
@@ -81,7 +79,6 @@ export const openGatewayJobReturns = v.union(
       imageBytes: v.optional(v.number()),
     }),
     binding: s3BindingValidator,
-    searchIndex: v.optional(searchIndexValidator),
     meaningOn: v.optional(v.literal(true)),
     encryptionKey: v.optional(encryptionKeyValidator),
     rotation: v.optional(keyRotationValidator),

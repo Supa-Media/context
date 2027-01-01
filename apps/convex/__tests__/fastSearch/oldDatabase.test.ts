@@ -1,38 +1,14 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
-import type { Doc } from "../../_generated/dataModel";
 import { storageMoved } from "../../functions/storage";
 import { asUser, seedAppSecret, setupTest, type TestConvex } from "../fixtures.helpers";
-import { fastSearchActive, fastSearchOptedIn, searchProjectionState } from "../../functions/lib/fastSearch";
-import { bindingDoc, bindingRow, context, seedRow, workspaceDoc } from "./fixtures.helpers";
+import { fastSearchOptedIn, oldDatabaseOf } from "../../functions/lib/fastSearch";
+import { bindingRow, context, seedRow } from "./fixtures.helpers";
 
 /**
  * The old search databases: nothing makes or fills one any more, and one that exists still holds a copy of a
- * workspace's notes. So the gateway is told of it only while the row says it is this workspace's, and a released one is
- * deleted before its row is forgotten.
+ * workspace's notes. So a released one is deleted before its row is forgotten.
  */
-describe("whether the gateway is told about a database", () => {
-  test("a target needs all four conditions, and any one missing is the same no", () => {
-    const workspace = workspaceDoc();
-    const provisioned = { status: "ready" as const, databaseId: "db-1" };
-    expect(searchProjectionState(workspace, bindingDoc(provisioned))).toBe("ready");
-    expect(searchProjectionState(workspace, bindingDoc({ status: "backfilling", databaseId: "db-1" }))).toBe("backfilling");
-    expect(searchProjectionState(workspace, null)).toBeNull();
-    expect(searchProjectionState(workspace, bindingDoc({ ...provisioned, optedIn: false }))).toBeNull();
-    // A kind nobody has named yet fails closed.
-    const unknown = { kind: "some-future-kind" } as unknown as Doc<"workspaces">;
-    expect(searchProjectionState(unknown, bindingDoc(provisioned))).toBeNull();
-    // A row from before databases were ours names another account's.
-    expect(searchProjectionState(workspace, bindingDoc({ ...provisioned, generation: undefined }))).toBeNull();
-    for (const databaseId of [undefined, ""]) {
-      expect(searchProjectionState(workspace, bindingDoc({ status: "ready", databaseId }))).toBeNull();
-    }
-    for (const status of ["provisioning", "failed", "releasing", "off"] as const) {
-      expect(searchProjectionState(workspace, bindingDoc({ status, databaseId: "db-1" }))).toBeNull();
-    }
-  });
-});
-
 describe("the answer old app builds ask for", () => {
   test("is on for a member, with nothing to change, and nothing for a stranger", async () => {
     const t = setupTest();
@@ -181,7 +157,7 @@ describe("storage going away takes the projection with it", () => {
     });
     const row = await bindingRow(t, workspaceId);
     expect(fastSearchOptedIn(row)).toBe(false);
-    expect(fastSearchActive(workspaceDoc(), row)).toBe(false);
+    expect(oldDatabaseOf(row)).toBeNull();
   });
 
   test("rebinding onto a different bucket releases it too", async () => {
@@ -206,7 +182,6 @@ describe("storage going away takes the projection with it", () => {
   });
 
   test("...but repairing the credential on the same bucket keeps it", async () => {
-    // Its older replay lines may not have been copied into the workspace's own object yet.
     const t = setupTest();
     const { owner, workspaceId } = await bound(t, "rebind-repair", "same-bucket");
 
@@ -290,62 +265,5 @@ describe("storage going away takes the projection with it", () => {
       }),
     ).toEqual({ disconnected: true });
     expect(await bindingRow(t, workspaceId)).toBeNull();
-  });
-});
-
-describe("carrying out the old replay lines", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
-
-  const waits = (t: TestConvex) => t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: Date.now(), history: true });
-  const jobs = (t: TestConvex) =>
-    t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.endsWith("releaseIndex")).map((job) => job.args[0]));
-
-  /** The gateway's door, answering each call with the next reply; an unlisted one is down. */
-  function gateway(replies: boolean[]) {
-    const asked: { path: string; databaseId: unknown; ticket: boolean }[] = [];
-    vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.test");
-    vi.stubEnv("GATEWAY_SECRET", "a-gateway-secret-for-tests");
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { searchIndex?: { databaseId?: string } };
-      asked.push({ path: new URL(url).pathname, databaseId: body.searchIndex?.databaseId, ticket: new Headers(init.headers).has("x-search-ticket") });
-      const done = replies[asked.length - 1];
-      return done === undefined ? Response.json({ ok: false }, { status: 502 }) : Response.json({ ok: true, done });
-    });
-    return asked;
-  }
-
-  test("the hourly sweep asks for each workspace until the gateway says none are left, and deletes nothing", async () => {
-    const t = setupTest();
-    await seedAppSecret(t, "SEARCH_D1_API_TOKEN", "d1_operator_obviously_fake");
-    await seedAppSecret(t, "SEARCH_D1_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
-    const { workspaceId } = await context(t, "old-lines");
-    await seedRow(t, workspaceId);
-    const { workspaceId: released } = await context(t, "old-lines-released");
-    await seedRow(t, released, { optedIn: false, status: "releasing" });
-    const { workspaceId: failed } = await context(t, "old-lines-failed");
-    await seedRow(t, failed, { status: "failed" });
-    const asked = gateway([false, true]);
-    await t.action(internal.functions.workspaceObjectsMove.sweep, {});
-    expect(await jobs(t)).toEqual([{ workspaceId, history: true }, { workspaceId: failed, history: true }]);
-
-    expect(await t.action(internal.functions.fastSearchProvision.releaseIndex, { workspaceId, history: true })).toEqual({ released: false });
-    const call = { path: "/internal/search-store/history-copy", databaseId: "db-storage", ticket: true };
-    expect(asked).toEqual([call, call]);
-    expect(await bindingRow(t, workspaceId)).toMatchObject({ status: "ready", databaseId: "db-storage", historyCopiedAt: expect.any(Number) });
-    expect(await waits(t)).toEqual([failed]);
-  });
-
-  test("a gateway that does not do it leaves the workspace to the next sweep", async () => {
-    const t = setupTest();
-    await seedAppSecret(t, "SEARCH_D1_API_TOKEN", "d1_operator_obviously_fake");
-    await seedAppSecret(t, "SEARCH_D1_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
-    const { workspaceId } = await context(t, "old-lines-down");
-    await seedRow(t, workspaceId);
-    gateway([]);
-    await t.action(internal.functions.fastSearchProvision.releaseIndex, { workspaceId, history: true });
-    expect(await waits(t)).toEqual([workspaceId]);
   });
 });

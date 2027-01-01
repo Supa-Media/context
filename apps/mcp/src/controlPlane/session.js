@@ -90,43 +90,28 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      * so the control plane can refuse a mismatch. It is not a lookup key and
      * the control plane must not treat it as one — see the contract above.
      *
-     * ## The response is TWO things, and reading one of them was the whole bug
+     * ## The extras are siblings of the binding, never inside it
      *
-     * `/gateway/binding` answers `{binding, searchIndex}` — **siblings**, and
-     * `http.ts` says so: "the storage binding, and — only where an owner asked
-     * for one and it exists — the index credential BESIDE it". That shape is
-     * deliberate: a D1 write credential is not a property of a bucket, and
-     * nesting it inside the binding would mean adding it to both provider
-     * validators and handing it to `storeForBinding`, which has no business
-     * with it.
-     *
-     * This returned `parsed.binding` alone, and `session.js` then looked for
-     * the descriptor at `binding.searchIndex` — a key the control plane has
-     * never sent. So `store.searchIndex` was `null` on every request in
-     * production, the search that read it answered **not one search**
-     * between the reader shipping and this being found. Both sides' contract comments described their own shape
-     * correctly and neither described the other's, which is exactly why no
-     * test caught it: the gateway's fixtures were written from the gateway's
-     * assumption.
+     * `/gateway/binding` answers `{binding, meaningIndex, encryptionKey, rotation, ...}`: an index's credential or a
+     * note key is not a property of a bucket. Looking for one inside `binding` finds `undefined` on every request.
      *
      * So the envelope is returned whole. `binding` keeps `required`'s
      * null-vs-missing discipline — a missing key is a version skew and throws.
-     * `searchIndex` is read with `??`, because ABSENT IS THE NORMAL CASE: it is
-     * `undefined` for every context that never opted in, `JSON.stringify` drops
-     * it, and demanding it would refuse every binding in the product.
+     * The others are read with `??`, because ABSENT IS THE NORMAL CASE:
+     * demanding one would refuse every binding in the product.
      *
-     * `rotation` is a fourth sibling on the same request. `rotate_encryption_keys`
+     * `rotation` is a sibling on the same request. `rotate_encryption_keys`
      * passes `{start: true}` to mint (or continue) a workspace-key rotation, or
      * `{complete: "<generation>"}` to report a bucket-side walk finished —
      * both spend the same two proofs this call already carries rather than a
-     * separate route, exactly as `searchIndex` and `encryptionKey` do. Every
+     * separate route, exactly as `encryptionKey` does. Every
      * other caller passes nothing, and the control plane still reports whether
      * a rotation is outstanding, because starting one is optional but knowing
      * about one is not.
      *
      * @param {{start?: true, complete?: string}} [rotationRequest]
      * @param {{setupRead?: boolean}} [options] Tex reading its setup in the pin (`session.js` `sessionForSetup`)
-     * @returns {Promise<{binding: object|null, searchIndex: object|null, encryptionKey: object|null, rotation: object|null}>}
+     * @returns {Promise<{binding: object|null, meaningIndex: object|null, encryptionKey: object|null, rotation: object|null}>}
      */
     async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false, privacyFromObject = false, movingBackFrom = null } = {}) {
       const parsed = await post("/gateway/binding", {
@@ -147,14 +132,8 @@ export function createSessionMethods({ post, required, env = null, sessionObject
         // note with its own, from a control plane older than 2027-01-01, so the 256 KB every other answer is held to refused
         // every request to a workspace past a few thousand such notes (@supa, 2026-10-29: group Tex dark).
       }, { maxBytes: TREE_RESPONSE_BYTE_CAP });
-      // Four siblings on the response, not one shape with the other three
-      // nested inside it. `binding` is required; `searchIndex`, `encryptionKey`
-      // and `rotation` are absent in the ordinary case — no index opted in, no
-      // note ever encrypted, no rotation ever started — and absent again when
-      // the control plane could not open or resolve one. Reading any of them
-      // out of the binding instead of off the response is the bug that left
-      // search dead in production once, so all four are read here,
-      // beside each other, where the shape is visible.
+      // Siblings on the response, read beside each other where the shape is visible. `binding` is required; the rest
+      // are absent in the ordinary case, and absent again when the control plane could not open or resolve one.
       return bindingAnswerOf(parsed, required);
     },
 
@@ -295,8 +274,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
 export function bindingAnswerOf(parsed, required) {
   return {
     binding: required(parsed, "binding"),
-    searchIndex: parsed.searchIndex ?? null,
-    // Search by meaning's index, `searchIndex`'s terms: absent until it takes writes.
+    // Search by meaning's index: absent until it takes writes.
     meaningIndex: parsed.meaningIndex ?? null,
     // Whether the owner's switch for search by meaning is on, whatever that index's health: a workspace whose notes
     // live in its object answers meaning from its own index (`search/meaning/serve.js` `meaningSearchable`). Only a

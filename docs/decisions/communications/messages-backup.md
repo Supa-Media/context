@@ -258,10 +258,9 @@ They are now in one SQLite Durable Object per workspace, `tables:<workspaceId>` 
   these operations, so the gateway's own statements can only reach these tables.
 - **The texts are read again from the log**, the conversations and names first, a few objects before an answer and more
   behind it, saying so until they are all in.
-- **The replay's mirrored lines are carried over once** (`apps/mcp/src/history/fromOldDatabase.js`). A change made in the
-  app is written to `activity.md` alone, so once its line falls off the file only the old database says it. Lines come
-  over behind the next change or before the next replay, which says it is short until they have. Everything else is
-  rebuilt from the bucket. **The old databases must not be deleted for a workspace whose lines have not come over.**
+- **The replay's mirrored lines were carried over once**, for every workspace (finished 2027-01-01). A change made in the
+  app is written to `activity.md` alone, so once its line falls off the file only these tables say it. Everything else
+  is rebuilt from the bucket.
 - **It is erased with what it came from.** Deleting a workspace wipes it beside the search copy and closes it, so a late
   write lands nowhere. Deleting the Messages backup empties the texts alone, through a door of its own with the same two
   proofs, tried six times over about half an hour and then logged (`messages_backup_erase_failed`). The old database is
@@ -270,5 +269,5 @@ They are now in one SQLite Durable Object per workspace, `tables:<workspaceId>` 
 
 A workspace kept on a person's computer writes none here. One moved there keeps what was written before the move, as its
 old database and its cloud backup already did.
-Tests: `apps/mcp/test/workspaceTables.test.mjs`, `texts.test.mjs`, `historyRoute.test.mjs`, `historyFromOldDatabase.test.mjs`,
+Tests: `apps/mcp/test/workspaceTables.test.mjs`, `texts.test.mjs`, `historyRoute.test.mjs`,
 `apps/convex/__tests__/messagesBackup/messagesExport.test.ts`.

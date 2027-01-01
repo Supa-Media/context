@@ -22,7 +22,8 @@ import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { CONSOLE_DOWNLOAD_READER, ERASE_PAGE_KEYS, LOG_PAGE_OBJECTS, MESSAGES_BACKUP_PREFIX, MESSAGES_LOG_PREFIX } from "../../functions/lib/messagesBackup/exportLog";
 import { TEXTS_ERASE_STATEMENTS } from "../../functions/messagesExport";
 import { TEXTS_STATEMENTS } from "../../../mcp/src/communications/textsIndex.js";
-import { FAKE_STORAGE, addMember, asUser, createUser, createWorkspace, drainScheduled, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
+import { FAKE_STORAGE, addMember, asUser, createUser, createWorkspace, drainScheduled, seedAppSecret, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
+import { seedRow } from "../fastSearch/fixtures.helpers";
 import { memoryS3 } from "../storeStub.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
 
@@ -145,6 +146,45 @@ test("the index in the workspace's own tables goes last, once every key has, and
     up = true;
     await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, attempt: 1 });
     expect(asked).toHaveLength(2);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("the texts an old search database still holds go too, and one that refuses is asked again", async () => {
+  const f = await withBackup();
+  await seedRow(f.t, f.workspaceId);
+  await seedAppSecret(f.t, "SEARCH_D1_API_TOKEN", "d1_operator_obviously_fake");
+  await seedAppSecret(f.t, "SEARCH_D1_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.test");
+  vi.stubEnv("GATEWAY_SECRET", "a-gateway-secret-for-tests");
+  const ran: { path: string; sql: string; params: unknown[] }[] = [];
+  let success = false;
+  let status = 200;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.origin === "https://gateway.test") return Response.json({ ok: true, wiped: true, empty: true });
+    if (url.origin !== "https://api.cloudflare.com") return await f.bucket.fetchImpl(input as never, init as never);
+    ran.push({ path: url.pathname, ...(JSON.parse(String(init?.body)) as { sql: string; params: unknown[] }) });
+    return Response.json({ success: success && status === 200, result: [] }, { status });
+  });
+  const again = async () => (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.state.kind === "pending").map((job) => job.args[0].attempt);
+  try {
+    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: `${MESSAGES_BACKUP_PREFIX}~` });
+    expect(ran).toHaveLength(1);
+    expect(await again()).toEqual([1]);
+    ran.length = 0;
+    success = true;
+    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: `${MESSAGES_BACKUP_PREFIX}~`, attempt: 1 });
+    const path = "/client/v4/accounts/0123456789abcdef0123456789abcdef/d1/database/db-storage/query";
+    expect(ran).toEqual(TEXTS_ERASE_STATEMENTS.map(({ sql, params }) => ({ path, sql, params: params ?? [] })));
+    expect(await again()).toEqual([1]);
+    // One already deleted holds no texts.
+    status = 404;
+    ran.length = 0;
+    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: `${MESSAGES_BACKUP_PREFIX}~`, attempt: 1 });
+    expect(ran).toHaveLength(1);
+    expect(await again()).toEqual([1]);
   } finally {
     vi.unstubAllEnvs();
   }
