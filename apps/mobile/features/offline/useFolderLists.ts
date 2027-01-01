@@ -11,9 +11,9 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { announceBucketWrite } from "../console/files/bucketWrites";
 import { capabilitiesForRole } from "../console/capabilities";
-import { withinDepth } from "./serverLists";
+import { serverFrontNotes, withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
-import { createFolderReadQueue, ReadCancelled } from "../console/files/folderReadQueue";
+import { createFolderReadQueue, ReadCancelled, type FolderReadOptions } from "../console/files/folderReadQueue";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
@@ -24,6 +24,7 @@ import { deviceFirst } from "./deviceFirst";
 import { READ_TIMEOUT_MS, withTimeout } from "./useMirrorSync";
 import type { FolderListSource } from "../console/files/listBlock/model";
 import { visibilityTierForRole } from "../console/visibility";
+import { projectsFolderNow } from "../console/files/jobIcons/jobFoldersNow";
 import { workspaceBots } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
 import { useReadNote } from "../console/files/useReadNote";
@@ -118,6 +119,8 @@ export function useFolderLists(
     const queue = createFolderReadQueue({ enabled: queueOn });
     const gatewayToken = async (refresh: false | { rejected: string }) => (await mintGrant.current({ workspaceId: id }, refresh)).accessToken;
     const onPhone = deviceFirst();
+    const readBatch = async (paths: string[]) =>
+      (await withTimeout(readNotes({ workspaceId: id, paths, plain: true }), READ_TIMEOUT_MS)).results;
     const source = folderListSource({
       workspaceId,
       scope: tier,
@@ -207,8 +210,7 @@ export function useFolderLists(
             missing: whole.missing.filter((path) => withinDepth(folder, path, depth)),
           };
         },
-        readNotes: async (paths) =>
-          (await withTimeout(readNotes({ workspaceId: id, paths, plain: true }), READ_TIMEOUT_MS)).results,
+        readNotes: readBatch,
         writeNote: async (path, text, expectedEtag, onlyCurrent, expectedNoteId) => {
           // No version is a create, which the server refuses over an existing note.
           const written = await writeNote({
@@ -263,8 +265,23 @@ export function useFolderLists(
       if (isOffline()) throw new Error("offline");
       return (await folderGateway()).queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
     };
+    // The ordinary front reader can substitute a mirror after a refusal.
+    // For Work the server half must propagate that refusal to the page cache.
+    // The batch reader distinguishes a denial from a connection failure.
+    const loadFront = (folders: readonly string[], options?: FolderReadOptions, onFailure?: (error: unknown) => void) => {
+      if (isOffline() || !folders.includes(projectsFolderNow())) return source.loadFront!(folders, options);
+      return queue.run(
+        `work-front:${JSON.stringify(folders)}`,
+        { ...options, epoch: options?.epoch ?? source.changeEpoch?.() ?? 0 },
+        signal => serverFrontNotes({ readNotes: readBatch }, folders, signal).catch((error: unknown) => {
+          // The queue may already have released its last waiter on cancellation.
+          onFailure?.(error);
+          throw error;
+        }),
+      );
+    };
     const reads = {
-      ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline,
+      ...source, loadFront, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline,
       ...(onPhone ? { onDevice: deviceReads({ workspaceId, scope: tier, openMirror: openSavedCopies }) } : {}),
     };
     if (!canEdit) return reads;

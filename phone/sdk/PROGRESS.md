@@ -19,6 +19,12 @@ SQLite’s UTF-8 path order within one batch. Above 64 rows it defers sums
 and averages when exact integer addition cannot be guaranteed. A separate
 retry check confirmed that a refused preview stays hidden until recovery.
 
+Follow-up checks reproduced front notes returning after refusal and a
+preview surviving cancellation. A refusal now clears front notes and their
+bodies. Closing the last reader removes its pending preview. Online Work
+fronts use the batch reader so a refusal reaches the cache even when the
+queue releases the caller first. A newer server success still wins.
+
 The server and parity tests passed, including 400 generated questions.
 All eight device-first tests, 13 Work tests, 256 mobile regression tests,
 the SDK guard and the full mobile typecheck passed. One navigation test
