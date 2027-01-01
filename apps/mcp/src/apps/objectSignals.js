@@ -16,10 +16,10 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS ws_app_signals_at ON ws_app_signals(at)",
   "CREATE TABLE IF NOT EXISTS ws_app_signal_tells (id TEXT NOT NULL REFERENCES ws_app_signals(id) ON DELETE CASCADE, app TEXT NOT NULL, due INTEGER NOT NULL, tries INTEGER NOT NULL, heard_as TEXT NOT NULL, PRIMARY KEY(id, app))",
   "CREATE INDEX IF NOT EXISTS ws_app_signal_tells_due ON ws_app_signal_tells(due)",
-  // onSince can't distinguish a switch and a save in the same millisecond. Remove that tick's tells at switch-off.
-  ...["INSERT", "UPDATE"].map(operation => `CREATE TRIGGER IF NOT EXISTS ws_signal_off_${operation}
+  // onSince can't distinguish a switch and a save in the same millisecond. A retry has a new due time.
+  ...["INSERT", "UPDATE"].map(operation => `CREATE TRIGGER IF NOT EXISTS ws_signal_off_at_${operation}
     AFTER ${operation} ON ws_app_switches WHEN NEW.is_off = 1 BEGIN
-      DELETE FROM ws_app_signal_tells WHERE due = NEW.at AND app = NEW.app;
+      DELETE FROM ws_app_signal_tells WHERE app = NEW.app AND id IN (SELECT id FROM ws_app_signals WHERE at = NEW.at);
     END`),
 ];
 
@@ -83,6 +83,8 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
     });
   }
 
+  let starting = true;
+  let armAfterStart = false;
   function events(sender, emits) {
     return Object.freeze({
       emit(type, said) {
@@ -107,7 +109,10 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
           }
           return true;
         });
-        if (kept) given.arm("signals");
+        if (kept) {
+          if (starting) armAfterStart = true;
+          else given.arm("signals");
+        }
         return kept;
       },
     });
@@ -123,7 +128,7 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
       if (since === at &&
           !sql.exec("SELECT 1 FROM ws_app_signal_tells WHERE id = ? AND app = ?", id, app).toArray().length) return;
       const event = Object.freeze({ id, type: heardAs, created: at, about, data: Object.freeze(JSON.parse(data)) });
-      let timer;
+      let timer, completion;
       try {
         calling = true;
         const result = of(app).heard(event);
@@ -132,7 +137,8 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
           const deadline = new Promise((_, reject) => {
             timer = setTimeout(() => reject(new DOMException("Listener timed out", "TimeoutError")), HEARD_MS);
           });
-          await Promise.race([guarded(app, result), deadline]);
+          completion = guarded(app, result);
+          await Promise.race([completion, deadline]);
         }
       } catch (error) {
         const reason = reasonOf(error);
@@ -140,6 +146,14 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
         if (tries + 1 < 8) {
           const due = Date.now() + RETRY * 2 ** tries;
           sql.exec("UPDATE ws_app_signal_tells SET due = ?, tries = tries + 1 WHERE id = ? AND app = ?", due, id, app);
+          // A timed-out callback can still succeed. Cancel only its own retry, before an alarm can take it.
+          completion?.then(() => {
+            if (Date.now() >= due) return;
+            sql.exec("DELETE FROM ws_app_signal_tells WHERE id = ? AND app = ? AND tries = ? AND due = ?", id, app, tries + 1, due);
+            given.arm("signals");
+          }).catch(() => {
+            // A rejected callback or failed delete leaves the retry in place.
+          });
           return;
         }
         log({ event: "app_signal_dropped", app, reason });
@@ -154,6 +168,11 @@ export function objectSignals({ sql, rows }, given, apps, of, log) {
   let running = false;
   return {
     events,
+    started() {
+      starting = false;
+      // arm calls ready() again. Let it finish assigning the store first.
+      if (armAfterStart) queueMicrotask(() => given.arm("signals"));
+    },
     wake() {
       const due = sql.exec("SELECT MIN(due) AS due FROM ws_app_signal_tells").toArray()[0].due;
       if (due !== null) return due;

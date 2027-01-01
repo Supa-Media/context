@@ -97,6 +97,7 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
         const host = appHost(id, store, emits?.length ? { ...given, events: signals.events(id, emits) } : given);
         return { id, hooks: start(host) };
       });
+      signals?.started();
     },
     of,
     /** The jobs asked again when rows moved. */
