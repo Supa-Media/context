@@ -1,11 +1,12 @@
 import { expect, test } from "@jest/globals";
+import * as rule from "../rules/workOut";
 import moved from "./moved.cjs";
 import { asItWas, plain } from "./asItWas";
 
-asItWas("workOut", moved.DATA);
+asItWas("workOut", moved.DATA, rule);
 
 test("a metric comes out as it did, a hidden sheet and a broken formula too", () => {
-  const { workOut, formulaParts } = require(moved.there("packages/metrics/rules/workOut.ts")) as {
+  const { workOut, formulaParts } = rule as unknown as {
     workOut: (note: unknown, rowsOf: unknown, now: number, periods: number) => unknown;
     formulaParts: (ast: unknown, kindOf: () => string) => unknown;
   };
