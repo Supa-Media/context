@@ -140,7 +140,7 @@ test("whether the members read a path is the rules' answer, and no path it may n
   assert.deepEqual(failed.structuredContent, { team: false }, "rules it can't read are a no");
 });
 
-/** A store whose tree has two notes, one changed at 2_000, and the requests it was asked. */
+/** A store whose tree has two notes, and the requests it was asked. */
 function treeStore() {
   const asked = [];
   const entries = [
@@ -152,7 +152,7 @@ function treeStore() {
     store: {
       async treeManifest(page, options) {
         asked.push({ page, options });
-        return { served: true, entries: page.changedSince === undefined ? entries : entries.filter((entry) => entry.updatedAt > page.changedSince), cursor: null };
+        return { served: true, entries, cursor: null };
       },
     },
   };
@@ -174,7 +174,7 @@ function overBinding(store) {
   return bound;
 }
 
-test("over the binding the tree's times are still numbers, and a check-in's changed tree lists what changed since", async () => {
+test("over the binding the tree's times are still numbers, and nothing says what changed since a time", async () => {
   for (const through of [(store) => store, overBinding]) {
     const { store } = treeStore();
     const s = session("private", { grantToken: "grant-token-for-test" });
@@ -182,7 +182,7 @@ test("over the binding the tree's times are still numbers, and a check-in's chan
     const rows = whole.entries.map((entry) => [entry.key, entry.uploadedAt ?? null, entry.noteId ?? null]).sort((a, b) => a[0].localeCompare(b[0]));
     assert.deepEqual(rows, [["notes/new.md", 2_000, "n2"], ["notes/old.md", 500, null]]);
     const changed = await notes(through(store), s, { do: "tree_changed", since: 1_000, timeout_ms: 25_000 });
-    assert.deepEqual(changed.entries.map((entry) => entry.path), ["notes/new.md"]);
+    assert.equal(changed.entries, null);
   }
 });
 
@@ -193,6 +193,6 @@ test("the tree is the store's own grant's: an argument names no other", async ()
   assert.equal(answer.structuredContent.entries.length, 2);
   assert.equal(theirs.asked.length, 0, "the other store was never asked");
   // A timeout past a check-in's is not taken: the control plane client's own wait holds.
-  await doorAction({ name: "tex_notes", arguments: { do: "tree_changed", since: 1, timeout_ms: 10 * 60 * 1000 } }, mine.store, session());
-  assert.equal(mine.asked.at(-1).options.timeoutMs, undefined);
+  await doorAction({ name: "tex_notes", arguments: { do: "tree_entries", timeout_ms: 10 * 60 * 1000 } }, mine.store, session());
+  assert.equal(mine.asked.at(-1).options?.timeoutMs, undefined);
 });

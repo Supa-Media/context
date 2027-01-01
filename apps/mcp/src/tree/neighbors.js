@@ -5,9 +5,7 @@
  * file name; a bare `[[name]]` names the note of that name beside the one
  * linking, else the one visible note carrying it.
  *
- * One copy for both places that answer it: the control plane's facts
- * (`apps/convex/functions/lib/nodes/gatewayFacts.ts`) and a workspace object's
- * own (`workspaceStore/facts.js`), so the two cannot come to disagree.
+ * The workspace object answers it (`workspaceStore/facts.js`).
  *
  * `visible` is every note the reader may see, at the names the tree shows
  * now, and the caller hands the rows over at those names too. Names are

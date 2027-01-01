@@ -12,7 +12,6 @@ import { createRenderPassMethods } from "./renderPass.js";
 import { createVaultMethods } from "./vault.js";
 import { createConnectionMethods } from "./connections.js";
 import { createTreeMethods } from "./tree.js";
-import { createNoteIdMethods } from "./noteIds.js";
 import { createPrivacyMethods } from "./privacy.js";
 import { createMailMethods } from "./mail.js";
 import { createEmailMethods } from "./email.js";
@@ -67,7 +66,6 @@ export function createControlPlane(env, options = {}) {
     ...createBotMailMethods({ post }),
     ...createBotRunMethods({ post }),
     ...createTreeMethods({ post }),
-    ...createNoteIdMethods({ post, required }),
     ...createPrivacyMethods({ post }),
     ...createMailMethods({ post }),
     ...createEmailMethods({ post }),

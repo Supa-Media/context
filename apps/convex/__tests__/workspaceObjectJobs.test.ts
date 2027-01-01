@@ -1,7 +1,7 @@
 /**
  * The workspace object's folder jobs (`apps/mcp/src/workspaceStore/jobsAnswer.js`, the `jobs` ask of
  * `workspaceStore/facts.js`) give exactly the answer Convex gives (`folderJobsAndClaims` in `lib/nodes/folderJobs.ts`,
- * filtered by `folderVisibleAtScope` as `gatewayFacts.ts`'s `jobs` branch does), for every reader in one fixture. The
+ * filtered by `folderVisibleAtScope` as Convex's own answer was until 2027-01-01), for every reader in one fixture. The
  * fixture covers the cases where the two could drift: a job held by a private folder, a job row nested under a folder,
  * a job claimed by its role over a root that has its name, a trashed row, a removed row, and a folder named for a job
  * that a role row already claims. Sibling of `workspaceObjectListing.test.ts`.
@@ -107,7 +107,7 @@ const readers = {
   guest: clearanceOf("team", [READS_AS_GUEST]),
 };
 
-/** Convex's answer for one reader, as `gatewayFacts.ts` gives it: the jobs and roots the reader sees. */
+/** Convex's answer for one reader, as it gave it: the jobs and roots the reader sees. */
 async function convexAnswer(clearance: ReturnType<typeof clearanceOf>) {
   const rules = folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility }) as PrivacyRule);
   const sees = (path: string) => folderVisibleAtScope(path, clearance, rules, new Map());

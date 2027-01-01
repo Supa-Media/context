@@ -476,7 +476,6 @@ test("a control-plane open is not held up by keeping its answer, and the answer 
   const { storeForSession } = await import("../src/session.js");
   const w = await world();
   // The id layer's hooks a keyed store is built with; nothing here reads or writes a note.
-  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
   // A bucket the store can be built over; nothing reaches it.
   w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
   const object = w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`));
@@ -521,7 +520,6 @@ test("a control-plane open is not held up by keeping its answer, and the answer 
 test("a session's store and an opened binding's store carry the Worker env, never enumerable or writable", { skip }, async () => {
   const { storeForSession, storeForOpenedBinding } = await import("../src/session.js");
   const w = await world();
-  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
   w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
   const opened = await storeForSession(w.session, w.env, w.controlPlane);
   opened.backupBehind.defer = () => {};
@@ -582,7 +580,6 @@ test("stale opens through the session store: the refresh is spaced per workspace
     forgetRefreshes();
     const w = await world();
     w.env.BINDING_REFRESH_SPACING = spacing;
-    for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
     w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
     // Kept once, then aged past FRESH_MS in the object's own row.
     await open(w);

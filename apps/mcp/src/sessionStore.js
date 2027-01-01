@@ -323,8 +323,6 @@ async function openSessionStore(session, env, controlPlane) {
     typeof controlPlane.readTreeFacts === "function"
       ? () => treeNoteCount((request) => controlPlane.readTreeFacts(session.accessToken, session.workspaceId, request))
       : null;
-  // Where the workspace's notes are judged in its object, its row questions go there first (`store/objectLookup.js`).
-  const controlHooks = idLayoutHooks(opened.idLayout, session, controlPlane);
   // Who reads, as the workspace's object judges them: its row questions and the agent tools' listing go there first.
   const objectReading = {
     client: workspaceClient(env, session.workspaceId),
@@ -363,10 +361,12 @@ async function openSessionStore(session, env, controlPlane) {
   objectReading.routing = searchRoute;
   // What the object's own view of this reader doesn't settle is asked of the object again, never of the control plane,
   // whose copy of the tree stopped (`store/objectIdHooks.js`).
-  const hooks = controlHooks === null ? null : objectFirstHooks(objectSecondAsk(objectReading) ?? controlHooks, objectReading);
+  const secondAsk = opened.idLayout === "keys" ? objectSecondAsk(objectReading) : null;
+  const hooks = secondAsk === null ? null : objectFirstHooks(secondAsk, objectReading);
   // A keyed workspace's path objects are frozen copies (`notes-by-id.md`): a store
   // without the id layer would serve them as the note. Refused, never served paths.
-  if (opened.keyed === true && hooks === null) throw new StorageUnavailable("keyed workspace needs the id layer");
+  // So is one whose notes are not in their object: nothing else says where a note is.
+  if ((opened.keyed === true || opened.idLayout === "keys") && hooks === null) throw new StorageUnavailable("keyed workspace needs the id layer");
   // Until the request fills the door, a backup write is awaited as before.
   const store = withPrivacyAuthority(
     storeForBinding(binding, env, {
@@ -611,28 +611,6 @@ async function openSessionStore(session, env, controlPlane) {
   });
   // A Lab test chat's held asks stay in the test chat (`labSandbox/approvalsOverlay.js`).
   return withTestChatApprovals(store, sandboxGateOf(env), session.workspaceId);
-}
-
-/**
- * The id layer's hooks for one session (`store/idLayout.js`), bound to its own
- * access token: `null` when the control plane names no layout. The layer needs
- * all four, and a control plane that names "keys" without them is refused.
- */
-function idLayoutHooks(layout, session, controlPlane) {
-  if (layout !== "keys") return null;
-  const methods = ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"];
-  if (methods.some((name) => typeof controlPlane[name] !== "function")) {
-    throw new StorageUnavailable("the keys layout needs a control plane that adopts notes");
-  }
-  return {
-    lookup: (paths) => controlPlane.noteIdLookup(session.accessToken, session.workspaceId, paths),
-    wrote: (record) => controlPlane.noteIdWrote(session.accessToken, session.workspaceId, record),
-    adopt: (note) => controlPlane.noteIdAdopt(session.accessToken, session.workspaceId, note),
-    removed: (note) => controlPlane.noteIdRemoved(session.accessToken, session.workspaceId, note),
-    ...(typeof controlPlane.noteIdResolve === "function"
-      ? { resolve: (noteIds) => controlPlane.noteIdResolve(session.accessToken, session.workspaceId, noteIds) }
-      : {}),
-  };
 }
 
 /** `store.env`, out of sight and fixed: the env the store was opened with (`openSessionStore`, `storeForOpenedBinding`). */

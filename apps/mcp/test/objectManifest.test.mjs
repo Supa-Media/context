@@ -1,10 +1,9 @@
 // The agent tools' listing, answered by the workspace's object where its notes live there
-// (src/workspaceStore/manifest.js, src/store/objectManifest.js), with the control plane's answer kept for everything
-// the object cannot answer. A page the object serves is never read from the control plane (the parity check that
-// compared the two behind each page is retired, 2026-11-03).
+// (src/workspaceStore/manifest.js, src/store/objectManifest.js), and not served where it cannot
+// answer: a workspace on its object is never listed from the control plane.
 //
 // Sabotage, each confirmed to fail a case here: drop the `canSee` filter (a held note is listed), let the cursor be ignored (a page repeats), skip the behind check (a share just taken back is
-// listed from the object), send `changedSince` to the object, or take an object answer with no rules held.
+// listed from the object), or take an object answer with no rules held.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -195,7 +194,7 @@ test("an object-home member's listing is the object's, with the reader judged as
 });
 
 test("a workspace whose notes are not at home in its object lists from the control plane", async () => {
-  for (const extra of [{ home: "bucket" }, { home: "dual" }, { client: null }]) {
+  for (const extra of [{ home: "bucket" }, { home: "dual" }]) {
     const cp = controlRead();
     const ob = objectClient(OBJECT_PAGE);
     const manifest = objectFirstManifest(cp.read, reading(ob.client, extra));
@@ -213,26 +212,21 @@ test("a share taken back and not yet pushed: the object's own behind makes the l
   assert.ok(logged.includes("workspace_object_behind"));
 });
 
-test("a check-in's changed-since listing is not served and asks nobody", async () => {
-  const cp = controlRead();
-  const ob = objectClient(OBJECT_PAGE);
-  assert.deepEqual(await objectFirstManifest(cp.read, reading(ob.client))({ changedSince: 5 }), { served: false });
-  assert.deepEqual([cp.asked, ob.asked], [[], []]);
-});
-
-test("an unserved answer goes to the control plane; an object failure is busy", async () => {
+test("an unserved answer is not served, and never the control plane's; an object failure is busy", async () => {
   const down = objectFirstManifest(controlRead().read, reading(objectClient(new Error("object down")).client));
   await assert.rejects(down({}, { timeoutMs: 9 }), WorkspaceBusy);
-  for (const [answer, page] of [
-    [{ served: false }, {}],
-    [{ served: true, entries: "nope", cursor: null }, {}],
-  ]) {
+  for (const answer of [{ served: false }, { served: true, entries: "nope", cursor: null }]) {
     const cp = controlRead();
     const ob = objectClient(answer);
     const manifest = objectFirstManifest(cp.read, reading(ob.client));
-    assert.deepEqual(paths(await manifest(page, { timeoutMs: 9 })), ["from/control.md"]);
-    assert.deepEqual(cp.asked, [{ page, options: { timeoutMs: 9 } }]);
+    assert.deepEqual(await manifest({}, { timeoutMs: 9 }), { served: false });
+    assert.deepEqual(cp.asked, []);
   }
+  // A chat whose names are not known cannot be judged, by the object or by anybody.
+  const cp = controlRead();
+  const chat = objectFirstManifest(cp.read, reading(objectClient(OBJECT_PAGE).client, { names: ["@#reads-as-chat"] }));
+  assert.deepEqual(await chat({}), { served: false });
+  assert.deepEqual(cp.asked, []);
 });
 
 test("a page the object serves is never read from the control plane, even when the control plane would fail", async () => {

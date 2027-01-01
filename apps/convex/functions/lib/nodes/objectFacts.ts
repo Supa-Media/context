@@ -23,7 +23,7 @@ import { servedKeys } from "./manifestStore";
 
 type Ctx = ActionCtx;
 export type FactRows = (request: {
-  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "neighborRows" | "jobs" | "moveLinks";
+  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "jobs" | "moveLinks";
   path?: string;
   paths?: string[];
   sources?: string[];
@@ -212,24 +212,4 @@ export async function objectMoveLinks(
   const { pointing, unparsed, shared, areas } = links;
   const lists = [pointing, unparsed, shared, areas];
   return lists.every((list) => Array.isArray(list) && list.every((path) => typeof path === "string")) ? (links as MoveLinks) : null;
-}
-
-/** A note's link rows as the object holds them now (unfiltered). */
-export interface NeighborRows {
-  present: boolean;
-  current: boolean;
-  links: Array<{ kind: "path" | "name"; target: string }>;
-  byPath: string[];
-  byName: string[];
-}
-
-/**
- * One note's neighbor rows from the object: its links, and the notes pointing at it by path and by bare name.
- * `null` where the object is not asked or does not answer.
- */
-export async function objectNeighborRows(rows: FactRows | null, path: string): Promise<NeighborRows | null> {
-  if (rows === null) return null;
-  const answer = await rows({ ask: "neighborRows", path }).catch(() => null);
-  if (answer?.served !== true || answer.rows === null || typeof answer.rows !== "object") return null;
-  return answer.rows as NeighborRows;
 }

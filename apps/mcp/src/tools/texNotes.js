@@ -16,7 +16,8 @@
  *     (`Supa-Media/tex:tex/gateway/agent/groupGuests.js` `homeOnlyCallTool`), as the in-process turn asks the privacy engine.
  *     Only a path in this workspace, never plumbing; anything else is `team: false`.
  *   - `tree_changed` and `tree_entries`: the workspace's tree as listed objects, for a check-in to tell what changed
- *     (`Supa-Media/tex:tex/gateway/agent/lookTree.js`): the tree's change index, then the whole tree. `list_notes` hands
+ *     (`Supa-Media/tex:tex/gateway/agent/lookTree.js`): `tree_changed` names nothing, since no index
+ *     says what changed since a time, so it lists the whole tree. `list_notes` hands
  *     back a page of names; a check-in needs every key with its time.
  *
  * What holds it:
@@ -28,7 +29,7 @@
  *     plumbing (`.context/`, a dot folder, a Tex state key), and only one `canSee` lets this session's tier see by
  *     the workspace's rules, the very check `read_file` makes. Anything else is `found: false`, the same answer as a
  *     file that is not there.
- *   - The tree is the control plane's listing for this grant (`tree/served.js`), unchanged: nothing walks storage.
+ *   - The tree is the workspace object's listing for this grant (`tree/served.js`), unchanged: nothing walks storage.
  */
 
 import { canSee, isPlumbing } from "../privacy/engine.js";
@@ -81,19 +82,6 @@ async function teamSees(store, args) {
   return ok({ team: await teamCanSee(store, path) });
 }
 
-/** The tree's change index since `since`: its plain entries, or `entries: null` when it does not answer whole. */
-async function treeChanged(store, args) {
-  if (typeof store?.treeManifest !== "function" || !Number.isFinite(args.since)) return ok({ entries: null });
-  try {
-    const answer = await store.treeManifest({ changedSince: args.since }, { timeoutMs: timeoutOf(args.timeout_ms) });
-    if (answer?.served !== true || !Array.isArray(answer.entries) || answer.cursor !== null) return ok({ entries: null });
-    const entries = answer.entries.filter((entry) => typeof entry?.path === "string" && entry.path !== "");
-    return ok({ entries }, { listed: entries.length });
-  } catch {
-    return ok({ entries: null });
-  }
-}
-
 /** A listed object with its time as milliseconds, so it reads the same after JSON. */
 function plainObject(object) {
   const { uploaded, ...rest } = object ?? {};
@@ -124,7 +112,8 @@ export async function texNotes(args, store, session) {
     case "file_bytes":
       return await fileBytes(store, session, a);
     case "tree_changed":
-      return await treeChanged(store, a);
+      // No index says what changed since a time, so the asker lists the whole tree (`tree_entries`).
+      return ok({ entries: null });
     case "tree_entries":
       return await treeEntries(store, a);
     case "tree_jobs":

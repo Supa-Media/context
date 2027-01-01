@@ -317,7 +317,7 @@ async function movedNotes(
 /** Notes read ahead of the one being rewritten. */
 const REFERENCE_READ_AHEAD = 8;
 
-/** Renamed paths, or bare names, one facts read asks about: well inside the control plane's `MOVE_RENAMES_CAP`. */
+/** Renamed paths, or bare names, one facts read asks about. */
 const CANDIDATE_BATCH = 1_000;
 
 /**

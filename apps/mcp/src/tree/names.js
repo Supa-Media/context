@@ -6,9 +6,9 @@
  * `move_note`, `archive_note` and `move_folder` used to GET every destination
  * before writing it, and the free plan's cap walked the bucket to count notes.
  * Nothing but opening and editing a note reads the bucket now (owner,
- * 2026-10-13), so they ask the control plane (`/gateway/tree/facts` with
- * `ask: "names"`, `apps/convex/functions/lib/nodes/gatewayNames.ts`), which
- * answers from the rows, through pending moves.
+ * 2026-10-13), so they ask the workspace's object (`ask: "names"`,
+ * `workspaceStore/namesTaken.js`), which answers from its rows. Only the count is the control
+ * plane's (`apps/convex/functions/lib/nodes/gatewayNames.ts`).
  *
  * **The tree can be a second or two behind this gateway's own writes**: a
  * write reports its touch after it answers (`activity/record.js`), and the

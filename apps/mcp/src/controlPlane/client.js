@@ -14,7 +14,7 @@ export const CONTROL_PLANE_TIMEOUT_MS = 8_000;
 
 /**
  * How long a note save's own bookkeeping may take: a row's access (`/gateway/privacy`) and a keyed note's version
- * (`/gateway/note-ids/wrote`, `adopt`, `removed`). Longer than a lookup: a save refused as "control plane unavailable"
+ * (an access change, a save's tree report). Longer than a lookup: a save refused as "control plane unavailable"
  * although the control plane had taken it is worse than a slow one (2026-11-02).
  */
 export const CONTROL_PLANE_WRITE_TIMEOUT_MS = 15_000;
@@ -63,7 +63,7 @@ export class ControlPlaneError extends Error {
     this.name = "ControlPlaneError";
     this.reason = reason;
     this.status = status;
-    /** The route that failed (`/gateway/note-ids/adopt`), set by `post` or the method that read its answer. */
+    /** The route that failed (`/gateway/tree/facts`), set by `post` or the method that read its answer. */
     this.route = typeof route === "string" ? route : null;
   }
 
@@ -99,17 +99,6 @@ export function logControlPlaneFailure(error, { ms = null } = {}) {
   } catch {
     // A log line never fails a call.
   }
-}
-
-/**
- * The answer a method read and could not use (`{served: false}`, `{ok: false}`, a missing field): a
- * `ControlPlaneError` naming its route, logged once. `served: false` is said as such, since it is the control plane
- * declining rather than a malformed answer.
- */
-export function unusableAnswer(route, parsed, reason) {
-  const error = new ControlPlaneError(parsed?.served === false ? "not served" : reason, null, route);
-  logControlPlaneFailure(error);
-  return error;
 }
 
 /** SHA-256 of a string, lowercase hex — the only form a token reaches Convex in. */

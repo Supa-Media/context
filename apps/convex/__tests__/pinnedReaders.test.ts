@@ -30,13 +30,11 @@
  *  4. `listFolderFromNodes` reading a member's view for everybody (`standIn/listingRows.helpers.ts`). → "the listing" fails.
  *  5. `liveGrants` giving the pinned row no names for a non-console client. → "an MCP session carries the guest
  *     mark" fails.
- *  6. `gatewayReadClearance` dropping the names (`lib/nodes/gatewayManifest.ts`). → "the gateway's tree manifest"
- *     fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { asUser, captureError, errorCode, gatewayPost } from "./fixtures.helpers";
+import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import {
   BENCH,
@@ -117,18 +115,6 @@ describe("after the migration, a pin reader", () => {
     expect(entry).toMatchObject({ role: "member" });
     expect(entry?.grantedNames).toContain(READS_AS_GUEST_NAME);
     expect(await visibleTo(w, "team", await withEveryAccount(w, entry?.grantedNames))).toEqual(OPEN_TO_ACCOUNTS);
-  });
-
-  test("the gateway's tree manifest from Convex's rows opens them nothing", async () => {
-    const w = await pinnedWorld();
-    await migrate(w);
-    const answer = (await (
-      await gatewayPost(w.t, "/gateway/tree/manifest", { accessToken: TESS_TOKEN, expectedWorkspaceId: w.pinned })
-    ).json()) as { served?: boolean; entries?: Array<{ path: string }> };
-    expect(answer.served).toBe(true);
-    const paths = (answer.entries ?? []).map((entry) => entry.path).sort();
-    // Convex can't say what is open to every account, and a guest it can't say that for is shown nothing, never more.
-    expect(paths).toEqual([]);
   });
 
   test("can still answer the bug-report form", async () => {

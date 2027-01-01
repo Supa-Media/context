@@ -78,13 +78,13 @@ counted as unparsed meanwhile; a log too old to reach starts a fresh walk.
 - **The chaos score** in the app and in `orient` reads the long notes and
   contact reviews by index, and "a week ago" from `nodeChaosDays`; the first
   read carries the database's days over once.
-- **A move's link rewrite** in the gateway asks `/gateway/tree/facts` for the
+- **A move's link rewrite** in the gateway asks the workspace's object for the
   notes pointing at what moved (`tree/facts.js`), filtered by `canSee` at the
   grant's clearance.
 - **The gateway's listing tools** (`list_meetings`, `list_channel_days`,
   `list_contacts`, `evaluate_lists`, and `orient`'s folder descriptions) ask
-  the same route for notes' props (`ask: "props"`, up to 100 named paths a
-  request; built 2026-10-13). The route answers only for the paths the
+  it for notes' props (`ask: "props"`; built 2026-10-13, Convex's own
+  answer deleted 2027-01-01). It answers only for the paths the
   grant's clearance may see, and a note whose facts are not read yet is
   absent from the answer.
 

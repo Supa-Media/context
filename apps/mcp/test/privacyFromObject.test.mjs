@@ -120,7 +120,6 @@ async function world({ mode }) {
       return { rules };
     },
   };
-  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) controlPlane[name] = async () => null;
   const session = { workspaceId, actorUserId: "user_a", scope: "team", grantedGroups: [], accessToken: "token" };
   return { ns, env, client, object, controlPlane, asks, built, session, workspaceId };
 }

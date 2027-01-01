@@ -15,7 +15,7 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, stringField } from "../gatewayAuth";
 import { writableWorkspace } from "../nodes/gatewayNames";
-import { GATEWAY_PATH_LENGTH } from "../nodes/gatewayManifest";
+import { GATEWAY_PATH_LENGTH } from "../nodes/gatewayClearance";
 import { objectRowAt } from "../nodes/objectFacts";
 import { coverLeaf, newestCoverLeaf } from "../shares/coverPicture";
 

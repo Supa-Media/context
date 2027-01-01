@@ -64,7 +64,7 @@
  "__tests__/managedEncryptionMoveBack.test.ts": 2359,
  "__tests__/membership.test.ts": 2013,
  "__tests__/nodes/gatewayFacts.test.ts": 7137,
- "__tests__/nodes/gatewayManifest.test.ts": 3255,
+ "__tests__/nodes/gatewayClearance.test.ts": 3255,
  "__tests__/noteIds/texHome.test.ts": 2027,
  "__tests__/oldCopies/oldCopies.test.ts": 3017,
  "__tests__/onboarding.test.ts": 5273,

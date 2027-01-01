@@ -6,7 +6,7 @@ in parallel with the writers, one at a time, each proven equal to Convex's answe
 
 **Decision.** `servedNodesStore` (`apps/convex/functions/lib/nodes/manifestStore.ts`) is the one store every console
 tree read pages (the file list, the walk, note and folder paths, the map, a folder's notes, the chaos score, folder
-icons) and the gateway's `/gateway/tree/manifest` and `/gateway/tree/facts` read. For a workspace whose home is
+icons) and the gateway's `/gateway/tree/facts` read. For a workspace whose home is
 `object` it pages the object's live file rows (`ws.rows.files`, through the door, `lib/nodes/objectTreeStore.ts`) and
 judges them by the rules the object holds for the reader's audience. Callers judge with `canSee` as before; only
 where the rows and rules come from changes.

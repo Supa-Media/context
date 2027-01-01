@@ -60,7 +60,6 @@ test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
 test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
-test/noteIdResolve.test.mjs
 test/inlineTags.test.mjs
 test/laps.test.mjs
 test/linkScanCost.test.mjs

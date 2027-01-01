@@ -11,7 +11,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import type { FactRows } from "../functions/lib/nodes/objectFacts";
-import { bareNameOf, isFactNote } from "../functions/lib/nodes/facts";
+import { isFactNote } from "../functions/lib/nodes/facts";
 import { indexableText } from "../../mcp/src/encryption/format.js";
 import { chaosExtraOf } from "../../mcp/src/tree/chaosExtra.js";
 import { linkRowsOf } from "../../mcp/src/tree/links.js";
@@ -55,14 +55,6 @@ export function factRowsOver(notesNow: () => Promise<Map<string, NoteFacts>>): F
         return { served: true, candidates: { pointing: [...new Set([...pointing("path", request.sources ?? []), ...pointing("name", request.names ?? [])])], unparsed: [] } };
       case "linking":
         return { served: true, linking: (request.paths ?? []).filter((path) => (notes.get(path)?.links.length ?? 0) > 0) };
-      case "neighborRows": {
-        const path = request.path!;
-        const own = notes.get(path);
-        return {
-          served: true,
-          rows: { present: own !== undefined, current: own !== undefined, links: (own?.links ?? []).map(([kind, target]) => ({ kind, target })), byPath: pointing("path", [path]), byName: pointing("name", [bareNameOf(path)]) },
-        };
-      }
       default:
         return { served: false };
     }

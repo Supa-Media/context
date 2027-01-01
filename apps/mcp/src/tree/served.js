@@ -2,9 +2,8 @@
  * The Convex tree, as a listing, for the agent tools that list.
  *
  * `list_notes`, `orient`'s map and counts, `list_contacts`, `list_meetings`,
- * `list_channel_days` and `evaluate_lists` list from the keys the control
- * plane sends (`/gateway/tree/manifest`,
- * `apps/convex/functions/lib/nodes/gatewayManifest.ts`): one request per few
+ * `list_channel_days` and `evaluate_lists` list from the keys the workspace's
+ * object sends (`apps/mcp/src/workspaceStore/manifest.js`): one request per few
  * thousand keys, read once per tool call and reused by every listing in it.
  * Storage is never listed for them (decided by the owner, 2026-10-13: "the
  * only thing that should be reading from storage directly should be actually
@@ -12,9 +11,8 @@
  *
  * Three things hold it:
  *
- *  - **Privacy is decided twice, never once less.** The control plane hands
- *    back only what this grant's clearance sees, through the unchanged
- *    `syncManifest`; every tool then filters with `canSee` over the
+ *  - **Privacy is decided twice, never once less.** The object hands
+ *    back only what this grant's clearance sees; every tool then filters with `canSee` over the
  *    workspace's rules, exactly as it filtered the bucket's own listing. A key
  *    reaches an agent only if both agree.
  *  - **Only `list` changes, and only for note keys.** A listing of plumbing
