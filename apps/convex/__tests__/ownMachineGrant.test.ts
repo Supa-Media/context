@@ -633,28 +633,4 @@ describe("a server's grant is kept to the workspace its owner is moving", () => 
     const requestId = await parkMachineRequest(t, { scope: HOST_SCOPE });
     expect(refusalReason(await captureError(() => mint(t, alice, requestId)))).toBe("scope-is-not-the-default");
   });
-
-  // Threat: a server's grant is bounded by the scope it carries, so a renewal that leaves it out would open every door.
-  test("a server's hosting grant is renewed as it is, whatever fewer it asks for", async () => {
-    const { t, alice, aliceWs } = await aMacAndItsOwner();
-    const scopes = ["context:write", "context:private", "context:host"];
-    await t.mutation(internal.functions.grants.createGrant, {
-      workspaceId: aliceWs,
-      userId: alice,
-      clientId: MACHINE_CLIENT,
-      scopes,
-      hashedRefreshToken: "d".repeat(64),
-      hashedAccessToken: "a".repeat(64),
-      accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
-    });
-    const rotated = await t.mutation(internal.functions.controlPlane.rotateGrant, {
-      hashedRefreshToken: "d".repeat(64),
-      clientId: MACHINE_CLIENT,
-      newHashedRefreshToken: "e".repeat(64),
-      newHashedAccessToken: "f".repeat(64),
-      accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
-      scopes: scopes.slice(0, 2),
-    });
-    expect((await t.run((ctx) => ctx.db.get(rotated!.grantId)))?.scopes).toEqual(scopes);
-  });
 });

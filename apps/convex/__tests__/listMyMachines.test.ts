@@ -35,6 +35,7 @@ import {
   gatewayPost,
   setupTest,
 } from "./fixtures.helpers";
+import { createGrant } from "./tokenSession.helpers";
 
 const MACHINE_REDIRECT = "http://127.0.0.1/context-hook/callback";
 const REQUEST_REDIRECT = "http://127.0.0.1:53411/context-hook/callback";
@@ -98,7 +99,7 @@ async function registerMac(
 /**
  * Park a request the way `/oauth/authorize` parks the shell's, approve it with
  * no screen, and carry it all the way through the token exchange — the two
- * gateway calls (`/gateway/codes/consume`, `/gateway/grants/create`) that turn
+ * gateway calls (`/gateway/codes/consume`, then the grant's own row) that turn
  * an approved *authorization* into an `oauthGrants` row. `listMyMachines`
  * reads that table, not `oauthAuthorizations`, so a fixture that stopped at
  * "approved" would be testing a state this query never sees.
@@ -140,7 +141,7 @@ async function approveMachine(
     throw new Error(`code did not consume: ${JSON.stringify(consumedBody)}`);
   }
 
-  const created = await gatewayPost(t, "/gateway/grants/create", {
+  await createGrant(t, {
     workspaceId: authorization.workspaceId,
     userId: authorization.userId,
     clientId,
@@ -149,10 +150,6 @@ async function approveMachine(
     hashedAccessToken: fakeHash(`access:${clientId}`),
     accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
   });
-  const createdBody = await bodyOf(created);
-  if (typeof createdBody.grantId !== "string") {
-    throw new Error(`grant not created: ${JSON.stringify(createdBody)}`);
-  }
 }
 
 function listMachines(t: TestConvex, userId: Id<"users">) {

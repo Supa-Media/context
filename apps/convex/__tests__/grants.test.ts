@@ -21,6 +21,7 @@ import {
   seedGrant,
   setupTest,
 } from "./fixtures.helpers";
+import { createGrant, grantOfRefresh } from "./tokenSession.helpers";
 
 /** One person, one context, three AI clients connected. */
 async function threeClients() {
@@ -44,18 +45,11 @@ describe("revokeGrant", () => {
     });
 
     // The revoked client's refresh token no longer resolves...
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "hash-claude",
-      }),
-    ).toBeNull();
+    expect(await grantOfRefresh(t, "hash-claude")).toBeNull();
 
     // ...and every sibling still does.
     for (const hash of ["hash-chatgpt", "hash-codex"]) {
-      const resolved = await t.query(
-        internal.functions.grants.resolveGrantByRefreshToken,
-        { hashedRefreshToken: hash },
-      );
+      const resolved = await grantOfRefresh(t, hash);
       expect(resolved).not.toBeNull();
       expect(resolved!.role).toBe("owner");
     }
@@ -73,11 +67,7 @@ describe("revokeGrant", () => {
     }
 
     for (const hash of ["hash-claude", "hash-chatgpt", "hash-codex"]) {
-      expect(
-        await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-          hashedRefreshToken: hash,
-        }),
-      ).toBeNull();
+      expect(await grantOfRefresh(t, hash)).toBeNull();
     }
   });
 
@@ -358,7 +348,7 @@ describe("registerClient (RFC 7591, internal)", () => {
 });
 
 /**
- * What `createGrant` will and will not write.
+ * What `createHeld` will and will not write.
  *
  * `hashedRefreshToken: v.string()` accepted `""`, and an empty hash is not an
  * unusable grant — it is a grant every *other* empty hash resolves to, so the
@@ -367,7 +357,7 @@ describe("registerClient (RFC 7591, internal)", () => {
  * legitimate flow that produces one, since registration precedes authorization
  * in OAuth.
  */
-describe("createGrant (internal)", () => {
+describe("the row a grant is made as", () => {
   async function registeredWorkspace() {
     const t = setupTest();
     const user = await createUser(t, "owner@example.invalid");
@@ -385,7 +375,7 @@ describe("createGrant (internal)", () => {
 
   test("writes a grant for a registered client and a real token hash", async () => {
     const { t, user, workspaceId } = await registeredWorkspace();
-    const grantId = await t.mutation(internal.functions.grants.createGrant, {
+    const grantId = await createGrant(t, {
       workspaceId,
       userId: user,
       clientId: "claude",
@@ -396,7 +386,7 @@ describe("createGrant (internal)", () => {
   });
 
   /**
-   * `createGrant` clamps `scopes` and says why: "A gateway that is compromised,
+   * `createHeld` clamps `scopes` and says why: "A gateway that is compromised,
    * confused, or simply newer than this deployment must not be able to write
    * `context:private` onto a member's grant by sending it." The access token's
    * lifetime arrived from the same place and was written verbatim.
@@ -412,7 +402,7 @@ describe("createGrant (internal)", () => {
   test("a grant's access token cannot outlive the server-side ceiling", async () => {
     const { t, user, workspaceId } = await registeredWorkspace();
     const absurd = Date.now() + 100_000 * 365 * 24 * 60 * 60 * 1000;
-    const grantId = await t.mutation(internal.functions.grants.createGrant, {
+    const grantId = await createGrant(t, {
       workspaceId,
       userId: user,
       clientId: "claude",
@@ -431,7 +421,7 @@ describe("createGrant (internal)", () => {
   test("an ordinary hour-long expiry is written through untouched", async () => {
     const { t, user, workspaceId } = await registeredWorkspace();
     const ordinary = Date.now() + 60 * 60 * 1000;
-    const grantId = await t.mutation(internal.functions.grants.createGrant, {
+    const grantId = await createGrant(t, {
       workspaceId,
       userId: user,
       clientId: "claude",
@@ -445,41 +435,6 @@ describe("createGrant (internal)", () => {
   });
 
   /**
-   * And the same ceiling on the ROTATE path, which is the one that matters
-   * more: a compromised gateway holding a refresh token re-mints on every
-   * rotation, so rotate is what turns a transient compromise into a standing
-   * one. Sabotaging the clamp at its `createGrant` call site fails the check
-   * above; sabotaging it at `rotateGrant`'s used to fail nothing.
-   */
-  test("a rotated access token cannot outlive the ceiling either", async () => {
-    const { t, user, workspaceId } = await registeredWorkspace();
-    await t.mutation(internal.functions.grants.createGrant, {
-      workspaceId,
-      userId: user,
-      clientId: "claude",
-      scopes: ["context.read"],
-      hashedRefreshToken: "d".repeat(64),
-      hashedAccessToken: VALID_HASH,
-      accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
-    });
-    const absurd = Date.now() + 100_000 * 365 * 24 * 60 * 60 * 1000;
-    const rotated = await t.mutation(internal.functions.controlPlane.rotateGrant, {
-      hashedRefreshToken: "d".repeat(64),
-      clientId: "claude",
-      newHashedRefreshToken: "e".repeat(64),
-      newHashedAccessToken: "f".repeat(64),
-      accessTokenExpiresAt: absurd,
-      scopes: null,
-    });
-    expect(rotated, "the rotation itself must succeed").not.toBeNull();
-    const grant = await t.run((ctx) => ctx.db.get(rotated!.grantId));
-    expect(grant?.accessTokenExpiresAt).toBeLessThan(absurd);
-    expect(grant?.accessTokenExpiresAt).toBeLessThanOrEqual(
-      Date.now() + MAX_ACCESS_TOKEN_TTL_MS + 1000
-    );
-  });
-
-  /**
    * A non-finite expiry is the value the ceiling exists to stop, and the first
    * version of the clamp handed it straight back: `Infinity` and `NaN` both
    * make `accessTokenExpiresAt <= Date.now()` false, which is an access token
@@ -489,7 +444,7 @@ describe("createGrant (internal)", () => {
   test("a non-finite expiry is clamped, not passed through", async () => {
     const { t, user, workspaceId } = await registeredWorkspace();
     for (const hostile of [Number.POSITIVE_INFINITY, Number.NaN]) {
-      const grantId = await t.mutation(internal.functions.grants.createGrant, {
+      const grantId = await createGrant(t, {
         workspaceId,
         userId: user,
         clientId: "claude",
@@ -515,7 +470,7 @@ describe("createGrant (internal)", () => {
       "a".repeat(63),
     ]) {
       const error = await captureError(() =>
-        t.mutation(internal.functions.grants.createGrant, {
+        createGrant(t, {
           workspaceId,
           userId: user,
           clientId: "claude",
@@ -533,7 +488,7 @@ describe("createGrant (internal)", () => {
   test("refuses a client nobody registered", async () => {
     const { t, user, workspaceId } = await registeredWorkspace();
     const error = await captureError(() =>
-      t.mutation(internal.functions.grants.createGrant, {
+      createGrant(t, {
         workspaceId,
         userId: user,
         clientId: "never-registered",
@@ -545,7 +500,7 @@ describe("createGrant (internal)", () => {
   });
 
   /**
-   * The clamp `createGrant` performs is not the same clamp `applyApproval`
+   * The clamp `createHeld` performs is not the same clamp `applyApproval`
    * performs, and the difference is the whole reason both exist.
    *
    * `applyApproval` is driven by a signed-in person in a browser. This is
@@ -560,7 +515,7 @@ describe("createGrant (internal)", () => {
     const member = await createUser(t, "member@example.invalid");
     await addMember(t, workspaceId, member, "member");
 
-    const grantId = await t.mutation(internal.functions.grants.createGrant, {
+    const grantId = await createGrant(t, {
       workspaceId,
       userId: member,
       clientId: "claude",
@@ -577,7 +532,7 @@ describe("createGrant (internal)", () => {
     const editor = await createUser(t, "editor@example.invalid");
     await addMember(t, workspaceId, editor, "editor");
 
-    const grantId = await t.mutation(internal.functions.grants.createGrant, {
+    const grantId = await createGrant(t, {
       workspaceId,
       userId: editor,
       clientId: "claude",
@@ -594,7 +549,7 @@ describe("createGrant (internal)", () => {
   test("leaves an owner's private-tier grant exactly as approved", async () => {
     const { t, user, workspaceId } = await registeredWorkspace();
 
-    const grantId = await t.mutation(internal.functions.grants.createGrant, {
+    const grantId = await createGrant(t, {
       workspaceId,
       userId: user,
       clientId: "claude",
@@ -616,7 +571,7 @@ describe("createGrant (internal)", () => {
     // on the request being well-formed, or the shape of the error becomes a
     // way to probe which workspace ids are real.
     const error = await captureError(() =>
-      t.mutation(internal.functions.grants.createGrant, {
+      createGrant(t, {
         workspaceId,
         userId: stranger,
         clientId: "never-registered",
@@ -628,22 +583,15 @@ describe("createGrant (internal)", () => {
   });
 });
 
-describe("resolveGrantByRefreshToken (internal)", () => {
+describe("a live grant", () => {
   test("returns null for an unknown hash", async () => {
     const { t } = await threeClients();
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "hash-that-was-never-issued",
-      }),
-    ).toBeNull();
+    expect(await grantOfRefresh(t, "hash-that-was-never-issued")).toBeNull();
   });
 
   test("carries the workspace and the caller's role, so the gateway need not re-derive them", async () => {
     const { t, user, workspaceId } = await threeClients();
-    const resolved = await t.query(
-      internal.functions.grants.resolveGrantByRefreshToken,
-      { hashedRefreshToken: "hash-claude" },
-    );
+    const resolved = await grantOfRefresh(t, "hash-claude");
     expect(resolved).toMatchObject({
       workspaceId,
       userId: user,

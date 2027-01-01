@@ -188,7 +188,7 @@ async function exchangeCode(params, client, controlPlane, env, objects) {
   }
   const stub = stubWorld();
   if (stub !== null && authorization.person === undefined) {
-    const made = await stub.exchange({ controlPlane, authorization, clientId: client.clientId, scopes, expiresAt });
+    const made = await stub.exchange({ env, authorization, clientId: client.clientId, scopes, expiresAt });
     return await tokenResponse(made.accessToken, made.refreshToken, scopes, authorization.userId);
   }
   // Only an object answers a token, so one that none of them would hold is never handed out.
@@ -224,7 +224,7 @@ async function refresh(params, client, controlPlane, env, objects) {
     return await tokenResponse(rotated.accessToken, rotated.refreshToken, rotated.scopes, rotated.userId);
   }
 
-  const renewed = (await stubWorld()?.refresh({ controlPlane, presented, clientId: client.clientId, scopes: narrowed && narrowed.length ? narrowed : null, expiresAt })) ?? null;
+  const renewed = (await stubWorld()?.refresh({ env, presented, clientId: client.clientId, scopes: narrowed && narrowed.length ? narrowed : null, expiresAt })) ?? null;
   if (renewed !== null) return await tokenResponse(renewed.accessToken, renewed.refreshToken, renewed.grant.scopes || [], renewed.grant.userId);
   // Nobody's object holds it, so no token made from it would be answered. `invalid_grant` is what makes a client sign in
   // again: anything else reads as a hard failure, and the connection silently stops refreshing.

@@ -1,6 +1,6 @@
 /**
  * The OAuth half of a grant: parking an authorization, redeeming its code,
- * rotating a grant's tokens and revoking one.
+ * and revoking a grant. A connection is renewed in its person's object.
  *
  * Split out of `functions/controlPlane.ts`, which keeps every registered
  * function and wires these handlers to them; this module registers none. It is on the gateway's path,
@@ -11,7 +11,6 @@
 import { v } from "convex/values";
 import type { ObjectType } from "convex/values";
 import type { MutationCtx } from "../../../_generated/server";
-import { SCOPE_HOST, clampAccessTokenExpiry } from "../consentScopes";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import {
   AUTHORIZATION_TTL_MS,
@@ -19,8 +18,6 @@ import {
   redirectUriMatches,
 } from "../gatewayAuth";
 import { recordAudit } from "../audit";
-import { noteAgentUse } from "../agentUse";
-import { getMembership } from "../workspaceAuth";
 import { tellChat } from "../accessHandOff/chatConnection";
 import { objectHolding } from "../accessHandOff/heldGrants";
 
@@ -171,132 +168,6 @@ export async function consumeAuthorizationCodeHandler(
     resource: record.resource,
     workspaceId: record.workspaceId,
     userId: record.userId,
-  };
-}
-
-export const rotateGrantArgs = {
-  hashedRefreshToken: v.string(),
-  clientId: v.string(),
-  newHashedRefreshToken: v.string(),
-  newHashedAccessToken: v.string(),
-  accessTokenExpiresAt: v.number(),
-  scopes: v.union(v.array(v.string()), v.null()),
-};
-
-export const rotateGrantReturns = v.union(
-  v.null(),
-  v.object({
-    grantId: v.id("oauthGrants"),
-    workspaceId: v.id("workspaces"),
-    userId: v.id("users"),
-    clientId: v.string(),
-    scopes: v.array(v.string()),
-  }),
-);
-
-/**
- * Refresh, with mandatory rotation and reuse detection.
- *
- * OAuth 2.1 §4.3.1 requires rotation for public clients, which makes reuse
- * detection not optional: **a refresh token presented after it has been
- * rotated away means the token leaked.** Two parties now hold it, we cannot
- * tell which one is the thief, and refusing the request would leave the thief
- * holding a working grant. So the grant dies.
- *
- * The whole thing is one transaction. There is no window in which both the old
- * and the new refresh token work, and none in which the old one has been
- * retired but the new one is not yet recorded.
- */
-export async function rotateGrantHandler(
-  ctx: MutationCtx,
-  args: ObjectType<typeof rotateGrantArgs>,
-) {
-  if (!TOKEN_HASH_PATTERN.test(args.hashedRefreshToken)) return null;
-  if (
-    !TOKEN_HASH_PATTERN.test(args.newHashedRefreshToken) ||
-    !TOKEN_HASH_PATTERN.test(args.newHashedAccessToken)
-  ) {
-    return null;
-  }
-
-  const grant = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_refresh_token", (q) =>
-      q.eq("hashedRefreshToken", args.hashedRefreshToken),
-    )
-    .unique();
-
-  if (grant === null) {
-    // Not a current token. Is it one this grant already retired?
-    const reused = await ctx.db
-      .query("oauthGrants")
-      .withIndex("by_previous_refresh_token", (q) =>
-        q.eq("previousHashedRefreshToken", args.hashedRefreshToken),
-      )
-      .unique();
-    // A switched person's grant is rotated in their object, which spots reuse itself; Convex is written behind it.
-    if (reused !== null && reused.status === "active" && (await objectHolding(ctx, reused)) === null) {
-      await ctx.db.patch(reused._id, {
-        status: "revoked",
-        revokedAt: Date.now(),
-      });
-      await recordAudit(ctx, {
-        workspaceId: reused.workspaceId,
-        actorUserId: reused.userId,
-        actorClientId: reused.clientId,
-        action: "grant.revoked",
-        // Names the reason, never the token or its hash. Someone reading
-        // this trail needs to know a leak was detected, not what leaked.
-        details: { reason: "refresh_token_reuse" },
-      });
-    }
-    return null;
-  }
-
-  if (grant.status !== "active") return null;
-  // A client may only refresh its own grant.
-  if (grant.clientId !== args.clientId) return null;
-  // A switched person's connection is rotated in their object (`apps/mcp/src/oauth/objectGrants.js`), which the
-  // gateway finds through the token's index; one that reaches here is refused rather than forked from its authority.
-  if ((await objectHolding(ctx, grant)) !== null) return null;
-  // Membership is re-checked here too: someone removed from a shared context
-  // must not be able to refresh their way back in.
-  const membership = await getMembership(ctx, grant.workspaceId, grant.userId);
-  if (membership === null) return null;
-
-  // Narrowing only. A refresh may drop scopes; it may never add one the
-  // person never granted, so the request is intersected with what is held.
-  //
-  // That intersection is also what stops a refresh from being a way to change
-  // the privacy tier. `context:private` is an ordinary member of this array,
-  // so a client asking for it on refresh gets it only if the grant already
-  // had it — which means only if a person ticked it on the consent screen.
-  // There is no other door into private-tier.
-  const narrowed =
-    // A hosting grant's scope takes away, so asking for fewer would give more: it is renewed as it is.
-    args.scopes !== null && args.scopes.length > 0 && !grant.scopes.includes(SCOPE_HOST)
-      ? args.scopes.filter((scope) => grant.scopes.includes(scope))
-      : null;
-  const scopes = narrowed !== null && narrowed.length > 0 ? narrowed : grant.scopes;
-
-  await ctx.db.patch(grant._id, {
-    previousHashedRefreshToken: grant.hashedRefreshToken,
-    hashedRefreshToken: args.newHashedRefreshToken,
-    hashedAccessToken: args.newHashedAccessToken,
-    // Clamped on the way in, as `createGrant` does: a refresh is the same
-    // actor asking for the same thing a second time.
-    accessTokenExpiresAt: clampAccessTokenExpiry(args.accessTokenExpiresAt, Date.now()),
-    scopes,
-    lastUsedAt: Date.now(),
-  });
-  await noteAgentUse(ctx.db, grant, Date.now());
-
-  return {
-    grantId: grant._id,
-    workspaceId: grant.workspaceId,
-    userId: grant.userId,
-    clientId: args.clientId,
-    scopes,
   };
 }
 

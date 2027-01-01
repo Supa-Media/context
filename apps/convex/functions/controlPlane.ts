@@ -113,12 +113,6 @@ export const consumeAuthorizationCode = internalMutation({
   handler: authorization.consumeAuthorizationCodeHandler,
 });
 
-export const rotateGrant = internalMutation({
-  args: authorization.rotateGrantArgs,
-  returns: authorization.rotateGrantReturns,
-  handler: authorization.rotateGrantHandler,
-});
-
 export const revokeGrantByToken = internalMutation({
   args: authorization.revokeGrantByTokenArgs,
   returns: authorization.revokeGrantByTokenReturns,

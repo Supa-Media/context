@@ -4,8 +4,9 @@
 // the app and what the test looks at.
 import { createServer } from "node:http";
 import { handleAuthorize, handleRegister, handleRevoke, handleToken, authorizationServerMetadata, protectedResourceMetadata } from "../src/oauth.js";
-import "./stubSessions.mjs";
 import { sha256Hex } from "../src/controlPlane.js";
+import { answerForTests } from "../src/controlPlane/tokenSession.js";
+import { randomToken } from "../src/oauth/responses.js";
 import { moving } from "./hostingMove.helpers.mjs";
 import { workspaceId } from "./moveLinks.helpers.mjs";
 
@@ -31,8 +32,6 @@ const controlPlane = {
     codes.delete(code);
     return found;
   },
-  createGrant: async (grant) => (grants.push({ ...grant, live: true }), `grant_${grants.length}`),
-  rotateGrant: async () => null,
   revokeGrantAnswer: async (token) => {
     const hashed = await sha256Hex(token);
     const found = grants.filter((grant) => grant.hashedRefreshToken === hashed || grant.hashedAccessToken === hashed);
@@ -40,6 +39,16 @@ const controlPlane = {
     return { revoked: found.length > 0, held: null };
   },
 };
+
+/** Its people live in no object, so this keeps the pair it hands out (`controlPlane/tokenSession.js`). */
+answerForTests({
+  async exchange({ clientId, scopes }) {
+    const pair = { accessToken: `cat_${randomToken(32)}`, refreshToken: `crt_${randomToken(32)}` };
+    grants.push({ clientId, scopes, hashedAccessToken: await sha256Hex(pair.accessToken), hashedRefreshToken: await sha256Hex(pair.refreshToken), live: true });
+    return pair;
+  },
+  refresh: async () => null,
+});
 
 /** What the owner does in the app, and what the test asks about. */
 const owner = {

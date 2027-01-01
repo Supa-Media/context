@@ -63,7 +63,7 @@ Four things about that are load-bearing:
 
 There are three clamps, at three moments, and they are not redundant:
 `applyApproval` decides what may be *written* (a person, in a browser),
-`createGrant` re-clamps what the gateway *relays* (a Worker, which may be
+`createHeld` re-clamps what the gateway *relays* (a Worker, which may be
 compromised or newer than this deployment), and `effectiveScopes` decides what a
 *live request* may do (membership can change after both). `functions/lib/consentScopes.ts`
 is the control plane's copy of the vocabulary; `apps/mcp/src/session.js` keeps

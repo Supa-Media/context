@@ -193,7 +193,6 @@ describe("the gateway's HTTP routes", () => {
     "/gateway/authorize/start": "gatewayAuthorizeStart",
     "/gateway/codes/consume": "gatewayCodesConsume",
     "/gateway/grants/create": "gatewayGrantsCreate",
-    "/gateway/grants/rotate": "gatewayGrantsRotate",
     "/gateway/grants/revoke": "gatewayGrantsRevoke",
     "/gateway/grants/tools-listed": "gatewayToolsListed",
     "/gateway/mail/join": "gatewayMailJoin",

@@ -364,30 +364,11 @@
  * outlive the moment it was issued, and someone removed from a workspace in
  * between must not end up holding a working grant to it.
  *
- * response 200: { "grantId": "<id>" }
+ * response 200: { "grantId": "<id>", "connection": { … } }
  *
- * ----------------------------------------------------------------------------
- * 8. POST /gateway/grants/rotate — refresh, with mandatory rotation
- * ----------------------------------------------------------------------------
- * request:
- *   { "refreshToken":           "<verbatim — the token the client presented>",
- *     "clientId":               "<id>",
- *     "newHashedRefreshToken":  "<64 hex>",
- *     "newHashedAccessToken":   "<64 hex>",
- *     "accessTokenExpiresAt":   1756070000000,
- *     "scopes":                 ["context:read"] | null }   // narrowing only
- *
- * Atomic: resolve, verify `active` and that `clientId` matches the grant, then
- * replace both hashes in one transaction.
- *
- * OAuth 2.1 §4.3.1 requires rotation for public clients, which means reuse
- * detection is not optional: **if the presented refresh token hashes to a
- * grant's *previous* hash rather than its current one, the control plane MUST
- * revoke the grant and return `null`.** A replayed refresh token means the
- * token leaked; keeping the grant alive would keep the thief alive with it.
- *
- * response 200: { "grant": { "grantId", "workspaceId", "userId", "clientId",
- *                            "scopes": [...] } } or { "grant": null }
+ * The row is written behind the person's object, which keeps `connection` and is the one that answers its tokens,
+ * renews them and spots one used twice (`oauth/objectGrants.js`). Somebody whose object does not decide their
+ * connections is refused with a 400.
  *
  * ----------------------------------------------------------------------------
  * 9. POST /gateway/grants/revoke — RFC 7009

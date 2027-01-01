@@ -233,8 +233,23 @@ test("a refresh spends its token; presenting the spent one again revokes the who
   const expected = checkConnectionRow({ ...listed, ...next, previousRefreshHash: await sha256Hex(refresh) });
   assert.deepEqual(await client.connections.digest(), await accessDigest("connections", [expected]));
   assert.ok(await client.session("1".repeat(64)));
-  assert.equal(await client.connections.rotate({ refreshHash: await sha256Hex(refresh), clientId: "claude-ai", next: { ...next, tokenHash: "3".repeat(64) }, at: 31 }), null);
+  assert.deepEqual(await client.connections.rotate({ refreshHash: await sha256Hex(refresh), clientId: "claude-ai", next: { ...next, tokenHash: "3".repeat(64) }, at: 31 }), { leaked: "gD" }, "named, so the copy is told");
   assert.equal(await client.session("1".repeat(64)), null, "the live token died with the grant");
+});
+
+// Threat: a refresh is a door a client uses alone, with nobody there to say yes, so it must not hand out a scope nobody gave.
+test("a refresh may ask for fewer scopes and never for more", { skip }, async () => {
+  const env = { WORKSPACE_STORE: namespace() };
+  const held = ["context:read", "context:write"];
+  const { client, refresh } = await person(env, { pwid: "pN", userId: "uN", grantId: "gN", secret: SECRET("n"), scopes: held });
+  let spent = await sha256Hex(refresh);
+  for (const [n, asked, got] of [[1, ["context:read", "context:write", "context:private"], held], [2, null, held], [3, ["context:read"], ["context:read"]], [4, held, ["context:read"]]]) {
+    const next = { tokenHash: `a${n}`.repeat(32), refreshHash: `b${n}`.repeat(32), expiresAt: FUTURE, ...(asked === null ? {} : { scopes: asked }) };
+    assert.deepEqual((await client.connections.rotate({ refreshHash: spent, clientId: "claude-ai", next, at: 30 + n })).scopes, got);
+    assert.deepEqual((await client.session(next.tokenHash)).scopes, got);
+    spent = next.refreshHash;
+  }
+  assert.equal(await client.connections.rotate({ refreshHash: spent, clientId: "claude-ai", next: { tokenHash: "a5".repeat(32), refreshHash: "b5".repeat(32), expiresAt: FUTURE, scopes: ["context:private"] }, at: 40 }), null);
 });
 
 // Threat: a server's grant is bounded by the scope it carries (`hostScope.js`), so a renewal that leaves it out would open every door.

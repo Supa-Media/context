@@ -11,6 +11,7 @@ import { ConvexError, v } from "convex/values";
 import { internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
+import { noteAgentUse } from "./lib/agentUse";
 import { createGrantArgs, createGrantHandler } from "./lib/grants/create";
 import { personHome } from "./lib/accessHandOff/heldGrants";
 import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
@@ -39,11 +40,9 @@ export const personOf = internalQuery({
 });
 
 /**
- * `createGrant` for a switched person, written behind their object: the same
- * membership re-check and scope clamp, then the connection row the object is
- * to keep. Refused for anyone not switched, so this is never a way around the
- * mirror (`lib/accessHandOff/flush.ts`): before the switch the ordinary
- * `createGrant` runs, and its change is pushed to the object.
+ * A grant at the end of a token exchange, written behind its person's object: the membership re-check and the scope
+ * clamp (`lib/grants/create.ts`), then the connection row the object is to keep. Refused for anybody whose object does
+ * not decide their connections, since nothing would answer its token.
  */
 export const createHeld = internalMutationWriteBehind({
   args: createGrantArgs,
@@ -53,6 +52,8 @@ export const createHeld = internalMutationWriteBehind({
     const home = userId === null ? null : await personHome(ctx, userId);
     if (home === null || home.access !== "object" || CONVEX_ONLY_CLIENTS.has(args.clientId)) throw new ConvexError({ code: "NOT_SWITCHED", message: "This person's connections are not held by their object." });
     const grantId = await createGrantHandler(ctx, args);
+    // A client signs in to ask something at once, and its asks are answered in the object, which Convex doesn't hear.
+    await noteAgentUse(ctx.db, { clientId: args.clientId, userId: userId! }, Date.now());
     const connection = await heldConnection(ctx, grantId);
     if (connection === null) throw new ConvexError({ code: "NOT_FOUND", message: "The grant was not made." });
     return { grantId, connection };

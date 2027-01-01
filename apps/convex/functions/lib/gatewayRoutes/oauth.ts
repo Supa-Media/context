@@ -1,6 +1,6 @@
 /**
  * The OAuth routes: client registration and lookup, parking an authorization
- * request, spending a code, and creating, rotating and revoking a grant.
+ * request, spending a code, and making and revoking a grant.
  *
  * Split out of `http.ts`, which keeps every route declared and registered
  * under the same name and path, built by the same factory, and passes these
@@ -232,7 +232,7 @@ export async function gatewayCodesConsumeHandler(
  * Both token hashes are minted values, so they arrive already hashed — the
  * plaintext exists in the token response and in the client, and nowhere else.
  *
- * `createGrant` re-checks membership: an authorization code can outlive the
+ * `createHeld` re-checks membership: an authorization code can outlive the
  * moment it was issued, and someone removed from a workspace in between must
  * not end up holding a working grant to it. That refusal comes back as a 400,
  * which the gateway turns into a failed token exchange.
@@ -262,78 +262,19 @@ export async function gatewayGrantsCreateHandler(
     return badRequest();
   }
 
-  const grant = { workspaceId, userId, clientId, scopes, hashedRefreshToken, hashedAccessToken, accessTokenExpiresAt };
-  let grantId: string;
   try {
-    // A switched person's grant is written behind their object, which the
-    // gateway then gives the connection row answered here.
-    if (body.heldBy === "object") {
-      const held = await ctx.runMutation(internal.functions.accessConnections.createHeld, grant);
-      return json(held);
-    }
-    grantId = await ctx.runMutation(internal.functions.grants.createGrant, grant);
+    // Written behind the person's object, which the gateway then gives the connection row answered here.
+    return json(
+      await ctx.runMutation(internal.functions.accessConnections.createHeld, {
+        workspaceId, userId, clientId, scopes, hashedRefreshToken, hashedAccessToken, accessTokenExpiresAt,
+      }),
+    );
   } catch {
-    // `WORKSPACE_NOT_FOUND`, `CLIENT_NOT_REGISTERED`, and a malformed hash all
-    // land here as the same refusal. Relaying which one would tell a caller
-    // holding the gateway secret whether a workspace id it guessed is real.
+    // `WORKSPACE_NOT_FOUND`, `CLIENT_NOT_REGISTERED`, `NOT_SWITCHED` and a malformed hash all land here as the same
+    // refusal. Relaying which one would tell a caller holding the gateway secret whether a workspace id it guessed is
+    // real.
     return badRequest();
   }
-  return json({ grantId });
-}
-
-/**
- * The presented refresh token arrives verbatim and is hashed here; the new
- * pair arrives already hashed. Reuse of an already-rotated token revokes the
- * grant rather than merely failing — see `rotateGrant`.
- */
-export async function gatewayGrantsRotateHandler(
-  ctx: ActionCtx,
-  body: Record<string, unknown>,
-): Promise<Response> {
-  const refreshToken = stringField(body, "refreshToken");
-  const clientId = stringField(body, "clientId");
-  // A token the *client* supplied: a missing or malformed one is answered like
-  // any other bad token, not like a malformed request.
-  if (refreshToken === null || clientId === null) return json({ grant: null });
-
-  const newHashedRefreshToken = tokenHashField(body, "newHashedRefreshToken");
-  const newHashedAccessToken = tokenHashField(body, "newHashedAccessToken");
-  const accessTokenExpiresAt = timestampField(body, "accessTokenExpiresAt");
-  // These are values the *gateway* minted. Getting them wrong is a gateway
-  // bug, and a bug is worth a 400 rather than a silent refusal that looks to
-  // the person like their session simply ended.
-  if (
-    newHashedRefreshToken === null ||
-    newHashedAccessToken === null ||
-    accessTokenExpiresAt === null
-  ) {
-    return badRequest();
-  }
-
-  const rawScopes = body.scopes;
-  if (rawScopes !== null && rawScopes !== undefined && !Array.isArray(rawScopes)) {
-    return badRequest();
-  }
-  const scopes =
-    rawScopes === null || rawScopes === undefined
-      ? null
-      : stringArrayField(body, "scopes");
-  if (rawScopes !== null && rawScopes !== undefined && scopes === null) {
-    return badRequest();
-  }
-
-  const grant = await ctx.runMutation(
-    internal.functions.controlPlane.rotateGrant,
-    {
-      hashedRefreshToken: await hashToken(refreshToken),
-      clientId,
-      newHashedRefreshToken,
-      newHashedAccessToken,
-      accessTokenExpiresAt,
-      scopes,
-    },
-  );
-  return json({ grant });
 }
 
 /**

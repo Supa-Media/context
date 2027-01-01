@@ -26,7 +26,7 @@ import { requireWorkspaceAccess } from "./lib/workspaceAuth";
  *
  *  - **A real refresh token.** The extension refreshes it at the gateway's
  *    token endpoint, with the rotation and reuse detection every MCP client
- *    gets (`rotateGrantHandler`), so a phone that has not opened the app in a
+ *    gets, in their person's object, so a phone that has not opened the app in a
  *    week still loads its cards.
  *  - **One per phone.** Keyed on a device id the app keeps, so minting again on
  *    the same phone replaces the old pair (revoking it) and each phone is its

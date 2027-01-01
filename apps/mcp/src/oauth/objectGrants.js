@@ -124,6 +124,10 @@ export async function refreshAtObject({ env, controlPlane, personalWorkspaceId, 
   } catch {
     return null;
   }
+  if (typeof connection?.leaked === "string") {
+    await mirror(controlPlane, personalWorkspaceId, { op: "revoke_connection", grantId: connection.leaked, at, reason: "refresh_token_reuse" }, 2);
+    return null;
+  }
   if (connection === null || failed(connection) || typeof connection.grantId !== "string") return null;
   await mirror(controlPlane, personalWorkspaceId, {
     op: "rotate_connection",

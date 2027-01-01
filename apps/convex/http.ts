@@ -427,14 +427,6 @@ export const gatewayGrantsCreate = gatewayRoute(
 );
 
 /* -------------------------------------------------------------------------- */
-/* 8. POST /gateway/grants/rotate — refresh, with mandatory rotation         */
-/* -------------------------------------------------------------------------- */
-
-export const gatewayGrantsRotate = gatewayRoute(
-  oauth.gatewayGrantsRotateHandler,
-);
-
-/* -------------------------------------------------------------------------- */
 /* 9. POST /gateway/grants/revoke — RFC 7009                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -746,7 +738,6 @@ http.route({ path: "/gateway/clients/get", method: "POST", handler: gatewayClien
 http.route({ path: "/gateway/authorize/start", method: "POST", handler: gatewayAuthorizeStart });
 http.route({ path: "/gateway/codes/consume", method: "POST", handler: gatewayCodesConsume });
 http.route({ path: "/gateway/grants/create", method: "POST", handler: gatewayGrantsCreate });
-http.route({ path: "/gateway/grants/rotate", method: "POST", handler: gatewayGrantsRotate });
 http.route({ path: "/gateway/grants/revoke", method: "POST", handler: gatewayGrantsRevoke });
 http.route({ path: "/gateway/grants/tools-listed", method: "POST", handler: gatewayToolsListed });
 http.route({ path: "/gateway/mail/join", method: "POST", handler: gatewayMailJoin });
