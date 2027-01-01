@@ -9,13 +9,13 @@
  * about a shared one, would never be told (found on a preview, 2026-12-24). A position note it may not open says nothing.
  */
 import { canSee } from "../privacy/engine.js";
-import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../organization/positionPaths.js";
+import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../seats/positionPaths.js";
 import { positionsFromNotes } from "../organization/positionsFromNotes.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { texSeated } from "../tools/notes/personSeat.js";
 import { factProps } from "../tree/facts.js";
 import { folderEntries } from "../tree/level.js";
-import { withTexSeats } from "../workspaceStore/orgChart.js";
+import { withTexSeats } from "../seats/texSeats.js";
 
 /** The position Tex holds straight under one of the person's own (`workspaceStore/texAssistant.js` rule), or null. */
 async function texPosition(store, sees) {

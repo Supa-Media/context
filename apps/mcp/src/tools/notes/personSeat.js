@@ -30,7 +30,7 @@ import { personCardHandle } from "../../orient/assistants.js";
 import { toolError, toolText } from "../results.js";
 import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
 import { cutOverSeat, mailAssistants } from "../../seats/assistantSeat.js";
-import { withTexSeats } from "../../workspaceStore/orgChart.js";
+import { withTexSeats } from "../../seats/texSeats.js";
 import { orgRouting } from "../../workspaceStore/positionMail.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;

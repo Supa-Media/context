@@ -68,7 +68,7 @@ export async function positionMemoryEdit(store, path, content, { now = Date.now(
   if (!on(store)) return null;
   if (wrongPlace(path, content)) return { refusal: WRONG_PLACE_REFUSAL };
   const found = memoryPathOf(path);
-  // The position's own note is written like any note (`organization/positionPaths.js`).
+  // The position's own note is written like any note (`seats/positionPaths.js`).
   if (!found || found.part === NOTE_PART) return null;
   const [chart, caller] = await Promise.all([publishedChart(store), callerOf(store)]);
   const access = memoryAccess({ ...chart, ...caller, folder: found.folder, mode: "write", part: found.part, under: underOf(content), now });

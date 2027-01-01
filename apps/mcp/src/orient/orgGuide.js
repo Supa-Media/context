@@ -21,7 +21,7 @@ import { disabledToolNames } from "../plugins/enablement.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { ACTING_POWERS, assistantsWithPower } from "../seats/assistantPowers.js";
-import { folderOfSeat, POSITIONS_ROOT } from "../organization/positionPaths.js";
+import { folderOfSeat, POSITIONS_ROOT } from "../seats/positionPaths.js";
 import { POLICIES_ROOT, preferNewPolicies } from "../approvals/policyPaths.js";
 import { readPublishedChart } from "../organization/publishedChart.js";
 import { factProps } from "../tree/facts.js";

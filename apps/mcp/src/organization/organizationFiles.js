@@ -10,9 +10,10 @@ import { factJobs } from "../tree/facts.js";
 import { folderEntries } from "../tree/level.js";
 import { organizationPermissions } from "./organizationPermission.js";
 import { orgCoreOn } from "../seats/orgCore.js";
-import { isLinkedActor, positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
+import { isLinkedActor } from "../seats/actorLink.js";
+import { positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
 import { readPublishedChart } from "./publishedChart.js";
-import { isPositionNotePath, positionNotePath, preferFolders } from "./positionPaths.js";
+import { isPositionNotePath, positionNotePath, preferFolders } from "../seats/positionPaths.js";
 
 const positionsRoot = "organization/positions";
 
@@ -59,7 +60,7 @@ const FACTS_PATHS = 1_000;
 
 /**
  * Every area's position and metrics in one ask of the workspace's object, which keeps them as a table that changes with
- * the notes (`workspaceStore/orgTables.js`), or null where it does not answer: the areas are listed and read as before.
+ * the notes (`organization/object/orgTables.js`), or null where it does not answer: the areas are listed and read as before.
  */
 async function areasTable(store) {
   if (typeof store?.objectFacts !== "function") return null;

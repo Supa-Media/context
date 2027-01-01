@@ -6,7 +6,7 @@
  * - A boss is the nearest position above one of the reader's that somebody holds: a vacant one is passed over.
  * - A peer is held and reports straight to the same position. Two positions with nothing above them are not peers.
  * - Someone who is two of these is the closer one: a direct first, then a boss.
- * - A position Tex holds is worked by the person above it (`orgChart.js` `withTexSeats`), so it is nobody's boss or peer.
+ * - A position Tex holds is worked by the person above it (`seats/texSeats.js`), so it is nobody's boss or peer.
  */
 
 export const YOUR_PEOPLE = Object.freeze(["bosses", "peers", "directs"]);

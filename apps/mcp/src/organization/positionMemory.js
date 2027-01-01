@@ -27,7 +27,7 @@
  */
 import { ACTING_POWERS, actingLabel, assistantsWithPower } from "../seats/assistantPowers.js";
 import { positionByIdOrAlias } from "../seats/positionIds.js";
-import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
+import { folderOfSeat, POSITIONS_ROOT } from "../seats/positionPaths.js";
 
 export { POSITIONS_ROOT };
 /** Records a holder keeps; the rest of a position folder is an owner's (instructions and policy are not lessons). */

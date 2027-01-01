@@ -15,7 +15,7 @@ import { WITHOUT_ORG as NO_CHART, areaAnswer } from "../src/areas/area.js";
 import { WITHOUT_ORG, setAreaSettings } from "../src/areas/areaSettings.js";
 import { routineSources } from "../src/apps/bindings/routines.js";
 import { areaRoutineSource } from "../src/areas/routineSource.js";
-import { positionRoutineSource } from "../src/workspaceStore/positionRoutines.js";
+import { positionRoutineSource } from "../src/organization/object/positionRoutines.js";
 import { routineClock } from "../src/workspaceStore/routineClock.js";
 import { FINANCE, RULES, said, world } from "./setAreaWorld.mjs";
 

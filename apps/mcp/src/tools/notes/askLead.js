@@ -23,7 +23,7 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { cellText as cellOf } from "../../sheets/cells.js";
 import { DECISIONS, HEADER, KINDS, readRun, RESERVED, sameQuestion, STATES, writeRun } from "../../asks/decisionSheet.js";
-import { positionSlugOf } from "../../organization/positionPaths.js";
+import { positionSlugOf } from "../../seats/positionPaths.js";
 import { readPublishedChart } from "../../organization/publishedChart.js";
 import { changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { toolError, toolText } from "../results.js";
