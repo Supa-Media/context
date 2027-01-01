@@ -40,6 +40,7 @@ import { FAKE_STORAGE, asUser, captureError, copyTree, createUser, createWorkspa
 import { errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { objectMoved } from "./rowEdits.helpers";
 import { setTier } from "./rowAccess.helpers";
 
 /** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
@@ -278,6 +279,15 @@ describe("the human check", () => {
     const { token } = await link(f, "collect");
     await answer(f, token);
     expect(f.challenge.calls).toBe(1);
+  });
+
+  // Sabotage: submit at the path the link was made on and this fails.
+  test("an answer lands when the form's note was renamed after the link was made", async () => {
+    const f = await fixture();
+    const { token } = await link(f, "collect");
+    await objectMoved(f.t, f.workspaceId, f.owner, FORM_NOTE, "1-projects/intake/questions.md");
+    await answer(f, token);
+    expect(await responsesFile(f)).toContain("Jordan");
   });
 
   test("with no secret configured, the answer is refused", async () => {

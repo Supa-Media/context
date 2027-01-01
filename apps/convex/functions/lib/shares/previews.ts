@@ -231,7 +231,7 @@ async function teamShareAtCleanPath(
 
 /** `{ cover }`, the version of a live, titled share's page cover, or nothing. */
 async function coverOf(ctx: QueryCtx, share: Doc<"noteShares">): Promise<{ cover?: string }> {
-  const leaf = await pageCoverLeaf(ctx.db, share);
+  const leaf = pageCoverLeaf(share);
   return leaf === null ? {} : { cover: coverVersion(leaf) };
 }
 

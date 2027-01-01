@@ -6,7 +6,7 @@
  * The gateway secret gets the request in; the person's access token must
  * reach the workspace as `owner` or `editor` with `context:write`, as any
  * write's must (`writableWorkspace`). The path must be a live page in the
- * tree. The bytes must be a PNG and are written to the owner's own bucket,
+ * workspace object. The bytes must be a PNG and are written to the owner's own bucket,
  * at a leaf named for the note and the picture, so a new cover is a new
  * object and a new card address. Every refusal is `{ recorded: false }`.
  */
@@ -16,6 +16,8 @@ import type { ActionCtx } from "../../../_generated/server";
 import { json, stringField } from "../gatewayAuth";
 import { writableWorkspace } from "../nodes/gatewayNames";
 import { GATEWAY_PATH_LENGTH } from "../nodes/gatewayManifest";
+import { objectRowAt } from "../nodes/objectFacts";
+import { coverLeaf, newestCoverLeaf } from "../shares/coverPicture";
 
 /** A cover is a 1080 x 1350 picture, or a 1200 x 630 card; past this it is not one. */
 export const MAX_COVER_BYTES = 2_000_000;
@@ -41,33 +43,6 @@ export function coverBytes(value: unknown): Uint8Array | null {
   return bytes;
 }
 
-async function hex(data: Uint8Array | string, chars: number): Promise<string> {
-  const input = typeof data === "string" ? new TextEncoder().encode(data) : data;
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(input)));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, chars);
-}
-
-/**
- * Whether the PNG is wider than it is tall, read from its header (IHDR: width
- * at byte 16, height at 20): the 1200 x 630 card of a page Tex drew a picture
- * for, rather than the portrait first screen
- * (`docs/decisions/app-and-console/page-drawings.md`).
- */
-export function isWide(bytes: Uint8Array): boolean {
-  if (bytes.length < 24) return false;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return view.getUint32(16) > view.getUint32(20);
-}
-
-/**
- * `cover-<note>-<picture>.png`, or `card-…` for a wide one: the note's part is
- * hashed, so no id or name is in the object's name, and the prefix is how the
- * card's size is told later without reading the picture (`coverVersion`).
- */
-export async function coverLeaf(workspaceId: string, key: string, bytes: Uint8Array): Promise<string> {
-  return `${isWide(bytes) ? "card" : "cover"}-${await hex(`${workspaceId}:${key}`, 16)}-${await hex(bytes, 8)}.png`;
-}
-
 export async function gatewayPageCoverHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
   const expected = stringField(body, "expectedWorkspaceId");
@@ -77,17 +52,19 @@ export async function gatewayPageCoverHandler(ctx: ActionCtx, body: Record<strin
   try {
     const workspaceId = await writableWorkspace(ctx, accessToken, expected);
     if (workspaceId === null) return json(NOT_RECORDED);
-    const target = await ctx.runQuery(internal.functions.pageCovers.coverTarget, { workspaceId, path });
-    if (target === null) return json(NOT_RECORDED);
-    const leaf = await coverLeaf(workspaceId, target.key, bytes);
-    await ctx.runAction(internal.functions.files.runFileOperation, {
-      workspaceId,
-      // Not consulted for an image write; the barrier's signature asks for a scope (`shareCard.ts`).
-      scope: "team",
-      operation: { kind: "writeImage", leaf, bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, contentType: "image/png" },
-    });
-    const recorded = await ctx.runMutation(internal.functions.pageCovers.recordCover, { workspaceId, path, leaf });
-    return json({ recorded });
+    const row = /\.page\.md$/i.test(path) ? await objectRowAt(ctx, workspaceId, path) : null;
+    if (row?.kind !== "file" || row.noteId === null) return json(NOT_RECORDED);
+    const leaf = await coverLeaf(workspaceId, row.noteId, bytes);
+    for (const name of [leaf, await newestCoverLeaf(workspaceId, row.noteId)]) {
+      await ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId,
+        // Not consulted for an image write; the barrier's signature asks for a scope (`shareCard.ts`).
+        scope: "team",
+        operation: { kind: "writeImage", leaf: name, bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, contentType: "image/png" },
+      });
+    }
+    await ctx.runMutation(internal.functions.pageCovers.recordCover, { workspaceId, noteId: row.noteId, leaf });
+    return json({ recorded: true });
   } catch {
     // No bucket, a refused write, a control plane mid-deploy: the card stays the title card.
     return json(NOT_RECORDED);

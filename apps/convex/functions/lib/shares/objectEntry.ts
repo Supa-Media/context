@@ -7,6 +7,7 @@
  * the ledger (`byId`). Where the object cannot answer, the read is refused as not served; no other copy is read.
  */
 
+import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Infer } from "convex/values";
 import { objectPathOf } from "../nodes/objectFacts";
@@ -16,6 +17,9 @@ import type { authorizeShareReadReturns } from "./recipients";
 /** What `authorizeShareRead` answers for a share it found, with the object lookup not yet resolved. */
 export type ShareGrant = Exclude<Infer<typeof authorizeShareReadReturns>, null>;
 
+/** What finds a share's note. */
+type Located = Pick<ShareGrant, "workspaceId" | "entryPath" | "mintedAt" | "objectEntry">;
+
 /** The grant the read path works from: the same shape, with the entry resolved. */
 export type ResolvedShareGrant = Omit<ShareGrant, "objectEntry"> & { byId: boolean };
 
@@ -23,7 +27,7 @@ export type ResolvedShareGrant = Omit<ShareGrant, "objectEntry"> & { byId: boole
  * Resolve `grant.entryPath` through the object. A share with no id yet (`entryNote.ts` stamps it) keeps its minted
  * path for the ledger to forward, and so does one whose id no single live row holds.
  */
-export async function withObjectEntry(ctx: ActionCtx, grant: ShareGrant): Promise<ResolvedShareGrant> {
+export async function withObjectEntry<Grant extends Located>(ctx: ActionCtx, grant: Grant): Promise<Omit<Grant, "objectEntry"> & { byId: boolean }> {
   const { objectEntry, ...rest } = grant;
   if (objectEntry === undefined) return { ...rest, byId: false };
   let path: string | null;
@@ -36,4 +40,12 @@ export async function withObjectEntry(ctx: ActionCtx, grant: ShareGrant): Promis
     path = null;
   }
   return path === null ? { ...rest, byId: false } : { ...rest, entryPath: path, byId: true };
+}
+
+/** Where a share's note is now, for a caller that needs its path and nothing else. */
+export async function entryPathNow(ctx: ActionCtx, share: Located): Promise<string> {
+  const found = await withObjectEntry(ctx, share);
+  if (found.byId) return found.entryPath;
+  const [path] = (await ctx.runQuery(internal.functions.smallData.forward, { workspaceId: share.workspaceId, paths: [share.entryPath], since: share.mintedAt })) as [string];
+  return path;
 }

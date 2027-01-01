@@ -37,7 +37,9 @@ export type OneTimeCodePurpose =
   | "sign-in-email"
   | "email-recovery"
   | "reviewer-password"
-  | "google-sign-in";
+  | "google-sign-in"
+  // Not a code: the name a page's newest cover is kept under (`shares/coverPicture.ts`).
+  | "page-cover";
 
 type Environment = Record<string, string | undefined>;
 

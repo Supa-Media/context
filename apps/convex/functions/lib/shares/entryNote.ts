@@ -20,6 +20,8 @@ import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { ActionCtx, DatabaseReader, MutationCtx } from "../../../_generated/server";
 import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
+import { currentCover } from "./coverPicture";
+import { coverInOldRows, isCoverable } from "./pageCover";
 import { objectPathOf, objectRowAt } from "../nodes/objectFacts";
 import { located } from "../nodes/paths";
 import { forwardPath } from "../../../../mcp/src/forwarding.js";
@@ -67,12 +69,14 @@ const askValidator = v.object({
   path: v.string(),
   kind: v.union(v.literal("file"), v.literal("folder")),
   mintedAt: v.number(),
+  /** A page link that may show its cover. */
+  page: v.optional(v.literal(true)),
   held: v.optional(v.string()),
   left: v.optional(v.string()),
 });
 type StampAsk = Infer<typeof askValidator>;
 /** An answer to write: `over` is the id it replaces, and `noteId: null` clears one. */
-const stampValidator = v.object({ shareId: v.id("noteShares"), mintedAt: v.number(), over: v.optional(v.string()), noteId: v.union(v.string(), v.null()) });
+const stampValidator = v.object({ shareId: v.id("noteShares"), mintedAt: v.number(), over: v.optional(v.string()), noteId: v.union(v.string(), v.null()), cover: v.optional(v.string()) });
 type Stamp = Infer<typeof stampValidator>;
 
 export const stampEntryNoteIdsArgs = {
@@ -90,11 +94,12 @@ type PageArgs = { cursor?: string | null; repair?: true; shareId?: Id<"noteShare
 /** The shares to ask about (one just minted, or a page of them), or the object's answers written. */
 export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): Promise<Page> {
   if (args.stamps !== undefined) {
-    for (const { shareId, mintedAt, over, noteId } of args.stamps) {
+    for (const { shareId, mintedAt, over, noteId, cover } of args.stamps) {
       const share = await ctx.db.get(shareId);
       // Taken back, made again or stamped while the object was asked: that later word stands.
       if (share === null || share.status !== "active" || share.createdAt !== mintedAt || share.entryNoteId !== over) continue;
-      await ctx.db.patch(shareId, { entryNoteId: noteId ?? undefined });
+      const pageCover = noteId === null || !isCoverable(share) ? undefined : (cover ?? (await coverInOldRows(ctx.db, share.workspaceId, noteId)));
+      await ctx.db.patch(shareId, { entryNoteId: noteId ?? undefined, pageCover });
     }
     return { asks: [], next: null };
   }
@@ -108,6 +113,12 @@ export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): P
     const page = args.repair
       ? await ctx.db.query("noteShares").paginate(opts)
       : await ctx.db.query("noteShares").withIndex("by_entryNoteId", (q) => q.eq("entryNoteId", undefined)).paginate(opts);
+    // The covers links had from Convex's tree copy, kept on the links.
+    for (const share of args.repair ? page.page : []) {
+      if (share.status !== "active" || share.entryNoteId === undefined || share.pageCover !== undefined || !isCoverable(share)) continue;
+      const pageCover = await coverInOldRows(ctx.db, share.workspaceId, share.entryNoteId);
+      if (pageCover !== undefined) await ctx.db.patch(share._id, { pageCover });
+    }
     shares = args.repair ? page.page.filter((share) => share.entryNoteId !== undefined && share.createdAt >= REPAIR_FROM && share.createdAt < REPAIR_UNTIL) : page.page;
     next = page.isDone ? null : page.continueCursor;
   }
@@ -119,7 +130,7 @@ export async function stampEntryNoteIdsPage(ctx: MutationCtx, args: PageArgs): P
     ledgers.set(share.workspaceId, ledger);
     const path = args.now ? share.entryPath : forwardedSince(ledger, share.entryPath, share.createdAt);
     if (path === null) continue;
-    const ask = { shareId: share._id, workspaceId: share.workspaceId, path, kind: share.entryKind === "folder" ? ("folder" as const) : ("file" as const), mintedAt: share.createdAt };
+    const ask = { shareId: share._id, workspaceId: share.workspaceId, path, kind: share.entryKind === "folder" ? ("folder" as const) : ("file" as const), mintedAt: share.createdAt, ...(isCoverable(share) ? { page: true as const } : {}) };
     if (args.repair === undefined) {
       asks.push(ask);
       continue;
@@ -151,7 +162,8 @@ async function stampFor(ctx: ActionCtx, ask: StampAsk): Promise<Stamp | null> {
   const row = await objectRowAt(ctx, ask.workspaceId, ask.path);
   const noteId = row?.kind === ask.kind ? row.noteId : null;
   if (noteId === null && ask.held === undefined) return null;
-  return { shareId: ask.shareId, mintedAt: ask.mintedAt, ...(ask.held === undefined ? {} : { over: ask.held }), noteId };
+  const cover = ask.page && noteId !== null ? await currentCover(ctx, ask.workspaceId, noteId) : null;
+  return { shareId: ask.shareId, mintedAt: ask.mintedAt, ...(cover === null ? {} : { cover }), ...(ask.held === undefined ? {} : { over: ask.held }), noteId };
 }
 
 /** Ask each share's workspace object which note is at its path, and keep the id. A silent object is asked again later. */
