@@ -10,7 +10,7 @@ import { SelectActionsBar } from "../files/SelectActionsBar";
 import { useSelectBar } from "../files/selectActions";
 import type { MailRoute } from "../appDoors/mail/route";
 import { stopWaitingForMail } from "../appDoors/mail/route";
-import { useNewMail } from "../mail/page/useNewMail";
+import { useNewMail } from "../appDoors/mail/newMail";
 import { TexHomeProvider } from "../../tex/chat/texHome";
 import type { ConsoleData } from "../types";
 import { entryAt } from "../files/tree";

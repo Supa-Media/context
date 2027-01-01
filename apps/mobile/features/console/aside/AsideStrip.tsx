@@ -11,7 +11,7 @@ import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, type RailPageApp } from "./railApps";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute, type MailRoute } from "../appDoors/mail/route";
 import { useOrgRoute } from "../appDoors/organization/address";
-import { useNewMail } from "../mail/page/useNewMail";
+import { useNewMail } from "../appDoors/mail/newMail";
 import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
 import type { CalendarEvent } from "../../meetings/protocol";
 import { useRebuiltViews } from "../../meetings/rebuiltViews";
