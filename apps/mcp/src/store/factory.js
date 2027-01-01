@@ -194,8 +194,13 @@ export function storeForBinding(binding, env, options = {}) {
   // that follows. Absent for every bucket a customer owns, and absent on the
   // probe itself, which writes and removes its own object with this store.
   // The scaffolder writes a new workspace's first notes through this branch,
-  // so it crosses the id layer too when its builder passes one.
-  if (options.probeCapabilities === true) return withNoteLayout(withEncryption(store, options.managedEncryption), options.idLayout);
+  // so it crosses the id layer too when its builder passes one, and its texts
+  // go to the workspace's object, where every reader looks: laid in the bucket
+  // alone, they opened for nobody (context#2875, Dec 31, 2026). A probe passes
+  // no `workspaceStore`, and sees the bucket it is checking.
+  if (options.probeCapabilities === true) {
+    return withNoteLayout(withObjectRouting(withEncryption(store, options.managedEncryption), binding, options), options.idLayout);
+  }
   // The managed-encryption walk's view: probed capabilities, and bytes exactly
   // as stored, sealed or not. Only the walk asks for this; it must see which
   // objects are still plain (`managedEncryptionWalk.js`).
@@ -223,19 +228,23 @@ export function storeForBinding(binding, env, options = {}) {
   const texRouted = withTexRouting(withLogicalDelete(probed), { workspaceId: options.texWorkspaceId ?? binding.workspaceId, chats: options.texChats ?? [], homeChat: options.texHomeChat ?? null, texStore: options.texStore ?? null });
   // Note texts and shared-editing history, to the workspace's object by its home (`workspaceRouting.js`). Only when
   // the caller passed `workspaceStore`: a caller that must see the bucket alone (the copy and compare) leaves it out.
-  const client = typeof options.workspaceStore === "function" ? routingClient(binding, options.workspaceStore) : null;
-  const routed = client !== null
-    ? withWorkspaceRouting(texRouted, {
-        workspaceId: binding.workspaceId,
-        client,
-        known: { home: binding.notesHome, backfilledAt: binding.notesBackfilledAt ?? null },
-        defer: options.defer ?? null,
-        readAhead: options.readAhead ?? null,
-        // A failed mirror must be seen: a caller that passes no log still gets the structured line (ids only).
-        log: options.log ?? ((event, fields) => console.log(JSON.stringify({ event, ...fields }))),
-      })
-    : texRouted;
+  const routed = withObjectRouting(texRouted, binding, options);
   return withNoteCap(withNoteLayout(routed, options.idLayout), options.noteCap, options.noteCount ?? null);
+}
+
+/** Note texts and shared-editing history to the workspace's object by its home; the store as it is without a way there. */
+function withObjectRouting(store, binding, options) {
+  const client = typeof options.workspaceStore === "function" ? routingClient(binding, options.workspaceStore) : null;
+  if (client === null) return store;
+  return withWorkspaceRouting(store, {
+    workspaceId: binding.workspaceId,
+    client,
+    known: { home: binding.notesHome, backfilledAt: binding.notesBackfilledAt ?? null },
+    defer: options.defer ?? null,
+    readAhead: options.readAhead ?? null,
+    // A failed mirror must be seen: a caller that passes no log still gets the structured line (ids only).
+    log: options.log ?? ((event, fields) => console.log(JSON.stringify({ event, ...fields }))),
+  });
 }
 
 /**

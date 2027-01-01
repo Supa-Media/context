@@ -9,6 +9,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { bindingIsManaged } from "./lib/billing/plan";
+import { missedFirstTexts } from "./lib/scaffold/missedTexts";
 
 type Storage = "none" | "own" | "managed";
 
@@ -23,6 +24,8 @@ interface MoveFacts {
   access: "convex" | "dual" | "object";
   personAccess: "convex" | "dual" | "object";
   texting: "convex" | "object";
+  /** Its first notes may have no text in its object yet (`lib/scaffold/fillTexts.ts`). */
+  firstTexts: boolean;
 }
 
 /** What is left to open, or `null` for a workspace wholly in its object. */
@@ -75,6 +78,7 @@ async function factsOf(db: DatabaseReader, workspace: Doc<"workspaces"> | null, 
     access: record?.access ?? "convex",
     personAccess: record?.personAccess ?? "convex",
     texting: record?.texting ?? "convex",
+    firstTexts: missedFirstTexts(workspace, record),
   };
 }
 
@@ -87,6 +91,7 @@ const factsValidator = v.object({
   access: v.union(v.literal("convex"), v.literal("dual"), v.literal("object")),
   personAccess: v.union(v.literal("convex"), v.literal("dual"), v.literal("object")),
   texting: v.union(v.literal("convex"), v.literal("object")),
+  firstTexts: v.boolean(),
 });
 
 /** What one step of `workspaceId`'s move is chosen from. */
@@ -129,18 +134,23 @@ export const releaseMove = internalMutation({
 /** The sweep only needs storage and membership for a possible move. Keep the census and each actual move on full facts. */
 export async function moveCandidates(db: DatabaseReader, now: number): Promise<Id<"workspaces">[]> {
   const ids: Id<"workspaces">[] = [];
-  for (const workspace of await db.query("workspaces").take(MAX_WORKSPACES)) {
+  const textsOnly: Id<"workspaces">[] = [];
+  // Newest first: one opened a moment ago is the likeliest to be waited for.
+  for (const workspace of await db.query("workspaces").order("desc").take(MAX_WORKSPACES)) {
     const record = await recordOf(db, workspace._id);
     if (record?.moveLeaseUntil !== undefined && record.moveLeaseUntil > now) continue;
     if (record?.moveTriedAt !== undefined && now - record.moveTriedAt < MOVE_RETRY_MS) continue;
     // A personal workspace might have its own person, so skip only if even
     // that person's access and texting are already on the object.
-    if (record?.home === "object" && record.access === "object" &&
+    if (!missedFirstTexts(workspace, record) && record?.home === "object" && record.access === "object" &&
         (workspace.kind !== "personal" || (record.personAccess === "object" && record.texting === "object"))) continue;
     const facts = await factsOf(db, workspace, workspace._id, record);
-    if (facts.storage !== "none" && facts.notes === "object" && unopened(facts) !== null) ids.push(workspace._id);
+    if (facts.storage === "none" || facts.notes !== "object") continue;
+    if (unopened(facts) !== null) ids.push(workspace._id);
+    else if (facts.firstTexts) textsOnly.push(workspace._id);
   }
-  return ids;
+  // One nobody can use yet goes before any that is only looked at.
+  return [...ids, ...textsOnly];
 }
 
 export const toMove = internalQuery({
@@ -166,6 +176,8 @@ export const census = internalQuery({
       /** Of those with storage (managed or their own): wholly on their object, and the next step for the rest. */
       moved: 0,
       notMoved: 0,
+      /** With storage, and its first notes' texts not looked for yet (`lib/scaffold/missedTexts.ts`). */
+      firstTextsLeft: 0,
       next: {} as Record<string, number>,
       lastNote: {} as Record<string, number>,
       notes: homeCounts(),
@@ -195,6 +207,7 @@ export const census = internalQuery({
       if (facts.storage === "own") counts.ownNotes[facts.notes] += 1;
       if (facts.storage === "none") continue;
       counts.notes[facts.notes] += 1;
+      if (facts.firstTexts) counts.firstTextsLeft += 1;
       counts.access[facts.access] += 1;
       if (facts.personal && facts.hasPerson) {
         counts.personAccess[facts.personAccess] += 1;
