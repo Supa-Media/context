@@ -226,6 +226,8 @@ export const platformTables = {
      */
     databaseId: v.optional(v.string()),
     databaseName: v.optional(v.string()),
+    /** When the old replay lines in it were all in the workspace's own tables (`fastSearchProvision.releaseIndex`). */
+    historyCopiedAt: v.optional(v.number()),
     /** The projection schema version applied, for forward migrations. */
     schemaVersion: v.optional(v.number()),
     /** Ours, from a closed set — never a provider's text. */

@@ -8,6 +8,7 @@ import { copyOldHistory } from "../src/history/fromOldDatabase.js";
 import { ensureStatements, insertStatements, mirrorStatements, readHistoryState, readRow, setStateStatements } from "../src/history/table.js";
 import { workspaceTablesClient } from "../src/workspaceTables.js";
 import { DESCRIPTOR, createD1Backend } from "./searchProjection/fixtures.mjs";
+import { HISTORY_COPY_PATH, handleHistoryCopy } from "../src/searchStoreDoor.js";
 import { createTables } from "./tablesWorld.mjs";
 
 const row = (id, at, by = "@kemi") => [id, at, "activity", "added", JSON.stringify([`n${at}.md`]), null, 1, null, by, "Claude", 0, 1];
@@ -91,6 +92,40 @@ test("an old database that never kept history, or is gone, ends it; one that fai
     w.old.state.fail = 404;
     assert.equal(await copyOldHistory(w.store, gone), true);
     assert.equal(await copyOldHistory({}, gone), true, "a workspace without one");
+  } finally {
+    w.done();
+  }
+});
+
+test("the control plane has it done for a workspace nobody opened, and the first mirror after puts its own span right", async () => {
+  const w = await world(950);
+  try {
+    w.old.db.prepare("INSERT INTO index_state VALUES ('history_mirror_from', '948')").run();
+    const env = { GATEWAY_SECRET: "secret", SEARCH_STORE: createTables().namespace };
+    const client = workspaceTablesClient(env, "ws_a");
+    const controlPlane = { openTexStoreTicket: async (ticket) => (ticket === "good" ? { workspaceId: "ws_a", owners: ["person:ws_a"] } : null) };
+    const knock = (body, { secret = "secret", ticket = "good", now } = {}) =>
+      handleHistoryCopy(new Request(`https://gateway.test${HISTORY_COPY_PATH}`, { method: "POST", headers: { Authorization: `Bearer ${secret}`, "x-search-ticket": ticket }, body: JSON.stringify(body) }), env, { controlPlane, now });
+    const asks = { searchIndex: DESCRIPTOR };
+    assert.equal((await knock(asks, { secret: "wrong" })).status, 401);
+    assert.equal((await knock(asks, { ticket: "forged" })).status, 403);
+    assert.equal((await knock({})).status, 400);
+    assert.equal(w.old.requests.length, 0, "refused before the old database is asked");
+
+    // Time runs out after the first page: it answers that there are more, and the next call carries on.
+    let ticks = 0;
+    assert.deepEqual(await (await knock(asks, { now: () => (ticks += 4_000) })).json(), { ok: true, done: false });
+    w.old.state.fail = 503;
+    assert.equal((await knock(asks)).status, 502);
+    w.old.state.fail = null;
+    assert.deepEqual(await (await knock(asks)).json(), { ok: true, done: true });
+    assert.equal((await lines(client)).length, 950);
+    assert.equal((await readHistoryState(client)).activityFrom, 1);
+
+    // The file held 948 on; 948 was since merged forward to 960, so it begins at 949.
+    const line = (at) => ({ at: new Date(at).toISOString(), kind: "added", paths: [`n${at}.md`], n: 1, vis: "team", by: null, via: null });
+    await client.runAll(mirrorStatements([line(960), line(950), line(949)], { etag: "e" }));
+    assert.deepEqual((await client.query("SELECT at FROM history_events WHERE at > 945 ORDER BY at")).map((r) => r.at), [946, 947, 949, 950, 960]);
   } finally {
     w.done();
   }

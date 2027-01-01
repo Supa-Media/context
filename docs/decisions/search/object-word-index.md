@@ -196,6 +196,9 @@ gateway wrote on every save. By the end no search was answered from one: in ten 
   deleted or its storage changes.
 - **One thing is still read from the old databases**: a workspace's replay history, copied into its object once
   (`history/fromOldDatabase.js`). The databases are deleted after every workspace has its copy, on the owner's word.
+  A workspace nobody uses is carried over too: the hourly sweep asks the gateway
+  for each one (`/internal/search-store/history-copy`) and keeps the time it was
+  done on its `searchIndexes` row; the census counts the rest as `historyLeft`.
 
 **What a simplification would cost:** falling back to a listing or a scan when the object is behind reads a whole bucket
 for one search, and answers from names a rule may have moved since. **Tests:** "an object that is behind…" and "a save in

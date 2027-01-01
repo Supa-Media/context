@@ -3,14 +3,27 @@
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
-import { FAST_SEARCH_GENERATION, searchProjectionState, type SearchProjectionState } from "../fastSearch";
+import { FAST_SEARCH_GENERATION, oldDatabaseOf, searchProjectionState, type SearchProjectionState } from "../fastSearch";
 import { bindingFor } from "./helpers";
+
+/** Rows one look reads: a bound on a loop, past any deployment we have. */
+const MAX_INDEXES = 2_000;
 
 export async function bindingForWorkspaceHandler(
   ctx: QueryCtx,
   args: { workspaceId: Id<"workspaces"> },
 ): Promise<Doc<"searchIndexes"> | null> {
   return await bindingFor(ctx, args.workspaceId);
+}
+
+/** The workspaces whose old replay lines are still only in their old search database (`workspaceObjectsMove.sweep`). */
+export async function historyWaits(db: QueryCtx["db"]): Promise<Id<"workspaces">[]> {
+  const waits: Id<"workspaces">[] = [];
+  for (const row of await db.query("searchIndexes").take(MAX_INDEXES)) {
+    if (row.historyCopiedAt !== undefined || oldDatabaseOf(row) === null) continue;
+    if ((await db.get(row.workspaceId)) !== null) waits.push(row.workspaceId);
+  }
+  return waits;
 }
 
 export async function projectionTargetForWorkspaceHandler(
@@ -67,10 +80,14 @@ export async function releaseForStorageHandler(
 
 export async function forgetIndexHandler(
   ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces"> },
+  args: { workspaceId: Id<"workspaces">; historyCopied?: true },
 ): Promise<{ forgotten: boolean }> {
   const existing = await bindingFor(ctx, args.workspaceId);
   if (existing === null) return { forgotten: false };
+  if (args.historyCopied === true) {
+    await ctx.db.patch(existing._id, { historyCopiedAt: Date.now() });
+    return { forgotten: false };
+  }
   // Only a row that is actually released.
   if (existing.optedIn || existing.status !== "releasing") {
     return { forgotten: false };
