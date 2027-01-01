@@ -36,8 +36,8 @@ const OPS = new Set(["wrote", "tree", "adopt", "access", "accessPending", "dropG
 const fieldsOf = (value: unknown) => (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
 
 /** A change under a site's folder nested somewhere else. Never fails the change, which is recorded: the sweep looks again. */
-async function markNested(ctx: ActionCtx, workspaceId: Id<"workspaces">, paths: unknown[]): Promise<void> {
-  await markNestedSite(ctx, { workspaceId, paths: paths.filter((path): path is string => typeof path === "string"), unsafe: true }).catch(() => {});
+async function markNested(ctx: ActionCtx, workspaceId: Id<"workspaces">, paths: unknown[], gone = false): Promise<void> {
+  await markNestedSite(ctx, { workspaceId, paths: paths.filter((path): path is string => typeof path === "string"), unsafe: true, gone }).catch(() => {});
 }
 
 /** What the control plane writes for one change: nothing, for most. */
@@ -64,7 +64,7 @@ async function record(ctx: ActionCtx, workspaceId: Id<"workspaces">, op: unknown
       at: Date.now(),
       ...(change.audit === undefined ? {} : { asked: change.audit }),
     } as never);
-    if (nested) await markNested(ctx, workspaceId, moves.flatMap(({ from, to }) => [from, to]));
+    if (nested) await markNested(ctx, workspaceId, moves.flatMap(({ from, to }) => [from, to]), change.trash === true && moves.some(({ kind }) => kind === "folder"));
   }
 }
 

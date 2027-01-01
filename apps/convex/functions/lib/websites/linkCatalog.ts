@@ -1,4 +1,4 @@
-/** Database-only catalog of public destinations a website page may name. */
+/** The public destinations a website page may name. */
 
 import { DEFAULT_WEBSITE_ROOT, SHARE_ROUTE } from "@context/shared";
 import { siteRootFor } from "./siteNotes";
@@ -18,12 +18,14 @@ const EMPTY_CATALOG: WebsiteLinkCatalog = { entries: [], ownedHosts: [] };
 
 /**
  * The catalog a page is drawn with. A share of a site page under its folder's real name, wherever the folder is nested,
- * is the page's, and only the workspace's object says where that is, so it is asked only when there are shares.
+ * is the page's, and only the workspace's object says where that is, so it is asked only when there are shares. Where it
+ * doesn't answer, every share is offered: the address still works, and who may read it is checked before it is drawn.
  */
 export async function siteLinkCatalog(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<WebsiteLinkCatalog> {
   const catalog: WebsiteLinkCatalog = await ctx.runQuery(internal.functions.websites.websiteLinkCatalog, { workspaceId });
   if (!catalog.entries.some((entry) => entry.kind === "share")) return catalog;
-  const root = await siteRootFor(ctx, workspaceId);
+  const root = await siteRootFor(ctx, workspaceId, { timeoutMs: 2_000 }).catch(() => null);
+  if (root === null) return catalog;
   return { ...catalog, entries: catalog.entries.filter((entry) => entry.kind !== "share" || !entry.objectKey.startsWith(`${root}/`)) };
 }
 

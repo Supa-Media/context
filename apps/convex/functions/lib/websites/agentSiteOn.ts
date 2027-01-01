@@ -33,7 +33,6 @@ import type { ActionCtx } from "../../../_generated/server";
 import { siteAppLinks } from "./agentSite";
 import { ensureWebsitePublicationRule } from "./publication";
 import { formSiteStartFor } from "./siteNotes";
-import { nodePaths } from "../nodes/paths";
 
 /** A form's page, as the site names it: one Markdown note under `website/`. */
 const FORM_PAGE = /^website\/[^\0]{1,300}\.md$/;

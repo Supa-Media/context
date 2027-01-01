@@ -78,10 +78,17 @@ export async function recordRouteChangeAtHandler(
   return marked ? "marked" : "none";
 }
 
-/** The second look at a change that was `elsewhere`, with the site's folder where the workspace's object says it is. */
-export async function markNestedSite(ctx: ActionCtx, args: { workspaceId: Id<"workspaces">; paths: string[]; unsafe?: boolean }): Promise<void> {
-  const root = await siteRootFor(ctx, args.workspaceId);
-  if (root !== DEFAULT_WEBSITE_ROOT) await ctx.runMutation(internal.functions.websites.recordRouteChangeAt, { ...args, root });
+/**
+ * The second look at a change that was `elsewhere`, with the site's folder where the workspace's object says it is. Where
+ * it can't say, or a folder went to the trash (`gone`), perhaps with the site's in it, the site is looked at again.
+ */
+export async function markNestedSite(
+  ctx: ActionCtx,
+  { gone = false, ...args }: { workspaceId: Id<"workspaces">; paths: string[]; unsafe?: boolean; gone?: boolean },
+): Promise<void> {
+  const root = await siteRootFor(ctx, args.workspaceId, { timeoutMs: 2_000 }).catch(() => null);
+  if (root === null || (gone && root === DEFAULT_WEBSITE_ROOT)) await ctx.runMutation(internal.functions.websites.recordRouteChange, { workspaceId: args.workspaceId });
+  else if (root !== DEFAULT_WEBSITE_ROOT) await ctx.runMutation(internal.functions.websites.recordRouteChangeAt, { ...args, root });
 }
 
 /** A change named by its paths, for a caller that can ask the object. */

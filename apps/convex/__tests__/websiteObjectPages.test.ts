@@ -277,6 +277,22 @@ describe("a site's folder nested where only the object knows", () => {
     expect(await w.unsafe()).toBe(true);
   });
 
+  test("the folder itself put in the trash has the site looked at again", async () => {
+    const w = await nested();
+    w.held.rows.put([{ id: "nested", path: ".trash/site", kind: "folder", at: Date.now() }] as never);
+    await gatewayPost(w.t, "/gateway/rows/mirror", { workspaceId: w.workspaceId, changes: [{ seq: 1, op: "tree", objectAt: 5, record: { trash: true, moves: [{ kind: "folder", from: "Work/site", to: ".trash/site" }] } }] });
+    expect((await w.t.run(async (ctx) => await ctx.db.query("websiteStates").first()))!.routeGeneration).toBe(2);
+  });
+
+  test("an object that can't say where it is costs the page none of its links", async () => {
+    const w = await nested();
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("noteShares", { workspaceId: w.workspaceId, entryPath: "Work/plans.md", entryKind: "note", recipientKind: "anyone", recipient: "anyone", titleInPreview: false, token: "t", status: "active", createdBy: w.owner, createdAt: 1 } as never);
+    });
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    expect((await siteLinkCatalog(w.ctx, w.workspaceId)).entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
+  });
+
   test("a share of a page there is the page's, never a second address; one elsewhere is offered", async () => {
     const w = await nested();
     await w.t.run(async (ctx) => {

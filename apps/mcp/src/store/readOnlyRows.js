@@ -31,6 +31,14 @@ export function readOnlyAt(held, path) {
   return nearest !== null && (readOnly.folders ?? []).map(fold).includes(nearest);
 }
 
+/** Whether a move of `path` would carry a row held only to view: itself, or one beneath a folder held to edit. */
+export function readOnlyWithin(held, path) {
+  if (readOnlyAt(held, path)) return true;
+  if (!held?.readOnly || typeof path !== "string") return false;
+  const beneath = `${fold(path)}/`;
+  return [...(held.readOnly.folders ?? []), ...(held.readOnly.notes ?? [])].some((row) => fold(row).startsWith(beneath));
+}
+
 /** The refusal a change to a view-only row gets, from the store or a tool. */
 export function readOnlyRow(path) {
   return Object.assign(new Error(`${path} is shared with this chat to view only, so it can't be changed from here.`), {

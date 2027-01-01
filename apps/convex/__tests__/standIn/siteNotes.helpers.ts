@@ -17,8 +17,8 @@ export const publishedNotes: typeof Real.publishedNotes = async (ctx, workspaceI
 export const visibleSiteNotes: typeof Real.visibleSiteNotes = async (ctx, workspaceId, paths, clearance) =>
   (await homeIsObject(ctx, workspaceId)) ? await real.visibleSiteNotes(ctx, workspaceId, paths, clearance) : await (await standIn()).standInVisible(ctx, workspaceId, paths, clearance);
 
-export const siteRootFor: typeof Real.siteRootFor = async (ctx, workspaceId) =>
-  (await homeIsObject(ctx, workspaceId)) ? await real.siteRootFor(ctx, workspaceId) : await ctx.runQuery(internal.functions.testRows.siteRoot, { workspaceId });
+export const siteRootFor: typeof Real.siteRootFor = async (ctx, workspaceId, options) =>
+  (await homeIsObject(ctx, workspaceId)) ? await real.siteRootFor(ctx, workspaceId, options) : await ctx.runQuery(internal.functions.testRows.siteRoot, { workspaceId });
 
 export const formSiteStartFor: typeof Real.formSiteStartFor = async (ctx, workspaceId, form) =>
   (await homeIsObject(ctx, workspaceId)) ? await real.formSiteStartFor(ctx, workspaceId, form) : await (await standIn()).standInFormStart(ctx, workspaceId, form);

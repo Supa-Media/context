@@ -2,12 +2,15 @@
 // chat's rules (`src/workspaceStore/chatRules.js`), names it in the rules' `readOnly`, and the store refuses the change
 // (`src/store/readOnlyRows.js`). Every value is fake.
 //
-// Sabotage: leave `readOnly` out of `chatRulesFrom` → every test here fails.
+// Sabotage: leave `readOnly` out of `chatRulesFrom` → every test here fails; drop `viewOnlyRefusal` from either move in
+// `tools/moves/objectMove.js` → the last one fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { chatRulesFrom, chatTokens } from "../src/workspaceStore/chatRules.js";
 import { readOnlyAt } from "../src/store/readOnlyRows.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { startObjectMove, startObjectMoveBatch } from "../src/tools/moves/objectMove.js";
 
 const GUEST = {
   accessVersion: 4,
@@ -38,4 +41,25 @@ test("the nearest setting decides what it may change", () => {
   const closed = ["home/fixed.md", "guides/a.md", "Guides/A.md", "guides/b.md", "guides"];
   const open = ["home/a.md", "guides/drafts/a.md", "guides/open.md"];
   assert.deepEqual([...closed, ...open].filter((path) => readOnlyAt(rules, path)), closed);
+});
+
+test("a move or an archive of one is refused before the workspace object, which judges the person, is asked", async () => {
+  const asked = [];
+  const base = { capabilities: {}, get: async () => null, head: async () => null, put: async () => assert.fail("put"), delete: async () => assert.fail("delete"), list: async () => ({ objects: [], truncated: false }) };
+  const store = withPrivacyAuthority(base, { rules: { etag: "e.4", ...chatRulesFrom(GUEST, chatTokens(NAMES)) } }, { names: new Set() });
+  const write = { move: async (body) => (asked.push(body), { ok: false, code: "MISSING" }), moveMany: async (body) => (asked.push(body), { ok: false, code: "MISSING" }) };
+  store.objectReading = { client: { write }, home: "object", canWrite: true, workspaceId: "ws_one", scope: "team", names: new Set(), userId: "user_1" };
+  const how = { kind: "note", action: "move_note", privacy: { rules: [], overrides: new Map() } };
+  const refused = [
+    await startObjectMove(store, "team", "guides/a.md", "home/a.md", "e", how),
+    await startObjectMove(store, "team", "home/a.md", "guides/a.md", "e", how),
+    await startObjectMove(store, "team", "guides/a.md", null, "e", { ...how, archive: { root: "archive", roots: ["archive"] } }),
+    // It holds `home` to edit, and `home/fixed.md` beneath it only to view.
+    await startObjectMove(store, "team", "home", "guides/drafts/home", undefined, { ...how, kind: "folder" }),
+    await startObjectMoveBatch(store, "team", [{ source: "home/a.md", destination: "home/b.md" }, { source: "guides/a.md", destination: "home/c.md" }], how),
+  ];
+  for (const answer of refused) assert.match(answer?.content?.[0]?.text ?? "", /to view only/);
+  assert.deepEqual(asked, []);
+  await startObjectMove(store, "team", "home/a.md", "home/b.md", "e", how);
+  assert.equal(asked.length, 1, "its own are still moved");
 });
