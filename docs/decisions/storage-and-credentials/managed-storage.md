@@ -59,10 +59,9 @@ for the audience this product is aimed at, that account is the wall.
    infrastructure in.
 
    **"Customer data", deliberately, and not "buckets".** The per-context D1
-   search databases (`context-search-<workspaceId>`, `lib/d1.ts`) are the same
+   search databases (`context-search-<workspaceId>`, deleted 2027-01-01) were the same
    thing in a different Cloudflare product: one resource per workspace, built
-   from the customer's own files, disposable and rebuildable. They are
-   expected to move into this account too, and the rule is what the account is
+   from the customer's own files, disposable and rebuildable. The rule is what the account is
    _for_ rather than which product it holds — one resource per workspace, all
    of it derived from or holding one customer's content, none of it ours. What
    must never join it is anything of ours: a Worker, a queue, a bucket holding

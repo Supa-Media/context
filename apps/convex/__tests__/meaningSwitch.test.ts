@@ -4,12 +4,13 @@
  * these rows hold the owner's choice.
  *
  * Sabotage:
+ *   `applyBinding` not asking, or asking on every bind: "other storage forgets the switch" or "a repaired key" fails
  *   the storage change forgetting `optedOut`: "a storage disconnect keeps an owner's off" fails
  *   `set` checking `editor` instead of `owner`: "only the owner can switch it" fails
  */
 
 import { afterEach, describe, expect, test } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { storageMoved } from "../functions/storage";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -171,7 +172,58 @@ describe("what storage and deletion leave behind", () => {
     expect(storageMoved({ provider: "s3" }, here)).toBe(true);
   });
 
-  test("disconnecting a context with no index is an ordinary disconnect", async () => {
+  describe("connecting storage again", () => {
+    const HERE = { provider: "s3" as const, endpoint: "https://s3.example.invalid", region: "auto", bucket: "their-bucket", forcePathStyle: true };
+    async function bound(slug: string, fields: Partial<Doc<"meaningIndexes">> = {}) {
+      const t = deployment();
+      const { owner, workspaceId } = await workspace(t, slug, false);
+      await t.run(async (ctx) => {
+        await ctx.db.insert("storageBindings", {
+          ...HERE,
+          workspaceId,
+          capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
+          status: "connected",
+          boundBy: owner,
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      });
+      await seedRow(t, workspaceId, fields);
+      const bind = (change: { bucket?: string; rootPrefix?: string }) =>
+        t.mutation(internal.functions.storage.applyBinding, {
+          ...HERE,
+          ...change,
+          actorUserId: owner,
+          workspaceId,
+          accessKeyId: "AKIAEXAMPLEEXAMPLE01",
+          encryptedSecretAccessKey: "not-a-real-envelope",
+        });
+      return { bind, kept: () => row(t, workspaceId) };
+    }
+
+    test("other storage forgets the switch when it was on", async () => {
+      const bucket = await bound("rebind-away");
+      await bucket.bind({ bucket: "another-bucket" });
+      expect(await bucket.kept()).toBeNull();
+      const prefix = await bound("rebind-prefix");
+      await prefix.bind({ rootPrefix: "somewhere-else/" });
+      expect(await prefix.kept()).toBeNull();
+    });
+
+    test("other storage keeps an owner's off", async () => {
+      const { bind, kept } = await bound("rebind-off", { enabled: false, optedOut: true, status: "off" });
+      await bind({ bucket: "another-bucket" });
+      expect(await kept()).toMatchObject({ enabled: false, optedOut: true, status: "off" });
+    });
+
+    test("a repaired key on the same bucket leaves it alone", async () => {
+      const { bind, kept } = await bound("rebind-repair");
+      await bind({});
+      expect(await kept()).toMatchObject({ enabled: true, status: "ready" });
+    });
+  });
+
+  test("disconnecting a context with no switch is an ordinary disconnect", async () => {
     const t = setupTest();
     const { owner, workspaceId } = await workspace(t, "disc-none", false);
     await t.run(async (ctx) => {
@@ -198,6 +250,6 @@ describe("what storage and deletion leave behind", () => {
         workspaceId,
       }),
     ).toEqual({ disconnected: true });
-    expect(await t.run((ctx) => ctx.db.query("searchIndexes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique())).toBeNull();
+    expect(await row(t, workspaceId)).toBeNull();
   });
 });

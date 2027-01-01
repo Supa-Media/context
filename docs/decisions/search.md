@@ -22,66 +22,6 @@ Moved to […and it opens the shards that can answer it, not all of them](./sear
 
 Moved to [The manifest is the query surface, and the diff moved out from under it](./search/shard-routing.md#the-manifest-is-the-query-surface-and-the-diff-moved-out-from-under-it).
 
-### The console searches through the gateway's search, not a copy of it
-
-Moved to [The console searches through the gateway's search, not a copy of it](./search/gateway-search-and-projection.md#the-console-searches-through-the-gateways-search-not-a-copy-of-it).
-
-### A database we own holds a copy of somebody's notes only where they asked
-
-Moved to [A database we own holds a copy of somebody's notes only where they asked](./search/gateway-search-and-projection.md#a-database-we-own-holds-a-copy-of-somebodys-notes-only-where-they-asked).
-
-### A name already taken in our own account is this context's database
-
-Moved to [A name already taken in our own account is this context's database](./search/gateway-search-and-projection.md#a-name-already-taken-in-our-own-account-is-this-contexts-database).
-
-### The gateway writes the projection, so the credential rides on the binding
-
-Moved to [The gateway writes the projection, so the credential rides on the binding](./search/gateway-search-and-projection.md#the-gateway-writes-the-projection-so-the-credential-rides-on-the-binding).
-
-### A context with a search database is answered by it alone, never by the bucket
-
-Moved to [A context with a search database is answered by it alone, never by the bucket](./search/gateway-search-and-projection.md#a-context-with-a-search-database-is-answered-by-it-alone-never-by-the-bucket).
-
-### Progress is reported to the control plane, which owns the row
-
-Moved to [Progress is reported to the control plane, which owns the row](./search/backfill-and-switch.md#progress-is-reported-to-the-control-plane-which-owns-the-row).
-
-### The backfill percentage is derived, and inherits the census's owner-only gate
-
-Moved to [The backfill percentage is derived, and inherits the census's owner-only gate](./search/backfill-and-switch.md#the-backfill-percentage-is-derived-and-inherits-the-censuss-owner-only-gate).
-
-### The switch lives in a context's settings, and the server owns who may throw it
-
-Moved to [The switch lives in a context's settings, and the server owns who may throw it](./search/backfill-and-switch.md#the-switch-lives-in-a-contexts-settings-and-the-server-owns-who-may-throw-it).
-
-### Corpus statistics are per tenant, which is why it is a database each
-
-Moved to [Corpus statistics are per tenant, which is why it is a database each](./search/backfill-and-switch.md#corpus-statistics-are-per-tenant-which-is-why-it-is-a-database-each).
-
-### The gateway copies the notes, and a search is what starts it
-
-Moved to [The gateway copies the notes, and a search is what starts it](./search/copy-pass-and-descriptor.md#the-gateway-copies-the-notes-and-a-search-is-what-starts-it).
-
-### …and the control plane runs the same pass for a person who is not there
-
-Moved to […and the control plane runs the same pass for a person who is not there](./search/copy-pass-and-descriptor.md#and-the-control-plane-runs-the-same-pass-for-a-person-who-is-not-there).
-
-### …and a search reads it, which for a year it did not
-
-Moved to […and a search reads it, which for a year it did not](./search/copy-pass-and-descriptor.md#and-a-search-reads-it-which-for-a-year-it-did-not).
-
-### The descriptor is a sibling of the binding, and the gateway reads it there
-
-Moved to [The descriptor is a sibling of the binding, and the gateway reads it there](./search/copy-pass-and-descriptor.md#the-descriptor-is-a-sibling-of-the-binding-and-the-gateway-reads-it-there).
-
-### …and the console asks the same projection, through the same answer
-
-Moved to […and the console asks the same projection, through the same answer](./search/copy-pass-and-descriptor.md#and-the-console-asks-the-same-projection-through-the-same-answer).
-
-### One round trip, and why it cannot be zero
-
-Moved to [One round trip, and why it cannot be zero](./search/copy-pass-and-descriptor.md#one-round-trip-and-why-it-cannot-be-zero).
-
 ### A blended search over several contexts fuses ranks, and the control plane is where it happens
 
 Moved to [A blended search over several contexts fuses ranks, and the control plane is where it happens](./search/blended-search.md#a-blended-search-over-several-contexts-fuses-ranks-and-the-control-plane-is-where-it-happens).
@@ -117,14 +57,6 @@ Moved to [Every search is timed, and the time is all that is kept](./search/sear
 ### Which result was opened, keyed so the control plane cannot read it back
 
 Moved to [Which result was opened, keyed so the control plane cannot read it back](./search/search-timings.md#which-result-was-opened-keyed-so-the-control-plane-cannot-read-it-back).
-
-### Search by meaning is on for every workspace, free and Premium, and an owner can turn it off
-
-Moved to [Search by meaning is on for every workspace, free and Premium, and an owner can turn it off](./search/meaning-search.md#search-by-meaning-is-on-for-every-workspace-free-and-premium-and-an-owner-can-turn-it-off).
-
-### Notes reach the index two ways, and a map in the bucket says which are in
-
-Moved to [Notes reach the index two ways, and a map in the bucket says which are in](./search/meaning-search.md#notes-reach-the-index-two-ways-and-a-map-in-the-bucket-says-which-are-in).
 
 ### A workspace object keeps its own word index
 
@@ -188,3 +120,11 @@ Moved to [Regular search leaves the archive out; a search inside `archive/` is t
 ### Grep and glob: exact lines and note paths by pattern
 
 See [Grep and glob](./search/grep-and-glob.md).
+
+### Search by meaning
+
+Moved to [Search by meaning](./search/meaning-search.md).
+
+### How the console and an assistant's turn search
+
+Moved to [Gateway search](./search/gateway-search-and-projection.md).

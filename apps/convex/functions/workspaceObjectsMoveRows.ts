@@ -182,7 +182,7 @@ export const census = internalQuery({
       texting: { convex: 0, object: 0 },
       /** Own-storage workspaces by notes home, also counted in `notes`: they move like managed ones since 2026-11-22. */
       ownNotes: homeCounts(),
-      /** With no storage yet, and rows in Convex's old tree that go to their object when it opens (`workspaceObjectPush.page`). */
+      /** With no storage yet, and rows in Convex's old tree, which nothing reads any more. */
       oldRowsWaiting: 0,
       /** Members of somebody's workspace by whether they have one of their own, whose object answers who they are. */
       people: { withOwn: 0, withoutOwn: 0 },

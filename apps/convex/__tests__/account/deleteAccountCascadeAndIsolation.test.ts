@@ -164,7 +164,7 @@ describe("deleteAccount", () => {
     });
   });
 
-  test("an index row that never got a database is deleted outright, with no release scheduled", async () => {
+  test("the old search row goes with the account", async () => {
     const { t, owner, workspaceId } = await onboardedAccount();
     await t.run((ctx) =>
       ctx.db.insert("searchIndexes", {
@@ -172,7 +172,8 @@ describe("deleteAccount", () => {
         optedIn: true,
         optedInBy: owner,
         optedInAt: Date.now(),
-        status: "failed" as const,
+        status: "releasing" as const,
+        databaseId: "db-old",
         createdAt: Date.now(),
         updatedAt: Date.now(),
       }),
@@ -181,10 +182,6 @@ describe("deleteAccount", () => {
     await asUser(t, owner).mutation(api.functions.account.deleteAccount, {});
 
     expect(await t.run((ctx) => ctx.db.query("searchIndexes").collect())).toHaveLength(0);
-    const scheduled = await t.run((ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
-    expect(scheduled.filter((job) => job.name.includes("releaseIndex"))).toHaveLength(0);
   });
 
   test("a member's deletion removes only their own membership, never the workspace", async () => {
