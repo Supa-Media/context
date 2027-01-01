@@ -510,6 +510,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Each unfinished feature has its own flag, and every flag expires](./app-and-console/feature-flags.md#each-unfinished-feature-has-its-own-flag-and-every-flag-expires-2026-11-08) (2026-11-08)
 - [Vault key use is launched, and the old switches are gone](./app-and-console/feature-flags.md#vault-key-use-is-launched-and-the-old-switches-are-gone-2026-11-08) (2026-11-08)
 - [Staff flag permissions through MCP](./app-and-console/feature-flags.md#staff-flag-permissions-through-mcp-2026-12-28) (2026-12-28)
+- [Sharing into Context, and links that open the app](./app-and-console/share-and-links.md) (2027-01-01)
 - [The phone's account sheet is its own sheet, not the file menu](./app-and-console/native-app-shell.md#the-phones-account-sheet-is-its-own-sheet-not-the-file-menu-2026-11-06)
 - The note count is measured, stamped, and allowed to be a floor
 - One runtime version, pinned, and native deps gated behind it

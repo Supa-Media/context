@@ -25,6 +25,7 @@ import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
 import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite } from "./homeSite";
 import { notFoundResponse, publicPageResponse } from "./publicPages";
 import { writingResponse } from "./writing";
+import { appLinksResponse } from "./appLinks";
 import { withBingVerification } from "./bingVerification";
 import { indexNowKeyResponse } from "./indexNow";
 import { firstTouchScriptResponse, withPublicFirstTouch } from "./publicFirstTouch";
@@ -269,6 +270,9 @@ async function respond(
 
       case "icon":
         return iconResponse(decision.name);
+
+      case "app-links":
+        return appLinksResponse(request.method, env.APPLE_APP_ID);
 
       case "robots":
         return robotsResponse(new URL(request.url).hostname);

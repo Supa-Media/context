@@ -14,6 +14,7 @@ export interface Env {
   TEXTS?: Fetcher; // the texting Worker, for a chat's live view of its jobs (`messagesThreads.ts`)
   CLEAN_URLS?: string; // "on" to enable Clean URLs (SUPA-233 Option A); off by default
   NOTE_READER?: string; // "off" to stop offering the note reader on note addresses (`noteReader.ts`); on by default
+  APPLE_APP_ID?: string; // Universal links stay off until configured.
   BING_SITE_VERIFICATION?: string; // Bing Webmaster Tools' code for the homepage (`bingVerification.ts`); none when unset
   SITE_VISITS?: VisitCounter; // counts hosted pages opened (`siteVisits.ts`); nothing is counted without it
   MCP_ENDPOINT?: string; // the gateway's MCP endpoint the note reader reads through; the app's default when unset

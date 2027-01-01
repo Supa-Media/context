@@ -78,6 +78,10 @@
     // BING_SITE_VERIFICATION — Bing Webmaster Tools' code for the homepage
     // (`src/bingVerification.ts`). `deploy-router.yml` passes it from the
     // GitHub Actions variable of the same name; no tag when unset.
+    // APPLE_APP_ID — "<team>.<bundle id>" of the iPhone app that opens this
+    // site's links (`src/appLinks.ts`). `deploy-router.yml` builds it from
+    // APPLE_TEAM_ID; unset, the file Apple reads is a 404 and links stay in
+    // the browser.
   },
 
   // The texting Worker, read for a chat's live view of its jobs
