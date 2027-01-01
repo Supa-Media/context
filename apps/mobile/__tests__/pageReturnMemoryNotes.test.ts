@@ -473,7 +473,7 @@ test("a data re-render asking for the same memory again does not re-arm a consum
   expect(pageReturnFor(WORKSPACE, "private", READER)).not.toBe(page);
 });
 
-test("without the flag handle the note has no scroll memory; off a phone the page scroller hooks are null", () => {
+test("without a handle the note has no scroll memory; off a phone the page scroller hooks are null", () => {
   roots = [];
   const page = pageReturnFor(WORKSPACE, "private", READER);
   page.keepScroll(KEY, 240, STAMP);
@@ -498,21 +498,20 @@ test("without the flag handle the note has no scroll memory; off a phone the pag
   expect(desktop!.onNoteViewport).toBeNull();
 });
 
-test("the Notes page gate only returns memory for the flag on, a known role and a reader", () => {
+test("the Notes page gate only returns memory for a known role and a reader", () => {
   roots = [];
   const owner = { id: WORKSPACE, role: "owner" };
-  expect(notePageReturn(false, owner, READER)).toBeNull();
-  expect(notePageReturn(true, owner, READER)).not.toBeNull();
-  expect(notePageReturn(true, { id: WORKSPACE, role: "member" }, READER)).not.toBeNull();
-  expect(notePageReturn(true, { id: WORKSPACE, role: "unknown-role" }, READER)).toBeNull();
-  expect(notePageReturn(true, owner, undefined)).toBeNull();
-  expect(notePageReturn(true, owner, "")).toBeNull();
-  expect(notePageReturn(true, null, READER)).toBeNull();
+  expect(notePageReturn(owner, READER)).not.toBeNull();
+  expect(notePageReturn({ id: WORKSPACE, role: "member" }, READER)).not.toBeNull();
+  expect(notePageReturn({ id: WORKSPACE, role: "unknown-role" }, READER)).toBeNull();
+  expect(notePageReturn(owner, undefined)).toBeNull();
+  expect(notePageReturn(owner, "")).toBeNull();
+  expect(notePageReturn(null, READER)).toBeNull();
   // The owner handle keeps at the private clearance and a member handle at team: neither reads the other.
-  const first = notePageReturn(true, owner, READER)!;
+  const first = notePageReturn(owner, READER)!;
   first.keepScroll(KEY, 180, STAMP);
-  expect(notePageReturn(true, owner, READER)!.scroll(KEY, STAMP)).toBe(180);
-  expect(notePageReturn(true, { id: WORKSPACE, role: "member" }, READER)!.scroll(KEY, STAMP)).toBeNull();
+  expect(notePageReturn(owner, READER)!.scroll(KEY, STAMP)).toBe(180);
+  expect(notePageReturn({ id: WORKSPACE, role: "member" }, READER)!.scroll(KEY, STAMP)).toBeNull();
 });
 
 test("desktop web restores its kept offset through the real hook once and keeps the reader's later scrolls", () => {

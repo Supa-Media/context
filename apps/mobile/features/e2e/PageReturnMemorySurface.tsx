@@ -20,7 +20,6 @@ import type { ConsoleRouter } from "../console/layout/types";
 import type { ConsoleData } from "../console/types";
 import { visibilityTierForRole } from "../console/visibility";
 import { densityFor } from "../app/frame";
-import { useFlagWhereConnected } from "../flags/useFlag";
 import { VoiceHostProvider } from "../voice/VoiceHost";
 import type { AddressPort } from "../console/mail/app/data/useMailAddress";
 import { pointerType } from "../design/tokens";
@@ -39,7 +38,6 @@ import { mailAddressFromHref } from "./pageReturnHarness";
  * existing `fakeMail`), the synthetic note tree and the session are fixture plumbing.
  */
 
-export const FLAG = "app.page-return-memory";
 export const WORKSPACE = "harbor-crew";
 export const WORKSPACE_SLUG = "harbor-crew";
 export const OTHER_WORKSPACE = "harbor-other";
@@ -125,11 +123,10 @@ export function Surface() {
   const current = data.contexts.find((each) => each.id === data.selectedContextId) ?? null;
 
   // The same gate and handle `useLivePorts` and `useConsoleMailRoute` build for Mail.
-  const keepPages = useFlagWhereConnected(FLAG);
   const tier = visibilityTierForRole(current?.role);
   const pageReturn = useMemo(
-    () => (keepPages && tier !== "unknown" ? pageReturnFor(WORKSPACE, tier, READER) : null),
-    [keepPages, tier],
+    () => (tier !== "unknown" ? pageReturnFor(WORKSPACE, tier, READER) : null),
+    [tier],
   );
 
   const [address, setAddress] = useState<MailAddress | null>(null);

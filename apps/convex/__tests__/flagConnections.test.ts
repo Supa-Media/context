@@ -368,7 +368,7 @@ describe("what an allowed connection can do", () => {
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch",
-      "app.instant-pages", "app.page-return-memory", "app.folder-read-queue",
+      "app.instant-pages", "app.folder-read-queue",
       "areas.rebuilt-pages",
     ];
     expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);

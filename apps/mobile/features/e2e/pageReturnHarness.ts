@@ -64,7 +64,6 @@ export interface HarnessResult {
   synthetic: true;
   label: string;
   viewport: { width: number; height: number; phone: boolean };
-  flags: readonly string[];
   trials: number;
   cycles: number;
   samples: SwitchSample[];
@@ -124,7 +123,6 @@ export function buildHarnessResult(input: {
   checks?: BehaviourChecks | null;
   details?: HarnessDetails | null;
   viewport: { width: number; height: number; phone: boolean };
-  flags: readonly string[];
   trials: number;
   cycles: number;
   startedAt: string;
@@ -160,7 +158,6 @@ export function buildHarnessResult(input: {
     synthetic: true,
     label: HARNESS_LABEL,
     viewport: input.viewport,
-    flags: input.flags,
     trials: input.trials,
     cycles: input.cycles,
     samples: [...samples],

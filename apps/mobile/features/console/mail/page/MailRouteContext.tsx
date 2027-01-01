@@ -7,7 +7,6 @@ import type { MailPageFixtureProps } from "./MailPage";
 import { openWhenHere, stopWaitingForMail } from "./openWhenHere";
 import { pageReturnFor, type PageReturn } from "../../pageReturnMemory";
 import { visibilityTierForRole } from "../../visibility";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
 import type { CacheScope } from "../../../offline/keys";
 
 /**
@@ -211,11 +210,10 @@ export function useConsoleMailRoute(
   const address = asked === null || asked === true ? undefined : asked;
   // The params are a new object on every render; what they say is what the page is remade for.
   const said = JSON.stringify(address ?? null);
-  // Where Mail was last showing, while the flag is on (SUPA-527); off keeps the home the button always opened.
-  const keepPages = useFlagWhereConnected("app.page-return-memory");
+  // Where Mail was last showing (SUPA-527).
   const pageReturn = useMemo(
-    () => (keepPages && available && workspaceId !== null && scope !== undefined && me !== undefined && me !== "" ? pageReturnFor(workspaceId, scope, me) : null),
-    [keepPages, available, workspaceId, scope, me],
+    () => (available && workspaceId !== null && scope !== undefined && me !== undefined && me !== "" ? pageReturnFor(workspaceId, scope, me) : null),
+    [available, workspaceId, scope, me],
   );
   const route = useMemo(
     () =>

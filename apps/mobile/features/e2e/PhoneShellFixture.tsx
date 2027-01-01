@@ -36,7 +36,6 @@ import { PhoneWorkLead } from "../console/phoneShell/PhoneWorkTop";
 import type { TexBodyProps } from "../console/mail/app/ports";
 import { TexChatTab } from "../tex/chat/TexChatTab";
 import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
-import { fixtureFlags } from "./fixtureFlags";
 
 /**
  * The phone shell with made-up notes, mail and Tex (`?screen=phone-shell`), for comparing with the two mocks approved on
@@ -53,18 +52,16 @@ import { fixtureFlags } from "./fixtureFlags";
  * `host=cloud|here|awake|asleep|away` says where the crew's workspace lives (SUPA-544): in the cloud beside one on a Mac, on
  * this Mac, or on a Mac that is awake, asleep or not known about. `host=many` is the cloud with a long list of workspaces.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
- * `flags=app.page-return-memory` (comma-separated, fixture allow-list only) adds fixture flags to `myFlags`, so a
- * fixture build can draw the flag-on UI. See `fixtureFlags.ts`.
  */
 const WORKSPACE = "harbor-crew";
 
 /** How many notes `notes=` asks for; nothing for the mock's own. */
 const counted = (notes: string | undefined): number | undefined => (/^\d+$/.test(notes ?? "") ? Number(notes) : undefined);
 
-const clientFor = (count: number | undefined, flags: readonly string[]) => ({
+const clientFor = (count: number | undefined) => ({
   watchQuery: (query: FunctionReference<"query">) => ({
     onUpdate: () => () => {},
-    localQueryResult: () => getFunctionName(query).endsWith(":myFlags") ? flags : harborPlaces(count)[getFunctionName(query).split(":").at(-1)!],
+    localQueryResult: () => getFunctionName(query).endsWith(":myFlags") ? [] : harborPlaces(count)[getFunctionName(query).split(":").at(-1)!],
   }),
   action: async (action: FunctionReference<"action">, args?: { workspaceId?: string }) =>
     // The meetings are the crew's; the other workspace has none.
@@ -74,9 +71,9 @@ const clientFor = (count: number | undefined, flags: readonly string[]) => ({
 }) as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at, talk, notes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; flags?: string | string[] }>();
+  const { at, talk, notes } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string }>();
   const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
-  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ flags: one(flags) })));
+  const [client] = useState(() => clientFor(counted(notes)));
   useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>

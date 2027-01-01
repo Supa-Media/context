@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { ScreenViewport, type useSurfacePadding } from "../../../app/Screen";
 import { PageSlide } from "../../../design/components/PageSlide";
 import { useThemedStyles } from "../../../design/theme";
@@ -74,7 +73,6 @@ export function DocumentSurface({
   /** On a phone, what is under the notices is as tall as what is left of the screen, so a few words sit in its middle (`LayingOutPage`). */
   grows?: boolean;
 }) {
-  const keepPageReturn = useFlagWhereConnected("app.page-return-memory");
   const styles = useThemedStyles(makeStyles);
   // There a swipe right is the files, from anywhere on the page.
   const shell = usePhoneShell();
@@ -133,7 +131,7 @@ export function DocumentSurface({
   const previousFill = useRef(fill);
   const returnToPage = previousFill.current && !fill;
   previousFill.current = fill;
-  const restoredOffset = usePageScroll(pageKey, returnToPage && keepPageReturn);
+  const restoredOffset = usePageScroll(pageKey, returnToPage);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
   // A swipe has already carried Home into place, so it does not slide in as well.
