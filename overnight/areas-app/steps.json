@@ -22,7 +22,23 @@
     "packages/areas/screens/app/CheckInNote.tsx",
     "packages/areas/screens/app/NewArea.tsx",
     "packages/areas/screens/app/parts.tsx",
-    "packages/areas/screens/app/index.ts"
+    "packages/areas/screens/app/index.ts",
+    "apps/mobile/features/console/files/folderPage/areas/app/**",
+    "apps/mobile/__tests__/apps/areas/app/**",
+    "apps/mobile/features/console/files/folderPage/areas/seat.ts",
+    "apps/mobile/features/console/files/folderPage/AreasPage.tsx",
+    "apps/mobile/features/console/files/folderPage/noAreasPage.tsx",
+    "apps/mobile/features/console/files/folderPage/tasks/taskWrites.ts",
+    "apps/mobile/features/console/files/browser/contract.ts",
+    "apps/mobile/features/console/files/fileBrowser/useWritesAndImages.ts",
+    "apps/mobile/features/console/panes/browsePane/BrowseDocument.tsx",
+    "apps/mobile/features/console/panes/browsePane/useTaskHost.ts",
+    "apps/mobile/features/e2e/areas/AreasAppFixture.tsx",
+    "apps/mobile/features/e2e/areas/index.ts",
+    "apps/mobile/features/e2e/noAreaPieces.ts",
+    "apps/mobile/features/e2e/FixtureScreen.tsx",
+    "docs/decisions/app-and-console/areas-opens-on-what-slips.md",
+    "docs/decisions/README.md"
   ],
   "steps": [
     {
@@ -106,7 +122,7 @@
       ],
       "do": "Make AreasHome.tsx and AreasSide.tsx in packages/areas/screens/app/, plus parts.tsx for what pages share (the bar, the title, the words on tape, the row of weekly rings, and one hook that runs a save: it keeps the refusal's words, stops a second press while one is going, and turns a throw into `That didn’t save. Try again.`). The props are contract.ts, which the runner puts there and you never change. The words, ids, names for screen readers and what each press does are the test's; the look is the picture's and the mock's. Build only from @context/sdk/screens and the four drawings handed in as `draw`; import nothing from apps/, Organization or Bots, and no colour or size that isn't a token. Use byStanding and homeWords for the order and the words. Home on a computer: a 56 high bar (`All areas`, `Last check-in Dec 21`, Add, Check in), the title in the reading font at 30 with one line under it, then the slipping cards three across (two on a narrow page, one under 560), 304 high, radius 14, padding 16, one hairline border and no shadow: ring, name, since when, number on tape, the pencil line, then who said why with their face, or `Nobody has said why yet.` with a small Say why button. Say why sits beside the pressable card, never inside it: a button inside a button is a fault, and the test looks. Then `No check-in` and `Doing fine`, rows 64 high in three columns. On a phone: one large title, Check in under it, the groups named `3 slipping`, `1 with no check-in`, `2 doing fine`, one column, controls 44 high or more, Add an area last. One solid button on the page: Check in, and it is quiet when 0 wait. No red and no score anywhere. The list on the left is 264 wide: All areas with its count, a search, then the three groups with a ring and a name each, the open one picked with PickedName, Add an area at the foot. Every control whose handler is null isn't drawn.",
       "prove": [
-        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/home.test.ts -t 'all areas|the list on the left'"
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/home.test.ts"
       ],
       "breaks": "Putting the Say why button inside the pressable card."
     },
@@ -140,7 +156,7 @@
       "read": [
         "packages/areas/screens/app/contract.ts",
         "apps/mobile/__tests__/apps/areas/app/checkIn.test.ts",
-        "apps/mobile/__tests__/apps/areas/app/home.test.ts",
+        "apps/mobile/__tests__/apps/areas/app/newArea.test.ts",
         "overnight/areas-app/pictures/areas-check-in.png",
         "overnight/areas-app/pictures/areas-first-time.png",
         "overnight/areas-app/pictures/areas-phones.png",
@@ -151,8 +167,7 @@
       ],
       "do": "Make CheckInFlow.tsx and NewArea.tsx in packages/areas/screens/app/. The words, ids, names for screen readers and what each press does are the test's; the look is the picture's and the mock's. Checking in: the bar has Back, one small ring for each area (filled as each is answered) and `1 of 2`; one column 600 wide asks about one area. Its title, what good looks like, what was said last time with that person's face, then the questions: `standing` first whatever its place in the list, as two large choices with a ring each; a select and a checkbox (Yes, No, kept as yes and no) as choices, everything else as a field (number brings up the number keys, text has several lines). Next sends only the answers that have something in them, trimmed. A required one left out says `Answer “…” or skip this one.` and sends nothing. Nothing said and nothing required counts as a skip. A refusal stays on the area with every answer as it was. Two presses on Next send once. Each area starts with empty fields. At the end: `That’s everything` and `We’ll ask again Monday.`; all skipped is `Skipped for now`; nothing to ask is `Nothing to answer`. Making an area: a name, and what good looks like, which is optional. Done makes what is typed and closes, or just closes when nothing is typed and there is already an area. Add another makes it, empties the fields and stays. A refusal keeps the words. The first visit has its own title and sentence and lists the areas made so far; a later visit says Add an area.",
       "prove": [
-        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/checkIn.test.ts -t 'checking in'",
-        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/home.test.ts"
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/checkIn.test.ts __tests__/apps/areas/app/newArea.test.ts"
       ],
       "breaks": "Sending an answer twice, or an empty one for an area that was passed over."
     },
@@ -165,23 +180,129 @@
       ],
       "read": [
         "packages/areas/screens/app/contract.ts",
-        "apps/mobile/__tests__/apps/areas/app/checkIn.test.ts",
+        "apps/mobile/__tests__/apps/areas/app/checkInNote.test.ts",
         "overnight/areas-app/pictures/areas-check-in-note.png",
         "overnight/areas-app/pictures/areas-check-in-note-menu.png",
         "overnight/areas-app/mocks/Setup.html",
         "overnight/areas-app/mocks/SetupOpen.html",
         "overnight/areas-app/mocks/PhoneSetup.html",
-        "packages/areas/screens/app/parts.tsx",
-        "apps/mobile/tsconfig.json"
+        "packages/areas/screens/app/parts.tsx"
       ],
-      "do": "Make CheckInNote.tsx in packages/areas/screens/app/, and index.ts there that exports the six pages and contract.ts's types. The words, ids, names for screen readers and what each press does are the test's; the look is the picture's and the mock's. It must look like a note and not like a settings form: the note's title, one line of details (when, who it asks, what it is about, `Paused` when it is), the note's own words, then Questions and Answers as headings with plain rows under them. Pressing when opens one menu: how often, then the day for a week or two weeks, then the time; each choice is saved at once by onWhen with the whole setting. Going from a week to a day makes `on` null, from a day or a month to a week makes it 1 (Monday), and to a month makes it 1 (the 1st). Who and about open the note as text (onText). Add a question opens a small dialog: the question, and Words, A number or Yes or no. The ⋯ menu has Pause (or Start asking again) and Open as text. Then the whole app's types and the repository's own rules must pass, for the six pages together; import the folder by its files as the other Areas screens are imported, and don't add anything to a package.json.",
+      "do": "Make CheckInNote.tsx in packages/areas/screens/app/, and index.ts there that exports the six pages and contract.ts's types. The words, ids, names for screen readers and what each press does are the test's; the look is the picture's and the mock's. It must look like a note and not like a settings form: the note's title, one line of details (when, who it asks, what it is about, `Paused` when it is), the note's own words, then Questions and Answers as headings with plain rows under them. Pressing when opens one menu: how often, then the day for a week or two weeks, then the time; each choice is saved at once by onWhen with the whole setting. Going from a week to a day makes `on` null, from a day or a month to a week makes it 1 (Monday), and to a month makes it 1 (the 1st). Who and about open the note as text (onText). Add a question opens a small dialog: the question, and Words, A number or Yes or no. The ⋯ menu has Pause (or Start asking again) and Open as text. The repository's own rules must pass too. Don't add anything to a package.json. The whole app's types are checked at app-9.",
       "prove": [
-        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app",
-        "pnpm --dir apps/mobile typecheck",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/checkInNote.test.ts",
         "pnpm -s architecture",
         "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
       ],
       "breaks": "Making it a settings form with labels and boxes instead of a note."
+    },
+    {
+      "id": "app-8-model",
+      "title": "Work out from the notes what the pages draw",
+      "needs": [
+        "app-3-question-wording",
+        "app-4-home-page"
+      ],
+      "read": [
+        "overnight/areas-app/host.md",
+        "apps/mobile/__tests__/apps/areas/app/model.test.ts",
+        "packages/areas/screens/app/contract.ts",
+        "apps/mobile/features/console/files/folderPage/areas/headline.ts",
+        "apps/mobile/features/console/files/folderPage/areas/areaMetric.ts",
+        "apps/mobile/features/console/files/data/verdict.ts",
+        "apps/mobile/features/console/files/data/sources.ts",
+        "apps/mobile/features/console/files/folderPage/areas/AreasView.tsx",
+        "apps/mobile/features/console/files/folderPage/cards.ts",
+        "apps/mcp/src/forms/grammar.js"
+      ],
+      "do": "Write apps/mobile/features/console/files/folderPage/areas/app/areasModel.ts: every function the table in host.md names, with the words the test has. Pure: no React, no storage, no clock of its own (now is always handed in). Use the rules there already are and never write a second version of one: checkIns.js and standing.js for check-ins, headlineOf, verdictOf and alongOf for numbers, parseFormBlocks, parseResponsesFile and renderFormBlock from apps/mcp/src/forms.js for forms. In areas/seat.ts, correct the comment that says it is the only file that takes rules from the Areas package.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/model.test.ts"
+      ],
+      "breaks": "Judging a goal that is only proposed, or showing `Hidden` as if it were a number."
+    },
+    {
+      "id": "app-9-in-the-app",
+      "title": "Open the app where a note would be, and save what people press",
+      "needs": [
+        "app-7-check-in-note",
+        "app-8-model"
+      ],
+      "read": [
+        "overnight/areas-app/host.md",
+        "apps/mobile/__tests__/apps/areas/app/inTheApp.test.ts",
+        "apps/mobile/features/console/files/folderPage/AreasPage.tsx",
+        "apps/mobile/features/console/files/folderPage/noAreasPage.tsx",
+        "apps/mobile/features/console/files/folderPage/areas/AreasView.tsx",
+        "apps/mobile/features/console/files/folderPage/areas/rebuiltAreas.tsx",
+        "apps/mobile/features/console/files/folderPage/useFolderPage.ts",
+        "apps/mobile/features/console/plugins/areasOn.ts",
+        "apps/mobile/features/console/orgApp/usePublish.ts",
+        "apps/mobile/features/console/panes/browsePane/useTaskHost.ts",
+        "apps/mobile/features/console/files/folderPage/tasks/taskWrites.ts",
+        "apps/mobile/features/design/components/sketch/ringGeometry.ts",
+        "apps/mobile/features/design/components/sketch/sketchGeometry.ts",
+        "overnight/areas-app/mocks/Area.html"
+      ],
+      "do": "Follow host.md, `Where it opens` and `What each press does`. 1. useCheckIns.ts, drawings.tsx, AreasAppPage.tsx and AreasAppSlot.tsx in apps/mobile/features/console/files/folderPage/areas/app/. The drawings are drawn from design/components/sketch and measured with onLayout: the ring from ringGeometry (a tick when fine, a thicker stroke `part` of the way round when slipping, dashes when quiet), the tape from sketchStrokes('tape'), the line with handLine: slipping in statusWarn, fine in ok, a dashed goal, and a face pinned just above its point. Every drawing is hidden from screen readers and keeps one shape for one seed. The face is OwnerFace. 2. Hand useAreasAppSlot on from AreasPage.tsx, with an empty one in noAreasPage.tsx. 3. BrowseDocument.tsx: call it beside useOrgAppSlot with folderPage (undefined for a visitor), folderNesting, files.selectedPath, files.select and files.submitForm, and draw it right after the Organization slot, unless the map is open. 4. submitForm's second argument, in the two files host.md names. 5. `edit` on TaskWriteIO (taskWrites.ts) and its read in useTaskHost.ts, as usePublish reads and writes with a version; it answers null, or why not. Nothing may be read while the app is closed, and the old pages stay as they are. Don't touch the flag, its date or who has it.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/inTheApp.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "pnpm -s architecture",
+        "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
+      ],
+      "breaks": "Keeping what was open on one area when another is opened, or answering a form in the note that happens to be open."
+    },
+    {
+      "id": "app-10-look",
+      "title": "Draw every page with made-up areas and compare it with the pictures",
+      "needs": [
+        "app-9-in-the-app"
+      ],
+      "read": [
+        "overnight/areas-app/pictures/areas-home.png",
+        "overnight/areas-app/pictures/areas-one.png",
+        "overnight/areas-app/pictures/areas-check-in.png",
+        "overnight/areas-app/pictures/areas-check-in-note.png",
+        "overnight/areas-app/pictures/areas-first-time.png",
+        "overnight/areas-app/pictures/areas-phones.png",
+        "apps/mobile/features/e2e/areas/index.ts",
+        "apps/mobile/features/e2e/noAreaPieces.ts",
+        "apps/mobile/features/e2e/FixtureScreen.tsx",
+        "apps/mobile/features/e2e/areas/MetricPickerFixture.tsx",
+        "apps/mobile/__tests__/apps/areas/app/inTheApp.test.ts"
+      ],
+      "do": "1. Add apps/mobile/features/e2e/areas/AreasAppFixture.tsx: useAreasAppSlot over a workspace in memory, as inTheApp.test.ts makes one, with the made-up areas of the pictures (ten or so: three slipping, one with no check-in, the rest fine; one with a very long name). Open it at `screen=areas-app`, with `at` for the folder and a phone when the page is narrow. Export it from areas/index.ts, give noAreaPieces.ts its empty one, and add the one line to FixtureScreen.tsx. 2. If a browser can be started here, build with `pnpm --dir apps/mobile run build:e2e-web`, open each page at 1440 and 390 wide, light and dark, and look at it beside its picture. Fix what differs in spacing, sizes, order and colour, in your own files. Check too: a long name wraps, no words are cut off, controls on a phone are 44 high or more, one solid button on a page. 3. Write in PROGRESS.md which pages you looked at in a browser and which you couldn't. Never say you looked when you didn't.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "grep -q AreasAppFixture apps/mobile/features/e2e/noAreaPieces.ts",
+        "node --test scripts/sdkAppRemoval.test.mjs",
+        "test -s overnight/areas-app/PROGRESS.md"
+      ],
+      "breaks": "Saying the pages match the pictures without having seen them."
+    },
+    {
+      "id": "app-11-review",
+      "title": "Three reviewers who haven't seen the work try to break it",
+      "needs": [
+        "app-10-look"
+      ],
+      "read": [
+        "overnight/RULES.md",
+        "overnight/areas-app/host.md"
+      ],
+      "do": "Write docs/decisions/app-and-console/areas-opens-on-what-slips.md, half a page: what slipping, fine and no check-in mean, that a check-in is a data source and its note is the only place it is set, that an area's note names nobody, and that this is for staff until a person decides otherwise. Link it in docs/decisions/README.md next to areas-apart.md. Then start three subagents that did not write this, each with `git diff $(node overnight/run.mjs start)`. One looks for a way a reader could change something, answer for somebody else, or see what they can't open. One looks for lost words: a failed save, two presses, a note somebody else changed meanwhile, another area opened in the middle. One opens the old pages with the new ones off and looks for anything that changed. Fix each real fault with a test that failed before. Write what they found, and what was fixed, in PROGRESS.md.",
+      "prove": [
+        "node --test packages/areas/tests/*.test.mjs apps/mcp/test/formAsk.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas __tests__/areasPage.test.ts __tests__/formBlock.test.ts __tests__/formAsk.test.ts",
+        "node scripts/precheck-tests.mjs --suite mobile --base $START",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "pnpm -s architecture",
+        "grep -q areas-opens-on-what-slips docs/decisions/README.md"
+      ],
+      "breaks": "Calling your own rereading a review."
     }
   ]
 }

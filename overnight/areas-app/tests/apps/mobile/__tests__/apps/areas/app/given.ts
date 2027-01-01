@@ -59,12 +59,19 @@ export const SEARCH = area("Search", "fine", { number: { value: "84%", aim: "aim
 export const HIRING = area("Hiring", "fine", { weeks: ["Good"], standing: { said: answer("kim", 21, "Good", "On track.") } });
 export const BRAND = area("Brand", "quiet");
 
+/** Words drawn outside a Text stop the iPhone app. The web only complains, so what it says is kept and fails the test. */
+const loose: string[] = [];
+const complain = console.error;
+console.error = (...said: unknown[]) => void (String(said[0]).includes("Unexpected text node") ? loose.push(said.map(String).join(" ")) : complain(...said));
+
 let mounted: Root | null = null;
 let container: HTMLElement | null = null;
 export const close = () => {
   if (mounted !== null) act(() => mounted!.unmount());
   mounted = null;
   container?.remove();
+  const found = loose.splice(0);
+  if (found.length > 0) throw new Error(found.join("\n"));
 };
 export async function show<Props extends object>(Page: ComponentType<Props>, props: Props): Promise<void> {
   if (mounted === null) {
