@@ -23,5 +23,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:44:45.049Z"
+  },
+  "metrics-6-work-out": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:46:42.454Z"
   }
 }
