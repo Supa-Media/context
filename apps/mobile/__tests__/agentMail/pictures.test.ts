@@ -25,17 +25,17 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { splitAttached } from "@context/shared/src/noteFiles.cjs";
-import { Upload, type FilesPort } from "../../features/console/agentMail/data/attachments";
-import type { MessageRow } from "../../features/console/agentMail/data/types";
-import { useEscape } from "../../features/console/agentMail/data/useEscape";
-import { AttachedFiles } from "../../features/console/agentMail/parts/AttachedFiles";
-import { FilesContext, NoteContext } from "../../features/console/agentMail/parts/filesPort";
-import { ThreadPictures } from "../../features/console/agentMail/parts/PictureShow";
-import { Shelf } from "../../features/console/agentMail/parts/Shelf";
-import { FITTED, fitted, held, on, pressScale, zoomed } from "../../features/console/agentMail/parts/zoom";
+import { Upload, type FilesPort } from "../../features/console/mail/app/data/attachments";
+import type { MessageRow } from "../../features/console/mail/app/data/types";
+import { useEscape } from "../../features/console/mail/app/data/useEscape";
+import { AttachedFiles } from "../../features/console/mail/app/parts/AttachedFiles";
+import { FilesContext, NoteContext } from "../../features/console/mail/app/parts/filesPort";
+import { ThreadPictures } from "../../features/console/mail/app/parts/PictureShow";
+import { Shelf } from "../../features/console/mail/app/parts/Shelf";
+import { FITTED, fitted, held, on, pressScale, zoomed } from "../../features/console/mail/app/parts/zoom";
 import { ThemeProvider } from "../../features/design/theme";
 
-jest.mock("../../features/console/agentMail/parts/pictureOut", () => jest.requireActual("../../features/console/agentMail/parts/pictureOut.web"));
+jest.mock("../../features/console/mail/app/parts/pictureOut", () => jest.requireActual("../../features/console/mail/app/parts/pictureOut.web"));
 
 let root: Root;
 let host: HTMLElement;

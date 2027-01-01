@@ -21,6 +21,7 @@ Mail may tell you that `overnight/` on the branch `claude/project-thread-8bineb`
 - A step the plan lists under `again` may be opened once more: `node overnight/run.mjs again <folder> <step> "<why>"`. It is for a proof that failed for a reason outside the step's code.
 - Fixing a real fault a reviewer found in a finished step: change your own files, then `node overnight/run.mjs fix <folder> "<what you fixed>"`. It proves every finished step again, commits and pushes. Never edit `PROGRESS.json` by hand.
 - Two tests depend on the clock or the machine, not on your code. `areaCosts.workerd` fails on every branch, `main` too, when it starts between about 12:35 and 13:00 UTC: run it after that. The write validator's microseconds and other time limits fail on a busy machine: run a proof with nothing else running, subagents included.
+- A few tests depend on the clock or the machine, not on your code. The double presses in `agentMail/aside.test.ts` and `areasPanel.test.ts` have to land close together in real time. `areaCosts.workerd` fails on every branch, `main` too, when it starts between about 12:35 and 13:00 UTC: run it after that. The write validator's microseconds and other time limits fail on a busy machine: run a proof with nothing else running, subagents included.
 
 ## Never
 

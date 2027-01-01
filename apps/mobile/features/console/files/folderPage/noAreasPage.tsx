@@ -1,6 +1,6 @@
 /** `AreasPage.tsx` in a console built without the Areas app: the bots folder alone, since no folder is drawn as areas. */
 import { BotsFolder, type BotsFolderProps } from "./bots/BotsFolder";
-import { DelegateBar } from "./organization/DelegateBar";
+import { DelegateBar } from "../../appDoors/organization/folder";
 
 export type AreasPageProps = Omit<BotsFolderProps, "seatBar"> & Readonly<Record<string, unknown>>;
 

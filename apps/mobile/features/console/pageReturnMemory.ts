@@ -21,8 +21,8 @@
 import { currentEpoch } from "../offline/epoch";
 import { visibilityTierForRole } from "./visibility";
 import type { CacheScope } from "../offline/keys";
-import type { Draft } from "./agentMail/data/compose";
-import type { MailAddress } from "./mailPage/mailAddress";
+import type { Draft } from "./appDoors/mail/words";
+import type { MailAddress } from "./appDoors/mail/address";
 
 /** The page-return state of one workspace, clearance and reader. */
 export interface PageReturn {

@@ -25,10 +25,10 @@ describe("the boxed one-line fields", () => {
   test.each([
     "admin/FeatureKit.tsx",
     "admin/FeatureGroups.tsx",
-    "console/agentMail/parts/FindList.tsx",
-    "console/agentMail/parts/GroupDetails.tsx",
-    "console/agentMail/parts/NewGroup.tsx",
-    "console/agentMail/parts/PickPeople.tsx",
+    "console/mail/app/parts/FindList.tsx",
+    "console/mail/app/parts/GroupDetails.tsx",
+    "console/mail/app/parts/NewGroup.tsx",
+    "console/mail/app/parts/PickPeople.tsx",
     "console/files/PlacePicker.tsx",
     "console/files/folderPage/areas/PanelMail.tsx",
     "console/files/folderPage/areas/RoutineEditor.tsx",
@@ -46,7 +46,7 @@ describe("the boxed one-line fields", () => {
     "console/files/TagsSheet.tsx",
     "console/files/shareDialog/RecipientPicker.tsx",
     "console/files/shareDialog/ShortLinkRow.tsx",
-    "console/mailPage/MailPage.tsx",
+    "console/mail/page/MailPage.tsx",
   ])("%s, with something to press or read beside the words, is a FieldBox", (file) => {
     expect(source(file)).toMatch(/<FieldBox\b/);
     expect(source(file)).not.toMatch(/<TextInput\b(?!>)/);

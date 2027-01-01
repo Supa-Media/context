@@ -11,7 +11,7 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { OrgViews } from "../features/console/orgPage/OrgSlot";
+import { OrgViews } from "../features/console/organization/page/OrgSlot";
 
 jest.mock("../features/agent/useConsoleGrant", () => {
   const mint = async () => ({ accessToken: "token" });

@@ -135,5 +135,8 @@
       "breaks": "Calling your own rereading a review."
     }
   ],
-  "pathLinesOnly": "(organization|mail|appDoors)/"
+  "pathLinesOnly": "(organization|mail|appDoors)/",
+  "again": [
+    "mail-doors"
+  ]
 }

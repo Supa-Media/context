@@ -1,5 +1,5 @@
 /**
- * What the page says under a message to a bot (`agentMail/data/signs.ts`, SUPA-290).
+ * What the page says under a message to a bot (`mail/app/data/signs.ts`, SUPA-290).
  *
  * ## Sabotage record
  *
@@ -14,9 +14,9 @@
 
 import { describe, expect, test } from "@jest/globals";
 import type { BotWork } from "@context/shared/src/botSign.cjs";
-import { LATE_ELSEWHERE_MS, LATE_HERE_MS, readWords, threadSign, workedFor, type BotNow } from "../../features/console/agentMail/data/signs";
-import type { MessageRow } from "../../features/console/agentMail/data/types";
-import { ME, PEOPLE } from "../../features/console/agentMail/fake/people";
+import { LATE_ELSEWHERE_MS, LATE_HERE_MS, readWords, threadSign, workedFor, type BotNow } from "../../features/console/mail/app/data/signs";
+import type { MessageRow } from "../../features/console/mail/app/data/types";
+import { ME, PEOPLE } from "../../features/console/mail/app/fake/people";
 
 const at = (minute: number) => new Date(2026, 5, 16, 14, minute).toISOString();
 const ms = (minute: number) => Date.parse(at(minute));

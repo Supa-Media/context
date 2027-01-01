@@ -1,0 +1,33 @@
+{
+  "organization-move": {
+    "state": "done",
+    "tries": 1,
+    "at": "2027-01-01T13:03:35.049Z"
+  },
+  "mail-move": {
+    "state": "done",
+    "tries": 2,
+    "at": "2027-01-01T13:45:01.430Z"
+  },
+  "organization-doors": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T14:16:26.962Z"
+  },
+  "mail-doors": {
+    "again": "The timed-out suites and real-time double presses all passed in isolation on the same code.",
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T15:59:16.724Z"
+  },
+  "record": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T16:00:19.706Z"
+  },
+  "review": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T17:32:03.419Z"
+  }
+}

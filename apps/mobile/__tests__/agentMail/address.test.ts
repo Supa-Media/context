@@ -1,7 +1,7 @@
 /** Agent Mail's address (Seyi, 2026-12-22): what it says, and that it is read back as the same thing. */
 
 import { describe, expect, test } from "@jest/globals";
-import { mailAddressFrom, mailHref, mailParamsAt, mailSlugFrom, MAIL_HOME, readBack } from "../../features/console/mailPage/mailAddress";
+import { mailAddressFrom, mailHref, mailParamsAt, mailSlugFrom, MAIL_HOME, readBack } from "../../features/console/mail/page/mailAddress";
 import { routeForPath } from "../../features/console/nav";
 
 const NOTE = "inbox/mail/direct/ada--marlow.md";
