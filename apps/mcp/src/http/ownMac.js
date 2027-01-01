@@ -102,7 +102,8 @@ export async function askOwnMac(env, session, workspaceId, command) {
 }
 
 /**
- * The gateway's own question about a note people type in together (`live/localTyping.js`), as the person it is for.
+ * The gateway's own question about a note people type in together (`live/localTyping.js`), or about a form's answers
+ * (`askAnswers`), as the person it is for.
  * Never what a caller sent: the record in it is made here, so no client may send one.
  */
 export async function askTogether(env, session, workspaceId, command) {
@@ -112,6 +113,16 @@ export async function askTogether(env, session, workspaceId, command) {
   if ((own === null && reader === null) || !scopes.includes(SCOPE_READ)) return reply({ error: "forbidden" }, 403);
   if (command.markdown !== undefined && !scopes.includes(SCOPE_WRITE)) return reply({ error: "forbidden" }, 403);
   return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader, together: true });
+}
+
+/**
+ * The answers of a form this person may read, where they may not open the note those are kept in
+ * (`engine/src/people/answers.rs`). What comes back is for the form tools alone, which show them none of it.
+ */
+export async function askAnswers(env, session, workspaceId, command) {
+  const answer = await askTogether(env, session, workspaceId, command);
+  if (command.op === "answers_save" && answer.ok) await announceLocalNote(env, workspaceId, (await answer.clone().json()).result.id);
+  return answer;
 }
 
 /** Whether that computer lets somebody else, known by their live grant, read the note `command` names. */
@@ -130,6 +141,7 @@ export class HostedOnMac extends StorageUnavailable {
     this.name = "HostedOnMac";
     this.target = target;
     this.run = (command) => askOwnMac(env, session, target.workspaceId, command);
+    this.answers = (command) => askAnswers(env, session, target.workspaceId, command);
     this.reachable = ownIdentity(session, target.workspaceId) !== null || readerOf(session, target.workspaceId) !== null;
   }
 }

@@ -183,6 +183,28 @@ but the note it was given.
 
 Test: `apps/mcp/test/moveAcrossComputer.test.mjs`.
 
+## Answering a form whose answers you can't open
+
+In the cloud anybody who may read a form answers it, though they can't open the note the answers are kept in, and every
+fault in that note is one answer. The computer judges every write by what the person may edit, so here it was refused.
+Now the gateway reads and saves that note for them with two commands of its own (`answers_read`, `answers_save`), which
+no client's command is let in as, like those for typing together. What lets somebody through is the form itself, read on
+the computer (`engine/src/people/answers.rs`): it is open to them and has a block that names that path, and the note
+there is already marked as the answers of a form with that id, and stays so. Anything else is not found. So aiming
+a form at somebody's private note reaches nothing. What the person may then do (their own answer, a vote) is the form
+tools' to say, at the team tier, as in the cloud; an editor of the workspace who can't edit that note is no editor of it.
+
+Anybody can write a form that names the same answers with other fields or its votes off, and its save would change what
+others answered, unseen. So for somebody who can't open the file, a form that wouldn't leave those answers as they are
+isn't collecting (`keepsAll`). After a field is added to a form, somebody who can edit the file answers first. The cloud
+has no such check yet. Somebody who may make notes there can still hold a form up: a lookalike with one more field,
+answered before anybody else, leaves a line the real form doesn't know. Nothing is lost or shown by it, and the next
+answer from somebody who can edit the file puts it right.
+
+A computer with an older app refuses the commands, and the person is told it needs the newest one.
+
+Tests: `engine/src/people/tests.rs`, `apps/mcp/test/localWorkspace.test.mjs`.
+
 ## Limits, on purpose
 
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.
@@ -191,9 +213,8 @@ Test: `apps/mcp/test/moveAcrossComputer.test.mjs`.
   never kept in the cloud. A note's earlier versions are the computer's own (`engine/src/versions.rs`), listed, read
   and restored by the ordinary tools for its owner alone; one saved before their times were kept, or that arrived from
   elsewhere, has no time. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
-- Forms are answered by the ordinary form tools (`tools/localForms.js`), by whoever may edit the answers file: the computer
-  judges that write like any other, so somebody who may only read the form can't answer it there yet. Answers go to a `.md`
-  note, never a `.csv`, and nobody is emailed about one.
+- Forms are answered by the ordinary form tools (`tools/localForms.js`), by whoever may read the form. Answers go to a
+  `.md` note, never a `.csv`, and nobody is emailed about one.
 - A move on a computer, or to or from one, does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is

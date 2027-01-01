@@ -1,4 +1,5 @@
 use super::*;
+use crate::files;
 use crate::{
     device::Device,
     moves::{etag, Item},
@@ -454,4 +455,100 @@ fn an_editor_keeps_files_where_they_may_edit_and_learns_nothing_of_others() {
     sends(&mut w, &editor, b"pasted", pasted.clone()).unwrap();
     sends(&mut w, &editor, b"pasted", pasted.clone()).unwrap();
     assert_eq!(code(sends(&mut w, &editor, b"other", pasted)), "conflict");
+}
+
+const FORM: &str = "# Ask\n\n```form\nid: ask\nresponses: mine/answers.md\nlayout: table\n```\n";
+const KEPT: &str = "<!-- context:form responses id=ask layout=table -->\n\n| id |\n| --- |\n";
+
+/// A form the team reads, whose answers only the owner opens.
+fn asking() -> (World, String) {
+    let mut w = world();
+    let open = w.own(json!({"op":"read","id":"open"}))["node"]["version"].clone();
+    w.own(json!({"op":"save","id":"open","expected":open,"markdown":FORM}));
+    let made = w.own(json!({"op":"create","parent":"mine","name":"answers.md","kind":"note","private":true,"markdown":KEPT}));
+    let id = made["id"].as_str().unwrap().to_owned();
+    (w, id)
+}
+
+#[test]
+fn somebody_who_reads_a_form_answers_it_and_still_cannot_open_the_answers() {
+    let (mut w, id) = asking();
+    let reader = rules(1, false);
+    let read = w
+        .ask(
+            &reader,
+            json!({"op":"answers_read","form":"open","path":"mine/answers.md"}),
+        )
+        .unwrap();
+    assert_eq!(read["markdown"], KEPT);
+    let more = format!("{KEPT}| r-1 |\n");
+    let save = json!({"op":"answers_save","form":"open","path":"mine/answers.md","expected":read["version"],"markdown":more});
+    assert_eq!(w.ask(&reader, save.clone()).unwrap()["version"], 2);
+    assert!(matches!(w.ask(&reader, save), Err(Error::Conflict(_))));
+    assert_eq!(w.own(json!({"op":"read","id":id}))["markdown"], more);
+    assert!(matches!(
+        w.ask(&reader, json!({"op":"read","id":id})),
+        Err(Error::NotFound)
+    ));
+}
+
+#[test]
+fn a_form_reaches_its_own_answers_and_nothing_else() {
+    let (mut w, _) = asking();
+    let reader = rules(1, false);
+    let read = |form: &str, path: &str| json!({"op":"answers_read","form":form,"path":path});
+    let refused = |w: &mut World, form: &str, path: &str| {
+        assert!(
+            matches!(w.ask(&reader, read(form, path)), Err(Error::NotFound)),
+            "{form} {path}"
+        );
+    };
+    // A note it doesn't name, one that isn't there, the form itself, and by a form they can't read.
+    refused(&mut w, "open", "mine/secret.md");
+    refused(&mut w, "open", "mine/none.md");
+    refused(&mut w, "open", "team/open.md");
+    refused(&mut w, "held", "mine/answers.md");
+    refused(&mut w, "team", "mine/answers.md");
+    // Named, and somebody's own note or another form's answers.
+    for path in ["mine/secret.md", "mine/other.md"] {
+        let version = w.own(json!({"op":"read","id":"open"}))["node"]["version"].clone();
+        let aimed = FORM.replace("mine/answers.md", path);
+        w.own(json!({"op":"save","id":"open","expected":version,"markdown":aimed}));
+        if path.ends_with("other.md") {
+            let other = KEPT.replace("id=ask", "id=other");
+            w.own(json!({"op":"create","parent":"mine","name":"other.md","kind":"note","private":true,"markdown":other}));
+        }
+        refused(&mut w, "open", path);
+    }
+}
+
+#[test]
+fn answers_stay_answers_and_a_quoted_form_is_no_form() {
+    let (mut w, _) = asking();
+    let reader = rules(1, false);
+    let save = json!({"op":"answers_save","form":"open","path":"mine/answers.md","expected":1,"markdown":"mine now"});
+    assert!(matches!(w.ask(&reader, save), Err(Error::Forbidden)));
+    let version = w.own(json!({"op":"read","id":"open"}))["node"]["version"].clone();
+    w.own(json!({"op":"save","id":"open","expected":version,"markdown":format!("````md\n{FORM}````\n")}));
+    let read = json!({"op":"answers_read","form":"open","path":"mine/answers.md"});
+    assert!(matches!(w.ask(&reader, read), Err(Error::NotFound)));
+}
+
+#[test]
+fn a_form_is_told_from_the_words_around_it_as_the_gateway_tells_it() {
+    let (mut w, _) = asking();
+    let reader = rules(1, false);
+    let around = [
+        format!("```npm run x```\n\n{FORM}"),
+        format!("```md\n    ```\nstill quoted\n```\n{FORM}"),
+        FORM.replace("mine/answers.md", "/mine//answers.md"),
+        FORM.replace("```form", "~~~ Form")
+            .replace("\n```\n", "\n~~~~\n"),
+    ];
+    for text in around {
+        let version = w.own(json!({"op":"read","id":"open"}))["node"]["version"].clone();
+        w.own(json!({"op":"save","id":"open","expected":version,"markdown":text}));
+        let read = json!({"op":"answers_read","form":"open","path":"mine/answers.md"});
+        assert!(w.ask(&reader, read).is_ok(), "{text}");
+    }
 }

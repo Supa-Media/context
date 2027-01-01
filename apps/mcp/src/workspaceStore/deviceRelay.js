@@ -103,7 +103,7 @@ export function deviceRelay(state, store, deps = {}) {
   /** `together`: the gateway made this one itself, for a note people type in together. */
   function refusal(command, together, valid) {
     if (!(together ? validTogetherCommand : valid)(command)) return invalid();
-    return ownTooLarge(command, together ? TOGETHER_BYTES : undefined) ? macTooLarge() : null;
+    return ownTooLarge(command, command.op === "together_save" ? TOGETHER_BYTES : undefined) ? macTooLarge() : null;
   }
 
   /** One command from an owner to their own Mac. */

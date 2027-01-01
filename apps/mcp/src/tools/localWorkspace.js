@@ -24,7 +24,7 @@ import { hasScope, SCOPE_WRITE, writesAnywhere } from "../session.js";
 import { macStore } from "../store/macStore.js";
 import { MAC_ASLEEP, MAC_UNCERTAIN } from "../workspaceStore/ownMac.js";
 import { toolArgumentRefusal } from "./advertised.js";
-import { answerForm, formLines, formProblem, newForm } from "./localForms.js";
+import { answerForm, answersFor, formLines, formProblem, newForm } from "./localForms.js";
 import { checkEtagPlaces, bareEtag, placeAnswerEtags, placeEtag } from "./etagPlace.js";
 import { toolCommentNote } from "./notes/comment.js";
 import { addsToBody, checkShape, partEdit, withoutBlankPart, writesPart } from "./notes/writePart.js";
@@ -86,14 +86,17 @@ function notePath(value, what) {
   return path;
 }
 
+const askBy = (run) => async (command) => {
+  const response = await run(command);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new MacSaidNo(String(body?.error ?? "failed"), body ?? {});
+  return body.result;
+};
+
 /** The Mac as rows: every answer is asked again, so nothing here can be stale. */
-function rowsOn(run, role) {
-  async function ask(command) {
-    const response = await run(command);
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new MacSaidNo(String(body?.error ?? "failed"), body ?? {});
-    return body.result;
-  }
+function rowsOn(hosted) {
+  const { role } = hosted.target;
+  const ask = askBy(hosted.run);
   const find = (path) => ask({ op: "find", path });
   const open = (id) => ask({ op: "read", id });
   const inside = (folder) => (folder === undefined ? {} : { folder });
@@ -119,7 +122,7 @@ function rowsOn(run, role) {
   });
 
   return {
-    role, ask, find, open, folder, create,
+    role, ask, answers: askBy(hosted.answers), find, open, folder, create,
     notes: (text, under) => ask({ op: "query", ...(text === undefined ? {} : { text }), ...inside(under) }),
     top: () => ask({ op: "list" }),
   };
@@ -365,15 +368,22 @@ async function createForm(mac, args, about) {
 
 /** An answer, a change to one or a vote: by the tool every workspace uses, over the answers file on the computer. */
 const formChange = (name) => async (mac, args, { target }) => {
-  notePath(args.path);
-  const { answer, landed } = await overStore(mac, target, args.path, (...over) => answerForm(name, ...over, args)).catch((error) => {
-    if (error instanceof MacSaidNo && error.code === "forbidden") refuse(ANSWERS_NOT_YOURS);
+  const path = notePath(args.path);
+  const form = await mac.find(path);
+  // Only an answer to somebody whose computer it isn't says `editable`. Its own owner opens and edits every note.
+  const reader = form?.editable !== undefined;
+  const { answer, landed } = await overStore(mac, target, args.path, async (store, scope, rules, overrides) => {
+    if (reader) await answersFor(mac, store, overrides, { id: form.id, path });
+    return await answerForm(name, store, reader ? "team" : scope, rules, overrides, args);
+  }).catch((error) => {
+    // An app from before it kept answers for somebody who can't open them.
+    if (reader && error instanceof MacSaidNo && error.code === "invalid_request") refuse(NEEDS_NEWER);
     throw error;
   });
-  if (landed === null) return answer.isError && mac.role !== "owner" && /no response file yet/.test(answer.content[0].text) ? toolError(ANSWERS_NOT_YOURS) : answer;
-  return answer === null || answer.isError ? toolText(`saved in ${landed.path}; read it for the answer's id`) : answer;
+  if (landed === null) return answer;
+  return answer === null || answer.isError ? toolText("saved. Nothing more could be said about it: read the form before answering again") : answer;
 };
-const ANSWERS_NOT_YOURS = "in a workspace kept on a computer, only somebody who can edit a form's answers file can answer the form. Nothing was written; ask the owner to share that file with you to edit.";
+const NEEDS_NEWER = "this form can't take your answer yet: the computer that keeps it needs the newest Context app. Nothing was written; ask its owner to update it, or to share the form's answers file with you to edit.";
 
 async function writeNote(mac, raw, about) {
   if (raw.restore !== undefined) return await restoreNote(mac, raw, about);
@@ -541,7 +551,7 @@ export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap })
   const wrongPlace = await checkEtagPlaces(args, { workspace, store: null });
   if (wrongPlace) return toolError(wrongPlace);
   try {
-    return placeAnswerEtags(await tool.run(rowsOn(hosted.run, target.role), args, { workspace, whose, fetchCap, target }), workspace);
+    return placeAnswerEtags(await tool.run(rowsOn(hosted), args, { workspace, whose, fetchCap, target }), workspace);
   } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof MacSaidNo)) throw error;
     return toolError(wordsFor(error, workspace, target.role));
@@ -572,7 +582,7 @@ export class MoveRefused extends Error {
 export function computerEnd(hosted) {
   const { target } = hosted;
   const name = `@${String(target.workspaceSlug).toLowerCase()}`;
-  const mac = rowsOn(hosted.run, target.role);
+  const mac = rowsOn(hosted);
   const step = (run) => async (...given) => {
     try {
       return await run(...given);

@@ -8,9 +8,7 @@
 //! folder it arrived in, was shared in, or was put in by somebody who was already let in there. One its owner made or
 //! moved here is not, so it stays closed to everybody else until the owner shares it or the folder it is in.
 use crate::{
-    body,
-    files::{self, Into as Place},
-    index, looks, record,
+    body, index, looks, record,
     together::{self, Change},
     tree, Command, Engine, Error, Node, Result, Role,
 };
@@ -106,32 +104,17 @@ enum Asked {
         brief: bool,
     },
     TogetherSave(Change),
-}
-
-/// The same person's word on files. Their bytes are beside the database, so these are not one transaction with it.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum AskedFile {
-    FileRead {
-        id: Option<String>,
-        attachment: Option<String>,
-        #[serde(default)]
-        at: u64,
+    /// The answers of a form they may read, for somebody who may not open the note those are kept in (`people/answers.rs`).
+    /// Only the gateway asks: it knows who is asking and what the form lets them do, and shows them none of it.
+    AnswersRead {
+        form: String,
+        path: String,
     },
-    FilePiece {
-        hash: String,
-        size: u64,
-        at: u64,
-        data: String,
-    },
-    FileKeep {
-        hash: String,
-        size: u64,
-        parent: Option<String>,
-        name: Option<String>,
-        id: Option<String>,
-        expected: Option<i64>,
-        attachment: Option<String>,
+    AnswersSave {
+        form: String,
+        path: String,
+        expected: i64,
+        markdown: String,
     },
 }
 
@@ -360,6 +343,7 @@ impl Engine {
                 | Asked::Find { .. }
                 | Asked::Read { .. }
                 | Asked::Query { .. }
+                | Asked::AnswersRead { .. }
                 | Asked::TogetherRead { .. }
                 | Asked::Looks
         );
@@ -374,104 +358,6 @@ impl Engine {
         let answer = answer(&tx, rules, asked)?;
         tx.commit()?;
         Ok(answer)
-    }
-
-    fn file_for(&mut self, rules: &Rules, asked: AskedFile) -> Result<Value> {
-        if self.still && !matches!(asked, AskedFile::FileRead { .. }) {
-            return Err(Error::Conflict("this workspace is moving".into()));
-        }
-        match asked {
-            AskedFile::FileRead { id, attachment, at } => {
-                let seen = Seen::new(&self.db, rules)?;
-                let found = match (id, attachment) {
-                    (Some(id), None) => {
-                        seen.open(&id)?;
-                        files::current(&self.db, &id)?
-                    }
-                    // It has no setting of its own: it opens for whoever may read a note that names it.
-                    (None, Some(name)) => {
-                        let found = files::attachment(&self.db, &name)?;
-                        if !seen.names(&self.db, &name)? {
-                            return Err(Error::NotFound);
-                        }
-                        found
-                    }
-                    _ => return Err(Error::Invalid("name one file".into())),
-                };
-                self.file_slice(&found, at)
-            }
-            AskedFile::FilePiece {
-                hash,
-                size,
-                at,
-                data,
-            } => {
-                Seen::new(&self.db, rules)?.edits_somewhere()?;
-                self.arrivals(&rules.who)?.take(&hash, size, at, &data)
-            }
-            AskedFile::FileKeep {
-                hash,
-                size,
-                parent,
-                name,
-                id,
-                expected,
-                attachment,
-            } => {
-                let into = match (name, id, expected, attachment) {
-                    (Some(name), None, None, None) => Place::New { parent, name },
-                    (None, Some(id), Some(expected), None) if parent.is_none() => {
-                        Place::Over { id, expected }
-                    }
-                    (None, None, None, Some(name)) if parent.is_none() => Place::Attachment(name),
-                    _ => return Err(Error::Invalid("say where one file goes".into())),
-                };
-                let mut private = true;
-                let mut goes = |db: &Connection| -> Result<()> {
-                    let seen = Seen::new(db, rules)?;
-                    match &into {
-                        Place::New { parent, .. } => {
-                            let up = parent.as_ref().ok_or(Error::Forbidden)?;
-                            private = seen.makes_in(up)? != TEAM;
-                        }
-                        Place::Over { id, .. } => {
-                            seen.editable(id)?;
-                        }
-                        Place::Attachment(name) => {
-                            seen.edits_somewhere()?;
-                            // Names come from the bytes. Other bytes under one would change somebody's note.
-                            match files::attachment(db, name) {
-                                Ok((held, _)) if held != hash => {
-                                    return Err(Error::Conflict("the name is taken".into()))
-                                }
-                                Ok(_) | Err(Error::NotFound) => {}
-                                Err(e) => return Err(e),
-                            }
-                        }
-                    }
-                    Ok(())
-                };
-                goes(&self.db)?;
-                // Only what this door was sent: bytes that are here for somebody else are never said to be.
-                self.keep_arrived(&rules.who, &hash, size)?;
-                let tx = self
-                    .db
-                    .transaction_with_behavior(TransactionBehavior::Immediate)?;
-                goes(&tx)?;
-                let kept = files::put(&tx, &hash, size, into, private)?;
-                let answer = match kept["id"].as_str() {
-                    Some(id) => {
-                        if kept["version"] == 1 {
-                            place(&tx, id, false)?;
-                        }
-                        Seen::new(&tx, rules)?.node(id)?
-                    }
-                    None => kept,
-                };
-                tx.commit()?;
-                Ok(answer)
-            }
-        }
     }
 }
 
@@ -542,6 +428,32 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             let id = change.id.clone();
             together::save(db, change)?;
             Seen::new(db, rules)?.node(&id)
+        }
+        Asked::AnswersRead { form, path } => {
+            let held = answers::of(db, &seen, &form, &path)?;
+            Ok(json!({"id":held.node.id,"version":held.node.version,"markdown":held.markdown}))
+        }
+        Asked::AnswersSave {
+            form,
+            path,
+            expected,
+            markdown,
+        } => {
+            let held = answers::of(db, &seen, &form, &path)?;
+            if answers::marker(&markdown) != answers::marker(&held.markdown) {
+                return Err(Error::Forbidden);
+            }
+            let id = held.node.id;
+            Engine::apply(
+                db,
+                Role::Owner,
+                Command::Save {
+                    id: id.clone(),
+                    expected,
+                    markdown,
+                },
+            )?;
+            Ok(json!({"id":id,"version":tree::get(db, &id, Role::Owner)?.version}))
         }
         Asked::Query { text, folder: at } => {
             let within: Option<HashSet<&str>> = at
@@ -690,6 +602,8 @@ fn free(name: &str, taken: &HashSet<String>) -> String {
     found
 }
 
+mod answers;
+mod bytes;
 mod placed;
 pub(crate) use placed::init;
 use placed::place;

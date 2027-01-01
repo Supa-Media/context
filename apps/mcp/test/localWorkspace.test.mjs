@@ -226,7 +226,7 @@ test("a form is made, answered, changed and voted on, by whoever may edit its an
   assert.match(late.text, /^written: late-form\.md .*\n[^]*not collecting yet: hand → late\.md \(it couldn't be made/);
 });
 
-test("a form somebody may read and whose answers they may not edit is not answered, and says why", async () => {
+test("somebody who may read a form answers it, and learns nothing of the answers", async () => {
   const w = await world();
   await w.tool("create_form", { path: "projects/poll.md", fields: [{ name: "what", type: "line", max: 9 }] });
   const answer = (who) => w.tool("write", { action: "answer", args: { path: "projects/poll.md", values: [{ field: "what", value: "soup" }] } }, who);
@@ -236,8 +236,74 @@ test("a form somebody may read and whose answers they may not edit is not answer
   const { id } = (await (await w.app({ op: "find", path: "projects/poll.md" })).json()).result;
   await w.app({ op: "share", id, kind: "note", base: "team", people: [], expected: 0 });
   assert.match((await w.fetch("projects/poll.md")).text, /visibility: team/);
-  for (const who of ["editor"]) assert.match((await answer(who)).text, /only somebody who can edit a form's answers/);
-  assert.equal(w.mac.asked.some(({ command }) => command.op === "save"), false);
+  const ANSWERS = "projects/poll-responses.md";
+  const act = (action, args, who) => w.tool("write", { action, args: { path: "projects/poll.md", ...args } }, who);
+  const ids = {};
+  for (const who of ["member", "editor"]) {
+    const said = await answer(who);
+    assert.equal(said.error, false, said.text);
+    ids[who] = /submitted: (\S+)/.exec(said.text)[1];
+    assert.match((await w.tool("fetch", { id: ANSWERS }, who)).text, /not found/);
+  }
+  assert.match((await w.fetch(ANSWERS)).text, /@member[^]*@editor/);
+  // Their own they may change. An editor of the workspace who can't edit this file is no editor of it.
+  assert.match((await act("update_answer", { response_id: ids.member, values: [{ field: "what", value: "mine" }] }, "editor")).text, /permission denied/);
+  assert.match((await act("retract_answer", { response_id: ids.member }, "editor")).text, /permission denied/);
+  assert.equal((await act("update_answer", { response_id: ids.member, values: [{ field: "what", value: "rice" }] }, "member")).error, false);
+  // Two at once are both kept.
+  const both = await Promise.all(["member", "editor"].map(answer));
+  assert.deepEqual(both.map(({ error }) => error), [false, false]);
+  assert.equal((await w.fetch(ANSWERS)).text.match(/r-[0-9a-f]{8}/g).length, 4);
+  // No client sends these itself.
+  for (const op of ["answers_read", "answers_save"]) {
+    assert.equal((await w.app({ op, form: id, path: ANSWERS, ...(op === "answers_save" ? { expected: 1, markdown: "x" } : {}) }, "member")).status, 400);
+  }
+  // Every fault in the file is one answer: gone, or somebody's note. An older app is said as what it is.
+  const unusable = /^this form is not collecting responses right now/;
+  const real = (await w.fetch(ANSWERS)).text;
+  await w.move({ source: ANSWERS, destination: "kept.md" });
+  assert.match((await answer("member")).text, unusable);
+  await w.save({ path: ANSWERS, content: "my own words" });
+  assert.match((await answer("member")).text, unusable);
+  assert.ok((await w.fetch(ANSWERS)).text.endsWith("my own words"));
+  assert.ok(real.includes("rice"));
+  const { localNotesFor } = w.mac;
+  w.mac.localNotesFor = (rules, command) => (command.op === "answers_read" ? { ok: false, status: 400 } : localNotesFor(rules, command));
+  assert.match((await answer("member")).text, /needs the newest Context app/);
+  w.mac.localNotesFor = localNotesFor;
+  // Another note's form that names the same answers and would drop part of them: nothing is saved by it.
+  const long = [{ name: "what", type: "text", max: 99 }, { name: "where", type: "line", max: 9 }];
+  const made = await w.tool("create_form", { path: "projects/long.md", layout: "sections", votes: "named", fields: long });
+  assert.equal(made.error, false, made.text);
+  const longId = (await (await w.app({ op: "find", path: "projects/long.md" })).json()).result.id;
+  await w.app({ op: "share", id: longId, kind: "note", base: "team", people: [], expected: 0 });
+  const values = [{ field: "what", value: "one\n\ntwo" }, { field: "where", value: "here" }];
+  const say = (path, who, given = values) => w.tool("write", { action: "answer", args: { path, values: given } }, who);
+  const first = await say("projects/long.md", "member");
+  assert.equal(first.error, false, first.text);
+  const voted = await w.tool("write", { action: "vote", args: { path: "projects/long.md", response_id: /submitted: (\S+)/.exec(first.text)[1] } }, "editor");
+  assert.equal(voted.error, false, voted.text);
+  const LONG = "projects/long-responses.md";
+  const before = (await w.fetch(LONG)).text;
+  const real2 = (await w.fetch("projects/long.md")).text.split("\n\n").slice(1).join("\n\n");
+  for (const [name, text] of [["fewer", real2.replace(/^.*name: where.*\n/m, "")], ["unvoted", real2.replace("votes: named", "votes: off")]]) {
+    assert.notEqual(text, real2);
+    const path = `copies/${name}.md`;
+    const saved = await w.save({ path, content: text });
+    assert.equal(saved.error, false, saved.text + text);
+    const copy = (await (await w.app({ op: "find", path })).json()).result.id;
+    await w.app({ op: "share", id: copy, kind: "note", base: "team", people: [], expected: 0 });
+    assert.match((await say(path, "editor", values.slice(0, name === "fewer" ? 1 : 2))).text, unusable, name);
+  }
+  assert.equal((await w.fetch(LONG)).text, before);
+  // One that asks for more waits for somebody who can edit the file.
+  const asks = await w.fetch("projects/long.md");
+  const more = real2.replace(/^(.*)name: where(.*)$/m, "$1name: where$2\n$1name: when$2");
+  await w.save({ path: "projects/long.md", content: more, expected_etag: /^etag: (\S+)|"etag":"([^"]+)"/m.exec(asks.text).slice(1).find(Boolean) });
+  assert.match((await say("projects/long.md", "editor")).text, unusable);
+  assert.equal((await say("projects/long.md")).error, false);
+  assert.equal((await say("projects/long.md", "editor")).error, false);
+  assert.match((await w.fetch(LONG)).text, /one\n\ntwo[^]*@editor/);
   // Two forms of an editor's own: one's answers can be made, the other's name is taken by a note they can't see.
   await w.save({ path: "team/seen.md", content: "x" });
   await w.save({ path: "team/secret.md", content: "mine" });
