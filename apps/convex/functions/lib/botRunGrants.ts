@@ -13,8 +13,8 @@
  * Every reason a grant is not handed out (unknown handle, unknown workspace, not a member, a plain member) is the
  * same `null`, so the answer says nothing about which it was.
  *
- * A person whose connections are decided in their object (`lib/accessHandOff/objectMint.ts`) gets the grant written
- * behind it: the `behind` handlers refuse anyone else (`requireSwitched`), and the route hands the row to the object.
+ * The grant is written behind its person's object (`lib/accessHandOff/objectMint.ts`): anyone without one is refused
+ * (`requireSwitched`), and the route hands the row to the object.
  */
 
 import type { Id } from "../../_generated/dataModel";
@@ -129,11 +129,10 @@ async function ensureRunnerClient(ctx: MutationCtx, clientId: string, clientName
 export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
   args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken; helper?: boolean; long?: boolean },
-  options: { behind?: boolean } = {},
 ): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | null> {
   const seat = await runSeat(ctx, args);
   if (seat === null) return null;
-  if (options.behind === true) await requireSwitched(ctx, seat.userId);
+  await requireSwitched(ctx, seat.userId);
   const helper = args.helper === true;
   const clientId = botRunnerClientId(args.bot, helper);
   const scopes = clampScopes(RUN_SCOPES, seat.role);
@@ -186,18 +185,17 @@ export type RunEnd = { status: "ended" | "none" | "unknown"; grantIds: Id<"oauth
  * End a run's grant now. `hashedAccessTokens` names the run's own tokens, and only their rows end; without it (a gateway
  * that does not say), every live one of the bot's ends, its helpers' too. By token and never by row id: an
  * expired row is used again, so a late end naming the row could end the run that has it now. `unknown`: no such person or
- * workspace; `none`: nothing live to end. `grantIds` are the rows ended, for the route to hand a switched person's object.
+ * workspace; `none`: nothing live to end. `grantIds` are the rows ended, for the route to hand the person's object.
  */
 export async function endBotRunGrantHandler(
   ctx: MutationCtx,
   args: { workspaceId: string; owner: string; bot: string; hashedAccessTokens?: string[] },
-  options: { behind?: boolean } = {},
 ): Promise<RunEnd> {
   const workspaceId = await runWorkspace(ctx, args.workspaceId);
   if (workspaceId === null) return { status: "unknown", grantIds: [] };
   const userId = await resolveAddressedUser(ctx, { kind: "name", value: args.owner });
   if (userId === null) return { status: "unknown", grantIds: [] };
-  if (options.behind === true) await requireSwitched(ctx, userId);
+  await requireSwitched(ctx, userId);
   const clientIds = [botRunnerClientId(args.bot), botRunnerClientId(args.bot, true)];
   const only = args.hashedAccessTokens ?? null;
   const now = Date.now();

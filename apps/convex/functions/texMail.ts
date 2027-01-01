@@ -19,7 +19,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { keepTextsGrantForUser } from "./textLinks";
-import { boundSecretFields, type KeptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
+import { type KeptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
 import { mintSeatRunToken } from "./lib/controlPlane/seatRunGrants";
 
 /** The most runs one claim hands out. */
@@ -33,7 +33,7 @@ export const claimTexMailRuns = internalMutation({
     ownerWorkspaceId: v.string(),
     runIds: v.array(v.string()),
     /** One for each seat run. */
-    tokens: v.array(v.object(boundSecretFields)),
+    secrets: v.array(v.string()),
     /** The person's own session, already open in their object (`lib/accessHandOff/textsMint.ts` `textsAhead`), for every other run. */
     own: v.optional(v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string(), expiresAt: v.number() })),
     /** Runs just claimed that nobody was handed, since an object did not keep a seat run's token: due again, and none claimed. */
@@ -49,7 +49,7 @@ export const claimTexMailRuns = internalMutation({
       for (const id of args.giveBack) if ((await ctx.db.get(id))?.ownerWorkspaceId === owner) await ctx.db.patch(id, { status: "due" });
       return [];
     }
-    const room = Math.min(MAX_CLAIMED_TEX_MAIL_RUNS, args.tokens.length, args.runIds.length);
+    const room = Math.min(MAX_CLAIMED_TEX_MAIL_RUNS, args.secrets.length, args.runIds.length);
     const due = await ctx.db
       .query("texMailRuns")
       .withIndex("by_owner_status", (q) => q.eq("ownerWorkspaceId", owner).eq("status", "due"))
@@ -58,15 +58,14 @@ export const claimTexMailRuns = internalMutation({
     let linked: "linked" | "unlinked" | null = null;
     for (const run of due) {
       const index = out.length;
-      const token = args.tokens[index]!;
       // Marked first: a run is claimed once, whether or not a session comes of it.
       await ctx.db.patch(run._id, { status: "claimed" });
       // A seat run (SUPA-254) gets a bounded token of its own and never the person's texting token: the person's own
       // grant is left exactly as it was, and the run reads only what the team can open (`seatRunGrants.ts`).
       if (run.seat !== undefined) {
-        const minted = await mintSeatRunToken(ctx, run, token);
-        if (minted !== null) {
-          out.push({ run: run._id, token: index, runId: args.runIds[index]!, workspaceId: run.workspaceId, path: run.path, mailboxId: run.mailboxId, ...minted });
+        const kept = await mintSeatRunToken(ctx, run, args.secrets[index]!);
+        if (kept !== null) {
+          out.push({ run: run._id, token: index, runId: args.runIds[index]!, workspaceId: run.workspaceId, path: run.path, mailboxId: run.mailboxId, kept });
         }
         continue;
       }

@@ -77,7 +77,7 @@ describe("a group chat's home sign-in", () => {
     expect((await turn(w.t, ADA, { routine: true }, [ADA, BO, LINE])).reach).toEqual(["studio"]);
     const opened = await homeSession(w.t);
     expect(opened.status).toBe(200);
-    expect(opened.body).toMatchObject({ status: "ready", accessToken: expect.stringMatching(/^cat_/), expiresAt: expect.any(Number) });
+    expect(opened.body).toMatchObject({ status: "ready", accessToken: expect.stringMatching(/^cat1\./), expiresAt: expect.any(Number) });
     const session = await resolves(w.t, opened.body.accessToken as string);
     expect(session?.workspaces).toHaveLength(1);
     expect(session!.workspaces[0]).toMatchObject({ slug: "context-lc", chatHome: expect.stringMatching(/^tex\/groups\//) });

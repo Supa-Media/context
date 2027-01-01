@@ -343,6 +343,7 @@ describe("what a token resolves to", () => {
     const member = await createUser(t, "group-member@example.invalid");
     const workspaceId = await createWorkspace(t, owner, "group-home", { kind: "shared" });
     await addMember(t, workspaceId, member, "member", owner);
+    await createWorkspace(t, member, "group-member-own");
     const group = await asUser(t, owner).mutation(api.functions.groups.createGroup, {
       workspaceId,
       label: "readers",
@@ -362,6 +363,7 @@ describe("what a token resolves to", () => {
     );
     expect((consoleSession.session as any).workspaces[0].grantedNames).toEqual([
       "group-home-readers",
+      "group-member-own",
     ]);
     const relayGrantId = (consoleSession.session as any).grantId as string;
     const relay = await bodyOf(
@@ -372,6 +374,7 @@ describe("what a token resolves to", () => {
     );
     expect((relay.sessions as any[])[0].grantedNames).toEqual([
       "group-home-readers",
+      "group-member-own",
     ]);
 
     // The membership is read on every resolution. Removing it must retract the
@@ -384,14 +387,14 @@ describe("what a token resolves to", () => {
     const afterRemoval = await bodyOf(
       await sessionSaid(t, { accessToken: consoleGrant.accessToken }),
     );
-    expect((afterRemoval.session as any).workspaces[0].grantedNames).toEqual([]);
+    expect((afterRemoval.session as any).workspaces[0].grantedNames).toEqual(["group-member-own"]);
     const relayAfterRemoval = await bodyOf(
       await gatewayPost(t, "/gateway/sessions/by-grant", {
         expectedWorkspaceId: workspaceId,
         grantIds: [relayGrantId],
       }),
     );
-    expect((relayAfterRemoval.sessions as any[])[0].grantedNames).toEqual([]);
+    expect((relayAfterRemoval.sessions as any[])[0].grantedNames).toEqual(["group-member-own"]);
 
     // An AI connection holds the person's names as the app does (Dev, 2026-11-03): a note shared with them by name or
     // through a group, and a Tex chat's sealed home, open to their Claude too. Live, so the removal above shows.
@@ -407,10 +410,10 @@ describe("what a token resolves to", () => {
     const narrowSession = await bodyOf(
       await sessionSaid(t, { accessToken: narrowToken }),
     );
-    expect((narrowSession.session as any).workspaces[0].grantedNames).toEqual([]);
+    expect((narrowSession.session as any).workspaces[0].grantedNames).toEqual(["group-member-own"]);
     await asUser(t, owner).mutation(api.functions.groups.addGroupMember, { workspaceId, groupId: group.groupId, userId: member });
     const rejoined = await bodyOf(await sessionSaid(t, { accessToken: narrowToken }));
-    expect((rejoined.session as any).workspaces[0].grantedNames).toEqual(["group-home-readers"]);
+    expect((rejoined.session as any).workspaces[0].grantedNames).toEqual(["group-home-readers", "group-member-own"]);
     // Context's own background clients (`context_*`) hold none: textGroupHome.test.ts.
   });
 

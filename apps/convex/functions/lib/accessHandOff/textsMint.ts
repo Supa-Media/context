@@ -4,7 +4,7 @@
  * `openFor`), as it does a text's, so the session is built from the one list of workspaces that object keeps.
  *
  * Convex decides whether they get one (`textLinks.ts` `keepTextsGrantForUser`) and keeps its copy of the grant, which every
- * control-plane route that takes the token resolves it from. A person not on their object yet gets a token Convex answers.
+ * control-plane route that takes the token resolves it from.
  */
 
 import { internal } from "../../../_generated/api";
@@ -15,7 +15,7 @@ import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
 import { hashToken } from "../crypto";
 import { GATEWAY_SECRET_ENV_VAR, json, randomOpaqueToken } from "../gatewayAuth";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
-import { answerable, objectSecret, switchedPerson } from "./objectMint";
+import { objectSecret, saidIfUnset, switchedPerson } from "./objectMint";
 
 /** How long the object may take each time, asked twice, with a push of 8 seconds at most between: Tex gives up at 30. */
 const OPEN_TIMEOUT_MS = 4_000;
@@ -29,8 +29,8 @@ export interface TextsSecret {
 
 export async function textsSecret(): Promise<TextsSecret> {
   const secret = objectSecret();
-  // The refresh hash is of a value nobody was given: a texting grant has no refresh token.
-  return { secret, hashedAccessToken: await hashToken(`cat_${secret}`), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) };
+  // Hashes of values nobody is given: the token names an object, known once its person is, and has no refresh token.
+  return { secret, hashedAccessToken: await hashToken(`unissued_${secret}`), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) };
 }
 
 /** The token of `userId`'s own texting session, opened before anything is kept here: for a run about to be claimed under it. */
@@ -49,7 +49,10 @@ type Texting = { openFor?: (ask: Record<string, unknown>) => Promise<Opened | nu
  * A text's session names its `phone`, which the object must hold: so unlinking it ends every session it opened.
  */
 export async function openTexts(ctx: ActionCtx, personal: Id<"workspaces"> | null, userId: Id<"users">, mint: TextsSecret, expiresAt: number, phone?: string): Promise<string | null> {
-  if (personal === null) return answerable(null) ? `cat_${mint.secret}` : null;
+  if (personal === null) {
+    saidIfUnset();
+    return null;
+  }
   const token = objectToken("access", personal, mint.secret);
   // A hash that could not be made is null, which no record holds.
   const named = phone === undefined ? {} : { phoneHash: await textingPhoneHash(process.env[GATEWAY_SECRET_ENV_VAR], phone) };

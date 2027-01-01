@@ -13,7 +13,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { getMembership } from "./lib/workspaceAuth";
 import { resolveLiveGrant, validateLiveGrantRecord } from "./lib/controlPlane/liveGrants";
-import { boundKey, boundSecretFields, endBound, keptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
+import { boundKey, endBound, keptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
 import { helperInfoOf, mayParentHelper } from "./lib/controlPlane/helperGrants";
 import { TOKEN_HASH_PATTERN } from "./lib/crypto";
 
@@ -99,10 +99,10 @@ export const startBotHelper = internalMutation({
 
 /** Spends a helper's ticket and keeps its new token's hash: `{helperId, expiresAt}`, or null for unknown, lapsed or spent. */
 export const claimBotHelper = internalMutation({
-  args: { hashedTicket: v.string(), ...boundSecretFields },
-  returns: v.union(v.null(), v.object({ helperId: v.string(), expiresAt: v.number(), kept: v.optional(keptBoundValidator) })),
+  args: { hashedTicket: v.string(), secret: v.string() },
+  returns: v.union(v.null(), v.object({ helperId: v.string(), expiresAt: v.number(), kept: keptBoundValidator })),
   handler: async (ctx, args) => {
-    if (!TOKEN_HASH_PATTERN.test(args.hashedTicket) || !TOKEN_HASH_PATTERN.test(args.hashedAccessToken)) return null;
+    if (!TOKEN_HASH_PATTERN.test(args.hashedTicket)) return null;
     const row = await ctx.db
       .query("botHelpers")
       .withIndex("by_ticket", (q) => q.eq("hashedTicket", args.hashedTicket))
@@ -113,10 +113,11 @@ export const claimBotHelper = internalMutation({
     const parent = await ctx.db.get(row.parentGrantId);
     if (parent === null || !mayParentHelper(parent.clientId)) return null;
     if ((await validateLiveGrantRecord(ctx, { ...parent, accessTokenExpiresAt: row.expiresAt })) === null) return null;
-    const key = await boundKey(ctx, parent.userId, args);
+    const key = await boundKey(ctx, parent.userId, args.secret);
+    if (key === null) return null;
     await ctx.db.patch(row._id, { hashedTicket: undefined, hashedAccessToken: key.hashedAccessToken });
     const { expiresAt, ...helper } = helperInfoOf(row);
-    return { helperId: row.helperId, expiresAt, ...keptBound(key, { kind: "helper", grantId: row.parentGrantId, expiresAt, helper }) };
+    return { helperId: row.helperId, expiresAt, kept: keptBound(key, { kind: "helper", grantId: row.parentGrantId, expiresAt, helper }) };
   },
 });
 

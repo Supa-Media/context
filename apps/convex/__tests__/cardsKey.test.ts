@@ -41,8 +41,8 @@ describe("the card key", () => {
     const workspaceId = await createWorkspace(t, ownerId, "nora");
     const key = await mint(t, ownerId, workspaceId);
     expect(key.clientId).toBe(CARDS_CLIENT_ID);
-    expect(key.accessToken).toMatch(/^cat_[0-9a-f]{64}$/);
-    expect(key.refreshToken).toMatch(/^crt_[0-9a-f]{64}$/);
+    expect(key.accessToken).toMatch(/^cat1\.[^.]+\.[A-Za-z0-9_-]{43}$/);
+    expect(key.refreshToken).toMatch(/^crt1\.[^.]+\.[A-Za-z0-9_-]{43}$/);
     expect(key.scopes).not.toContain("context:write");
     expect(await resolves(t, key.accessToken)).toBe(true);
 
@@ -69,6 +69,7 @@ describe("the card key", () => {
     const shared = await createWorkspace(t, ownerId, "acme-proj", { kind: "shared" });
     const personal = await createWorkspace(t, ownerId, "nora");
     await addMember(t, shared, otherId, "editor");
+    await createWorkspace(t, otherId, "omar");
     expect(errorCode(await captureError(() => mint(t, ownerId, shared)))).toBe("NOT_PERSONAL");
     expect(errorCode(await captureError(() => mint(t, otherId, shared)))).toBe("NOT_PERSONAL");
     expect(errorCode(await captureError(() => mint(t, otherId, personal)))).not.toBeUndefined();

@@ -17,7 +17,7 @@
  */
 
 import { sessionOfHash } from "./tokenSession.helpers";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
@@ -59,7 +59,7 @@ describe("a bot's run grant", () => {
     const { t, nora, supa } = await world();
     const before = Date.now();
     const body = await json(await mint(t, { workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance Bot" }));
-    expect(body.grant.accessToken).toMatch(/^cat_[0-9a-f]{64}$/);
+    expect(body.grant.accessToken).toMatch(/^cat1\.[^.]+\.[A-Za-z0-9_-]{43}$/);
     expect(body.grant.expiresAt).toBeGreaterThanOrEqual(before + HOUR);
     expect(body.grant.expiresAt).toBeLessThanOrEqual(Date.now() + HOUR);
     const session = await sessionFor(t, body.grant.accessToken);
@@ -321,14 +321,12 @@ async function mintArgs(workspaceId: string, owner: string, bot: string) {
   };
 }
 
-describe("a bot's run grant for a person whose connections live in their object", () => {
-  test("the plain mint is refused by the switch, and the write-behind twin writes the active row", async () => {
+describe("a bot's run grant and its person's object", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("the mint writes the active row behind the object, and the end ends it", async () => {
     const { t, noraHome, supa } = await world();
     await switchPerson(t, noraHome);
-    const refused = await captureError(async () => t.mutation(internal.functions.botRunGrants.mintBotRunGrant, await mintArgs(supa, "nora", "finance")));
-    expect(errorCode(refused)).toBe("workspace_switched");
-    expect(await runnerGrants(t)).toEqual([]);
-
     const granted = await t.mutation(internal.functions.botRunGrants.mintBotRunGrantBehind, await mintArgs(supa, "nora", "finance"));
     if (granted === null || "off" in granted) throw new Error("nothing was minted");
     expect(await runnerGrants(t)).toMatchObject([{ _id: granted.grantId, status: "active", clientId: "context_bot_runner_finance" }]);
@@ -339,31 +337,28 @@ describe("a bot's run grant for a person whose connections live in their object"
     expect(row!.accessTokenExpiresAt).toBeLessThanOrEqual(Date.now());
   });
 
-  test("the write-behind twins refuse a person who is not switched", async () => {
+  test("somebody whose object isn't there yet gets no grant: asked again, and nothing of theirs is live to end", async () => {
+    vi.stubEnv("NO_OBJECTS", "1");
     const { t, supa } = await world();
-    const mint_ = await captureError(async () => t.mutation(internal.functions.botRunGrants.mintBotRunGrantBehind, await mintArgs(supa, "nora", "finance")));
-    expect(errorCode(mint_)).toBe("NOT_SWITCHED");
+    const refused = await captureError(async () => t.mutation(internal.functions.botRunGrants.mintBotRunGrantBehind, await mintArgs(supa, "nora", "finance")));
+    expect(errorCode(refused)).toBe("NOT_SWITCHED");
     const end = await captureError(() => t.mutation(internal.functions.botRunGrants.endBotRunGrantBehind, { workspaceId: supa, owner: "nora", bot: "finance" }));
     expect(errorCode(end)).toBe("NOT_SWITCHED");
+    const asked = await mint(t, { workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" });
+    expect([asked.status, await json(asked)]).toEqual([503, { error: "connection_not_kept" }]);
+    expect(await json(await gatewayPost(t, "/gateway/bots/run-end", { workspaceId: supa, owner: "@nora", bot: "finance" }))).toEqual({ status: "none" });
     expect(await runnerGrants(t)).toEqual([]);
   });
 
-  test("a switched owner's run grant is written behind and handed to the object; one the object does not keep is revoked", async () => {
+  test("one the object does not keep is revoked, and no token is handed out", async () => {
+    vi.stubEnv("NO_OBJECTS", "1");
     const { t, noraHome, supa } = await world();
     await switchPerson(t, noraHome);
-    // The test env has no gateway, so the object never takes the row: no token is handed out, and the row is revoked.
     const response = await mint(t, { workspaceId: supa, owner: "@nora", bot: "finance", botName: "Finance" });
     expect(response.status).toBe(503);
     expect(await json(response)).toEqual({ error: "connection_not_kept" });
     const rows = await runnerGrants(t);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: "revoked", clientId: "context_bot_runner_finance" });
-  });
-
-  test("an unswitched owner of the same workspace still gets a plain grant", async () => {
-    const { t, noraHome, supa } = await world();
-    await switchPerson(t, noraHome);
-    const body = await json(await mint(t, { workspaceId: supa, owner: "@ana", bot: "ops", botName: "Ops" }));
-    expect(body.grant.accessToken).toMatch(/^cat_[0-9a-f]{64}$/);
   });
 });

@@ -112,7 +112,7 @@ describe("a shared workspace's chat routine", () => {
     await makeDue(f.t, f.workspaceId, PATH);
     const [run] = await due(f.t);
     expect(run).toMatchObject({ phones: [PHONE] });
-    expect(run!.accessToken).toMatch(/^cat_/);
+    expect(run!.accessToken).toMatch(/^cat1\./);
     expect((run as Record<string, unknown>).chat).toBeUndefined();
   });
 });

@@ -173,8 +173,7 @@ export async function accessDigest(table, rows) {
  * the hash: both get the same refusal as a token that never existed. No signature is needed because nothing is
  * believed that the object did not store.
  *
- * Tokens minted before (`cat_…`, `crt_…`) are `legacy`. A legacy access token resolves through the control plane until
- * it expires (one hour for a client's; a Tex turn's mint moves to the new format before its person is switched). A
+ * Tokens minted before (`cat_…`, `crt_…`) are `legacy`. No session opens on a legacy access token, and none is minted. A
  * legacy refresh token is found through `token:<sha256>` (`tokenIndexName`), a small object that names its person
  * object, written when the connection is copied across.
  */

@@ -484,7 +484,7 @@ export const consumeLinkCode = internalMutation({
 
 const grantedTexts = v.object({
   userId: v.id("users"),
-  /** Whose object is to open the session (`lib/accessHandOff/textsMint.ts`), or null where Convex answers the token. */
+  /** Whose object is to open the session (`lib/accessHandOff/textsMint.ts`), or null for somebody without one, who gets no token. */
   personal: v.union(v.id("workspaces"), v.null()),
   /** The workspace whose object answers this phone's next text, once its texting is there. */
   texting: v.union(v.id("workspaces"), v.null()),

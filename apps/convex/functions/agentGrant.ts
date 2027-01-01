@@ -1,8 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { action, type MutationCtx } from "../_generated/server";
-import { internalMutation, internalMutationWriteBehind } from "./lib/rowWatch/mutations";
+import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import type { ObjectType } from "convex/values";
-import { keepConnection, objectPair, openConnectionsAhead, signedInPerson, answerable, notReadyYet } from "./lib/accessHandOff/objectMint";
+import { keepConnection, objectPair, openConnectionsAhead, signedInPerson, notReadyYet } from "./lib/accessHandOff/objectMint";
 import { heldConnection, requireSwitched } from "./accessConnections";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -153,10 +153,10 @@ export const mintConsoleGrant = action({
     if (args.consoleInstanceId !== undefined && !/^[a-zA-Z0-9-]{1,64}$/.test(args.consoleInstanceId)) {
       throw new ConvexError({ code: "INVALID_ARGUMENT", message: "Invalid console instance." });
     }
-    // A person whose connections live in their object gets a token naming it (`lib/accessHandOff/objectMint.ts`).
+    // The token names the person's own object, which is what answers it (`lib/accessHandOff/objectMint.ts`).
     const { userId, sessionId, personal } = person;
-    if (!answerable(personal)) throw notReadyYet();
-    const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
+    if (personal === null) throw notReadyYet();
+    const { accessToken } = objectPair(personal);
     const expiresAt = Date.now() + CONSOLE_GRANT_TTL_MS;
 
     const grant = {
@@ -179,21 +179,17 @@ export const mintConsoleGrant = action({
         hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
         expiresAt,
     };
-    if (personal !== null) {
-      const door = openConnectionsAhead(ctx, personal);
-      let made: { granted: string[]; grantId: Id<"oauthGrants">; connection: unknown };
-      try {
-        made = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrantBehind, grant);
-      } catch (error) {
-        await door.settled;
-        throw error;
-      }
-      const { granted, grantId, connection } = made;
-      await keepConnection(ctx, personal, grantId, userId, door.open, connection);
-      return { accessToken, expiresAt, scopes: granted };
+    const door = openConnectionsAhead(ctx, personal);
+    let made: { granted: string[]; grantId: Id<"oauthGrants">; connection: unknown };
+    try {
+      made = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrantBehind, grant);
+    } catch (error) {
+      await door.settled;
+      throw error;
     }
-    const scopes: string[] = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrant, grant);
-    return { accessToken, expiresAt, scopes };
+    const { granted, grantId, connection } = made;
+    await keepConnection(ctx, personal, grantId, userId, door.open, connection);
+    return { accessToken, expiresAt, scopes: granted };
   },
 });
 
@@ -216,13 +212,7 @@ const applyConsoleGrantArgs = {
   expiresAt: v.number(),
 };
 
-export const applyConsoleGrant = internalMutation({
-  args: applyConsoleGrantArgs,
-  returns: v.array(v.string()),
-  handler: async (ctx, args) => (await applyConsoleGrantWork(ctx, args)).granted,
-});
-
-/** `applyConsoleGrant` written behind a switched person's object (`lib/accessHandOff/objectMint.ts`). */
+/** Written behind the person's object, which is then given the connection (`lib/accessHandOff/objectMint.ts`). */
 export const applyConsoleGrantBehind = internalMutationWriteBehind({
   args: applyConsoleGrantArgs,
   returns: v.object({ granted: v.array(v.string()), grantId: v.id("oauthGrants"), connection: v.any() }),

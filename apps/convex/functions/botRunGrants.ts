@@ -1,12 +1,12 @@
 /**
  * Grants for one run of a bot on Cloudflare (SUPA-208). Registrations only; the logic is in `lib/botRunGrants.ts`
- * and the routes in `lib/gatewayRoutes/botRunGrants.ts`. The `Behind` twins are for a person whose connections are
- * decided in their object (`lib/accessHandOff/objectMint.ts`), and refuse anyone else.
+ * and the routes in `lib/gatewayRoutes/botRunGrants.ts`. Both are written behind the
+ * person's object (`lib/accessHandOff/objectMint.ts`), and refuse anyone who has none.
  */
 
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
-import { internalMutation, internalMutationWriteBehind } from "./lib/rowWatch/mutations";
+import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import { botRunOwnerHandler, endBotRunGrantHandler, mintBotRunGrantHandler } from "./lib/botRunGrants";
 
 const mintArgs = {
@@ -31,26 +31,14 @@ export const botRunOwner = internalQuery({
   handler: botRunOwnerHandler,
 });
 
-export const mintBotRunGrant = internalMutation({
+export const mintBotRunGrantBehind = internalMutationWriteBehind({
   args: mintArgs,
   returns: minted,
   handler: async (ctx, args) => await mintBotRunGrantHandler(ctx, args),
 });
 
-export const mintBotRunGrantBehind = internalMutationWriteBehind({
-  args: mintArgs,
-  returns: minted,
-  handler: async (ctx, args) => await mintBotRunGrantHandler(ctx, args, { behind: true }),
-});
-
-export const endBotRunGrant = internalMutation({
-  args: endArgs,
-  returns: ended,
-  handler: async (ctx, args) => await endBotRunGrantHandler(ctx, args),
-});
-
 export const endBotRunGrantBehind = internalMutationWriteBehind({
   args: endArgs,
   returns: ended,
-  handler: async (ctx, args) => await endBotRunGrantHandler(ctx, args, { behind: true }),
+  handler: async (ctx, args) => await endBotRunGrantHandler(ctx, args),
 });

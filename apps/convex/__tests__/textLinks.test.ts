@@ -189,7 +189,7 @@ describe("what a text can reach", () => {
 
     const answer = await session(t, PHONE);
     expect(answer.status).toBe("linked");
-    expect(answer.accessToken).toMatch(/^cat_[A-Za-z0-9_-]{43}$/);
+    expect(answer.accessToken).toMatch(/^cat1\.[^.]+\.[A-Za-z0-9_-]{43}$/);
     const resolved = await resolves(t, answer.accessToken as string);
     expect(resolved?.defaultWorkspaceId).toBe(workspaceId);
 

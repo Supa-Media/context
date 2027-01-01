@@ -12,7 +12,8 @@ import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { boundSecret, boundToken } from "../accessHandOff/boundMint";
+import { boundToken } from "../accessHandOff/boundMint";
+import { objectSecret } from "../accessHandOff/objectMint";
 import { notKept } from "../accessHandOff/chatMint";
 import { badRequest, json, stringField, tokenHashField } from "../gatewayAuth";
 import { workspaceNotFound } from "../workspaceAuth";
@@ -23,9 +24,6 @@ import {
   pairingCodeHashInput,
   TEX_MACHINE_PUBLIC_KEY_PATTERN,
 } from "../texMachineRules";
-
-/** A run grant's plain token has this prefix, as an access token's does. */
-const RUN_TOKEN_PREFIX = "cat_";
 
 /** Longest JSON text the runner's facts may be; stored on the pairing and shown on the approval screen. */
 const MAX_FACTS_JSON_LENGTH = 8000;
@@ -256,17 +254,17 @@ async function issueRunGrantHandler(ctx: ActionCtx, body: Record<string, unknown
   if (parentToken === null || machineId === null || runId === null || typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) {
     return badRequest();
   }
-  const mint = await boundSecret(RUN_TOKEN_PREFIX);
+  const secret = objectSecret();
   try {
     const issued = await ctx.runMutation(internal.functions.texMachines.issueTexMachineRunGrant, {
       hashedParentToken: await hashToken(parentToken),
-      ...mint,
+      secret,
       machineId,
       runId,
       ...(jobId !== null ? { jobId } : {}),
       expiresAt,
     });
-    const accessToken = await boundToken(ctx, RUN_TOKEN_PREFIX, mint.secret, issued.kept);
+    const accessToken = await boundToken(ctx, secret, issued.kept);
     if (accessToken !== null) return json({ accessToken, expiresAt: issued.expiresAt });
     // Nobody was given it: its row goes, and the part is refused, to be asked for again.
     await ctx.runMutation(internal.functions.texMachines.revokeTexMachineRunGrant, { runId });

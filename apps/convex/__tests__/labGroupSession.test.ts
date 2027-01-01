@@ -94,7 +94,7 @@ describe("a Lab test chat in a developer's own group chat", () => {
     const w = await world();
     const before = w.chat;
     const { body } = await lab(w.t, NORA_AI, w.chat.groupKey);
-    expect(body).toMatchObject({ status: "ok", slug: "context-lc", handle: "nora", accessToken: expect.stringMatching(/^cat_/) });
+    expect(body).toMatchObject({ status: "ok", slug: "context-lc", handle: "nora", accessToken: expect.stringMatching(/^cat1\./) });
     expect((body!.people as Array<{ handle: string }>).map((p) => p.handle).sort()).toEqual(["nora", "wren"]);
     expect(JSON.stringify(body)).not.toContain(WREN);
     const session = await resolves(w.t, body!.accessToken as string);

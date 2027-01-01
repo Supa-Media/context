@@ -103,7 +103,7 @@ describe("minting and resolving a run grant", () => {
     expect(minted.status).toBe(200);
     const body = await json(minted);
     const runExpiresAt = body.expiresAt as number;
-    expect(body.accessToken).toMatch(/^cat_/);
+    expect(body.accessToken).toMatch(/^cat1\./);
     expect(JSON.stringify(await t.run((ctx) => ctx.db.query("texMachineRunGrants").collect()))).not.toContain(body.accessToken as string);
 
     const session = await sessionFor(t, body.accessToken as string);

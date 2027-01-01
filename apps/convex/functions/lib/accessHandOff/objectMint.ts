@@ -68,18 +68,18 @@ export async function switchedPerson(ctx: ActionCtx, userId: Id<"users">): Promi
 }
 
 /**
- * Whether a token may be handed out: only an object answers one, so a token none of them holds opens nothing. A
- * deployment that names no gateway is one that isn't set up (`apps/mcp/SETUP.md`): said in its log, where its owner looks.
+ * Nobody gets a token no object answers, so without one none is made. A deployment that names no gateway is one that
+ * isn't set up (`apps/mcp/SETUP.md`): said in its log, where its owner looks.
  */
-export function answerable(personal: Id<"workspaces"> | null): boolean {
-  if (personal !== null) return true;
-  if (gatewayReachable()) return false;
-  console.error(JSON.stringify({ event: "gateway_origin_missing", set: "STORAGE_MOVER_ORIGIN" }));
-  return true;
+export function saidIfUnset(): void {
+  if (!gatewayReachable()) console.error(JSON.stringify({ event: "gateway_origin_missing", set: "STORAGE_MOVER_ORIGIN" }));
 }
 
 /** The refusal, where a person is waiting: their object is a moment away, or they have no workspace of their own yet. */
-export const notReadyYet = () => new ConvexError({ code: "NOT_READY", message: "Your workspace is still being set up. Try again in a moment." });
+export function notReadyYet() {
+  saidIfUnset();
+  return new ConvexError({ code: "NOT_READY", message: "Your workspace is still being set up. Try again in a moment." });
+}
 
 /** Who is signed in, with `switchedPerson`'s answer for them, in one trip. `null` without a live session. */
 export async function signedInPerson(ctx: ActionCtx): Promise<{ userId: Id<"users">; sessionId: Id<"authSessions">; personal: Id<"workspaces"> | null } | null> {
