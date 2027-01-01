@@ -15,9 +15,8 @@
  *
  *  - **Nothing in the request names a workspace.** The Worker sends the local part; the chat, the pin and the folder
  *    are read here, and the ticket is bound to them.
- *  - **The ticket opens only the chat's mail folder.** It records `tex/groups/<words>/email/`, and the id-layer routes
- *    (`lib/noteIds/ingestHttp.ts`) accept only paths under it, so a capture can write its own mail and nothing else
- *    in the home, never `about.md` or a routine.
+ *  - **A capture lands only in the chat's mail folder.** The Worker files every message at `<home>/email/<hash>.md`
+ *    (`infra/email-worker/src/ingest.ts`), never at `about.md` or a routine.
  *  - **Every no is the same `null`** as an unknown username: no such chat, a chat with no home, no pin, the pin's
  *    storage unbound, over the cap.
  *
@@ -28,7 +27,7 @@
 
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { GROUP_MAIL_FOLDER, groupMailLocalPart } from "./groupMailAddress";
+import { groupMailLocalPart } from "./groupMailAddress";
 import { DEFAULT_ATTACHMENT_POLICY, DEFAULT_MAX_ATTACHMENT_BYTES } from "./ingestion";
 import { logIngest } from "./ingestLog";
 import { tryConsumeRateLimit } from "./rateLimit";
@@ -44,8 +43,6 @@ export type GroupMailTarget = {
   chatId: Id<"textGroups">;
   /** The home, as the Worker files into it: `<home>/email/<hash>.md`. */
   homeFolder: string;
-  /** What the ticket opens: the mail folder alone. */
-  ticketFolder: string;
   localPart: string;
 };
 
@@ -78,7 +75,6 @@ export async function resolveGroupMail(ctx: MutationCtx, words: string): Promise
     workspaceId: pinned,
     chatId: chat._id,
     homeFolder: `${homeFolder}/`,
-    ticketFolder: `${homeFolder}/${GROUP_MAIL_FOLDER}/`,
     localPart,
   };
 }

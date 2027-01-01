@@ -6,6 +6,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { homeIsObject } from "./home.helpers";
+import type { notesForPaths } from "./keyedRows.helpers";
 
 const real = past as typeof Real;
 const PROBE = ".context/keyed-probe";
@@ -14,7 +15,7 @@ const PROBE = ".context/keyed-probe";
 export function rowsLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">): Real.ConsoleIdLayoutHooks {
   const lookup: Real.ConsoleIdLayoutHooks["lookup"] = async (paths) => {
     if (paths.length === 1 && paths[0] === PROBE) return { keyed: true, notes: {}, texHomes: {} };
-    const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId, paths });
+    const noted: Awaited<ReturnType<typeof notesForPaths>> = await ctx.runQuery(internal.functions.testKeyed.notesFor, { workspaceId, paths });
     return {
       keyed: noted.keyed,
       notes: Object.fromEntries(noted.notes.map((entry) => [entry.path, entry])),
@@ -25,10 +26,10 @@ export function rowsLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">): 
     lookup,
     lookupRead: lookup,
     wrote: async ({ path, key, etag, size, at }) =>
-      await ctx.runMutation(internal.functions.noteIdsKeyed.recordKeyed, { workspaceId, path, key, etag, ...(size === undefined ? {} : { size }), at: at ?? Date.now() }),
+      await ctx.runMutation(internal.functions.testKeyed.recordKeyed, { workspaceId, path, key, etag, ...(size === undefined ? {} : { size }), at: at ?? Date.now() }),
     adopt: async ({ path, noteId, key, etag, size, at }) =>
-      await ctx.runMutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key, etag, ...(size === undefined ? {} : { size }), at }),
-    removed: async ({ path, key, at }) => await ctx.runMutation(internal.functions.noteIdsKeyed.removeKeyed, { workspaceId, path, key, at }),
+      await ctx.runMutation(internal.functions.testKeyed.adoptKeyed, { workspaceId, path, noteId, key, etag, ...(size === undefined ? {} : { size }), at }),
+    removed: async ({ path, key, at }) => await ctx.runMutation(internal.functions.testKeyed.removeKeyed, { workspaceId, path, key, at }),
   };
 }
 

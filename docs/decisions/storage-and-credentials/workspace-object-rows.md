@@ -69,7 +69,7 @@ before the round that carries an unmarked entry and closes it with those rows, s
 saying behind instead of serving the old rows (`lib/rowWatch/drain.ts` `coverUnmarked`). That cover starts after the
 commit, not before it, which is why the report, not the cover, decided when the behind check went.
 
-The last two names the report gave (2026-11-02): a new note's path (`noteIdsKeyed.adoptKeyed`) and a legacy guest
+The last two names the report gave (2026-11-02): a new note's path (`adoptKeyed`, gone since 2027-01-01) and a legacy guest
 chat's turn (`textGroups.applyGroupTurn`). A new note brings a gone row back (its `goneAt` cleared, nothing else that
 places or judges it named) and may remove a bare tombstone folder (gone, no `access`) to take its name; a gone row is
 seen by nobody and a folder is gone only while nothing live is under it, so the row watch no longer counts either as

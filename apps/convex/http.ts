@@ -98,8 +98,6 @@ import * as signals from "./functions/lib/gatewayRoutes/signals";
 import { gatewayUsageExportHandler } from "./functions/lib/gatewayRoutes/usageExport";
 import { gatewayTreeManifestHandler } from "./functions/lib/nodes/gatewayManifest";
 import { gatewayTreeFactsHandler } from "./functions/lib/nodes/gatewayFacts";
-import { gatewayNoteIdsAdoptHandler, gatewayNoteIdsLookupHandler, gatewayNoteIdsRemovedHandler, gatewayNoteIdsResolveHandler, gatewayNoteIdsWroteHandler } from "./functions/lib/noteIds/http";
-import { ingestNoteIdsAdoptHandler, ingestNoteIdsLookupHandler, ingestNoteIdsWroteHandler } from "./functions/lib/noteIds/ingestHttp";
 import { gatewayMoveAcrossHandler } from "./functions/lib/gatewayRoutes/moveAcross";
 import * as jobs from "./functions/lib/gatewayRoutes/jobs";
 import * as oauth from "./functions/lib/gatewayRoutes/oauth";
@@ -362,14 +360,6 @@ export const gatewayPageCover = gatewayRoute(gatewayPageCoverHandler, MAX_COVER_
 export const gatewayTreeTouch = gatewayRoute(signals.gatewayTreeTouchHandler);
 export const gatewayTreeManifest = gatewayRoute(gatewayTreeManifestHandler);
 export const gatewayTreeFacts = gatewayRoute(gatewayTreeFactsHandler);
-/* -------------------------------------------------------------------------- */
-/* 2b-noteids. POST /gateway/note-ids/lookup and /wrote — the id copy         */
-/* -------------------------------------------------------------------------- */
-
-export const gatewayNoteIdsLookup = gatewayRoute(gatewayNoteIdsLookupHandler);
-export const gatewayNoteIdsWrote = gatewayRoute(gatewayNoteIdsWroteHandler);
-export const gatewayNoteIdsResolve = gatewayRoute(gatewayNoteIdsResolveHandler);
-
 /* -------------------------------------------------------------------------- */
 /* 2b-ter. POST /gateway/website — a write of ours moved the site's bytes   */
 /* -------------------------------------------------------------------------- */
@@ -745,11 +735,6 @@ http.route({ path: "/gateway/objects/behind", method: "POST", handler: gatewayRo
 http.route({ path: "/gateway/tree/manifest", method: "POST", handler: gatewayTreeManifest });
 http.route({ path: "/gateway/tree/facts", method: "POST", handler: gatewayTreeFacts });
 http.route({ path: "/gateway/page-cover", method: "POST", handler: gatewayPageCover });
-http.route({ path: "/gateway/note-ids/lookup", method: "POST", handler: gatewayNoteIdsLookup });
-http.route({ path: "/gateway/note-ids/wrote", method: "POST", handler: gatewayNoteIdsWrote });
-http.route({ path: "/gateway/note-ids/resolve", method: "POST", handler: gatewayNoteIdsResolve });
-http.route({ path: "/gateway/note-ids/adopt", method: "POST", handler: gatewayRoute(gatewayNoteIdsAdoptHandler) });
-http.route({ path: "/gateway/note-ids/removed", method: "POST", handler: gatewayRoute(gatewayNoteIdsRemovedHandler) });
 http.route({ path: "/gateway/website", method: "POST", handler: gatewayWebsite });
 http.route({ path: "/gateway/routines", method: "POST", handler: gatewayRoutines });
 http.route({ path: "/gateway/time-zone", method: "POST", handler: gatewayRoute(routines.gatewayTimeZoneHandler) }); // the owner's zone for date properties
@@ -779,12 +764,6 @@ http.route({ path: "/gateway/mail/chat", method: "POST", handler: gatewayMailCha
 http.route({ path: "/gateway/ingest/resolve", method: "POST", handler: gatewayIngestResolve });
 http.route({ path: "/gateway/ingest/binding", method: "POST", handler: gatewayIngestBinding });
 http.route({ path: "/gateway/ingest/record", method: "POST", handler: gatewayIngestRecord });
-export const gatewayIngestNoteIdsLookup = emailWorkerRoute(ingestNoteIdsLookupHandler);
-export const gatewayIngestNoteIdsWrote = emailWorkerRoute(ingestNoteIdsWroteHandler);
-export const gatewayIngestNoteIdsAdopt = emailWorkerRoute(ingestNoteIdsAdoptHandler);
-http.route({ path: "/gateway/ingest/note-ids/lookup", method: "POST", handler: gatewayIngestNoteIdsLookup });
-http.route({ path: "/gateway/ingest/note-ids/wrote", method: "POST", handler: gatewayIngestNoteIdsWrote });
-http.route({ path: "/gateway/ingest/note-ids/adopt", method: "POST", handler: gatewayIngestNoteIdsAdopt });
 /* -------------------------------------------------------------------------- */
 /* Links, for an agent that asked for one                                     */
 /* -------------------------------------------------------------------------- */

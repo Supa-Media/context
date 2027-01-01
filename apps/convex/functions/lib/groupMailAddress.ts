@@ -14,9 +14,6 @@ import { THREE_WORD_LIST } from "./threeWords";
 /** The prefix every group address starts with. */
 export const GROUP_MAIL_PREFIX = "group-";
 
-/** Where a group's mail is filed inside its home: `tex/groups/<words>/email/<hash>.md`. */
-export const GROUP_MAIL_FOLDER = "email";
-
 const WORDS = new Set(THREE_WORD_LIST);
 const SHAPE = /^group-([a-z]+)-([a-z]+)-([a-z]+)$/;
 

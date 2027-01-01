@@ -23,7 +23,9 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { besideNames, noteIdOfKey } from "./lib/moveCatchUp";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { located, nodeAt } from "./lib/nodes/paths";
-import { adoptKeyedRow } from "./noteIdsKeyed";
+import { convexNodeTable } from "./lib/nodes/convexTable";
+import { idKeyFor, isNoteId } from "./lib/nodes/noteIds";
+import { applyObservation } from "./lib/nodes/observe";
 
 /** The live row keyed at `key`, at its path now, or null. */
 async function liveRowAt(ctx: QueryCtx, workspaceId: Id<"workspaces">, key: string) {
@@ -86,10 +88,13 @@ export const adoptLateCopy = internalMutation({
     const there = await nodeAt(ctx.db, workspaceId, path);
     if (there !== null && there.goneAt === undefined) return false;
 
-    const answer = await adoptKeyedRow(ctx, { workspaceId, path, noteId, key, etag, size, at: Date.now() });
-    if (!answer.adopted) return false;
+    // A new note: its own id, its bytes at that id's key, and no row holding the id already.
+    if (!isNoteId(noteId) || key !== idKeyFor(noteId, path)) return false;
+    const held = await ctx.db.query("nodes").withIndex("by_workspace_noteId", (q) => q.eq("workspaceId", workspaceId).eq("noteId", noteId)).first();
+    if (held !== null) return false;
+    await applyObservation(convexNodeTable(ctx, workspaceId), { at: Date.now(), rows: [{ path, etag, size, keyed: { noteId, storageKey: key } }], gone: [] });
     const copy = await nodeAt(ctx.db, workspaceId, path);
-    if (copy === null) return false;
+    if (copy === null || copy.goneAt !== undefined || copy.noteId !== noteId || copy.storageKey !== key) return false;
 
     const grants = (
       await ctx.db

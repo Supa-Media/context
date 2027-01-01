@@ -244,7 +244,6 @@ export const resolveForIngestion = internalMutation({
         sizeBytes: args.sizeBytes,
         createdAt: now,
         expiresAt: now + TICKET_TTL_MS,
-        targetFolder: group.ticketFolder,
         chatId: group.chatId,
       });
       logIngest({ event: "resolve_ok", name: group.localPart });
@@ -364,7 +363,6 @@ export const resolveForIngestion = internalMutation({
       sizeBytes: args.sizeBytes,
       createdAt: now,
       expiresAt: now + TICKET_TTL_MS,
-      targetFolder,
     });
 
     // The success line matters as much as the refusals: "the Worker has never
@@ -394,30 +392,6 @@ export const resolveForIngestion = internalMutation({
         allowAnySender: settings.allowAnySender,
       },
     };
-  },
-});
-
-/**
- * The workspace and inbox folder a live ticket opens, for the id-layer routes
- * that write a capture's note (`lib/noteIds/ingestHttp.ts`).
- *
- * Read-only, unlike `spendIngestionTicket`: nothing is stamped, because one
- * capture makes several id-layer calls on the same ticket. A ticket qualifies
- * only once its credential has been issued, so those calls cannot run before
- * the worker has spent the binding route. Expiry is enforced here too. INTERNAL.
- */
-export const ticketInbox = internalQuery({
-  args: { hashedTicket: v.string() },
-  returns: v.union(v.object({ workspaceId: v.id("workspaces"), targetFolder: v.string() }), v.null()),
-  handler: async (ctx, args) => {
-    if (!TOKEN_HASH_PATTERN.test(args.hashedTicket)) return null;
-    const ticket = await ctx.db
-      .query("ingestionTickets")
-      .withIndex("by_hashed_ticket", (q) => q.eq("hashedTicket", args.hashedTicket))
-      .unique();
-    if (ticket === null || ticket.expiresAt <= Date.now()) return null;
-    if (ticket.bindingIssuedAt === undefined || ticket.targetFolder === undefined) return null;
-    return { workspaceId: ticket.workspaceId, targetFolder: ticket.targetFolder };
   },
 });
 

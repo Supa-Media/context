@@ -23,7 +23,7 @@
 
 import { normalizeEmail } from "@context/shared";
 import type { Doc, Id } from "../../../_generated/dataModel";
-import type { MutationCtx } from "../../../_generated/server";
+import type { DatabaseReader, MutationCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
 import { effectiveVisibility } from "../privacy";
 import { putAccessVersion, refreshSnapshot } from "./accessBackfill";
@@ -40,7 +40,6 @@ import { granteesOf } from "./shareList";
 import { sealedChange } from "./sealedChats";
 import { texEditRefused, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
 import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
-import { texFolderPath } from "../noteIds/texHome";
 
 export type Role = "view" | "edit";
 export type Base = "private" | "team" | "inherit";
@@ -285,6 +284,19 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
     actorClientId: actor.clientId,
   });
   return { ok: true, version };
+}
+
+/** The Tex folder's path in this workspace, or `null`: the folder with the `tex` job, else a root `tex` folder with none. */
+async function texFolderPath(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<string | null> {
+  const doing = await db
+    .query("nodes")
+    .withIndex("by_workspace_role", (q) => q.eq("workspaceId", workspaceId).eq("role", "tex"))
+    .take(4);
+  const live = doing.find((row) => row.goneAt === undefined && row.kind === "folder");
+  if (live !== undefined) return live.path;
+  const root = await nodeAt(db, workspaceId, "tex");
+  if (root !== null && root.goneAt === undefined && root.kind === "folder" && root.parentId === undefined && root.role === undefined) return "tex";
+  return null;
 }
 
 /** A personal workspace's Tex folder, or `null` (a shared workspace has none). */

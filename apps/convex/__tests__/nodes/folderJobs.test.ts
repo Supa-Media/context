@@ -46,7 +46,7 @@ describe("folder jobs on rows", () => {
     expect(path).toBe("Work/new.md");
 
     // A write the gateway makes under the old name adopts its row in the renamed folder.
-    const answer = await f.t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, {
+    const answer = await f.t.mutation(internal.functions.testKeyed.adoptKeyed, {
       workspaceId: f.ws,
       path: "1-projects/new.md",
       noteId: NOTE_ID(77),
@@ -59,12 +59,12 @@ describe("folder jobs on rows", () => {
     expect(await liveAt(f, "1-projects")).toBe(false);
 
     // And reading it back by either name finds the same note.
-    const found = await f.t.query(internal.functions.noteIdsKeyed.notesFor, {
+    const found = await f.t.query(internal.functions.testKeyed.notesFor, {
       workspaceId: f.ws,
       paths: ["1-projects/new.md", "Work/new.md"],
     });
-    expect(found.notes.map((note) => note.path).sort()).toEqual(["1-projects/new.md", "Work/new.md"]);
-    expect(new Set(found.notes.map((note) => (note as { noteId?: string }).noteId))).toEqual(new Set([NOTE_ID(77)]));
+    expect(found.notes.map((note: { path: string }) => note.path).sort()).toEqual(["1-projects/new.md", "Work/new.md"]);
+    expect(new Set(found.notes.map((note: { noteId?: string }) => note.noteId))).toEqual(new Set([NOTE_ID(77)]));
   });
 
   test("a folder that really has the name wins over the rule", async () => {

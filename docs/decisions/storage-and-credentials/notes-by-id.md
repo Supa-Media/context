@@ -24,6 +24,8 @@ or a note they may not see, is asked of the object again, never of Convex,
 whose rows stopped on 2026-12-26. The email worker needs its `WORKSPACE_STORE`
 binding to file anything. Tests: `apps/mcp/test/objectIdHooks.test.mjs` and
 `infra/email-worker/src/keyedMail.test.ts`, which runs the real object.
+Convex's own routes for it (`/gateway/note-ids/*`, `/gateway/ingest/note-ids/*`)
+and the functions behind them are gone.
 
 ## Names, folders and privacy live on tree rows; the bucket holds bodies by id
 

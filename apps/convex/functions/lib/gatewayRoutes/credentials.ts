@@ -64,23 +64,16 @@ export async function gatewayBindingHandler(
       ? body.completeEncryptionRotation
       : undefined;
 
-  // The binding, and beside it the id-copy switch, which needs nothing from it
-  // (before 2026-11-02 they were read one after another).
-  const [opened, idLayout] = await Promise.all([
-    ctx.runAction(internal.functions.controlPlane.openStorageBinding, {
-      hashedAccessToken: await hashToken(accessToken),
-      expectedWorkspaceId: expected.value,
-      startEncryptionRotation,
-      completeEncryptionRotation,
-      // Tex reading its own setup in the pin (`lib/texSetupRead.ts`); absent on every other request.
-      ...(body?.setupRead === true ? { setupRead: true } : {}),
-      // The Mac that holds the workspace, moving its files back (`hosting-moves.md`); absent on every other request.
-      ...(typeof body?.movingBackFrom === "string" ? { heldBy: await hashToken(body.movingBackFrom) } : {}),
-    }),
-    // The id-copy switch (`functions/noteIds.ts`): `"ids"` only while reads use the id keys, absent otherwise.
-    // Not caught: a switch the gateway cannot read must not be guessed at.
-    ctx.runQuery(internal.functions.noteIds.idLayout, {}),
-  ]);
+  const opened = await ctx.runAction(internal.functions.controlPlane.openStorageBinding, {
+    hashedAccessToken: await hashToken(accessToken),
+    expectedWorkspaceId: expected.value,
+    startEncryptionRotation,
+    completeEncryptionRotation,
+    // Tex reading its own setup in the pin (`lib/texSetupRead.ts`); absent on every other request.
+    ...(body?.setupRead === true ? { setupRead: true } : {}),
+    // The Mac that holds the workspace, moving its files back (`hosting-moves.md`); absent on every other request.
+    ...(typeof body?.movingBackFrom === "string" ? { heldBy: await hashToken(body.movingBackFrom) } : {}),
+  });
   if (opened === null) return json({ binding: null });
   // The gateway already holds this reader's rules from the workspace object (`apps/mcp/src/store/objectBinding.js`):
   // where the workspace is on its object, they are not rendered here again (SUPA-93, `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Any other value is absent.
@@ -154,8 +147,8 @@ export async function gatewayBindingHandler(
     // The workspace object keeps it in its sealed copy, cleared when the zone changes (`lib/rowWatch/watch.ts`
     // `OWNER_ZONE_TABLE`).
     ...(ownerTimeZone === undefined ? {} : { ownerTimeZone }),
-    // Ninth: absent unless reads use the id keys (`notes/<id>.md`, `files/<id><ext>`).
-    ...(idLayout === null ? {} : { idLayout }),
+    // Ninth: reads use the id keys (`notes/<id>.md`, `files/<id><ext>`), the only layout there is (`notes-by-id.md`).
+    idLayout: "keys",
     // Tenth: every workspace is keyed (2026-10-22): its notes live at id keys. The
     // gateway refuses a keyed store that has no id layer (`sessionStore.js`).
     keyed: true,
