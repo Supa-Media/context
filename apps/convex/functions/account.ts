@@ -18,8 +18,7 @@
  *    forget our copy of each credential), every in-flight connect attempt for
  *    every provider, ingestion policy and tickets, invitations, grants, the
  *    audit trail, every membership, the slug's row in `names`, and the
- *    workspace row itself — plus, released rather than deleted, the
- *    fast-search index, whose database may still hold a copy of the notes. Freeing the slug is the point, not a nicety: the
+ *    workspace row itself. Freeing the slug is the point, not a nicety: the
  *    shared namespace has no other release path, and a deleted account must
  *    not squat a name forever — the person may well re-onboard under it.
  *  - **Somebody else also owns it, or I am not an owner at all** → the context
@@ -221,13 +220,8 @@ export async function deleteAccountFor(ctx: MutationCtx, userId: Id<"users">): P
  *    included, because nobody but us could ever reach it again.
  *  - **`managedStorageMigrations`** — swept before its source binding; it can
  *    carry a second encrypted per-bucket credential while a copy is running.
- *  - **`searchIndexes`** — RELEASED below rather than deleted: marked
- *    `releasing` with `fastSearchProvision.releaseIndex` scheduled, which is
- *    the only path that deletes the remote D1 database holding this context's
- *    projected notes.
- *  - **`meaningIndexes`** — released below like `searchIndexes`, through
- *    `meaningSearch`'s own disable: the row is the only handle on the
- *    workspace's Vectorize index.
+ *  - **`searchIndexes`** and **`meaningIndexes`** — remove the old search row
+ *    and the workspace's switch for search by meaning.
  *  - **`googleConnections`** — swept below, the same way. One workspace can
  *    have several (one per connected address); each still-live one has its
  *    grant revoked before its row goes.
@@ -245,16 +239,6 @@ export async function deleteAccountFor(ctx: MutationCtx, userId: Id<"users">): P
  *    notes in their own bucket, and deleting it on a metadata teardown is an
  *    open product decision, not an oversight. `docs/decisions/encryption.md`,
  *    "What a teardown deletes, and what it keeps".
- *  - **`searchIndexes`** — RELEASED below rather than deleted, which is the
- *    one sweep here that is not a `ctx.db.delete`. A row with a `databaseId`
- *    names a real, billed Cloudflare D1 database holding a projection of this
- *    context's notes — titles, headings, tags and body chunks — so deleting
- *    the row is the opposite of releasing it: `fastSearchProvision.releaseIndex`
- *    reads that row *by workspaceId* to delete the remote database and then
- *    removes it itself, and a cascade that deleted the row first would leave
- *    the customer's note text in our infrastructure with nothing left
- *    pointing at it. So this marks the row `releasing` and
- *    schedules the release.
  *  - **`oauthAuthorizations`** — swept for the *deleting user's own* approvals
  *    by `deleteAccount` above (by `userId`, not `workspaceId`, since the table
  *    has no workspace index). An authorization approved by a co-owner or
@@ -487,53 +471,12 @@ export async function deleteWorkspaceCascade(
     await ctx.db.delete(row._id);
   }
 
-  // The fast-search index, RELEASED rather than deleted — the one row here
-  // that a `ctx.db.delete` would make worse. Its `databaseId` names a live
-  // Cloudflare D1 database holding a projection of this context's notes (see
-  // `apps/mcp/src/search/d1/project.js`: path, title, headings, tags, body),
-  // and that database is reachable only through this row. Deleting it would
-  // strand the customer's note text in our infrastructure permanently, which
-  // is the opposite of what a teardown is for.
-  //
-  // So this marks the row `optedIn: false` / `releasing` and schedules
-  // `releaseIndex`, which deletes the remote database and then removes the
-  // row itself via `forgetIndex`. Scheduled, not called, for the same reason
-  // the two revokes above are: that action decrypts the platform's D1 token.
-  //
-  // If the release fails (the token is
-  // unconfigured, Cloudflare is down) the row stays `releasing` and no cron
-  // retries it today — a known residual, but a strictly smaller one than a
-  // `ready` row nobody will ever look at again: the row is exactly the handle
-  // a retry needs, and it is now marked as owing one.
   const searchIndex = await ctx.db
     .query("searchIndexes")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .unique();
-  if (searchIndex !== null) {
-    if (searchIndex.databaseId === undefined) {
-      // Nothing was ever created, or an owner's off already deleted it: the
-      // row goes now.
-      await ctx.db.delete(searchIndex._id);
-    } else {
-      // `optedOut` cleared so `forgetIndex` deletes the row rather than
-      // keeping an owner's `off` for a workspace that no longer exists.
-      await ctx.db.patch(searchIndex._id, {
-        optedIn: false,
-        optedOut: undefined,
-        status: "releasing",
-        updatedAt: Date.now(),
-      });
-      await ctx.scheduler.runAfter(
-        0,
-        internal.functions.fastSearchProvision.releaseIndex,
-        { workspaceId },
-      );
-    }
-  }
-
-  // The meaning index, released the same way and for the same reason: its row
-  // is the only handle on a Cloudflare index of this workspace's fingerprints.
-  await disableMeaningHandler(ctx, { workspaceId });
+  if (searchIndex !== null) await ctx.db.delete(searchIndex._id);
+  await disableMeaningHandler(ctx, { workspaceId, reason: "workspace" });
 
   await releaseWorkspaceDomains(ctx, workspaceId); // no dangling hostname left for a takeover
   /*

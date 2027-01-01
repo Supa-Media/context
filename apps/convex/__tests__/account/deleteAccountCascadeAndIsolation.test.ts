@@ -164,57 +164,6 @@ describe("deleteAccount", () => {
     });
   });
 
-  /**
-   * THE SEARCH INDEX IS RELEASED, NOT DELETED, AND NOT LEFT EITHER.
-   *
-   * A `searchIndexes` row with a `databaseId` names a live Cloudflare D1
-   * database holding a projection of this context's notes — body chunks
-   * included. Deleting the row strands it with nothing pointing at it;
-   * leaving the row `ready` strands it too, because after this transaction
-   * there is no owner left to press "turn it off". So the cascade presses it:
-   * the row goes to `releasing` and `releaseIndex` is scheduled, which is the
-   * only path that actually deletes the remote database.
-   */
-  test("a live fast-search index is marked releasing and its release is scheduled", async () => {
-    const { t, owner, workspaceId } = await onboardedAccount();
-    await t.run((ctx) =>
-      ctx.db.insert("searchIndexes", {
-        workspaceId,
-        optedIn: true,
-        optedInBy: owner,
-        optedInAt: Date.now(),
-        status: "ready" as const,
-        databaseId: "fake-d1-database-id-not-real",
-        databaseName: "fake-d1-database-name",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-
-    await asUser(t, owner).mutation(api.functions.account.deleteAccount, {});
-
-    const rows = await t.run((ctx) => ctx.db.query("searchIndexes").collect());
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.optedIn).toBe(false);
-    expect(rows[0]!.status).toBe("releasing");
-    // Still holding the id the release needs: a row that loses this before
-    // the remote database is gone is a database nothing will ever clean up.
-    expect(rows[0]!.databaseId).toBe("fake-d1-database-id-not-real");
-
-    const scheduled = await t.run((ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
-    expect(scheduled.filter((job) => job.name.includes("releaseIndex"))).toHaveLength(1);
-
-    // And the release, run with no Cloudflare credential configured in this
-    // deployment, leaves the row exactly where a retry can find it rather
-    // than forgetting a database it never deleted.
-    await drainScheduled(t);
-    const after = await t.run((ctx) => ctx.db.query("searchIndexes").collect());
-    expect(after).toHaveLength(1);
-    expect(after[0]!.status).toBe("releasing");
-  });
-
   test("an index row that never got a database is deleted outright, with no release scheduled", async () => {
     const { t, owner, workspaceId } = await onboardedAccount();
     await t.run((ctx) =>
