@@ -3,5 +3,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T21:01:20.093Z"
+  },
+  "files-1": {
+    "state": "open",
+    "tries": 1,
+    "failed": "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/answerOnce.test.mjs test/attention.test.mjs test/bulkMove.test.mjs test/bulkNotes.test.mjs test/cards.test.mjs test/chatgptParity.test.mjs test/chatgptSecrets.test.mjs test/checkInTimes.test.mjs test/datePropertiesWrite.test.mjs test/directoryEndpoint.test.mjs test/dreamNow.test.mjs test/globalOrientNote.test.mjs test/historyRoute.test.mjs test/idLayoutKeys.test.mjs test/landing.test.mjs test/machineRunShares.test.mjs",
+    "at": "2027-01-01T21:05:00.423Z"
   }
 }
