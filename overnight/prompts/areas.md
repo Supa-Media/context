@@ -10,9 +10,9 @@ If the repository is here on another branch: `git fetch origin claude/project-th
 
 If the branch `codex/overnight-signals` is already on GitHub, you are carrying on from an earlier thread: check that branch out instead, and go on from there.
 
-Read `overnight/RULES.md` from start to end and follow it. Your folders are `overnight/signals/` and then `overnight/areas-page/`.
+Read `overnight/RULES.md` from start to end and follow it. Your folders are `overnight/signals/` and then `overnight/areas-app/`.
 
-Finish every step of `signals` first. Then ask for `areas-page`: if it prints NOTHING TO DO, a person hasn't approved that design yet, so leave it alone and finish.
+Finish every step of `signals` first. Then do every step of `areas-app`. The design in `areas-page` was replaced: leave that folder alone.
 
 Use up to three subagents at once: a builder, a tester and a fresh reviewer, as the rules say.
 
