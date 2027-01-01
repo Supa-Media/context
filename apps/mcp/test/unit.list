@@ -441,3 +441,5 @@ test/workspaceTables.workerd.test.mjs
 test/searchOnlyFromObject.test.mjs
 test/noteCapGateway.test.mjs
 test/storedNoteWrite.test.mjs
+test/alertPicture.test.mjs
+test/alertSender.test.mjs

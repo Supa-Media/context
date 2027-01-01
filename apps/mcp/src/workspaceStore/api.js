@@ -34,6 +34,7 @@
  * after the same work, so a read cannot tell them apart (non-negotiable #5).
  */
 
+import { ALERT_PICTURE_OP } from "./alertPictures.js";
 import { BOT_STATE_OP } from "./botStates.js";
 import { DECISION_OPS } from "./decisionLedger.js";
 import { R2Store } from "../store/r2.js";
@@ -165,7 +166,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     bodies: new R2Store(texBucket(stub)),
     // A whole decision transition, including delivery intent, replaces exactly one version.
     positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
-    // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
+    // Check the recipient's current access before serving the alert picture.
+    alertPicture: ({ userId, card, image }) => ask(ALERT_PICTURE_OP, { userId, card, image }),
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
     // Which run of a Tex bot started which helper (`texHelpers.js`).
@@ -175,6 +177,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     texGiven: fields => ask(TEX_GIVEN_OP, fields),
     // A Tex bot's day against its card's limit: asked, raised, and told once (`texLimits.js`).
     texLimit: fields => ask(TEX_LIMIT_OP, fields),
+    // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
