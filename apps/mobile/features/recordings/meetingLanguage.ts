@@ -13,7 +13,8 @@ const ENOUGH_PIECES = 2;
 /** Meetings remembered at once; recovery can work through several. */
 const MEETINGS_KEPT = 8;
 
-const heard = new Map<string, Map<string, number>>();
+/** Recording, then piece, then its language: a piece sent twice still counts once. */
+const heard = new Map<string, Map<string, string>>();
 
 /** `chunkIdFor` ends in the piece's number; what comes before it is the recording. */
 function recordingOf(chunkId: string): string {
@@ -22,11 +23,12 @@ function recordingOf(chunkId: string): string {
 
 /** The language most sure pieces were in, when more than half agree. */
 export function usualLanguage(chunkId: string): string | undefined {
-  const counts = heard.get(recordingOf(chunkId));
-  if (!counts) return undefined;
-  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const pieces = heard.get(recordingOf(chunkId));
+  if (!pieces) return undefined;
+  const counts = new Map<string, number>();
+  for (const language of pieces.values()) counts.set(language, (counts.get(language) ?? 0) + 1);
   for (const [language, count] of counts) {
-    if (count >= ENOUGH_PIECES && count * 2 > total) return language;
+    if (count >= ENOUGH_PIECES && count * 2 > pieces.size) return language;
   }
   return undefined;
 }
@@ -34,11 +36,11 @@ export function usualLanguage(chunkId: string): string | undefined {
 export function noteLanguage(chunkId: string, language: unknown): void {
   if (typeof language !== "string" || language === "") return;
   const recording = recordingOf(chunkId);
-  const counts = heard.get(recording) ?? new Map<string, number>();
-  counts.set(language, (counts.get(language) ?? 0) + 1);
+  const pieces = heard.get(recording) ?? new Map<string, string>();
+  pieces.set(chunkId, language);
   // Put back last, so the one forgotten is the one longest unused.
   heard.delete(recording);
-  heard.set(recording, counts);
+  heard.set(recording, pieces);
   if (heard.size > MEETINGS_KEPT) heard.delete(heard.keys().next().value!);
 }
 

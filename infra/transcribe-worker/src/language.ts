@@ -42,3 +42,21 @@ export function shouldHearAgain(
 ): usual is string {
   return usual !== null && heard !== null && heard.sure === false && heard.language !== usual;
 }
+
+/** The app stops waiting at 45 seconds, so a second hearing has to fit well inside that. */
+const AGAIN_MS = 10_000;
+const BOTH_MS = 30_000;
+
+/** How long a second hearing may take after a first one that took `spentMs`. Zero is no time for one. */
+export function timeToHearAgain(spentMs: number): number {
+  return Math.max(0, Math.min(AGAIN_MS, BOTH_MS - spentMs));
+}
+
+/** `work`, or a rejection once `ms` have passed. */
+export async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("too slow")), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}

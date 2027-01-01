@@ -63,6 +63,12 @@ test("a server that names no language is never sent one", async () => {
   expect(await send("mtg_a", [undefined, undefined, undefined])).toEqual(["nothing", "nothing", "nothing"]);
 });
 
+test("a piece sent twice counts once", () => {
+  noteLanguage("mtg_a-0", "es");
+  noteLanguage("mtg_a-0", "es");
+  expect(usualLanguage("mtg_a-1")).toBeUndefined();
+});
+
 test("signing out forgets, and only the newest few meetings are kept", () => {
   for (let meeting = 0; meeting < 9; meeting += 1) {
     noteLanguage(`mtg_${meeting}-0`, "de");

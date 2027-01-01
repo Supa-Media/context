@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUDIO, envWith, FALLBACK_MODEL, handleRequest, post, TURBO_MODEL } from "./fixtures";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -65,6 +66,41 @@ describe("an unsure guess at another language", () => {
     ["hears nothing", silence],
   ])("keeps the first words when the second hearing %s", async (_, second) => {
     const { answer } = await hear([said("Gracias.", "es", 0.32), second], ENGLISH);
+    expect(answer.text).toBe("Gracias.");
+  });
+});
+
+describe("a second hearing that would cost words", () => {
+  const unsure = said("Gracias.", "es", 0.32);
+
+  /** A second of fake time at a time, letting the real work in between finish. */
+  async function letTimePass<T>(work: Promise<T>): Promise<T> {
+    let done = false;
+    void work.finally(() => (done = true)).catch(() => {});
+    for (let second = 0; second < 45 && !done; second += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    return work;
+  }
+
+  it("is not waited for when it never answers", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const pending = letTimePass(hear([unsure, new Promise(() => {})], ENGLISH));
+    expect((await pending).answer.text).toBe("Gracias.");
+  });
+
+  it("is not asked for when the first one took most of the app's wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const slow = new Promise((resolve) => setTimeout(() => resolve(unsure), 30_000));
+    const pending = letTimePass(hear([slow], ENGLISH));
+    expect((await pending).calls).toHaveLength(1);
+  });
+
+  it("is not used when more of it was refused as silence", async () => {
+    const second = said("Thank you.", "en", 1);
+    const refused = { start: 2, end: 3, text: "Yes.", avg_logprob: -2, no_speech_prob: 0.9 };
+    const { answer } = await hear([unsure, { ...second, segments: [...second.segments, refused] }], ENGLISH);
     expect(answer.text).toBe("Gracias.");
   });
 });

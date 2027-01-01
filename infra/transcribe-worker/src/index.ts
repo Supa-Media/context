@@ -143,7 +143,7 @@
 import { isAuthorized } from "./auth";
 import { handleDecide } from "./decide";
 import { handleEmbed } from "./embed";
-import { heardLanguage, shouldHearAgain } from "./language";
+import { heardLanguage, shouldHearAgain, timeToHearAgain, within } from "./language";
 import { CALLER_HEADER, checkRateLimit, readCaller } from "./rateLimit";
 import type { RateLimiter } from "./rateLimit";
 import type { BoundedBody } from "./transcribe";
@@ -462,12 +462,15 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     with the second answer, the first one is still there and is used.
   */
   const heard = model === TURBO_MODEL ? heardLanguage(answer) : null;
-  const heardAgain = transcription.text !== "" && shouldHearAgain(heard, parsed.usualLanguage);
+  const spareMs = timeToHearAgain(Date.now() - started);
+  const heardAgain = spareMs > 0 && transcription.text !== "" && shouldHearAgain(heard, parsed.usualLanguage);
   if (heardAgain) {
     try {
       const input = { audio: parsed.audioBase64, ...TURBO_INPUT, language: parsed.usualLanguage };
-      const again = toTranscription(await env.AI.run(TURBO_MODEL, input), parsed.durationMs);
-      if (again && again.text !== "") transcription = again;
+      const second = await within(spareMs, env.AI.run(TURBO_MODEL, input));
+      const again = toTranscription(second, parsed.durationMs);
+      // Never fewer words: a second answer with more of it refused as silence is not better.
+      if (again && again.text !== "" && again.refused <= transcription.refused) transcription = again;
     } catch {
       // The first answer stands.
     }

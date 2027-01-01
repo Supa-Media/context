@@ -9,7 +9,8 @@ back in Spanish or Russian in the middle of an English meeting. Longer pieces ma
 2. The app counts those per recording, in memory (`features/recordings/meetingLanguage.ts`). Two sure pieces, and more
    than half of all sure pieces, make the meeting's language, which then goes with each piece as `usualLanguage`.
 3. When the model is under 70% sure **and** guessed another language, the worker asks once more in the meeting's own
-   and uses that. If that fails or hears nothing, the first words stay.
+   and uses that. If that fails, is slow (10 seconds), hears nothing
+   or refuses more of the sound as silence, the first words stay.
 
 A sure guess always stands, so somebody who changes language is written down in the new one. Nothing is locked to
 English, nobody sets a language, and none is stored or logged.
