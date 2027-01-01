@@ -187,7 +187,6 @@ test("a form is made, answered, changed and voted on, by whoever may edit its an
   assert.match(made.text, /response file created: poll\/lunch-responses\.md \(private\)/);
   assert.match(made.text, /Nobody is emailed/);
   assert.match((await w.tool("create_form", { path: POLL, fields })).text, /already exists/);
-  assert.match((await w.tool("create_form", { path: "poll/b.md", responses: "poll/b.csv", fields })).text, /\.md/);
 
   const answered = await act("answer", { values: [{ field: "what", value: "soup" }] });
   assert.equal(answered.error, false, answered.text);
@@ -315,6 +314,73 @@ test("somebody who may read a form answers it, and learns nothing of the answers
   const two = await w.save({ path: "team/two.md", content: `${block("fine")}\n${block("secret")}` }, "editor");
   assert.match(two.text, /response file created: team\/fine\.md[^]*not collecting yet: secret → team\/secret\.md \(that name is taken/);
   assert.ok((await w.fetch("team/secret.md")).text.endsWith("mine"));
+});
+
+test("a form's answers may be a sheet, which is its owner's alone and which anybody who reads the form adds to", async () => {
+  const w = await world();
+  const row = async (path) => (await (await w.app({ op: "find", path })).json()).result;
+  const team = async (path, kind) => w.app({ op: "share", id: (await row(path)).id, kind, base: "team", people: [], expected: 0 });
+  await w.save({ path: "open/first.md", content: "x" });
+  await team("open", "folder");
+  const fields = [{ name: "what", type: "line", max: 90 }];
+  const made = await w.tool("create_form", { path: "open/ask.md", responses: "open/ask.csv", votes: "named", fields });
+  assert.match(made.text, /response file created: open\/ask\.csv \(private\)/);
+  await team("open/ask.md", "note");
+  const text = async () => (await (await w.app({ op: "read", id: (await row("open/ask.csv")).id })).json()).result.markdown;
+  assert.equal(await text(), "Id,By,At:date,what,Votes\n");
+  const act = (action, args, who) => w.tool("write", { action, args: { path: "open/ask.md", ...args } }, who);
+  const said = await act("answer", { values: [{ field: "what", value: "=1+1" }] }, "member");
+  assert.equal(said.error, false, said.text);
+  const response_id = /submitted: (\S+)/.exec(said.text)[1];
+  assert.match(await text(), /@?member,[^\n]*,'=1\+1,/);
+  assert.doesNotMatch((await w.app({ op: "find", path: "open/ask.csv" }, "member").then((r) => r.text())), /ask\.csv/);
+  // A column its owner added is kept through everybody's changes.
+  const held = await row("open/ask.csv");
+  const [head, first] = (await text()).trim().split("\n");
+  await w.app({ op: "save", id: held.id, expected: held.version, markdown: `${head},called,Note\n${first},yes,\n` });
+  assert.equal((await act("vote", { response_id }, "editor")).error, false);
+  assert.match((await act("update_answer", { response_id, values: [{ field: "what", value: "b" }] }, "editor")).text, /permission denied/);
+  assert.equal((await act("update_answer", { response_id, values: [{ field: "what", value: "rice" }] }, "member")).error, false);
+  assert.equal((await act("answer", { values: [{ field: "what", value: "soup" }] })).error, false);
+  assert.match(await text(), /,rice,@?editor,yes,\n[^\n]*,soup,,,\n$/);
+  assert.equal((await act("retract_answer", { response_id }, "member")).error, false);
+  // Its folder shared again takes the rest along and not the sheet.
+  const { id: folder } = await row("open");
+  const { version } = (await (await w.app({ op: "access", ids: [folder] })).json()).result;
+  assert.equal((await w.app({ op: "share", id: folder, kind: "folder", base: "team", people: [], expected: version })).status, 200);
+  assert.equal((await w.app({ op: "read", id: held.id }, "member")).status, 404);
+  // A lookalike with a field named as its owner's column leaves that column as it was, or is no form for it.
+  const now = await row("open/ask.csv");
+  await w.app({ op: "save", id: now.id, expected: now.version, markdown: (await text()).replace(/,soup,,,\n$/, ",soup,,@owner,\n") });
+  const like = (field) => `\`\`\`form\nid: like\nresponses: open/ask.csv\nlayout: table\nsubmit: member\nfields:\n  - { name: ${field}, type: line, max: 90 }\n\`\`\`\n`;
+  const copy = async (name, field) => {
+    await w.save({ path: `open/${name}.md`, content: like(field) }, "editor");
+    return await w.tool("write", { action: "answer", args: { path: `open/${name}.md`, values: [{ field, value: "x" }] } }, "editor");
+  };
+  const same = await copy("same", "called");
+  assert.equal(same.error, false, same.text + (await text()));
+  assert.match(await text(), /,soup,,@owner,\n/);
+  assert.match((await copy("cased", "note")).text, /not collecting responses right now/);
+  assert.equal((await act("answer", { values: [{ field: "what", value: "tea" }] }, "member")).error, false);
+  // Somebody's own sheet is left alone.
+  await w.app({ op: "create", kind: "note", name: "sums.csv", private: true, markdown: "name,sum\nrent,9\n" });
+  const block = (path) => `\`\`\`form\nid: hand\nresponses: ${path}\nlayout: table\nsubmit: member\nfields:\n  - { name: what, type: line, max: 90 }\n\`\`\`\n`;
+  assert.match((await w.save({ path: "sums.md", content: block("sums.csv") })).text, /not collecting yet: hand → sums\.csv/);
+  // What an editor makes in a team folder is the team's to open, so a new sheet waits for the computer's owner.
+  const theirs = { path: "open/theirs.md", content: block("open/theirs.csv") };
+  assert.match((await w.save(theirs, "editor")).text, /a sheet you can't see[^]*ask them to save this form/);
+  assert.equal(await row("open/theirs.csv"), null);
+  // Nor where the form is gone by the time its sheet would be made.
+  const { localNotesFor } = w.mac;
+  let gone = false;
+  w.mac.localNotesFor = (rules, command) => {
+    if (command.op === "create" && command.name === "gone.md") gone = true;
+    return gone && command.op === "find" && command.path === "open/gone.md" ? { ok: true, value: null } : localNotesFor(rules, command);
+  };
+  await w.save({ path: "open/gone.md", content: block("open/gone.csv") }, "editor");
+  w.mac.localNotesFor = localNotesFor;
+  assert.ok(gone);
+  assert.equal(await row("open/gone.csv"), null);
 });
 
 test("a comment is added, answered, resolved and taken back as anywhere, and its people's edits are kept", async () => {

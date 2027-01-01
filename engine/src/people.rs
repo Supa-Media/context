@@ -440,7 +440,9 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             markdown,
         } => {
             let held = answers::of(db, &seen, &form, &path)?;
-            if answers::marker(&markdown) != answers::marker(&held.markdown) {
+            if answers::kept_for(&held.node, &markdown)
+                != answers::kept_for(&held.node, &held.markdown)
+            {
                 return Err(Error::Forbidden);
             }
             let id = held.node.id;
