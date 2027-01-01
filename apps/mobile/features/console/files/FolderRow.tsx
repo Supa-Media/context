@@ -216,7 +216,7 @@ export function FolderRow({
       role={picked === undefined ? "link" : "button"}
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, waiting !== null && styles.rowTwoLines, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, waiting !== null && styles.rowWaiting, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
@@ -530,6 +530,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowDense: { height: 36, paddingRight: 0 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
+  // React Native Web keeps the earlier fixed height when the override is undefined.
+  rowWaiting: { height: "auto", paddingVertical: space.x2 },
   /**
    * Under a drag that would land here. `FileTree`'s own wash, to the pixel.
    *
