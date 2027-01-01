@@ -16,20 +16,7 @@
  */
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
-let mockRecords: unknown[] = [];
 let mockPast: unknown[] | null = null;
-
-jest.mock("../features/meetings/useMeetings", () => ({
-  useMeetingsSnapshot: () => ({
-    live: null,
-    records: mockRecords,
-    canContinue: false,
-    ending: null,
-    audio: {},
-    offline: false,
-  }),
-  useTick: () => 0,
-}));
 
 jest.mock("../features/meetings/usePastMeetings", () => ({
   usePastMeetings: () => mockPast,
@@ -40,16 +27,14 @@ jest.mock("../features/meetings/usePastMeetings", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { FrameContext, useFrame, type FrameApi } from "../features/app/appFrame/context";
-import { MeetingsTab } from "../features/console/aside/MeetingsTab";
+import { MeetingsTab } from "../features/meetings/host/MeetingsTab";
 import { AsidePanel } from "../features/console/aside/AsidePanel";
 import { forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { NO_MEETING } from "../features/console/aside/tabs";
+import { meetings } from "../features/meetings/controller";
 import { clearScheduledMeetings, setScheduledMeetings } from "../features/meetings/scheduled";
 import { meetingsFromNotes, newestMeetings, pastWhenLabel } from "../features/meetings/pastMeetings";
-import { rebuiltMeetings } from "../features/meetings/rebuilt";
-
-// Today's pages, which this file is about until they are deleted (SUPA-543); the rebuilt ones have their own tests.
-rebuiltMeetings.forced = false;
+import { device, filed as saved } from "./apps/meetings/madeUp";
 
 const NORA = { id: "ws_nora", slug: "nora" };
 
@@ -58,7 +43,7 @@ afterEach(() => {
   forgetAsideChoice();
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
-  mockRecords = [];
+  act(() => meetings.set(device()));
   mockPast = null;
   clearScheduledMeetings();
 });
@@ -172,7 +157,7 @@ describe("the panel", () => {
     expect(panel.text()).toContain("Ivy / Nora");
     // One line: what the second line used to say is in the row's name.
     expect(panel.text()).not.toContain("harbor-choir");
-    expect(panel.find(`aside-past-note-${NOTE_PATH}`)?.getAttribute("aria-label")).toContain("59m · harbor-choir");
+    expect(panel.find(`aside-past-note-${NOTE_PATH}`)?.getAttribute("aria-label")).toContain("59 min · harbor-choir");
     // The open-note mark waits for hover; the row itself opens the note.
     expect(panel.find(`aside-past-open-${NOTE_PATH}`)).toBeNull();
     panel.press(`aside-past-note-${NOTE_PATH}`);
@@ -197,26 +182,7 @@ describe("the panel", () => {
 
   test("a recording whose note the server lists is one row, not two", () => {
     mockPast = pastNote();
-    mockRecords = [
-      {
-        session: {
-          id: "m0",
-          title: "Ivy / Nora",
-          state: "complete",
-          startedAt: "2026-10-12T19:59:55.927Z",
-          recordedMs: 3_540_000,
-          attendees: [],
-          source: { kind: "in-person" },
-          notes: "",
-          transcript: [],
-          notePath: NOTE_PATH,
-          enhanced: null,
-          log: [],
-        },
-        runningSince: null,
-        destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
-      },
-    ];
+    act(() => meetings.set(device([saved({ id: "m0", title: "Ivy / Nora", notePath: NOTE_PATH }, { destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" } })])));
     const panel = mount(() => {});
     expect(panel.text().split("Ivy / Nora").length - 1).toBe(1);
     expect(panel.find("aside-meeting-row-m0")).not.toBeNull();

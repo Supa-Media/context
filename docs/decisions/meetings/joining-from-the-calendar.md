@@ -59,7 +59,7 @@ the card shows. It has the meeting, when it starts and the call, then **Join
 and take notes** (outline) and **Not now** (a quiet link). It covers nothing
 important and shows from two minutes before a meeting starts until ten minutes
 after it starts, and only while it has not ended. It stays down while a meeting
-records and while the panel shows the Meetings tab. `NextUpCard` draws it,
+records and while the panel shows the Meetings tab. `NextMeetingCard` draws it,
 `meetingForCard` in `packages/meetings/src/scheduled.js` picks the meeting, and
 `__tests__/meetingsJoin.test.ts` holds it.
 

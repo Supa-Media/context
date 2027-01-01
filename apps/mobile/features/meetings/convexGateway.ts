@@ -113,7 +113,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *    rename, which was true and is not any more.
  *
  *    What holds it now is a coincidence of two conditions rather than a rule
- *    somebody has to remember: `MeetingTitleField` is drawn **only** on
+ *    somebody has to remember: `TitleField` is drawn **only** on
  *    `MeetingPage`, which draws it for
  *    exactly `recording` and `paused` (`isLive`), and the window this residual
  *    is about opens at the *first finalize* — which is what `end()` queues on

@@ -237,7 +237,7 @@ export function VoiceButton({
     A meeting is running, so this corner is not ours.
 
     There is a single microphone on this machine and the meeting has it; the
-    note's own foot is the meeting's Pause and End (`meetings/page/MeetingFoot.tsx`).
+    note's own foot is the meeting's Pause and End (`RecorderBar`, Meetings' own).
 
     Read here rather than passed in, so no caller can forget it.
   */

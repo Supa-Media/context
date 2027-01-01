@@ -11,8 +11,6 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import {
   DESKTOP_WRITE_SENTENCES,
-  CALL_AUDIO_PICKER_SENTENCE,
-  MIC_ONLY_SENTENCE,
   MeetingGatewayError,
   MeetingsController,
   createDesktopGateway,
@@ -126,31 +124,6 @@ describe("system audio is offered only where it exists", () => {
     const recorder = await resolveRecorder();
     expect(recorder.capability.audio).toBe(false);
     expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/);
-  });
-});
-
-describe("the whole call is always taken, and there is no switch for it", () => {
-  /**
-   * There was a switch in the meetings pane, kept so somebody who never wanted
-   * a browser's picker could turn it off. People turned it off and recorded one
-   * side of their calls, so it is gone (Dev2, 2026-10-01): every build that can
-   * take the machine's own audio takes it. Starting a meeting with it is
-   * `meetingsFlow.test.ts`'s and the controller's; this is what is left to say
-   * where a build cannot.
-   */
-  test("the sentence a mic-only build shows is still about the far side of a call", () => {
-    expect(MIC_ONLY_SENTENCE).toMatch(/far side of a call/i);
-  });
-
-  test("the settings pane says it is always on, and never offers to turn it off", () => {
-    expect(CALL_AUDIO_PICKER_SENTENCE).toMatch(/both sides of a call/i);
-    expect(CALL_AUDIO_PICKER_SENTENCE).not.toMatch(/turn (this|it) off/i);
-  });
-
-  test("in a browser it names the picker's own choices, not a tab to find", () => {
-    expect(CALL_AUDIO_PICKER_SENTENCE).toMatch(/Entire screen/);
-    expect(CALL_AUDIO_PICKER_SENTENCE).toMatch(/system audio/i);
-    expect(CALL_AUDIO_PICKER_SENTENCE).not.toMatch(/\btab\b/i);
   });
 });
 

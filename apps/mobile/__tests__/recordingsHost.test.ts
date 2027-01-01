@@ -199,8 +199,8 @@ describe("nothing outside recording can hold the audio", () => {
   });
 
   /**
-   * Meetings records through `@context/sdk/recordings` and nothing else. What is left asks a browser's name, for screens
-   * that are being replaced. Shorter, never longer.
+   * Meetings records through `@context/sdk/recordings` and nothing else. `screensHost.ts` hands its screens what a browser can do.
+   * Shorter, never longer.
    */
   test("Meetings reaches recording only through what it is offered", () => {
     const meetings = join(APP, "features", "meetings");
@@ -210,8 +210,6 @@ describe("nothing outside recording can hold the audio", () => {
         .filter((path) => /^(features\/recordings|features\/meetings\/capture|@context\/recordings)(\/|$)/.test(path))
         .map((path) => `${relative(APP, file)} -> ${path}`));
     expect(reaches.sort()).toEqual([
-      "features/meetings/components/CallAudioPrimer.tsx -> features/meetings/capture",
-      "features/meetings/components/CallAudioWarning.tsx -> features/meetings/capture",
       "features/meetings/screensHost.ts -> features/meetings/capture",
     ]);
   });

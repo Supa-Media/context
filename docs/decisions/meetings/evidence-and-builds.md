@@ -74,7 +74,7 @@ session, and the original retry framing — now carrying the refusal's own last
 reason rather than a bare count of attempts — for everything else. This is a
 backstop rather than the primary fix: `end()` and `recoverInterruptedRecordings`
 both keep a session with nothing captured out of the sync queue in the first
-place by folding it straight to `empty`, and `MeetingOutcome`
+place by folding it straight to `empty`, and `meetingLanding`
 checks `session.state === "empty"` before it ever reads `record.rejection` — so
 a session that took either path never reaches this message. It exists for the
 same reason `convexGateway.finalize`'s own defensive `hasNothingCaptured` check
@@ -391,7 +391,7 @@ The app says it; the note does not.
 
 **A bar, not a toast, and since 2026-10-17 small and closable.** `Toast` is
 eight seconds, tuned for an undo somebody is already looking at; a meeting that
-did not save is still not saved eight seconds later, so `StrandedBar` stays up
+did not save is still not saved eight seconds later, so `NotSavedNotice` stays up
 until the meeting is filed or discarded, with **Retry on the bar itself**. It
 first shipped as a full-width red bar with no dismiss, and on the desktop it sat
 over the note list for days ("it's blocking everything", the owner, 2026-10-17)
@@ -544,7 +544,7 @@ part records, its title is not editable, because the heading it lands under
 is the note's.
 
 The meetings list and the panel's Recent list show one row per meeting
-(`oneRowPerMeeting`), the newest part, with the whole meeting's length.
+(`meetingRows`), the newest part, with the whole meeting's length.
 
 **Still open:** a later part's own page shows only that part's summary and
 transcript; the desktop and HTTP writers do not continue.

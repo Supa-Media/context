@@ -17,6 +17,7 @@ import { meetings } from "../../../features/meetings/controller";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { renderMeetingNote } from "../../../features/meetings/note";
 import { hearSound } from "../../../features/meetings/screensHost";
+import { NoteBarExtra } from "../../../features/console/panes/browsePane/NoteBarExtra";
 import { close, draw } from "./draw";
 import { device, filed, ID, NOTE, NOW, over, record } from "./madeUp";
 
@@ -30,6 +31,17 @@ const open = (element: ReactElement, on = device(), press: string[] = []) =>
   draw({ screen: "", widths: [], draw: () => element, states: [] }, { name: "", device: on, press, says: [] }, "computer");
 const resume = (more: object = {}) => h(ResumeOnNote, { app: meetingsApp, note, writing: false, onResume: nothing, onProblem: nothing, ...more });
 const named = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+test.each([
+  ["a meeting's note", true, true, true],
+  ["a meeting's note they may only read", true, false, false],
+  ["any other note", false, true, false],
+])("Redo summary is above %s: %s, %s", async (_name, isMeeting, canEdit, there) => {
+  const files = { canEdit, editor: { draft: "" } } as never;
+  await open(h(NoteBarExtra, { files, path: NOTE, summary: { isMeeting, pending: false, message: null, redo: nothing } as never }));
+  expect(document.body.textContent!.includes("Redo summary")).toBe(there);
+});
+
 const answers = (resumeMeeting: unknown) => ({ state: meetingsApp.state, actions: { ...meetingsApp.actions, resumeMeeting } }) as typeof meetingsApp;
 
 beforeEach(() => void jest.useFakeTimers({ now: NOW }));

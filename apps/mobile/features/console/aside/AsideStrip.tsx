@@ -12,9 +12,8 @@ import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute, type MailRoute } from "../mailPage/MailRouteContext";
 import { useOrgRoute } from "../orgPage/OrgRouteContext";
 import { useNewMail } from "../mailPage/useNewMail";
-import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";
 import type { CalendarEvent } from "../../meetings/protocol";
-import { useRebuiltViews } from "../../meetings/rebuiltViews";
+import { NextUp } from "../../meetings/host/NextUp";
 
 /**
  * The rail's drawing for each tab that has one; Tex draws its own figure
@@ -48,7 +47,7 @@ const GLYPH = 18;
  * folding it never hides something running.
  *
  * The next meeting is a card beside the calendar button, which is lit while it
- * shows (`NextUpCard`). `onJoin` is what its Join button does; `null` draws no
+ * shows (`NextUp`). `onJoin` is what its Join button does; `null` draws no
  * card. It is kept down while the panel shows the Meetings tab, whose Today
  * list already has Join.
  */
@@ -85,11 +84,9 @@ export function AsideStrip({
   const mapRoute = useMapRoute();
   const mailRoute = useMailRoute();
   const orgRoute = useOrgRoute();
-  const nextUp = useNextUpCard();
-  const rebuilt = useRebuiltViews();
-  const [rebuiltUp, setRebuiltUp] = useState(false);
+  const [nextUp, setNextUp] = useState(false);
   const cardHidden = open && showing === "meetings";
-  const cardUp = onJoin !== null && (rebuilt !== null ? rebuiltUp : nextUp !== null && !cardHidden);
+  const cardUp = onJoin !== null && nextUp;
   // The full-page apps above the rule, each only where the console provides it.
   const pageButtons: Record<RailPageApp, ReactNode> = {
     search:
@@ -212,8 +209,7 @@ export function AsideStrip({
           return tab.key === "meetings" ? (
             <View key={tab.key} style={styles.anchor}>
               {button}
-              {rebuilt !== null && onJoin !== null ? <rebuilt.NextUp hidden={cardHidden} onJoin={onJoin} onUp={setRebuiltUp} /> : null}
-              {rebuilt === null && cardUp && nextUp !== null && onJoin !== null ? <NextUpCard meeting={nextUp} onJoin={onJoin} /> : null}
+              {onJoin !== null ? <NextUp hidden={cardHidden} onJoin={onJoin} onUp={setNextUp} /> : null}
             </View>
           ) : (
             button

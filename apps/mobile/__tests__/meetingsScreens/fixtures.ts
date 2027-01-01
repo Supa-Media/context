@@ -34,9 +34,9 @@ import { createRoot } from "react-dom/client";
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 export const { MeetingsListScreen } =
-  require("../../features/meetings/MeetingsListScreen") as typeof import("../../features/meetings/MeetingsListScreen");
+  require("../../features/meetings/host/MeetingsListScreen") as typeof import("../../features/meetings/host/MeetingsListScreen");
 const { MeetingPage } =
-  require("../../features/meetings/page/MeetingPage") as typeof import("../../features/meetings/page/MeetingPage");
+  require("../../features/meetings/host/MeetingPage") as typeof import("../../features/meetings/host/MeetingPage");
 export const { FloatingRecordingPill } =
   require("../../features/meetings/host/RecordingPill") as typeof import("../../features/meetings/host/RecordingPill");
 export const { meetings } =
@@ -128,7 +128,7 @@ export function has(container: HTMLElement, testId: string): boolean {
  * The setter matters. React installs its own `value` descriptor on the element,
  * so assigning `el.value` directly leaves React's tracker believing nothing
  * changed and the `input` event is swallowed — the test then passes against a
- * screen wired to nothing. `meetingsTyping.test.ts` carries the same helper for
+ * screen wired to nothing. `apps/meetings/typing.test.ts` carries the same helper for
  * the notepad; this one takes either tag, because a title is an `<input>` and
  * notes are a `<textarea>`.
  */

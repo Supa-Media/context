@@ -4,7 +4,7 @@
 
 /**
  * Carrying a meeting on from the note it became: Resume beside the facts under
- * its title, and the recorder over its foot (`meetings/page/MeetingNoteFrame.tsx`):
+ * its title, and the recorder over its foot (`meetings/host/MeetingNoteFrame.tsx`):
  * "where is the resume state" (Dev, 2026-12-27).
  *
  * SABOTAGE, each applied, run and reverted: remounting the children when the
@@ -55,9 +55,9 @@ jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({
 import { act, createElement, Fragment, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { footRoom } from "../features/console/files/footRoom";
-import { FOOT_ROOM } from "../features/meetings/page/MeetingFoot";
+import { BAR_ROOM } from "../features/console/plugins/bundledEverywhere";
 import { EditorView } from "@codemirror/view";
-import { MeetingNoteFrame, type FramedNote } from "../features/meetings/page/MeetingNoteFrame";
+import { MeetingNoteFrame, type FramedNote } from "../features/meetings/host/MeetingNoteFrame";
 import { PropertyChips } from "../features/console/files/noteEditor/chips/PropertyChips";
 import { useMeetingShown } from "../features/meetings/shownMeeting";
 
@@ -163,7 +163,7 @@ test("the editor is told how tall the bar over its foot is, and only while there
   expect(margins()).toBeNull();
   mockSnapshot = { ...mockSnapshot, live: live() };
   at.render();
-  expect(margins()).toEqual({ bottom: FOOT_ROOM });
+  expect(margins()).toEqual({ bottom: BAR_ROOM });
 });
 
 describe("picked back up", () => {

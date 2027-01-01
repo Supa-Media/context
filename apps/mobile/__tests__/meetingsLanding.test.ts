@@ -21,7 +21,7 @@ import { ERRORS } from "../features/meetings/protocol";
  * read the note that was never written. The owner's words were "how do I get
  * it???", which is the correct question and the panel had no answer to it.
  *
- * The meeting's page (`MeetingOutcome`) already knew all of this: that an `empty`
+ * The meeting's page (`Outcome`) already knew all of this: that an `empty`
  * session will never be sent, that a `failed` one is retried by a person, that
  * a refusal is said in words and not as a status code. That knowledge was
  * spelled out in a `.tsx` that imports `expo-router`, so the panel could not

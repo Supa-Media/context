@@ -15,13 +15,6 @@ import { setTranscriber, setTranscriptionConsent, fakeTranscriber } from "../fea
 import type { TranscribeChunkArgs } from "../features/recordings/transcriber";
 import { FINALIZE_TIMEOUT_MS } from "../features/meetings/recovery";
 import { forgetLocalCopies } from "../features/offline/forget";
-import {
-  OFFLINE_RECORDING,
-  barAudioBadge,
-  endedAudioLine,
-  liveAudioLine,
-  transcriptIncompleteLine,
-} from "../features/meetings/keptAudio";
 
 /**
  * A meeting recorded without signal, from the controller's side.
@@ -511,46 +504,6 @@ describe("how kept audio leaves", () => {
     spool.forgetAll = () => ({ left: 1 });
     const result = await forgetLocalCopies();
     expect(result.verdict).toBe("left-behind");
-  });
-});
-
-describe("what the screens say", () => {
-  test("offline, the recording says it is saved on the phone, verbatim", () => {
-    expect(liveAudioLine(undefined, true)).toBe(OFFLINE_RECORDING);
-    expect(OFFLINE_RECORDING).toBe(
-      "Offline — recording is saved on this device and will be transcribed when you're back online",
-    );
-    expect(liveAudioLine({ kept: 4, waiting: 4 }, true)).toBe(`${OFFLINE_RECORDING} · 4 pieces waiting`);
-  });
-
-  test("online with nothing waiting, nothing is said", () => {
-    expect(liveAudioLine(undefined, false)).toBeNull();
-    expect(barAudioBadge(undefined, false)).toBeNull();
-    expect(endedAudioLine(undefined, false, "finalizing")).toBeNull();
-    expect(transcriptIncompleteLine(undefined)).toBeNull();
-  });
-
-  test("the bar's two words carry the whole sentence as their label", () => {
-    const badge = barAudioBadge({ kept: 3, waiting: 3 }, true)!;
-    expect(badge.short).toBe("On device · 3");
-    expect(badge.label).toContain(OFFLINE_RECORDING);
-  });
-
-  test("an ended meeting says its note is waiting, and for what", () => {
-    expect(endedAudioLine({ kept: 2, waiting: 2 }, true, "finalizing")).toMatch(
-      /^Offline — 2 pieces of this recording are saved on this device.*The note is written once they are in\.$/,
-    );
-    expect(endedAudioLine({ kept: 1, waiting: 1 }, false, "finalizing")).toMatch(/still being transcribed/);
-  });
-
-  test("audio set aside, or left behind a finished note, is said to be on the phone and not in the note", () => {
-    expect(endedAudioLine({ kept: 3, waiting: 1 }, false, "finalizing")).toMatch(
-      /2 pieces of this recording could not be transcribed and are kept on this device/,
-    );
-    expect(endedAudioLine({ kept: 1, waiting: 1 }, false, "complete")).toMatch(
-      /could not be transcribed and is kept on this device/,
-    );
-    expect(transcriptIncompleteLine({ kept: 2, waiting: 2 })).toMatch(/^Incomplete — 2 pieces/);
   });
 });
 

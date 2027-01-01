@@ -40,8 +40,4 @@ export const folderScreens = { Checks, items, views };
 
 /** Takes whatever the app's page would, and draws none of it. */
 const noPage = (_props: Readonly<Record<string, unknown>>) => null;
-const NOT_A_MEETING = { recording: false, says: false };
-export const meetingScreens = () => ({
-  AllMeetings: noPage, MeetingPage: noPage, MeetingSettings: noPage, MeetingsTab: noPage, NextMeetingCard: noPage, PhoneMeetings: noPage, StartMeeting: noPage,
-  RecorderOnNote: noPage, RedoSummary: noPage, ResumeOnNote: noPage, BAR_ROOM: 0, useMeetingOnNote: (_app: unknown, _note: unknown) => NOT_A_MEETING,
-});
+export const meetingScreens = () => ({ AllMeetings: noPage, MeetingPage: noPage, MeetingsTab: noPage, PhoneMeetings: noPage, StartMeeting: noPage });

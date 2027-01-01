@@ -3,7 +3,7 @@
  */
 
 /**
- * Where a meeting goes when the press doesn't say, which the rebuilt pages leave to the recorder: the person's own
+ * Where a meeting goes when the press doesn't say, which the pages leave to the recorder: the person's own
  * Meetings folder whatever they are looking at, and a visitor's own tab (SUPA-543).
  */
 import { afterEach, expect, jest, test } from "@jest/globals";

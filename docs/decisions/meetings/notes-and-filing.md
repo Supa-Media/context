@@ -65,9 +65,9 @@ named one of them and called it the residual.**
    live, which was false — that screen rendered static text and
    `controller.setTitle` had no callers, so the guarantee was safer than claimed
    and argued from a surface that did not exist. It then said nothing in the app
-   offers one, which was true until `MeetingTitleField` existed.
+   offers one, which was true until `TitleField` existed.
 
-   The window opens at the **first finalize**. `MeetingTitleField` is drawn only
+   The window opens at the **first finalize**. `TitleField` is drawn only
    on `MeetingPage` while the meeting is live, which is exactly `recording`
    and `paused`; and the move out of both is `end()`, which queues the finalize.
    A renameable session has therefore never been finalized. The one transition

@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ComponentProps } from "react";
+import { useCallback, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,7 +19,6 @@ import { meetings } from "../controller";
 import { INBOX_FOLDER } from "../destination";
 import { meetingsApp } from "../meetingsApp";
 import { renderMeetingNote } from "../note";
-import type { MeetingPage as Today } from "../page/MeetingPage";
 import { handPlaceTo } from "../page/keepsPlace";
 import { MEETINGS_RECORD_ROUTE } from "../route";
 import { computerBrowser, hearSound, hearWords, openMacApp } from "../screensHost";
@@ -30,7 +29,15 @@ import { useMeetingsAnswer } from "./useMeetingsAnswer";
 const NOWHERE = () => {};
 
 /** Context's part of a meeting's page: its place on the screen, the way back or the path over it, and the keyboard's room. */
-export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder }: ComponentProps<typeof Today>) {
+export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder }: {
+  meetingId: string;
+  /** Where a note would be, beside the files: no Back key and a note's column. */
+  wide?: boolean;
+  onBack: () => void;
+  onFolder?: (path: string, slug: string | null) => void;
+  /** Its note is written: go to it, in this page's place. */
+  onNote: (href: string, path: string, slug: string | null) => void;
+}) {
   const { MeetingPage: Page } = meetingScreens();
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();

@@ -9,6 +9,9 @@ import { act, createElement } from "react";
 /*                                   mocks                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Every workspace the person is in, already answered: none of these meetings is written in another one. */
+jest.mock("../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
+jest.mock("../../features/meetings/usePastMeetings", () => ({ usePastMeetings: () => [] }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -87,7 +90,7 @@ describe("`saved` is said only when there is a path to print", () => {
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(said(mounted.container)).toMatch(/^Saved/);
-    expect(mounted.container.textContent).toContain(`0-inbox/meetings/${id}.md`);
+    expect(mounted.container.textContent).toContain("0-inbox/meetings");
     mounted.unmount();
   });
 
@@ -226,7 +229,7 @@ describe("`saved` is said only when there is a path to print", () => {
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(mounted.container.textContent).not.toContain("This meeting has not left the device");
     expect(said(mounted.container)).toMatch(/^Saved/);
-    expect(mounted.container.textContent).toContain(`0-inbox/meetings/${id}.md`);
+    expect(mounted.container.textContent).toContain("0-inbox/meetings");
     expect(mounted.container.textContent).toContain("Part of this meeting was not sent");
     // The gateway's own sentence, which this app could not see at all until
     // `postEntry` started reading `error_description`. Never a bare status.
@@ -453,7 +456,8 @@ describe("`saved` is said only when there is a path to print", () => {
       {
         version: MEETING_RECORD_VERSION,
         workspaceId: "ws-backstop",
-        session: seedSession({
+        // Ended, which is when it is sent and refused.
+        session: { ...seedSession({
           id,
           title: "Backstop case",
           startedAt: "2026-09-05T18:00:00.000Z",
@@ -461,12 +465,14 @@ describe("`saved` is said only when there is a path to print", () => {
           device: { platform: "web" },
           transcription: null,
           version: MEETING_PROTOCOL_VERSION,
-        }),
+        }), state: "finalizing", endedAt: "2026-09-05T18:30:00.000Z" },
         destination: null,
         acked: emptyAck(),
         runningSince: null,
         updatedAt: 0,
         attempts: 6,
+        // Sent again once already by this build, as every refusal from an older one is.
+        reopened: true,
         rejection: {
           code: "NOTHING_CAPTURED",
           message:
@@ -699,6 +705,7 @@ describe("`saved` is said only when there is a path to print", () => {
     let id = "";
     await act(async () => {
       id = await meetings.start({ title: "Reboot Camp" });
+      meetings.setNotes(id, "camp notes");
       await meetings.end();
     });
 

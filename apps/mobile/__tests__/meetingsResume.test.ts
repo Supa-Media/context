@@ -22,7 +22,6 @@ import {
   continuationFromRecord,
   destinationForNote,
   mayResume,
-  oneRowPerMeeting,
   recentMeetingToResume,
   resumeRowFor,
 } from "../features/meetings/resume";
@@ -68,8 +67,6 @@ import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
  *     → 2 failed, led by `a resumed meeting's clock carries on`.
  *  9. `resumeRowFor` tried the recent meeting before the open note.
  *     → `the open meeting note wins over the meeting that just stopped` failed.
- * 10. `oneRowPerMeeting` returned the records unchanged.
- *     → `the lists draw a resumed meeting once` failed.
  */
 
 const STARTED = "2026-09-06T18:00:00.000Z";
@@ -556,14 +553,6 @@ describe("the rules both places ask before they offer Resume", () => {
     expect(meetingElapsedMs(resumed, at)).toBe(30 * 60_000 + 4_000);
     const first = record({ session: live, runningSince: running });
     expect(meetingElapsedMs(first, at)).toBe(4_000);
-  });
-
-  test("the lists draw a resumed meeting once, as its newest part", () => {
-    const unrelated = record({ session: { id: "mtg_defghjkmnpqrstvwxyza", title: "Standup" } });
-    expect(oneRowPerMeeting([secondPart, unrelated, record()]).map((r) => r.session.id)).toEqual([
-      PART_ID,
-      "mtg_defghjkmnpqrstvwxyza",
-    ]);
   });
 
   test("the note's own offer reads the note, and is absent on any other note", () => {

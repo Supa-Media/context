@@ -7,7 +7,7 @@ declares `AudioLevel`, `BRIDGE_CHANNELS.level` names a channel, the preload's
 `levelFrom` normalises the payload, `core/shell/bridge.ts` subscribes,
 `fake.ts` emits one for the suite, and `test/consoleBridge.test.mjs` counted
 its listener. **Nothing in the main process had ever sent one.** The console
-drew five bars of fixed height and `Waveform.tsx` said so in as many words —
+drew five bars of fixed height and its file, then `Waveform.tsx`, said so in as many words —
 *"the heights are fixed and it does not animate"* — with three good arguments
 for it, one of which was that nothing was listening.
 
@@ -21,7 +21,7 @@ He was reading the control correctly. It looked **identical** whether the
 microphone was live, denied, or nothing was running at all.
 
 **A decoration in the shape of a meter is a capability claim too.** That is the
-sentence `Waveform.tsx` had inverted: it argued that a moving bar would be a
+sentence that file had inverted: it argued that a moving bar would be a
 claim, and did not notice that a bar which cannot move is the same claim with
 no way to check it. This is the repo's own rule about invented facts, applied
 to a shape rather than to a word.
@@ -66,7 +66,7 @@ always did. Reading that as `0` would be the invented fact one layer down.
 
 **The re-render argument survived intact and is answered by placement.**
 The meeting page's whole promise is that nothing moves while you type, so
-the subscription lives in `LiveWaveform` — a leaf — and a level ten times a
+the subscription lives in `SoundMeter` — a leaf — and a level ten times a
 second re-renders that component and nothing above it. It is not on
 `MeetingRecorder` either: four of the five recorders cannot produce one, and
 the controller's `onChange` rebuilds the app's whole meetings snapshot.

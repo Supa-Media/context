@@ -75,8 +75,8 @@ decided to have nothing in it.
 No `0-inbox/meetings/*.md` is created. The session record persists (on the
 gateway path) or lives on the device (on the Convex path) with `state: empty`
 and `emptyReason` readable back, so the console shows "Nothing was captured:
-`<reason>`" and offers Record again — `apps/mobile/features/meetings/
-page/MeetingOutcome.tsx`, checked before the generic
+`<reason>`" and offers Record again — `packages/meetings/screens/
+Outcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
 workspace yet, sent as soon as your workspace answers", which would be a promise
 this session can never keep.
@@ -187,8 +187,8 @@ specific.
   matches it by stopping the recorder for an authoritative count rather than
   trusting its own bookkeeping — so `elapsedMs`/`recordedMs` read precisely
   what was captured and no more. It keeps the transcript and the notes
-  untouched. It is visible: `meetingBadge` in `apps/mobile/features/meetings/
-  format.ts` already renders `failed` as "Failed — `<reason>`" rather than
+  untouched. It is visible: the meeting's page (`packages/meetings/screens/
+  Outcome.tsx`) says "Not filed" with the reason rather than
   "Draft", which is the fix a reader sees without reading a line of this file.
   And `failed -> finalizing` already existed for the stuck-finalize case above,
   so **a recovered session reaches finalize through the same door a stuck one
