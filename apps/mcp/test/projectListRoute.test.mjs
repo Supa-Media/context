@@ -259,6 +259,15 @@ test("a workspace whose notes are not in its object yet hands the List back to i
   }
 });
 
+test("an object whose change is still on its way hands the List back rather than an older one", async () => {
+  const store = {
+    objectReading: { client: { facts: async () => ({ served: true, projects: [], props: [], behind: true }) }, home: "object", scope: "team", names: [], workspaceId: "w1" },
+    get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null),
+  };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  assert.equal((await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() })).status, 409);
+});
+
 test("the gateway judges the reader itself: a project its rules hold back is never answered, nor its facts asked", async () => {
   const named = [];
   const client = {
