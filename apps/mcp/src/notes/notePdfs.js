@@ -78,8 +78,8 @@ export function linkPdf(content, name, leaf) {
     const words = link.kind === "wiki" && content[link.end] !== "|" ? `|${label}` : "";
     next = next.slice(0, link.start) + leaf + anchor + words + next.slice(link.end);
   }
-  // `[words](Full list.pdf)`: a space ends a Markdown address, so nothing above saw a link there.
-  if (/\s/.test(name)) next = next.split(`](${name})`).join(`](${leaf})`);
+  // `[words](Full list.pdf)`: a space or a bracket ends a Markdown address, so nothing above saw a link there.
+  if (/[\s()]/.test(name)) next = next.split(`](${name})`).join(`](${leaf})`);
   if (next !== content || content.includes(leaf)) return next;
   return `${next.replace(/\s*$/, "")}${next.trim() ? "\n\n" : ""}[${label}](${leaf})\n`;
 }

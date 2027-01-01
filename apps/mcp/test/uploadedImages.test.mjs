@@ -67,6 +67,8 @@ async function pdfChecks() {
   check("...and every link of its name points at the kept copy", body.includes(`- [more detailed list](<${leaf}>)\n- [again](${leaf})\n- ![[${leaf}|Full list.pdf]]`));
   const forms = await call("priv-token", "write_note", { path: "1-projects/portable/shot-list-6.md", content: '[a](<Full list.pdf> "The list") [b](Full%20list.pdf#page=2) [c](Full list.pdf)\n', images: [{ name: "Full list.pdf", data }] });
   check("a PDF's link keeps its title and its page, and one with a bare space works", !forms.isError && (await noteText("1-projects/portable/shot-list-6.md")).trim() === `[a](<${leaf}> "The list") [b](${leaf}#page=2) [c](${leaf})`);
+  const bracketed = await call("priv-token", "write_note", { path: "1-projects/portable/shot-list-7.md", content: "[x](report(1).pdf)\n", images: [{ name: "report(1).pdf", data }] });
+  check("a PDF named with brackets is linked where it was written", !bracketed.isError && (await noteText("1-projects/portable/shot-list-7.md")).trim() === `[x](${leaf})`);
   const loose = "1-projects/portable/shot-list-2.md";
   const added = await call("priv-token", "write_note", { path: loose, content: "# Shots\n", images: [{ name: "b.pdf", data: `data:application/pdf;base64,${data}` }] });
   check("a PDF the note doesn't link is linked at the end", !added.isError && (await noteText(loose)).endsWith(`\n\n[b.pdf](${leaf})\n`));
