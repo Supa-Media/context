@@ -1,12 +1,12 @@
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MailStore } from "../../features/console/agentMail/data/store";
-import type { AskRow, ChatRow, ChatsPage } from "../../features/console/agentMail/data/types";
-import { fakeMail } from "../../features/console/agentMail/fake/api";
-import { ME } from "../../features/console/agentMail/fake/people";
-import { mailRead, phoneMailLines } from "../../features/console/agentMail/parts/PhoneMailList";
-import type { TexTile } from "../../features/console/agentMail/parts/MailList";
+import { MailStore } from "../../features/console/mail/app/data/store";
+import type { AskRow, ChatRow, ChatsPage } from "../../features/console/mail/app/data/types";
+import { fakeMail } from "../../features/console/mail/app/fake/api";
+import { ME } from "../../features/console/mail/app/fake/people";
+import { mailRead, phoneMailLines } from "../../features/console/mail/app/parts/PhoneMailList";
+import type { TexTile } from "../../features/console/mail/app/parts/MailList";
 import { noteMenuItems } from "../../features/console/phoneShell/PhoneNoteMenu";
 
 const ALL = { finds: true, outlined: true, writable: true, canShare: true, pinned: false, archived: false };

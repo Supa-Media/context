@@ -19,16 +19,16 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import { addressOf } from "../../features/console/agentMail/data/address";
-import { boxName, groupKey, nameFrom, newGroupOf, pickable, sameGroupName, TEAM_READS } from "../../features/console/agentMail/data/groups";
-import { knowPeople } from "../../features/console/agentMail/data/names";
-import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../features/console/agentMail/fake/groups";
-import { fakePorts } from "../../features/console/agentMail/fake/ports";
-import { liveApi } from "../../features/console/agentMail/live/liveApi";
-import { mailSender } from "../../features/console/agentMail/live/mailSender";
-import { Wire } from "../../features/console/agentMail/live/wire";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import { addressOf } from "../../features/console/mail/app/data/address";
+import { boxName, groupKey, nameFrom, newGroupOf, pickable, sameGroupName, TEAM_READS } from "../../features/console/mail/app/data/groups";
+import { knowPeople } from "../../features/console/mail/app/data/names";
+import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
+import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../features/console/mail/app/fake/groups";
+import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { liveApi } from "../../features/console/mail/app/live/liveApi";
+import { mailSender } from "../../features/console/mail/app/live/mailSender";
+import { Wire } from "../../features/console/mail/app/live/wire";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

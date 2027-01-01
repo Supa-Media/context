@@ -5,9 +5,9 @@
  * could not be read as "none", and these fail.
  */
 import { describe, expect, test } from "@jest/globals";
-import { projectsOf, type OrgProject } from "../features/console/orgApp/orgProjects";
+import { projectsOf, type OrgProject } from "../features/console/organization/app/orgProjects";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import type { OrgHolder } from "../features/console/orgApp/model";
+import type { OrgHolder } from "../features/console/organization/app/model";
 
 const HOLDERS: OrgHolder[] = [
   { id: "bolt", name: "Bolt", kind: "bot" },

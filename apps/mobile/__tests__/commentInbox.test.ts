@@ -24,10 +24,10 @@ import {
   unreadCount,
   viaSubscription,
   type CommentInboxItem,
-} from "../features/console/mailPage/commentInbox";
-import { allGroups, commentGroups } from "../features/console/mailPage/inboxList";
-import { itemThread, withThreadEvent } from "../features/console/mailPage/commentThread";
-import type { Conversation } from "../features/console/mailPage/model";
+} from "../features/console/mail/page/commentInbox";
+import { allGroups, commentGroups } from "../features/console/mail/page/inboxList";
+import { itemThread, withThreadEvent } from "../features/console/mail/page/commentThread";
+import type { Conversation } from "../features/console/mail/page/model";
 import { cantMention, commentsUrl, refusedHandles, type CommentsAsk } from "../features/console/files/comments/commentsRoute";
 import { withAccess } from "../features/console/files/comments/mentions";
 import { subscribedTo } from "../features/console/files/comments/useNoteSubscription";

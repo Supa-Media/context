@@ -50,15 +50,15 @@ jest.mock("../features/console/files/prefetchWorkspaceViews", () => ({ loadWorks
 jest.mock("../features/console/files/workspaceViewsNow", () => ({ workspaceViewsNow: () => ({}) }));
 
 import { useFlagWhereConnected } from "../features/flags/useFlag";
-import { MailApp } from "../features/console/agentMail/MailApp";
-import { useMailScrolls } from "../features/console/agentMail/data/useMailScrolls";
-import type { ClosedAsks } from "../features/console/agentMail/data/closed";
-import type { ChatThreads, HeldAsks, Listed } from "../features/console/agentMail/data/held";
-import type { AskRow, ChatRow, ClosedRow, MailView, ThreadRow } from "../features/console/agentMail/data/types";
-import { orderChats } from "../features/console/agentMail/data/words";
-import { fakeMail, type FakeMail } from "../features/console/agentMail/fake/api";
-import { fakePorts } from "../features/console/agentMail/fake/ports";
-import { ME, chatOf } from "../features/console/agentMail/fake/people";
+import { MailApp } from "../features/console/mail/app/MailApp";
+import { useMailScrolls } from "../features/console/mail/app/data/useMailScrolls";
+import type { ClosedAsks } from "../features/console/mail/app/data/closed";
+import type { ChatThreads, HeldAsks, Listed } from "../features/console/mail/app/data/held";
+import type { AskRow, ChatRow, ClosedRow, MailView, ThreadRow } from "../features/console/mail/app/data/types";
+import { orderChats } from "../features/console/mail/app/data/words";
+import { fakeMail, type FakeMail } from "../features/console/mail/app/fake/api";
+import { fakePorts } from "../features/console/mail/app/fake/ports";
+import { ME, chatOf } from "../features/console/mail/app/fake/people";
 import { PhoneShellProvider, type PhoneShellApi } from "../features/console/phoneShell/PhoneShellContext";
 import { forgetPageReturn, pageReturnFor } from "../features/console/pageReturnMemory";
 import { ThemeProvider } from "../features/design/theme";

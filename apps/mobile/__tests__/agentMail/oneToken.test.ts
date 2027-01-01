@@ -34,12 +34,12 @@ jest.mock("../../features/console/placeholderData", () => ({ MCP_ENDPOINT: "http
 jest.mock("../../features/console/ConsoleDataContext", () => ({ useOptionalConsoleData: () => ({ contexts: mockContexts, endpoint: mockMcp, files: { canEdit: true }, members: { members: [] } }) }));
 jest.mock("../../features/console/layout/slots", () => ({ texChatTarget: () => ({ workspaceId: "w-own", endpoint: mockMcp }) }));
 jest.mock("../../features/tex/chat/TexChatTab", () => ({ TexChatTab: () => null }));
-jest.mock("../../features/console/agentMail/live/LivePage", () => ({ LivePage: () => null }));
-jest.mock("../../features/console/agentMail/live/useLiveBot", () => ({ useLiveBot: () => null }));
+jest.mock("../../features/console/mail/app/live/LivePage", () => ({ LivePage: () => null }));
+jest.mock("../../features/console/mail/app/live/useLiveBot", () => ({ useLiveBot: () => null }));
 
 import { useApprovals, type ApprovalsView } from "../../features/approvals/useApprovals";
-import { useLivePorts } from "../../features/console/agentMail/live/useLivePorts";
-import type { MailPorts } from "../../features/console/agentMail/ports";
+import { useLivePorts } from "../../features/console/mail/app/live/useLivePorts";
+import type { MailPorts } from "../../features/console/mail/app/ports";
 import { useAgentActivity } from "../../features/console/agents/useAgentActivity";
 
 class Socket {

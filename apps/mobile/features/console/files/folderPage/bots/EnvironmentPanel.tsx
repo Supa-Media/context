@@ -18,7 +18,7 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { pointerType, space } from "../../../../design/tokens";
 import { fonts } from "../../../../design/tokens/typography";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMailIO } from "../../../mailPage/useMailIO";
+import { useMailIO } from "../../../appDoors/mail/noteIO";
 import { EMPTY_FORM, FIELD_ORDER, NETWORKS, NETWORK_HELP, NETWORK_LABEL, checkForm, formOf, nameOf, noteOf, titleOf, type EnvironmentForm, type EnvironmentSummary, type FormErrors, type FormField, type Network } from "./environments";
 import { EnvironmentSecrets } from "./EnvironmentSecrets";
 import { EnvironmentAccounts } from "./EnvironmentAccounts";

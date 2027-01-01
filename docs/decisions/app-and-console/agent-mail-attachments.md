@@ -6,7 +6,7 @@ to dictate.
 ## A message stays one piece of Markdown
 
 A reply's quotes and files are chips over the words while it is written, and one Markdown text when it is sent
-(`agentMail/data/compose.ts`): each quote as `> its words` with the note written on it under it, then the message, then
+(`mail/app/data/compose.ts`): each quote as `> its words` with the note written on it under it, then the message, then
 one `![[name|what the person called it]]` line a file. So a bot reads the quote with its note, nothing about mail's
 format or its 4,000 characters changed, and a message from before draws as it did. A list shows a message by its own
 first words, past what it quotes and attaches (`excerptOf`).

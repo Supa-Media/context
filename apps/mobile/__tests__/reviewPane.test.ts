@@ -9,9 +9,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { owedFrom, owedTitle } from "../features/console/mailPage/owedInbox";
-import { aboutWords, actingSeat, isReviewRow, refusedWords, reviewFacts, reviewFrom, reviewState, reviewVote, ruleWords, signerWords, votedWords } from "../features/console/mailPage/reviewPane";
-import { setPositionNames } from "../features/console/mailPage/positionNames";
+import { owedFrom, owedTitle } from "../features/console/mail/page/owedInbox";
+import { aboutWords, actingSeat, isReviewRow, refusedWords, reviewFacts, reviewFrom, reviewState, reviewVote, ruleWords, signerWords, votedWords } from "../features/console/mail/page/reviewPane";
+import { setPositionNames } from "../features/console/mail/page/positionNames";
 import { owedInboxAsk } from "../features/e2e/owedInboxFixture";
 
 const ID = "rv-0123456789abcdef0123456789abcdef";

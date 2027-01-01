@@ -27,12 +27,12 @@ jest.mock("../../features/design/components/PressRow", () => {
   return { ...real, PressRow: (props: { testID?: string }) => (drawn.push(props.testID ?? ""), real.PressRow(props)) };
 });
 
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import { FIRST_ROWS } from "../../features/console/agentMail/data/useRows";
-import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { manyThreads } from "../../features/console/agentMail/fake/mail";
-import { fakePorts } from "../../features/console/agentMail/fake/ports";
-import { ME } from "../../features/console/agentMail/fake/people";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import { FIRST_ROWS } from "../../features/console/mail/app/data/useRows";
+import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
+import { manyThreads } from "../../features/console/mail/app/fake/mail";
+import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { ME } from "../../features/console/mail/app/fake/people";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

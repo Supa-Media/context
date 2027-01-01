@@ -37,7 +37,7 @@ import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import { resetRefreshes } from "../features/console/files/folderPage/bots/refreshBot";
 import { endedLine, helpersOf, liveLine, statusWords } from "../features/console/files/folderPage/bots/botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../features/console/faces/helperName";
-import { nameOf } from "../features/console/mailPage/model";
+import { nameOf } from "../features/console/mail/page/model";
 import { all, entry, host, mount, one, press, strip, unmountAll, windowOf } from "./projectPage/fixtures";
 
 const NOW = Date.parse("2026-11-27T19:20:00Z");

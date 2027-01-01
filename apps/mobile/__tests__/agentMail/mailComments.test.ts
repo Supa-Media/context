@@ -1,4 +1,4 @@
-import { openRequest } from "../../features/console/agentMail/data/address";
+import { openRequest } from "../../features/console/mail/app/data/address";
 import { expect, jest, test } from "@jest/globals";
 import { useNoteComments } from "../../features/console/files/comments/useNoteComments";
 import type { ConsoleData, ConsoleContext } from "../../features/console/types";

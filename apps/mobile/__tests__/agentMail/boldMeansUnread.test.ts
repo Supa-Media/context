@@ -19,9 +19,9 @@ import { createRoot, type Root } from "react-dom/client";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import type { ChatRow } from "../../features/console/agentMail/data/types";
-import { PEOPLE } from "../../features/console/agentMail/fake/people";
-import { ChatLine } from "../../features/console/agentMail/parts/MailList";
+import type { ChatRow } from "../../features/console/mail/app/data/types";
+import { PEOPLE } from "../../features/console/mail/app/fake/people";
+import { ChatLine } from "../../features/console/mail/app/parts/MailList";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

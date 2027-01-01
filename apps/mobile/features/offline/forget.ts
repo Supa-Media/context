@@ -25,7 +25,7 @@ import { forgetDownloadChoices } from "./downloadChoice";
 import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
 import { forgetNoteLedes } from "../console/home/noteLedes";
-import { forgetOrgDrafts } from "../console/orgApp/draft";
+import { forgetOrgDrafts } from "../console/appDoors/organization/draft";
 import { forgetAreaReadings } from "../console/files/folderPage/areasHere";
 import { forgetTexPages } from "../tex/page/texPageMemory";
 import { forgetPageReturn, forgetPageReturnExcept, forgetPageReturnOf } from "../console/pageReturnMemory";
