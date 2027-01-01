@@ -5,6 +5,17 @@ export function browserSpeechSupported(): boolean {
     typeof OfflineAudioContext.prototype.decodeAudioData === "function";
 }
 
+/**
+ * What somebody said, without Whisper's labels for what it heard instead: `[BLANK_AUDIO]`, `(sad music)`.
+ *
+ * Nobody speaks a square bracket, so those always go. Round ones go only when nothing but labels is there: inside a
+ * sentence they may be the person's own words, and a label left in costs less than words taken out.
+ */
+export function spokenWords(text: string): string {
+  const said = text.replace(/\[[^[\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+  return /[\p{L}\p{N}]/u.test(said.replace(/\([^()]*\)/g, "")) ? said : "";
+}
+
 let worker: Worker | undefined;
 let idle: ReturnType<typeof setTimeout> | undefined;
 let queued = 0;
@@ -43,7 +54,7 @@ export function warmBrowserSpeech(): void {
 
 export function previewSpeech(samples: Float32Array, signal: AbortSignal) {
   // Never place speculative work ahead of a waiting final or recovery job.
-  return queued ? Promise.resolve("") : whisper(samples, signal);
+  return queued ? Promise.resolve("") : whisper(samples, signal).then(spokenWords);
 }
 
 async function decode(audioBase64: string) {
@@ -63,11 +74,13 @@ export async function recognizeDraft(audioBase64: string, signal: AbortSignal) {
   if (!samples.some(sample => Math.abs(sample) > 0.0001)) return "";
   const text = (await whisper(samples, signal)).trim();
   if (!text) throw Error("No local transcript");
-  return text;
+  return spokenWords(text);
 }
 
+/** `""` is a clip with no words in it. `null` is no answer, and the clip is tried another way. */
 export async function recognizeAudio(audioBase64: string): Promise<string | null> {
   const samples = await decode(audioBase64);
   if (!samples.some(sample => Math.abs(sample) > 0.0001)) return "";
-  return (await whisper(samples)).trim() || null;
+  const text = (await whisper(samples)).trim();
+  return text ? spokenWords(text) : null;
 }

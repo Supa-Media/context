@@ -8,6 +8,8 @@ An installed browser language pack is tried first with local processing required
 
 The worker runs multilingual Whisper Tiny with a full-precision encoder and quantized decoder. The WebGPU encoder uses the CPU decoder. A GPU error retries with WebAssembly. The quantized GPU encoder returned unrelated words in the Chrome smoke test, so keep the full precision encoder. Inference is serial to bound memory. Input stays in the browser during model loading.
 
+Whisper also writes labels for sounds, such as `[BLANK_AUDIO]` and `(sad music)`. `spokenWords` leaves them out of the transcript, dictation and the live preview. Square brackets always go; round ones go only when a clip holds nothing else, because inside a sentence they may be the person's words. A clip of only labels counts as one with no words, so it isn't sent to the cloud.
+
 A failed local attempt may use cloud transcription only with permission at recording start and at dispatch. The meeting is marked cloud before any upload. A local-only chunk remains local across reloads and changing consent. A cloud refusal clears cloud-eligible backlog. Sign-out clears both. Unsupported browsers still follow the existing cloud permission flow.
 
 ## Storage and release

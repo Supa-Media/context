@@ -288,7 +288,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "packages/recordings/blob.ts": "d0493fdceb960a76ad78fec3322c1af9fa67fd5f2abf5ba62a1963c76fa1da88",
   "packages/recordings/browser.ts": "bac528ccf51188c3ff7843ab75b2b0d43a399b64783b60666797dc0e1d5a99ea",
   "packages/recordings/browserHost.ts": "ce22c39180b4901fdd7419aea6d96eb6d127e8c20cfd088d07317c66970191d8",
-  "packages/recordings/browserSpeech.ts": "18987083b9b3125e35e3eac6f92534ed99a11faa6ee8bccfcfc85e89d749a53c",
+  "packages/recordings/browserSpeech.ts": "05fbf77fd526af82d25234e86c7b30f4757b210e4b0c1c85ce124ae20d5c3699",
   "packages/recordings/browserSpool.ts": "9933820897ef32b6811214a566b0472a11c18358d7e875659724ee692a50a779",
   "packages/recordings/browserStorage.ts": "10df510f11602acfecc21d61ce24281eb5a2f2d6a2041f8edf7f0d6fece50c50",
   "packages/recordings/capabilities.ts": "4abe8e57ffce74d4141752daf0d2cada3dfbbb36799f02e3fb190c096414b0a9",
