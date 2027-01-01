@@ -183,6 +183,7 @@ function lookUp(rows, fields, by, members = null, access = null) {
   };
   return {
     accessVersion: judge.accessVersion,
+    ...(sealsChats === null ? {} : { sealsChats }),
     rows: asked.map((value) => {
       // Several live rows for one note id: no single one is its path, so none is named (the control plane answers, as
       // it does for an id held twice). Says nothing else, and not whether any of them is one the reader may see.

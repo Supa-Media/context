@@ -72,9 +72,6 @@ async function deliver(bucket: ReturnType<typeof bytesBucket>, siblings: { manag
   };
   const ids = controlPlaneStub();
   const controlPlane = {
-    noteIdLookup: ids.noteIdLookup,
-    noteIdAdopt: ids.noteIdAdopt,
-    noteIdWrote: ids.noteIdWrote,
     async resolveIngestion() {
       return {
         ticket: "ticket-1",
@@ -102,6 +99,7 @@ async function deliver(bucket: ReturnType<typeof bytesBucket>, siblings: { manag
   };
   await handleEmail(message, { ...ENV, TEST_BUCKET: bucket } as unknown as Env, {
     controlPlane: controlPlane as never,
+    notes: () => ids.notes,
     now: () => new Date("2026-08-26T09:00:00.000Z"),
     nonce: () => "0123456789abcdef",
   });

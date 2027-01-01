@@ -115,6 +115,7 @@ import type { AttachmentPolicy } from "./note";
 import { storeForBinding } from "../../../apps/mcp/src/store/factory.js";
 import { workspaceClient } from "../../../apps/mcp/src/workspaceStore/api.js";
 import { NoteCapReached } from "../../../apps/mcp/src/store/noteCap.js";
+import { objectIdHooks } from "../../../apps/mcp/src/store/objectIdHooks.js";
 import { managedEncryptionFor } from "../../../apps/mcp/src/store/managedEncryption.js";
 import { AUDIT_PREFIX } from "../../../packages/shared/src/storageLayout.cjs";
 import { compressAndLog } from "../../../apps/mcp/src/notes/pictureCompression.js";
@@ -269,7 +270,7 @@ function storeFor(
     encryptionKey: unknown;
   },
   env: Env,
-  idLayout: IdLayoutHooks,
+  questions: typeof noteQuestions,
 ): ContextStore | null {
   const { binding, noteCap } = opened;
   // The cap counts the Convex tree, never the bucket (`store/noteCap.js`); the
@@ -289,10 +290,12 @@ function storeFor(
     // The id layer is handed to the factory, not wrapped around its result: the
     // factory places it inside the note cap, which must count a note once, at
     // its path, and never the id key the layer writes underneath it.
-    // Note texts to the workspace's object where they live there (`store/workspaceRouting.js`), by the home the
-    // control plane put on the binding; without the binding (`WORKSPACE_STORE`) a workspace at home in its object is
-    // refused rather than written to the bucket alone.
-    if (binding.notesHome === "object" && !env.WORKSPACE_STORE) return null;
+    // The note's text and its row go to the workspace's object, which holds its only list of notes; without the binding
+    // to reach it (`WORKSPACE_STORE`) the message is refused.
+    const asked = typeof binding.workspaceId === "string" && binding.workspaceId !== "" ? questions(env, binding.workspaceId) : null;
+    if (asked === null) return null;
+    // A capture is never kept in Tex's store, a group chat's mail included, and an access change in flight never bounces it.
+    const idLayout = objectIdHooks(asked, { placesTexNotes: false, acceptsBehind: true });
     return storeForBinding(binding, env, {
       noteCap,
       noteCount,
@@ -305,27 +308,17 @@ function storeFor(
   }
 }
 
-/**
- * The id layer's hooks for one capture (`apps/mcp/src/store/idLayout.js`),
- * bound to its ticket. Mail creates and rewrites its own notes; it
- * never retires one, so `removed` refuses. The ticket is the only credential,
- * and it names the workspace and the inbox the control plane will accept.
- */
-interface IdLayoutHooks {
-  lookup: (paths: string[]) => Promise<unknown>;
-  wrote: (record: { path: string; key: string; etag: string; keyed?: boolean; size?: number; at?: number }) => Promise<unknown>;
-  adopt: (note: { path: string; noteId: string; key: string; etag: string; size?: number; at: number }) => Promise<unknown>;
-  removed: () => Promise<never>;
-}
+/** The workspace object's questions a capture asks: where its note is, and its row (`apps/mcp/src/store/objectIdHooks.js`). */
+export type NoteQuestions = Parameters<typeof objectIdHooks>[0];
 
-function mailIdLayout(controlPlane: IngestControlPlane, ticket: string): IdLayoutHooks {
+function noteQuestions(env: Env, workspaceId: string): NoteQuestions | null {
+  const client = env.WORKSPACE_STORE ? workspaceClient(env, workspaceId) : null;
+  if (client === null) return null;
   return {
-    lookup: (paths) => controlPlane.noteIdLookup(ticket, paths),
-    wrote: (record) => controlPlane.noteIdWrote(ticket, record),
-    adopt: (note) => controlPlane.noteIdAdopt(ticket, note),
-    removed: async () => {
-      throw new Error("removing a note is not supported for mail");
-    },
+    indexKeys: (fields) => client.rows.indexKeys(fields),
+    jobs: () => client.factRows({ ask: "jobs" }),
+    wrote: (record) => client.write.wrote(record),
+    adopt: (note) => client.write.adopt(note),
   };
 }
 
@@ -399,6 +392,8 @@ function attachmentPolicyOf(value: string): AttachmentPolicy {
 export interface HandlerOptions {
   /** Injected in tests so the suite cannot reach the network by accident. */
   controlPlane?: IngestControlPlane;
+  /** The same, for the workspace's object. */
+  notes?: (env: Env, workspaceId: string) => NoteQuestions | null;
   now?: () => Date;
   nonce?: () => string;
 }
@@ -580,10 +575,8 @@ export async function handleEmail(
   }
   if (opened === null) return refuse("storage_unavailable", username);
   // Every workspace's notes live at `notes/<noteId>.md`: the id layer writes a
-  // new note at its id key and asks the control plane for its row, under this
-  // capture's ticket (`mailIdLayout`). A workspace the control plane says is
-  // not keyed is refused by the layer, never written at a path.
-  const store = storeFor(opened, env, mailIdLayout(controlPlane, resolution.ticket));
+  // new note at its id key and the workspace's own object makes its row.
+  const store = storeFor(opened, env, options.notes ?? noteQuestions);
   if (!store) return refuse("storage_unavailable", username);
 
   try {

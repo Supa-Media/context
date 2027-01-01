@@ -14,7 +14,7 @@
 import { gatewayTexStore } from "./texStore/wire.js";
 import { authorityPreviewEnv } from "./approvals/authorityPreviewEnv.js";
 import { HOMES, workspaceClient } from "./workspaceStore/api.js";
-import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
+import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey, objectSecondAsk } from "./store/objectLookup.js";
 import { searchStoreClient } from "./searchStoreClient.js";
 import { searchRollbackOn, searchServeOn } from "./searchSplitFlags.js";
 import { objectFirstMail } from "./store/objectMail.js";
@@ -27,7 +27,7 @@ import { readEncryptionKey, readRotation } from "./store/keyDescriptors.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { treeNoteCount } from "./tree/names.js";
 import { ControlPlaneError } from "./controlPlane.js";
-import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope } from "./session.js";
+import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from "./session.js";
 import { withPrivacyAuthority } from "./store/privacyAuthority.js";
 import { objectFirstAddGrantees, objectFirstSetAccess } from "./store/objectAccess.js";
 import { attachSearchIndexes } from "./search/storeIndexes.js";
@@ -346,8 +346,9 @@ async function openSessionStore(session, env, controlPlane) {
     // only for a caller the control plane would let move (`tools/moves/objectMove.js`).
     canWrite: hasScope(session, SCOPE_WRITE),
     // Whether the object may record this session's saves as the control plane would (`store/objectLookup.js`): a grant
-    // that may write, with a role its record takes (`memberWritableWorkspace`). A guest's saves hang on it.
-    recordsWrites: hasScope(session, SCOPE_WRITE) && ["owner", "editor", "member"].includes(session.role),
+    // that may write, as it was granted, with a role its record takes (`memberWritableWorkspace`): a member writes form
+    // answers. A guest's saves hang on it. Which notes each may write is the gateway's own gate.
+    recordsWrites: participatesInForms(session) && ["owner", "editor", "member"].includes(session.role),
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
   // Search split (SUPA-461 PR 3): route grep, word and meaning to this workspace's SearchStore when the flag covers
@@ -361,7 +362,9 @@ async function openSessionStore(session, env, controlPlane) {
   objectReading.split = searchSplit;
   objectReading.rollback = searchRollback;
   objectReading.routing = searchRoute;
-  const hooks = controlHooks === null ? null : objectFirstHooks(controlHooks, objectReading);
+  // What the object's own view of this reader doesn't settle is asked of the object again, never of the control plane,
+  // whose copy of the tree stopped (`store/objectIdHooks.js`).
+  const hooks = controlHooks === null ? null : objectFirstHooks(objectSecondAsk(objectReading) ?? controlHooks, objectReading);
   // A keyed workspace's path objects are frozen copies (`notes-by-id.md`): a store
   // without the id layer would serve them as the note. Refused, never served paths.
   if (opened.keyed === true && hooks === null) throw new StorageUnavailable("keyed workspace needs the id layer");

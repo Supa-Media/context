@@ -125,7 +125,8 @@ jobs:
 
       - name: Install
         if: steps.scope.outputs.affected == 'true'
-        run: pnpm install --filter @context/email-worker... --frozen-lockfile
+        # The gateway too: `keyedMail.test.ts` files mail into the workspace object's own code, which needs `yjs`.
+        run: pnpm install --filter @context/email-worker... --filter @context/mcp... --frozen-lockfile
 
       - name: Typecheck
         if: steps.scope.outputs.affected == 'true'

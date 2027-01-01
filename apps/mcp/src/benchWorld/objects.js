@@ -188,15 +188,19 @@ export async function currentNotes(bench, workspaceId) {
 /** `{path: sha}` of a workspace now: what `world.changes` is later asked against. */
 export const snapshotOf = (current) => Object.fromEntries(Object.entries(current).map(([path, note]) => [path, note.sha]));
 
+/** The workspace's own log, which the gateway keeps behind every save: no change of anybody's. */
+const OWN_LOG = "activity.md";
+
 /** What changed in one workspace since `since` (`{path: sha}`): added and changed notes with their text, removed paths. */
 export function changesSince(since, current) {
   const added = [];
   const changed = [];
   for (const [path, note] of Object.entries(current)) {
+    if (path === OWN_LOG) continue;
     if (!(path in since)) added.push({ path, text: note.text });
     else if (since[path] !== note.sha) changed.push({ path, text: note.text });
   }
-  const removed = Object.keys(since).filter((path) => !(path in current));
+  const removed = Object.keys(since).filter((path) => path !== OWN_LOG && !(path in current));
   return { added, changed, removed };
 }
 
