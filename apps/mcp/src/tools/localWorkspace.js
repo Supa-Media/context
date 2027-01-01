@@ -601,8 +601,16 @@ export function computerEnd(hosted) {
       return { node: held.node, text: held.markdown, etag: etagOf(held.node), tier: reachOf(held.node) };
     }),
     taken: step(async (path) => await mac.find(path) !== null),
-    /** Private, as every note made on a computer is. */
-    create: step(async (path, text) => {
+    /**
+     * Private when its own owner makes it there. What anybody else makes is as open as the folder it goes in
+     * (`engine/src/people.rs` `Create`), and only the computer knows who that is, so a private note doesn't go that way.
+     * Only an answer to somebody else says `editable`, and nobody else makes anything at the top.
+     */
+    create: step(async (path, text, tier) => {
+      const top = path.includes("/") ? await mac.find(path.split("/", 1)[0]) : null;
+      if (tier !== "team" && top?.editable !== undefined) {
+        refuse(`the note is private, and what you make in ${name} is open to everybody its folder is open to. Ask the person whose computer it is to move it`);
+      }
       const node = await mac.create(await mac.folder(parentOf(path)), nameOf(path), "note", text);
       return { path, etag: etagOf(node), tier: reachOf(node) };
     }),

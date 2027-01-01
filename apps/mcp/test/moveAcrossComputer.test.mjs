@@ -181,3 +181,26 @@ test("a cloud note with editing history moves; one saved during the move keeps i
   assert.equal(said.error, false, said.text);
   assert.match((await w.at("work/plan two.md")).text, /thirty litres/);
 });
+
+test("a dry run inside one cloud workspace moves nothing, whichever way it is named", { skip }, async () => {
+  const w = await world();
+  const said = await w.call({ source: "open/plan.md", destination: "open/other.md", source_context: "@cloud", destination_context: "@cloud", dry_run: true });
+  assert.match(said.text, /preflight|dry run/, said.text);
+  assert.notEqual(liveAt(w.door, "open/plan.md"), null);
+  assert.equal(liveAt(w.door, "open/other.md"), null);
+});
+
+test("a private note is not put in a folder on somebody else's computer, where the folder's people would read it", { skip }, async () => {
+  const w = await world();
+  await w.save("shared/first.md", "first");
+  const folder = [...(await (await w.app({ op: "list" })).json()).result].find((row) => row.name === "shared");
+  await w.app({ op: "share", id: folder.id, kind: "folder", base: "team", people: [], expected: 0 });
+  w.people.editor.push({ workspaceId: "pAlice", slug: "cloud", role: "owner", kind: "shared", grantedNames: [] });
+  await w.tool("write_note", { context: "@cloud", path: "mine/secret.md", content: "secret" });
+  const secret = { source: "mine/secret.md", source_context: "@cloud", destination: "shared/secret.md", destination_context: "@studio" };
+  const said = await w.call(secret, "editor");
+  assert.match(said.text, /^not moved: the note is private, and what you make in @studio is open to everybody/);
+  assert.equal((await w.at("shared/secret.md")).text, "not found");
+  assert.notEqual(liveAt(w.door, "mine/secret.md"), null);
+  assert.match((await w.call(secret)).text, /^moved:[^\n]*\nvisibility: private/, "its own owner's is private there");
+});

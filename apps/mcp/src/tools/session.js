@@ -695,7 +695,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       // One context on both sides: a relocation, never refused by the cap.
       const result = await answeringNoteCap(() =>
         asRelocation(sourceTarget.store, () =>
-          (callTool)(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
+          crossArgs.dry_run === true
+            ? callTool("move_notes", { moves: [{ source: crossArgs.source, destination: crossArgs.destination }], dry_run: true }, sourceTarget.store, sourceTarget.session.scope)
+            : callTool(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
         )
       );
       reportToolUsage(store, params?.name, sourceTarget.session.workspaceId, routed.events);

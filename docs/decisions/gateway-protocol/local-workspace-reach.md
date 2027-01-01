@@ -171,7 +171,8 @@ An AI app's `move_note` with `source_context` or `destination_context` goes betw
 computers (`tools/moves/acrossComputer.js`; before, it was refused). The control plane's engine, which moves a note
 between two cloud workspaces, can't reach a computer, so the gateway carries the note, by that engine's rules: only the
 source's owner, on a connection that reads private notes, takes one out; the copy is a new note, never open to more
-people than the original (a rule naming a group counts as private, and everything made on a computer is private);
+people than the original (a rule naming a group counts as private). What the owner makes on their own computer is private; what anybody else makes
+there is as open as its folder, so a private note of theirs is refused there;
 pictures and a form's answers stay behind, and the answer says so; links are not rewritten.
 
 The copy is made first, over no existing name. The original then goes to its own workspace's trash, only at the version
