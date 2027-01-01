@@ -634,18 +634,3 @@ export function applyLog(session, events) {
   for (const event of events ?? []) next = applyEvent(next, event);
   return next;
 }
-
-/**
- * Audio actually captured. Includes the span still open when a meeting is
- * asked about mid-recording, which is why `now` is a parameter.
- *
- * @param {MeetingSession} session
- * @param {string|number} [now]
- * @returns {number}
- */
-export function recordedMsAt(session, now) {
-  if (!session.recordingSince) return session.recordedMs;
-  const at = now === undefined ? Date.now() : Date.parse(String(now));
-  const span = at - Date.parse(session.recordingSince);
-  return session.recordedMs + (Number.isFinite(span) && span > 0 ? span : 0);
-}

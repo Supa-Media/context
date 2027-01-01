@@ -1,7 +1,7 @@
 /**
  * Built-in folders by job, and folders put in order: the console's half of
  * "built-in folders found by job" (the control plane's half is
- * `apps/convex/functions/lib/nodes/folderJobs.ts` and `functions/folderOrder.ts`).
+ * `apps/mcp/src/workspaceStore/jobsAnswer.js` and `functions/folderOrder.ts`).
  *
  * Part of `useFileBrowser`, and the last before the value is assembled,
  * because it reads the listings every earlier part has settled. Two things:

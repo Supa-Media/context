@@ -3,8 +3,8 @@
  */
 
 /**
- * Context's part of what Meetings puts over every page (`features/meetings/host/`): it is up, in the same place, and leads
- * to the same page, whenever today's is (SUPA-543). A recording nothing on the screen speaks of must not happen.
+ * Context's part of what Meetings puts over every page (`features/meetings/host/`): when it is up, and where
+ * it leads (SUPA-543). A recording nothing on the screen speaks of must not happen.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
@@ -21,21 +21,18 @@ jest.mock("expo-router", () => ({
 }));
 
 import { act, createElement as h, Fragment, type ReactElement } from "react";
-import { ConsoleLiveMeeting as OldBar } from "../../../features/console/ConsoleLiveMeeting";
 import * as bundled from "../../../features/console/plugins/bundledEverywhere";
 import * as plain from "../../../features/console/plugins/noEverywhere";
 import { useCarriesMeeting } from "../../../features/meetings/carried";
 import { useOffersPillRoom, type PillRoom } from "../../../features/meetings/components/pillRoom";
-import { FloatingRecordingPill as OldPill } from "../../../features/meetings/components/RecordingPill";
-import { StrandedBar as OldNotice } from "../../../features/meetings/components/StrandedBar";
+import { noteHref } from "../../../features/console/nav";
 import { meetings } from "../../../features/meetings/controller";
+import { meetingInConsoleHref } from "../../../features/meetings/route";
 import { NextUp } from "../../../features/meetings/host/NextUp";
 import { ConsoleLiveMeeting, FloatingRecordingPill } from "../../../features/meetings/host/RecordingPill";
 import { StrandedBar } from "../../../features/meetings/host/StrandedBar";
 import { useShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { close, draw } from "./draw";
-import { lines } from "./lines";
-import { said as spoken, saidNow } from "./redrawn";
 import { device, ID, NOTE, NOW, over, planned, record } from "./madeUp";
 import { SCREENS } from "./states";
 
@@ -65,9 +62,9 @@ async function read(part: ReactElement, on: ReturnType<typeof device>, around: A
   mockQuery = around.settings ? { settings: "home" } : {};
   mockWent.length = 0;
   const { box } = await draw({ ...SCREENS[0]!, draw: () => h(Fragment, null, h(Rest, around), part) }, { name: "", device: on, says: [] }, around.wide ? "computer" : "phone");
-  const [page, words] = [lines([box]), spoken([box])];
+  const words = box.textContent;
   for (const id of press) act(() => box.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
-  return { page, spoken: words, up: box.textContent !== "", went: [...mockWent] };
+  return { words, up: words !== "", went: [...mockWent] };
 }
 
 beforeEach(() => void jest.useFakeTimers({ now: NOW }));
@@ -76,46 +73,45 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test.each<[string, boolean, Around, ReturnType<typeof device>?]>([
-  ["over any page", true, {}],
-  ["on a computer", true, { wide: true }],
-  ["over a note, whose bar has keys at both ends", true, { room: "time" }],
-  ["beside Search", true, { room: "beside" }],
-  ["on the meeting's own page", false, { shown: true }],
-  ["where the console has it in its title bar", false, { carried: true, wide: true }],
-  ["in Settings, over either of those", true, { settings: true, carried: true, shown: true, wide: true }],
-  ["at the meeting's address on a phone", false, { path: `/meetings/${ID}` }],
-  ["in Settings, at that address", true, { path: `/meetings/${ID}`, settings: true }],
-  ["over the note it carries on", true, { wide: true }, device([carriedOn])],
-  ["for a meeting with nowhere to go yet", true, {}, device([{ ...carriedOn, destination: null }])],
-  ["with nothing recording", false, {}, device([over("finalizing")])],
-])("the pill is as today's %s", async (_name, up, around, on = device([running])) => {
-  const before = await read(h(OldPill), on, around, ["recording-pill"]);
-  expect(await read(h(FloatingRecordingPill), on, around, ["recording-pill"])).toEqual(before);
-  expect(before.up).toBe(up);
-  expect(before.went).toHaveLength(up ? 1 : 0);
+const OWN_PAGE = `/meetings/${ID}`;
+test.each<[string, string | null, Around, ReturnType<typeof device>?]>([
+  ["over any page", OWN_PAGE, {}],
+  ["on a computer", meetingInConsoleHref(ID), { wide: true }],
+  ["over a note, whose bar has keys at both ends", OWN_PAGE, { room: "time" }],
+  ["beside Search", OWN_PAGE, { room: "beside" }],
+  ["on the meeting's own page", null, { shown: true }],
+  ["where the console has it in its title bar", null, { carried: true, wide: true }],
+  ["in Settings, over either of those", meetingInConsoleHref(ID), { settings: true, carried: true, shown: true, wide: true }],
+  ["at the meeting's address on a phone", null, { path: OWN_PAGE }],
+  ["in Settings, at that address", OWN_PAGE, { path: OWN_PAGE, settings: true }],
+  ["over the note it carries on", noteHref("harbor", NOTE), { wide: true }, device([carriedOn])],
+  ["for a meeting with nowhere to go yet", OWN_PAGE, {}, device([{ ...carriedOn, destination: null }])],
+  ["with nothing recording", null, {}, device([over("finalizing")])],
+])("the pill %s", async (_name, leads, around, on = device([running])) => {
+  const { up, went, words } = await read(h(FloatingRecordingPill), on, around, ["recording-pill"]);
+  expect([up, went]).toEqual(leads === null ? [false, []] : [true, [`push ${leads}`]]);
+  if (up) expect(words!.includes("Recording")).toBe(around.room === undefined);
 });
 
 test("a narrow phone's pill says the time alone, and a visitor's opens over the homepage", async () => {
   const shown: string[] = [];
   const onOpen = (id: string) => void shown.push(id);
-  for (const pill of [OldPill, FloatingRecordingPill]) {
-    const { box } = await draw({ ...SCREENS[0]!, draw: () => h(pill, { onOpen }) }, { name: "", device: device([running]), says: [], press: ["recording-pill"] }, "phone");
+  {
+    const { box } = await draw({ ...SCREENS[0]!, draw: () => h(FloatingRecordingPill, { onOpen }) }, { name: "", device: device([running]), says: [], press: ["recording-pill"] }, "phone");
     Object.defineProperty(document.documentElement, "clientWidth", { value: 360, configurable: true });
     act(() => void window.dispatchEvent(new Event("resize")));
     expect(box.textContent).toBe("18:00");
   }
-  expect(shown).toEqual([ID, ID]);
+  expect(shown).toEqual([ID]);
 });
 
-test("the title bar's pill is as today's, and goes on the meeting's own page", async () => {
+test("the title bar's pill opens the meeting, and goes on the meeting's own page", async () => {
   const opened = jest.fn();
   for (const shown of [undefined, true] as const) {
-    const before = await read(h(OldBar, { onOpen: () => opened() }), device([running]), { shown, wide: true }, ["console-live-meeting"]);
-    expect(await read(h(ConsoleLiveMeeting, { onOpen: () => opened() }), device([running]), { shown, wide: true }, ["console-live-meeting"])).toEqual(before);
-    expect(before.up).toBe(shown === undefined);
+    const { up } = await read(h(ConsoleLiveMeeting, { onOpen: () => opened() }), device([running]), { shown, wide: true }, ["console-live-meeting"]);
+    expect(up).toBe(shown === undefined);
   }
-  expect(opened).toHaveBeenCalledTimes(2);
+  expect(opened).toHaveBeenCalledTimes(1);
 });
 
 test.each<[string, boolean, Around, ReturnType<typeof device>]>([
@@ -124,13 +120,9 @@ test.each<[string, boolean, Around, ReturnType<typeof device>]>([
   ["over the first one's own page", false, { path: `/meetings/${ID}` }, device([over("failed"), over("failed", { id: OTHER })])],
   ["while another records", false, {}, device([over("failed"), record({ state: "recording", id: OTHER })])],
   ["with nothing to say", false, {}, device([over("finalizing")])],
-])("the notice is as today's %s", async (_name, up, around, on) => {
-  // Its look was changed on purpose (`redrawn.ts`).
-  const { page: _old, ...before } = await read(h(OldNotice, { bottomInset: 34 }), on, around, ["stranded-bar-open"]);
-  const { page: _new, ...after } = await read(h(StrandedBar, { bottomInset: 34 }), on, around, ["stranded-bar-open"]);
-  expect(after).toEqual({ ...before, spoken: saidNow(before.spoken) });
-  expect(before.up).toBe(up);
-  expect(before.went).toEqual(up ? [`push /meetings/${ID}`] : []);
+])("the notice %s", async (_name, up, around, on) => {
+  const { went, ...is } = await read(h(StrandedBar, { bottomInset: 34 }), on, around, ["stranded-bar-open"]);
+  expect([is.up, went]).toEqual(up ? [true, [`push ${OWN_PAGE}`]] : [false, []]);
 });
 
 test("the next meeting's card reads the calendars, and says when it is up and what was joined", async () => {
@@ -147,5 +139,5 @@ test("the next meeting's card reads the calendars, and says when it is up and wh
 
 test("built without the app, the same names draw nothing", async () => {
   expect(Object.keys(plain).sort()).toEqual(Object.keys(bundled).sort());
-  for (const Part of Object.values(plain)) expect((await read(h(Part, {}), device([running, over("failed")]))).up).toBe(false);
+  for (const Part of Object.values(plain)) if (typeof Part === "function" && Part !== plain.useMeetingOnNote) expect((await read(h(Part as typeof plain.RecordingPill, {}), device([running, over("failed")]))).up).toBe(false);
 });

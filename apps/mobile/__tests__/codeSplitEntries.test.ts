@@ -19,7 +19,7 @@ jest.mock("../features/console/map/live/ui/MapPage", () => ({ MapPage: function 
 jest.mock("../features/console/files/data/DataFolderPage", () => ({ DataFolderPage: function DataFolderPage() {} }));
 jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: function ShareDialog() {} }));
 jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
-jest.mock("../features/meetings/eitherViews", () => ({
+jest.mock("../features/meetings/pages", () => ({
   MeetingsTab: function MeetingsTab() {},
   MeetingPage: function MeetingPage() {},
   MeetingsTable: function MeetingsTable() {},
@@ -61,7 +61,7 @@ import * as ConflictResolverModule from "../features/console/files/ConflictResol
 import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as VaultListEntry from "../features/console/vault/VaultListEntry";
 import * as VaultListModule from "../features/console/vault/VaultList";
-import * as MeetingViews from "../features/meetings/eitherViews";
+import * as MeetingViews from "../features/meetings/pages";
 import * as MeetingViewsEntry from "../features/meetings/MeetingViewsEntry";
 import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
 import * as TexChatTabModule from "../features/tex/chat/TexChatTab";

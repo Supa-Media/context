@@ -216,7 +216,7 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // paths to the token. Its credential read sits in a module-level helper written *after* a non-function export,
       // which the analyzer once dropped. See `unattributed` in `analyze`.
       "functions.fastSearchProvision.releaseIndex",
-      // The meaning index's two, same credential and shape (schedule edges from `meaningSearch.enable` / `.disable`),
+      // The meaning index's two, same credential and shape (schedule edges from `meaningSearch.set`, `.disable` and `fastSearch.releaseForStorage`),
       // and Delete the backup's eraser, which empties the texts rows through it, scheduled only by owner-only `deleteBackup`.
       "functions.meaningProvision.releaseMeaningIndex",
       "functions.messagesExport.eraseBackupPage",

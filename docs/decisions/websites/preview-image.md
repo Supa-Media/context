@@ -55,7 +55,8 @@ favicon: sunday-icon.png
 ```
 
 Both names refer to pictures already stored in this workspace. The favicon
-uses the same checks and limits as pictures embedded on the page. Without
+uses the same checks and limits as pictures embedded on the page, and is
+counted first, so a page full of photos never pushes it out. Without
 a usable favicon, the tab keeps the workspace icon and the Home Screen
 uses the page's own `image` when available. An icon on the homepage applies
 only to that page. Remove and add an existing shortcut again to refresh it.

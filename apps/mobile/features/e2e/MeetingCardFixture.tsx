@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { MeetingsTab } from "../console/aside/MeetingsTab";
-import { BrowserCallAudio } from "../console/settings/panels/MeetingsPanel";
-import { MeetingPage } from "../meetings/page/MeetingPage";
-import { CallAudioPrimer } from "../meetings/components/CallAudioPrimer";
-import { noteCallAudioShare } from "../meetings/capture";
+import { MeetingsTab } from "../meetings/host/MeetingsTab";
+import { MeetingPage } from "../meetings/host/MeetingPage";
 import { publishRecorderSplit } from "../recordings";
 import { meetings } from "../meetings/controller";
 import type { MeetingRecord } from "../meetings/record";
@@ -15,9 +12,7 @@ import { useColors } from "../design/theme";
  *
  * `/e2e-fixture?screen=meeting-card&warn=<state>&at=aside|phone`, where state
  * is `ok` (both sides heard, meters moving), `unshared`, `ended`, `desktop`,
- * `skipped`, `room`, `cannot` (a browser that can never share sound),
- * `primer` (the first-time note) or `settings` (the Settings › Meetings row
- * for a browser that stopped being asked). The controller's snapshot is set
+ * `skipped`, `room` or `cannot` (a browser that can never share sound). The controller's snapshot is set
  * directly: nothing records, nothing syncs. The sentences are copies: nothing
  * outside recording may import its words. `desktop` is not said by the
  * recorder today; it shows how a longer warning fits.
@@ -80,7 +75,6 @@ export function MeetingCardFixture({ warn, at }: { warn?: string; at?: string })
       callAudioWarning: warn === undefined ? WARNINGS.unshared : (WARNINGS[warn] ?? null),
       callAudioNote: NOTES[warn ?? ""] ?? null,
     } as typeof meetings.snapshot);
-    if (warn === "settings") for (let i = 0; i < 2; i += 1) noteCallAudioShare(false);
     setReady(true);
   }, [warn]);
 
@@ -97,22 +91,6 @@ export function MeetingCardFixture({ warn, at }: { warn?: string; at?: string })
   }, [ready, warn]);
 
   if (!ready) return null;
-  if (warn === "primer") {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.surface }} testID="meeting-card-fixture">
-        <CallAudioPrimer onContinue={() => {}} onRoom={() => {}} onClose={() => {}} />
-      </View>
-    );
-  }
-  if (warn === "settings") {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.surface, padding: 40 }}>
-        <View style={{ width: 600 }} testID="meeting-card-fixture">
-          <BrowserCallAudio />
-        </View>
-      </View>
-    );
-  }
   if (at === "phone") return <MeetingPage meetingId="m1" onBack={() => {}} onNote={() => {}} />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: "flex-start" }}>

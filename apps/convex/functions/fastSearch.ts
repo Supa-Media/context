@@ -15,6 +15,7 @@ import { disableMeaningHandler } from "./lib/meaningFns/rows";
 import {
   bindingForWorkspaceHandler,
   forgetIndexHandler,
+  releaseEveryOldIndexHandler,
   releaseForStorageHandler,
 } from "./lib/fastSearchFns/internal";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
@@ -32,15 +33,31 @@ export const status = query({
 /**
  * Both indexes over a bucket go when the bucket is disconnected or changed: each is a copy of its notes. Callers are
  * owner-gated and audit the event themselves.
+ *
+ * `every` is the staff job's (`.github/workflows/old-search-copies.yml`): all of them, in every workspace, counted or
+ * deleted for good. It has to be said, so a call that lost its workspace id deletes nothing.
  */
 export const releaseForStorage = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.object({ releasing: v.boolean() }),
+  // One or the other, checked below: an exported function's args have to be one object (`registeredArgs.test.ts`).
+  args: { workspaceId: v.optional(v.id("workspaces")), every: v.optional(v.union(v.literal("count"), v.literal("delete"))) },
+  returns: v.union(
+    v.object({ releasing: v.boolean() }),
+    v.object({
+      databases: v.number(),
+      meaningIndexes: v.number(),
+      rowsOnly: v.number(),
+      keptForHistory: v.number(),
+      keptNotOurs: v.number(),
+    }),
+  ),
   handler: async (ctx, args) => {
+    const { workspaceId, every } = args;
+    if (every !== undefined && workspaceId === undefined) return await releaseEveryOldIndexHandler(ctx, { remove: every === "delete" });
+    if (workspaceId === undefined || every !== undefined) throw new Error("Name one workspace, or say every.");
     // Search by meaning's comes back by itself once storage is connected again, unless the owner had switched it off
     // (`MeaningOffReason`).
-    await disableMeaningHandler(ctx, { workspaceId: args.workspaceId, reason: "storage" });
-    return await releaseForStorageHandler(ctx, args);
+    await disableMeaningHandler(ctx, { workspaceId, reason: "storage" });
+    return await releaseForStorageHandler(ctx, { workspaceId });
   },
 });
 

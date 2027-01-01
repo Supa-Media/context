@@ -57,7 +57,8 @@ export async function readPublishedImages(
   return images;
 }
 
-/** A page's optional public icon shares the image budget with its embeds.
+/** A page's optional public icon shares the image budget with its embeds, and
+ * is read first: counted last, a page full of photos lost it without a word.
  * HTML pages pass no prose, so their unpublished text never contributes images. */
 export async function pagePictures(
   ctx: ActionCtx,
@@ -65,8 +66,7 @@ export async function pagePictures(
   page: Extract<ResolvedWebsitePage, { kind: "page" }>,
   markdown = "",
 ): Promise<{ images?: Record<string, string> }> {
-  const texts = [markdown];
-  if (page.audience === "public" && page.favicon) texts.push(`![[${page.favicon}]]`);
-  const images = await readPublishedImages(ctx, workspaceId, texts).catch(() => ({}));
+  const icon = page.audience === "public" && page.favicon ? [`![[${page.favicon}]]`] : [];
+  const images = await readPublishedImages(ctx, workspaceId, [...icon, markdown]).catch(() => ({}));
   return Object.keys(images).length ? { images } : {};
 }

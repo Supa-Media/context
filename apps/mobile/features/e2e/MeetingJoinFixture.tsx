@@ -1,17 +1,15 @@
 import { useEffect, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { MeetingsTab } from "../console/aside/MeetingsTab";
+import { MeetingsTab } from "../meetings/host/MeetingsTab";
 import { AsidePanel } from "../console/aside/AsidePanel";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import { Text } from "../design/components/Text";
-import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
+import { MeetingsListScreen } from "../meetings/host/MeetingsListScreen";
 import { meetings } from "../meetings/controller";
 import type { CalendarEvent } from "../meetings/protocol";
 import type { MeetingRecord } from "../meetings/record";
 import { setScheduledMeetings } from "../meetings/scheduled";
 import { useColors } from "../design/theme";
-import { MeetingJoinSettingsView } from "../console/settings/panels/MeetingJoinSettings";
-import type { AskBefore } from "../meetings/joinPreferences";
 
 /**
  * Join and take notes, for screenshots (boards w1 and w2, 2026-10-27; the next-up card, Dec 9 2026).
@@ -19,7 +17,7 @@ import type { AskBefore } from "../meetings/joinPreferences";
  * `/e2e-fixture?screen=meeting-join&at=console|live|phone|panel-new`: `console` draws the
  * Meetings tab's Today list, `live` the
  * running card with its Open Google Meet button, `phone` the meetings list,
- * `settings` the Settings › Meetings card, `panel-new` the Meetings tab with
+ * `panel-new` the Meetings tab with
  * New meeting at its top and a Resume row under it.
  * `at=rail` draws a page with the folded right rail and the next meeting a
  * minute away, so the next-up card points at the calendar icon; `at=rail-now`
@@ -149,7 +147,6 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
   }, [view]);
   if (!ready) return null;
   if (view === "phone") return <MeetingsListScreen />;
-  if (view === "settings") return <SettingsCard />;
   if (view !== undefined && RAIL_VIEWS.includes(view)) return <RailPage />;
   // The plain view fills the window: the meetings page beside the panel, as the app opens them; a phone gets the panel alone.
   const page = view === undefined && width >= 700;
@@ -195,24 +192,6 @@ function RailPage() {
         recording={false}
         onUnfold={() => {}}
         onJoin={() => {}}
-      />
-    </View>
-  );
-}
-
-function SettingsCard() {
-  const colors = useColors();
-  const [off, setOff] = useState<readonly string[]>(["ada.personal.calendar.with.a.long.address@gmail.example"]);
-  const [ask, setAsk] = useState<AskBefore>("1");
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.surface, padding: 16, maxWidth: 640 }} testID="meeting-join-fixture">
-      <MeetingJoinSettingsView
-        calendars={["ada@supa.example", "ada.personal.calendar.with.a.long.address@gmail.example"]}
-        off={off}
-        ask={ask}
-        problem={false}
-        onToggle={(address, on) => setOff(on ? off.filter((entry) => entry !== address) : [...off, address])}
-        onAsk={setAsk}
       />
     </View>
   );

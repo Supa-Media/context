@@ -427,8 +427,7 @@ export const TRAY_COMMANDS: readonly TrayCommand[] = Object.freeze([
  * ## Why the page hands over a write rather than a meeting
  *
  * The four kinds are the meetings protocol's four routes, and the bodies are
- * the ones `createHttpGateway` already composes — because that is the client
- * whose credential the shell actually holds. The page composes; the shell
+ * the ones `createDesktopGateway` composes, for the grant the shell holds. The page composes; the shell
  * queues, addresses and sends. Nothing here is a second protocol: a `write`
  * with `kind: "segments"` is `POST /meetings/sessions/:id/segments` with this
  * body, and the shell's own tray-only recording posts the same four.

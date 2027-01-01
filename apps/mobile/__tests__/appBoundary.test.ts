@@ -72,7 +72,9 @@ test("what an app draws over every page brings none of its pages with it", () =>
   for (const name of reached) for (const next of own.has(name) ? imports(meetingScreens, own.get(name)!) : []) reached.add(next);
   // It is in Context's first load, so a name added here is bytes everybody waits for. `contract` is only types.
   expect([...reached].sort()).toEqual([
-    "../src/contract", "@context/sdk/screens", "NotSavedNotice", "RecordingPill", "SoundMeter", "everywhere", "logic/recordingWords", "react", "react-native", "useMeetingsApp",
+    "../src/contract", "../src/note.js", "../src/protocol.js", "../src/scheduled.js", "../src/summary.js", "@context/sdk/screens", "MeetingSettings",
+    "NextMeetingCard", "NotSavedNotice", "OnNote", "PauseButton", "RecorderBar", "RecordingPill", "RedoSummary", "SoundMeter", "StartMeeting", "everywhere",
+    "logic/recordingWords", "logic/words", "react", "react-native", "useMeetingsApp",
   ]);
 });
 

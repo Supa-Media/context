@@ -270,24 +270,13 @@ export const DRAIN_DEADLINE_MS = 30_000;
 export const DEFAULT_EMPTY_REASON = "Nothing was recorded and no notes were typed.";
 
 /**
- * Shown on a session `recoverInterruptedRecordings` closed at launch.
- *
- * Names the device rather than the meeting: nothing about the conversation
- * failed, this app's own process restarting is what stopped capturing it.
- */
-export const INTERRUPTED_RECORDING_REASON =
-  "This device restarted while recording, so the rest of this meeting was not captured. What was recorded is kept below.";
-
-/**
  * Shown on a session `recoverInterruptedRecordings` closed at launch that had
  * captured nothing at all — no transcript, no typed notes — before the
  * restart.
  *
- * `INTERRUPTED_RECORDING_REASON` says "what was recorded is kept below", which
- * is only true when something was. A session `hasNothingCaptured` gets this
- * sentence instead, for the same reason `end()`'s own `DEFAULT_EMPTY_REASON`
- * exists: the permanent, correct fact is that there is nothing here, not that
- * a retry might still find something.
+ * For the same reason `end()`'s own `DEFAULT_EMPTY_REASON` exists: the
+ * permanent, correct fact is that there is nothing here, not that a retry
+ * might still find something.
  */
 export const INTERRUPTED_EMPTY_REASON =
   "This device restarted before anything was captured, so there is nothing to save from this one.";

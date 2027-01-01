@@ -8,14 +8,15 @@ import { asideFallback, visibleAsideTabs } from "../features/console/aside/tabs"
 import { meetingsOnIn, useMeetingsSwitch } from "../features/console/plugins/meetingsOn";
 import { SettingsPane } from "../features/console/panes/SettingsPane";
 import type { ConsoleData } from "../features/console/types";
-import { MeetingOutcome } from "../features/meetings/page/MeetingOutcome";
+import { meetings } from "../features/meetings/controller";
+import { MeetingPage } from "../features/meetings/host/MeetingPage";
 import { useOwnSwitchAgain } from "../features/meetings/useOwnSwitchAgain";
 import { BrowseScreen } from "../features/console/BrowseScreen";
-import { emptyAck } from "../features/meetings/record";
 import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 import { forgetMeetingsOff, sayMeetingsOff, useMeetingsOff, type SwitchedOff } from "../features/meetings/switchedOff";
 import { forgetWorkspace, sweep } from "../features/offline/cache";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
+import { device, record } from "./apps/meetings/madeUp";
 import { VoiceSheet } from "../features/voice/VoiceSheet";
 
 /**
@@ -354,11 +355,11 @@ test("a meeting's note is summed up by itself only with Meetings on", () => {
 
 describe("what stays in reach", () => {
   test("a meeting that held nothing offers Record again only with Meetings on", () => {
-    const session = { id: "m", title: "", state: "empty", startedAt: "2026-09-21T13:25:00.000Z", recordedMs: 0, attendees: [], source: { kind: "unknown" }, notes: "", transcript: [], notePath: null, enhanced: null, log: [] };
-    const record = { version: 1, workspaceId: "mine", session, acked: emptyAck(), destination: null, runningSince: null, updatedAt: 0, attempts: 0 } as never;
-    expect(mount(createElement(MeetingOutcome, { record })).querySelector('[data-testid="meeting-record-again"]')).not.toBeNull();
+    const page = () => mount(createElement(MeetingPage, { meetingId: "mtg_7k2m9p4q8r3s6t1v5wxy", wide: true, onBack: () => {} } as never));
+    act(() => meetings.set(device([record({ state: "empty", notes: "", transcript: [] })])));
+    expect(page().querySelector('[data-testid="meeting-record-again"]')).not.toBeNull();
     const hidden = () => {
-      const off = mount(createElement(MeetingOutcome, { record }));
+      const off = page();
       expect(off.querySelector('[data-testid="meeting-landing"]')).not.toBeNull();
       expect(off.querySelector('[data-testid="meeting-record-again"]')).toBeNull();
     };

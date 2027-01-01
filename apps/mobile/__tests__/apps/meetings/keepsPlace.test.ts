@@ -7,7 +7,7 @@
  * window when the press takes that key away: Pause gives way to Resume, and
  * the meeting's page to its note.
  *
- * SABOTAGE, each applied, run and reverted: `PauseKey` not focusing after the
+ * SABOTAGE, each applied, run and reverted: `PauseButton` not focusing after the
  * swap fails the first; `useTakesPlace` never focusing fails the second;
  * `useKeysKeepPlace` never focusing fails "one set of keys";
  * `useHoldsPlace` never focusing, or taking the place from somebody, fails its test;
@@ -16,19 +16,24 @@
  * `handPlaceTo` handing over without holding the focus fails the third.
  */
 
-import { afterEach, expect, jest, test } from "@jest/globals";
+import { afterEach, expect, test } from "@jest/globals";
 import { act, createElement, useRef, useState } from "react";
 import { View } from "react-native";
 import { createRoot } from "react-dom/client";
 
-const mockTurn: { to: (paused: boolean) => void } = { to: () => {} };
-jest.mock("../features/meetings/controller", () => ({ meetings: { pause: async () => mockTurn.to(true), resume: async () => mockTurn.to(false) } }));
-
-import { PauseKey } from "../features/meetings/components/PauseKey";
-import { NotesPad } from "../features/meetings/components/NotesPad";
-import { handPlaceBack, handPlaceTo, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "../features/meetings/page/keepsPlace";
+import { PauseButton } from "../../../../../packages/meetings/screens/PauseButton";
+import { NotesPad } from "../../../../../packages/meetings/screens/NotesPad";
+import { handPlaceBack, handPlaceTo, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "../../../features/meetings/page/keepsPlace";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const turn: { to: (paused: boolean) => void } = { to: () => {} };
+/** The press is answered after the key lost the keyboard, as it does while a page redraws round it. */
+const answered = async (paused: boolean) => {
+  (document.activeElement as HTMLElement | null)?.blur();
+  turn.to(paused);
+};
+const app = { actions: { pause: () => answered(true), resume: () => answered(false) } } as never;
 
 const undo: (() => void)[] = [];
 afterEach(() => undo.splice(0).forEach((each) => each()));
@@ -43,8 +48,8 @@ function mount(element: React.ReactElement) {
 test("from Pause to Resume and back", async () => {
   function Row() {
     const [paused, setPaused] = useState(false);
-    mockTurn.to = setPaused;
-    return createElement(PauseKey, { paused, size: "md", disabled: false, testID: "key" });
+    turn.to = setPaused;
+    return createElement(PauseButton, { app, paused, size: "md", disabled: false, testID: "key" });
   }
   const { find } = mount(createElement(Row));
   for (const name of ["Resume recording", "Pause recording"]) {
@@ -120,7 +125,7 @@ test("a page has the place when what opened it goes, and never takes it from som
 test("a redo puts back what was drawn and does not draw it again", () => {
   const said: string[] = [];
   const say = (text: string) => void said.push(text);
-  const { find } = mount(createElement(NotesPad, { initialValue: "", onChangeText: say, testID: "pad" }));
+  const { find } = mount(createElement(NotesPad, { initialValue: "", onChange: say, autoFocus: false, placeholder: "", wide: true, keys: null, testID: "pad" }));
   const field = find("pad") as HTMLTextAreaElement;
   const input = (value: string, inputType: string) =>
     act(() => {

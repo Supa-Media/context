@@ -58,7 +58,6 @@ import {
   hasNothingCaptured,
   newMeetingId,
   normalizeTranscription,
-  recordedMsAt,
 } from "../src/session.js";
 import {
   MEETING_ID_ALPHABET,
@@ -461,8 +460,6 @@ export function runSessionChecks(check) {
     "a client clock that jumps backwards counts zero, never negative",
     applyLog(fresh, [{ type: "start", at: at(10) }, { type: "end", at: at(2) }]).recordedMs === 0
   );
-  check("recordedMsAt includes the span still open mid-meeting", recordedMsAt(applyEvent(fresh, { type: "start", at: at(0) }), at(7)) === 7 * 60_000);
-  check("...and is just recordedMs once the span is closed", recordedMsAt(paced, at(99)) === paced.recordedMs);
   check(
     "a second start while already recording does not restart the span",
     applyLog(fresh, [{ type: "start", at: at(0) }, { type: "start", at: at(5) }, { type: "end", at: at(10) }]).recordedMs === 10 * 60_000

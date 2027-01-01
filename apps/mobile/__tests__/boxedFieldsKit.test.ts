@@ -34,7 +34,7 @@ describe("the boxed one-line fields", () => {
     "console/files/folderPage/areas/RoutineEditor.tsx",
     "console/files/folderPage/tasks/QuickAddParts.tsx",
     "console/files/sheet/MultiSelectSheet.tsx",
-    "console/panes/browsePane/RedoSummary.tsx",
+    "../../../packages/meetings/screens/RedoSummary.tsx",
     "console/plugins/PluginSuggestDialog.tsx",
   ])("%s draws no field of its own", (file) => {
     expect(source(file)).toMatch(/<TextField\b/);

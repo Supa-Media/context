@@ -1,6 +1,6 @@
 /**
  * Made-up meetings, and the ways this device can be holding them. Every screen of Meetings reads the one snapshot
- * these are put in, so a page rebuilt inside the app can be handed the same meeting as the page it replaces (SUPA-543).
+ * these are put in, so every page can be handed the same meeting (SUPA-543).
  */
 import type { PastMeeting } from "../../../features/meetings/pastMeetings";
 import type { CalendarEvent } from "../../../features/meetings/protocol";

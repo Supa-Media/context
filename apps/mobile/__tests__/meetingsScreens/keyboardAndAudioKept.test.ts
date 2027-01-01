@@ -9,6 +9,9 @@ import { act, createElement } from "react";
 /*                                   mocks                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Every workspace the person is in, already answered: none of these meetings is written in another one. */
+jest.mock("../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
+jest.mock("../../features/meetings/usePastMeetings", () => ({ usePastMeetings: () => [] }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -134,7 +137,7 @@ describe("the keyboard does not take the End button with it", () => {
 
 describe("audio kept on the phone is said, on every surface that shows the meeting", () => {
   /*
-    The words are `keptAudio.ts`'s and tested there; what is checked here is
+    The words are `packages/meetings/screens/logic`'s and tested in `apps/meetings/words.test.ts`; what is checked here is
     that each surface actually draws them from the real controller's snapshot
     — a sentence nobody renders is not a sentence the person reads.
   */

@@ -23,8 +23,8 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  * It was not. Meeting capture finalized through the **MCP gateway**, which
  * authenticates MCP clients by per-client OAuth grant (non-negotiable #4), and
  * this app holds no such grant — it signs in to the *control plane* with
- * `@convex-dev/auth`. So `authorization()` answered `null`, `createHttpGateway`
- * correctly refused to send rather than sending a request that would be
+ * `@convex-dev/auth`. So `authorization()` answered `null`, the HTTP
+ * writer it had then correctly refused to send rather than sending a request that would be
  * refused, and **every meeting recorded, transcribed, and stopped.** The
  * screens said so honestly, which is why this looked like a deliberate seam
  * rather than a hole — but it meant a person could record a meeting, watch it
@@ -36,12 +36,11 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *
  * ## It is a second writer, not a replacement
  *
- * `createHttpGateway` stays and is still the right answer for a client that
- * *does* hold a grant — the desktop app, which is where the gateway's own
- * enhancement, its session records under `.meetings/`, and `list_meetings` live.
- * Which one an app uses is a property of what credential it has, and this app
- * has a control-plane session. `useMeetingsSetup` chooses; nothing else in the
- * feature knows there are two.
+ * A client that *does* hold a grant is the desktop app, which is where the
+ * gateway's own session records under `.meetings/` and `list_meetings` live:
+ * `desktopGateway.ts` hands each write to it. Which one an app uses is a
+ * property of what credential it has, and this app has a control-plane session.
+ * `useMeetingsSetup` chooses; nothing else in the feature knows there are two.
  *
  * What is genuinely given up by taking this path, stated rather than glossed:
  *
@@ -113,7 +112,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *    rename, which was true and is not any more.
  *
  *    What holds it now is a coincidence of two conditions rather than a rule
- *    somebody has to remember: `MeetingTitleField` is drawn **only** on
+ *    somebody has to remember: `TitleField` is drawn **only** on
  *    `MeetingPage`, which draws it for
  *    exactly `recording` and `paused` (`isLive`), and the window this residual
  *    is about opens at the *first finalize* — which is what `end()` queues on

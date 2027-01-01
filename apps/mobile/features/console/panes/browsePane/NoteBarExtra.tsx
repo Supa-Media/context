@@ -3,10 +3,7 @@ import type { MeetingSummary } from "../../../meetings/useMeetingSummary";
 import type { FileBrowser } from "../../files/browser";
 import type { Presence } from "../../presence/usePresence";
 import { castPreviewButton, paceWriter, scenePageReader, scriptWriter, soundStorage, soundsWriter } from "./castPreviewButton";
-import { eitherPart } from "../../../meetings/rebuiltViews";
-import { RedoSummary as RedoToday } from "./RedoSummary";
-
-const RedoSummary = eitherPart(RedoToday, (views) => views.RedoSummary);
+import { RedoSummary } from "../../../meetings/host/RedoSummary";
 
 /**
  * The controls only a few notes have, before the faces in `NoteBar`: a meeting's Redo summary, and Preview demo on a

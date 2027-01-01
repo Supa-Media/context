@@ -13,7 +13,7 @@ import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
 import { readerView } from "./readerRules.helpers";
 import { audienceOfNames } from "../../functions/lib/pinnedReaders";
 import { NODE_PRIVACY_KEY, type PrivacyMirror } from "../../functions/lib/nodes/table";
-import { folderJobsOf } from "../../functions/lib/nodes/folderJobs";
+import { folderJobsOf } from "./folderJobs.helpers";
 import {
   compareListingEntries,
   isRowRole,

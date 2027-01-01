@@ -1,10 +1,9 @@
 import { useConvex } from "convex/react";
 
 import type { GoogleConnection } from "../../console/google/GoogleConnectionsCard";
-import { meetingScreens } from "../../console/plugins/bundledScreens";
+import { MeetingSettings } from "../../console/plugins/bundledEverywhere";
 import { CloudTranscriptionSettings } from "../../console/settings/panels/CloudTranscriptionSettings";
 import { DictationSettings } from "../../console/settings/panels/DictationSettings";
-import { calendarsOf, useMeetingJoinChoices } from "../../console/settings/panels/MeetingJoinSettings";
 import { SettingsPage } from "../../console/settings/rows/SettingsRow";
 import { settingsSectionLabel } from "../../console/settings/sections";
 import { selectedContext, type ConsoleData } from "../../console/types";
@@ -12,6 +11,7 @@ import { ThisMachineCard } from "../components/ThisMachineCard";
 import { askBeforeKey, askBeforeMs } from "../joinPreferences";
 import { meetingsApp } from "../meetingsApp";
 import { openMacApp, useCallAudioGivenUp } from "../screensHost";
+import { calendarsOf, useJoinChoices } from "../../console/settings/panels/MeetingJoinSettings";
 
 /** How the calendars offer to join: which don't, and how long before a meeting the Mac app asks, which null never does. */
 interface Choices {
@@ -28,7 +28,6 @@ export function MeetingsPanel({ data }: { data: ConsoleData }) {
 }
 
 function Panel({ data, joining }: { data: ConsoleData; joining: Joining | null }) {
-  const { MeetingSettings } = meetingScreens();
   const kind = selectedContext(data)?.kind ?? "personal";
   const callAudio = { ...useCallAudioGivenUp(), onMacApp: openMacApp };
   return (
@@ -46,7 +45,7 @@ function Panel({ data, joining }: { data: ConsoleData; joining: Joining | null }
 }
 
 function WithCalendars({ data, connections }: { data: ConsoleData; connections: readonly GoogleConnection[] }) {
-  const { off, ask, problem, store } = useMeetingJoinChoices();
+  const { off, ask, problem, store } = useJoinChoices();
   const onChange = (next: Choices) => store(next.off, askBeforeKey(next.askBeforeMs));
   return <Panel data={data} joining={{ calendars: calendarsOf(connections), choices: { off, askBeforeMs: askBeforeMs(ask) }, problem, onChange }} />;
 }

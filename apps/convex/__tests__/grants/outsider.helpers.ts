@@ -58,7 +58,7 @@ export interface World {
   kola: Id<"users">;
   /** A member of `ws`. */
   bob: Id<"users">;
-  /** A member of `ws` who is later removed (`outsiderRemoval.test.ts`). */
+  /** A member of `ws`. */
   mia: Id<"users">;
   /** Neither a member nor granted anything. */
   carol: Id<"users">;

@@ -5,7 +5,7 @@ import type { ApprovalsView } from "../../approvals/useApprovals";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
-import type { ResumeHere } from "./MeetingLists";
+import type { ResumeHere } from "../../meetings/host/MeetingsTab";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import { ComputersTab, type ComputersTarget } from "../computers/ComputersTab";

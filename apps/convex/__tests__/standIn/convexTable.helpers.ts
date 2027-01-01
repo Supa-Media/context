@@ -9,7 +9,7 @@
  * been handed, so it is never trusted to name a row of this workspace.
  */
 
-import { roleForNewFolder } from "../../functions/lib/nodes/folderJobs";
+import { roleForNewFolder } from "./folderJobs.helpers";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { nodePath, type LeftAudiences, type NodeTable, type StoredNode } from "../../functions/lib/nodes/table";

@@ -88,8 +88,8 @@ jest.mock("expo-router", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { useMeetingFlow, NOT_READY_REFUSAL, NO_WORKSPACE_REFUSAL, START_FAILED } =
-  require("../features/meetings/useMeetingFlow") as typeof import("../features/meetings/useMeetingFlow");
+const { useMeetingFlow } =
+  require("../features/meetings/host/useMeetingFlow") as typeof import("../features/meetings/host/useMeetingFlow");
 const { meetings } =
   require("../features/meetings/controller") as typeof import("../features/meetings/controller");
 const { fakeGateway } =
@@ -100,8 +100,6 @@ const { INBOX_FOLDER } =
   require("../features/meetings/destination") as typeof import("../features/meetings/destination");
 const { memoryStore } =
   require("../features/offline/memory") as typeof import("../features/offline/memory");
-const { MEETING_REFUSAL_TITLE } =
-  require("../features/meetings/components/MeetingRefusal") as typeof import("../features/meetings/components/MeetingRefusal");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type Store = ReturnType<typeof memoryStore>;
@@ -182,8 +180,8 @@ async function configure(
       recorder,
       device: { platform: "web" },
       persistDebounceMs: 0,
-      // Null for today's flow, which names the folder itself; `apps/meetings/hostedStart.test.ts` leaves it to the recorder.
-      defaultDestination: () => (globalThis as { destinationOfRecorder?: () => MeetingDestination }).destinationOfRecorder?.() ?? null,
+      // What the app gives its recorder (`useMeetingsSetup`), which `apps/meetings/hostedDestination.test.ts` holds.
+      defaultDestination: (): MeetingDestination => ({ kind: "personalInbox", contextSlug: OWN.slug, folder: INBOX_FOLDER }),
     });
   });
   return { store, recorder };
@@ -328,8 +326,8 @@ describe("a press that cannot record says so", () => {
     await settle();
 
     expect(shown("meeting-refusal")).toBe(true);
-    expect(text()).toContain(MEETING_REFUSAL_TITLE);
-    expect(text()).toContain(NOT_READY_REFUSAL);
+    expect(text()).toContain("This meeting can't start");
+    expect(text()).toContain("This device has not opened your context yet");
     expect(meetings.getSnapshot().records).toHaveLength(0);
     mounted.unmount();
   });
@@ -380,7 +378,7 @@ describe("a press that cannot record says so", () => {
     press("new-meeting");
     await settle();
 
-    expect(text()).toContain(START_FAILED);
+    expect(text()).toContain("This meeting did not start. Check that");
     start.mockRestore();
     mounted.unmount();
   });
@@ -400,7 +398,7 @@ describe("a press that cannot record says so", () => {
     press("new-meeting");
     await settle();
 
-    expect(text()).toContain(NO_WORKSPACE_REFUSAL);
+    expect(text()).toContain("A meeting is kept in your personal workspace, and you do not have one yet.");
     expect(meetings.getSnapshot().records).toHaveLength(0);
 
     press("meeting-refusal-claim");

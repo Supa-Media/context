@@ -1,7 +1,7 @@
 import { DEFAULT_WEBSITE_ROOT } from "@context/shared";
 import type { Id } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
-import { liveRowsDoing } from "../../functions/lib/nodes/folderJobs";
+import { liveRowsDoing } from "./folderJobs.helpers";
 import { nodeAt } from "../../functions/lib/nodes/paths";
 
 /** The folder doing the website's job by Convex's rows: the live row whose job it is, unless a root folder is really called `website`. */

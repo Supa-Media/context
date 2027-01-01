@@ -3,8 +3,7 @@
  */
 
 /**
- * Every Meetings screen reaches every state in `states.ts` and says what it is. This is the list a rebuilt page is held
- * to: it is drawn from the same states and compared with the old page before the old one goes (SUPA-543).
+ * Every Meetings screen reaches every state in `states.ts` and says what it is.
  *
  * SABOTAGE, each applied, run and reverted: ignoring `canEdit` in `MeetingNoteFrame` fails "one they may only read"; the notice
  * not standing down for a recording fails "one stuck while another records"; other words for no match fail "none that match".
@@ -13,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 
 let mockServer: { notes?: unknown } = {};
 jest.mock("../../../features/meetings/usePastMeetings", () => ({ usePastMeetings: () => mockServer.notes }));
+jest.mock("../../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => (require("react") as typeof import("react")).useEffect(effect, [effect]),

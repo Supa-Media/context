@@ -33,49 +33,35 @@ import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
  *
  * ## Sabotage record
  *
- * Run as temporary local edits and reverted, MEASURED rather than predicted.
- * Ten checks in this file, all green at baseline:
- *
- *   `WAVEFORM_FLOOR` set equal to `WAVEFORM_IDLE` (states 1 and 2 collapse)   2
- *   `waveformProfile` ignoring `live` (a dead input drawn as a live one)      2
- *   `Waveform` colouring by `tone` alone rather than `tone && live`           1
- *   `useAudioLevel` answering `0` where it means "no meter"                   1
- *   the hook's effect returning no teardown (the meter never detaches)        1
- *   `loudest` taking `mic` only, ignoring the loopback channel                1
- *   the level clamped nowhere, so a reading past full scale runs off the bar  1
- *
- * The first two rows are the ones that matter, and each reddens both the pure
- * profile and the rendered mark — which is what proves those are not one check
- * written twice. Deltas rather than a total, for the reason
- * `docs/decisions/desktop.md` gives at length: a total is a number somebody
- * else's merge falsifies, and this file's own count is in the runner's output.
+ * Each applied, run and reverted: a quiet room drawn as low as a dead input,
+ * and a dead input drawn in a live one's colour, each fail the first; the
+ * clamp dropped fails "a louder room"; no measure read as zero fails "NO METER";
+ * `useAudioLevel` answering `0` for "no meter", its effect returning no
+ * teardown, and `loudest` taking `mic` only each fail their own.
  */
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const {
-  Waveform,
-  waveformProfile,
-  WAVEFORM_IDLE,
-  WAVEFORM_FLOOR,
-  WAVEFORM_SILHOUETTE,
-} = require("../features/meetings/components/Waveform") as typeof import("../features/meetings/components/Waveform");
-const { LiveWaveform } =
-  require("../features/meetings/components/LiveWaveform") as typeof import("../features/meetings/components/LiveWaveform");
+const { SoundMeter } =
+  require("../../../../../packages/meetings/screens/SoundMeter") as typeof import("../../../../../packages/meetings/screens/SoundMeter");
+const { meetingsApp } =
+  require("../../../features/meetings/meetingsApp") as typeof import("../../../features/meetings/meetingsApp");
+const { hearSound } =
+  require("../../../features/meetings/screensHost") as typeof import("../../../features/meetings/screensHost");
 const { METER_FLOOR_DB, loudest, meterLevel, publishRecorderLevel, useAudioLevel } =
-  require("../features/recordings/level") as typeof import("../features/recordings/level");
+  require("../../../features/recordings/level") as typeof import("../../../features/recordings/level");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-/** The tallest bar drawn, in points, from what actually reached the DOM. */
-function barHeights(host: HTMLElement): number[] {
-  return [...host.querySelectorAll<HTMLElement>("[data-testid='meter'] > *")].map((bar) =>
-    Number.parseFloat(bar.style.height),
-  );
-}
-
-function barColours(host: HTMLElement): string[] {
-  return [...host.querySelectorAll<HTMLElement>("[data-testid='meter'] > *")].map(
-    (bar) => bar.style.backgroundColor,
-  );
+/** The bars, in points, from what actually reached the DOM. */
+const barHeights = (host: HTMLElement) => bars(host).map((bar) => Number.parseFloat(bar.style.height));
+const bars = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-testid='meter'] > *")];
+type Level = import("../../../../../packages/meetings/screens/SoundMeter").SoundLevel | null;
+const meter = (live: boolean, hear: (listener: (level: Level) => void) => () => void) => createElement(SoundMeter, { app: meetingsApp, hear, live, testID: "meter" });
+/** What is drawn for a level: `undefined` before any arrives. */
+function drawn(live: boolean, you?: number | null) {
+  const view = mount(meter(live, (listener) => (you === undefined ? undefined : listener({ you, call: null }), () => {})));
+  const now = { heights: barHeights(view.host), colour: bars(view.host)[0]!.style.backgroundColor };
+  view.unmount();
+  return now;
 }
 
 function mount(element: Parameters<ReturnType<typeof createRoot>["render"]>[0]) {
@@ -91,75 +77,28 @@ function mount(element: Parameters<ReturnType<typeof createRoot>["render"]>[0]) 
 }
 
 describe("the meter's three states", () => {
+  const flat = (heights: number[]) => new Set(heights).size === 1;
+
   test("nothing listening, listening-and-quiet, and listening-and-hearing are three different pictures", () => {
-    const idle = waveformProfile({ live: false });
-    const quiet = waveformProfile({ live: true, level: 0 });
-    const speech = waveformProfile({ live: true, level: 0.7 });
-
-    // 1 — flat, and deliberately so.
-    expect(new Set(idle.fractions)).toEqual(new Set([WAVEFORM_IDLE]));
-    expect(idle.live).toBe(false);
-
-    // 2 — flat as well, and this is the state the old mark could not say. It is
-    // the *gap* that carries it, so the gap is what is asserted.
-    expect(new Set(quiet.fractions)).toEqual(new Set([WAVEFORM_FLOOR]));
-    expect(quiet.live).toBe(true);
-    expect(WAVEFORM_FLOOR).toBeGreaterThan(WAVEFORM_IDLE * 2);
-
-    // 3 — the silhouette, above the floor, and never past full height.
-    expect(Math.max(...speech.fractions)).toBeGreaterThan(WAVEFORM_FLOOR);
-    expect(Math.max(...speech.fractions)).toBeLessThanOrEqual(1);
-    expect(new Set(speech.fractions).size).toBe(WAVEFORM_SILHOUETTE.length);
+    const [off, quiet, speech] = [drawn(false), drawn(true, 0), drawn(true, 0.7)];
+    expect([flat(off.heights), flat(quiet.heights), flat(speech.heights)]).toEqual([true, true, false]);
+    // The two flat rows are the pair a person has to tell apart, and they do it twice over: taller, and another colour.
+    expect(quiet.heights[0]).toBeGreaterThan(off.heights[0]! * 2);
+    expect(quiet.colour).not.toBe(off.colour);
+    expect(Math.max(...speech.heights)).toBeGreaterThan(quiet.heights[0]!);
   });
 
-  test("a louder room is a taller bar, all the way up", () => {
-    const tallest = (level: number) => Math.max(...waveformProfile({ live: true, level }).fractions);
+  test("a louder room is a taller bar, and one past full scale is not drawn off the end", () => {
+    const tallest = (level: number) => Math.max(...drawn(true, level).heights);
     const rising = [0, 0.25, 0.5, 0.75, 1].map(tallest);
-    for (let index = 1; index < rising.length; index += 1) {
-      expect(rising[index]).toBeGreaterThan(rising[index - 1] as number);
-    }
-    expect(tallest(1)).toBe(1);
-  });
-
-  test("a level outside 0-1 is clamped rather than drawn off the end of the bar", () => {
-    expect(Math.max(...waveformProfile({ live: true, level: 9 }).fractions)).toBe(1);
-    expect(new Set(waveformProfile({ live: true, level: -4 }).fractions)).toEqual(
-      new Set([WAVEFORM_FLOOR]),
-    );
+    expect(rising).toEqual([...new Set(rising)].sort((a, b) => a - b));
+    expect([tallest(9), tallest(-4)]).toEqual([tallest(1), tallest(0)]);
   });
 
   test("NO METER AT ALL IS NOT SILENCE — the mark declines to claim one", () => {
-    /*
-      `null` is "nothing here can tell you", and reading it as `0` would be the
-      invented fact this repo has shipped twice: a surface with no meter would
-      claim a silent room it cannot hear.
-
-      **This test's name used to say "a phone draws the mark it always drew"**,
-      and the phone is no longer the example — `expo-audio` meters, the
-      recorder publishes it, and a phone in a meeting draws a real level. The
-      state is still reachable and still has to be drawn honestly: a browser,
-      a notes-only session, a shell older than the level channel, and the first
-      moment of any recording before a reading has arrived.
-    */
-    expect(waveformProfile({ live: true, level: null }).fractions).toEqual([...WAVEFORM_SILHOUETTE]);
-    expect(waveformProfile({ live: true, level: Number.NaN }).fractions).toEqual([
-      ...WAVEFORM_SILHOUETTE,
-    ]);
-  });
-
-  test("a dead input is drawn muted whatever tone the caller asked for", () => {
-    const off = mount(createElement(Waveform, { tone: "ok", live: false, testID: "meter" }));
-    const on = mount(createElement(Waveform, { tone: "ok", live: true, level: 0, testID: "meter" }));
-
-    expect(new Set(barHeights(off.host)).size).toBe(1);
-    expect(new Set(barHeights(on.host)).size).toBe(1);
-    // The two flat rows are the pair a person has to tell apart, and they do it
-    // on both axes at once: taller, and a different colour.
-    expect(Math.max(...barHeights(on.host))).toBeGreaterThan(Math.max(...barHeights(off.host)));
-    expect(barColours(on.host)[0]).not.toBe(barColours(off.host)[0]);
-
-    off.unmount();
-    on.unmount();
+    // A notes-only session, a shell older than the level channel, and the first moment of any recording.
+    expect(flat(drawn(true, null).heights)).toBe(false);
+    expect(drawn(true, null)).toEqual(drawn(true));
   });
 });
 
@@ -189,7 +128,7 @@ describe("the level reaches the leaf and nothing above it", () => {
 
   test("A LEVEL THE SHELL PUSHES BECOMES THE HEIGHT OF THE BAR", () => {
     const shell = fakeDesktopBridge({ capabilities: { mic: true } });
-    const view = mount(createElement(LiveWaveform, { live: true, testID: "meter" }, null));
+    const view = mount(meter(true, hearSound));
 
     // Nothing has been said yet, so the mark says "recording" and declines to
     // claim anything about loudness — the silhouette, not a flat row.
@@ -198,8 +137,8 @@ describe("the level reaches the leaf and nothing above it", () => {
     // The bridge is the real one from the package's fake, reached the way the
     // app reaches it: `getDesktopBridge()` off `window.desktop`.
     (window as unknown as { desktop: unknown }).desktop = shell.bridge;
-    view.rerender(createElement(LiveWaveform, { live: false, testID: "meter" }, null));
-    view.rerender(createElement(LiveWaveform, { live: true, testID: "meter" }, null));
+    view.rerender(meter(false, hearSound));
+    view.rerender(meter(true, hearSound));
 
     act(() => shell.emitLevel({ mic: 0, systemAudio: 0 }));
     const quiet = Math.max(...barHeights(view.host));
@@ -299,7 +238,7 @@ describe("the phone has a meter of its own now", () => {
 
   test("no reading is `null`, and never zero", () => {
     /*
-      The distinction the whole meter rests on: `Waveform` draws a different
+      The distinction the whole meter rests on: `SoundMeter` draws a different
       mark for "nothing can tell you" than for "listening, and the room is
       quiet". `metering` is absent from a recorder that was not asked for it
       and from one that is not running, and `20 * log10(0)` is `-Infinity` on

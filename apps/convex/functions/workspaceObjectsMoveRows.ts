@@ -182,6 +182,8 @@ export const census = internalQuery({
       texting: { convex: 0, object: 0 },
       /** Own-storage workspaces by notes home, also counted in `notes`: they move like managed ones since 2026-11-22. */
       ownNotes: homeCounts(),
+      /** With no storage yet, and rows in Convex's old tree that go to their object when it opens (`workspaceObjectPush.page`). */
+      oldRowsWaiting: 0,
       /** Members of somebody's workspace by whether they have one of their own, whose object answers who they are. */
       people: { withOwn: 0, withoutOwn: 0 },
     };
@@ -194,7 +196,10 @@ export const census = internalQuery({
       if (facts.personal) personal.add(workspace._id);
       counts.storage[facts.storage] += 1;
       if (facts.storage === "own") counts.ownNotes[facts.notes] += 1;
-      if (facts.storage === "none") continue;
+      if (facts.storage === "none") {
+        if ((await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspace._id)).first()) !== null) counts.oldRowsWaiting += 1;
+        continue;
+      }
       counts.notes[facts.notes] += 1;
       counts.access[facts.access] += 1;
       if (facts.personal && facts.hasPerson) {

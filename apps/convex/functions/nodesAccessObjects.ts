@@ -51,12 +51,12 @@ export const shareListFrame = internalQuery({
   args: { workspaceId: v.id("workspaces"), userId: v.id("users") },
   returns: v.union(
     v.null(),
-    v.object({ version: v.number(), domains: v.array(v.string()) }),
+    v.object({ domains: v.array(v.string()) }),
   ),
   handler: async (ctx, { workspaceId, userId }) => {
     const frame = await shareFrameOf(ctx, workspaceId, userId);
     if (frame === null) return null;
-    return { version: frame.version, domains: frame.domains };
+    return { domains: frame.domains };
   },
 });
 
@@ -105,7 +105,7 @@ export const shareListNow = action({
         ? []
         : ((await ctx.runQuery(internal.functions.nodesAccessObjects.shareEntries, { workspaceId, grantees: governing.grantees })) as ShareEntry[]);
     const list = shareListOf(
-      { version: frame.version, domains: frame.domains },
+      { domains: frame.domains },
       answer.row.kind,
       { base: governing.base, tier: governing.tier, from: governing.from, grantees },
       // The row's own setting as the object holds it, as `ws.write.access` fingerprints it before a write.

@@ -407,12 +407,12 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
       {
         surface: "the meetings list's Back, when there is nothing behind it",
         control: {
-          file: "features/meetings/MeetingsListScreen.tsx",
+          file: "features/meetings/host/MeetingsListScreen.tsx",
           contains: ['testID="meetings-back"'],
         },
         navigation: [
           {
-            file: "features/meetings/MeetingsListScreen.tsx",
+            file: "features/meetings/host/MeetingsListScreen.tsx",
             contains: ["router.replace(CONSOLE_ROOT)"],
           },
         ],
@@ -716,13 +716,13 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
       {
         surface: "a row in the meetings table",
         control: {
-          file: "features/meetings/table/MeetingsTable.tsx",
-          contains: ['testID="meetings-row"', "onPress={() => open(row)}"],
+          file: "../../packages/meetings/screens/AllMeetings.tsx",
+          contains: ['testID="meetings-row"', "onPress={() => onOpen(row)}"],
         },
         navigation: [
           {
-            file: "features/meetings/MeetingsListScreen.tsx",
-            contains: ["onOpenMeeting={(id) => router.push(meetingHref(id))}"],
+            file: "features/meetings/host/MeetingsListScreen.tsx",
+            contains: ["onMeeting={(id: string) => router.push(meetingHref(id))}"],
           },
         ],
         region: "screen",

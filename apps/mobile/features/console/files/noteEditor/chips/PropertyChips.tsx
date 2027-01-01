@@ -34,7 +34,6 @@ import { LastChangeLine } from "./LastChangeLine";
 import type { LastChange } from "./placement";
 import { useStatusList } from "./useStatusList";
 import { useNoteLine } from "../../../phoneShell/noteLine";
-import { TextLink } from "../../../../design/components/TextLink";
 import { NoteResume } from "../../../../meetings/page/noteRecording";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { useMeetingsOn } from "../../../plugins/meetingsOn";
@@ -200,10 +199,8 @@ export function PropertyChips({
   const offered = useContext(NoteResume);
   const resume = meetingsOn ? offered : null;
   const lastHidden = facts === null ? addable && !showAdd : !touch && !revealed;
-  const carryOn = resume === null ? [] : ["link" in resume ? <Fragment key="resume">{resume.link}</Fragment> : resume.writing
-    ? <Text key="writing" style={styles.place} testID="meeting-writing">Writing the summary…</Text>
-    : <TextLink key="resume" label="Resume" accessibilityLabel="Resume recording this meeting" onPress={resume.onResume} testID="meeting-resume" />];
-  const resumeFailed = resume === null ? null : "link" in resume ? resume.problem : resume.failed ? "Couldn't start recording. Check that the microphone is allowed, and try again." : null;
+  const carryOn = resume === null ? [] : [<Fragment key="resume">{resume.link}</Fragment>];
+  const resumeFailed = resume?.problem ?? null;
   const items: ReactNode[] = facts !== null ? [
     <Text key="meeting" style={styles.place} testID="note-meeting-facts">{facts}</Text>,
     ...carryOn,
