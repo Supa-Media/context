@@ -479,11 +479,19 @@ What works, what is mocked and what is planned is kept in one table,
   the product scope ([Workers authorization](https://developers.cloudflare.com/workers/authorization/workers/),
   checked 2026-11-30); there is no name pattern. Since P-24 the token meets
   only main's scripts, never a branch's.
-- **Any writer can still write a workflow of their own.** A branch may add a
-  workflow that names the `preview` environment and reads its secrets, because
-  the environment has no branch policy. The deploy now runs only from main, so
-  limiting `preview` to `main` would close that without breaking previews; the
-  owner declined that step on 2026-11-29 ("skip the rest"), so it stays open.
+- **The live `preview` environment has a deployment branch policy.** An earlier
+  version of this note said the environment had no branch policy; that was
+  wrong (corrected 2026-12-29). On 2026-12-29 a `workflow_dispatch` run of
+  `.github/workflows/preview-agent-sign-in.yml` on branch
+  `steve-jobs/check2-run` at `6fde9c7e` (run 52589995740) failed in 1 second
+  with zero steps executed. GitHub annotated: "Branch
+  \"steve-jobs/check2-run\" is not allowed to deploy to preview due to
+  environment protection rules." and "The deployment was rejected or didn't
+  satisfy other protection rules." The allowed branches are not recorded here:
+  a bot seat cannot read the environment settings (the API returns HTTP 403).
+  The deploy now runs only from main; the 2026-11-29 remark that the owner
+  declined limiting `preview` to `main` ("skip the rest") is history, not the
+  live setting.
 - **A preview's own code holds its secrets.** The pull request's Workers and
   Convex functions run with what they are given (the gateway secret, the AI
   gateway keys, the Convex signing keys). That is what a preview is; the guards
