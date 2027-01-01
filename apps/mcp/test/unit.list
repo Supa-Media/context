@@ -31,6 +31,7 @@ test/texSessionCheck.test.mjs
 test/texState.test.mjs
 test/texStateSession.test.mjs
 test/chatConnection.test.mjs
+test/chatHomeMade.test.mjs
 test/chatLedgerShared.test.mjs
 test/texModel.test.mjs
 test/texModelTryIt.test.mjs
