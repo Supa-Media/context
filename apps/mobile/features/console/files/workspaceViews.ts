@@ -16,7 +16,7 @@ export { FolderPage } from "./folderPage/FolderPage";
 export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";
-export { LiveAgentMail } from "../mail/app/live/LiveAgentMail";
+export { LiveAgentMail } from "../appDoors/mail/opened";
 // The org's Office and Chart (`../organization/page/OrgSlot.tsx`).
 export { OrgViews } from "../appDoors/organization/opened";
 // The Organization app (`../organization/app/OrgAppSlot.tsx`).
@@ -34,6 +34,6 @@ export { liveSender } from "../appDoors/mail/sender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
 // The older Mail page, for a person without the Agent Mail app (`../mail/page/MailPageEntry.tsx`).
-export { MailPage } from "../mail/page/MailPage";
+export { MailPage } from "../appDoors/mail/opened";
 // A workspace's keys, on the vault's page and in the panel's Vault tab (`../vault/VaultListEntry.tsx`).
 export { VaultList } from "../vault/VaultList";
