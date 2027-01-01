@@ -12,7 +12,7 @@
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { orgCoreOn } from "../../seats/orgCore.js";
 import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../organization/positionMemory.js";
-import { readPublishedChart } from "../../organization/publishedChart.js";
+import { readPublishedChart } from "../../seats/publishedChart.js";
 import { replaceNoteText } from "./replaceInObject.js";
 import { announceCommittedToPresence } from "../../live/presence.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";

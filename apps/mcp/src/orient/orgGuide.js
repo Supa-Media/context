@@ -5,7 +5,7 @@ import { disabledToolNames } from "../plugins/enablement.js";
  * position has changed, they should see the new position"; "this should work for other organizations as well").
  *
  * Nothing here is any one organization's: every line is read on the call from the chart the workspace object reads from its position notes
- * (`organization/publishedChart.js`) and from the notes this connection can see under `organization/policies/` (or the old `policies/`). A workspace with no
+ * (`seats/publishedChart.js`) and from the notes this connection can see under `organization/policies/` (or the old `policies/`). A workspace with no
  * org chart gets nothing, and so does a public connection. The section says:
  * - the positions the caller holds now (id, title, who it reports to, who reports to it, its areas, its folder);
  * - the assistant powers it holds and for which person's positions, checked the way mail and memory check them
@@ -23,7 +23,7 @@ import { boundBotsOf } from "../mail/boundBot.js";
 import { ACTING_POWERS, assistantsWithPower } from "../seats/assistantPowers.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../seats/positionPaths.js";
 import { POLICIES_ROOT, preferNewPolicies } from "../approvals/policyPaths.js";
-import { readPublishedChart } from "../organization/publishedChart.js";
+import { readPublishedChart } from "../seats/publishedChart.js";
 import { factProps } from "../tree/facts.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { withoutFrontmatter } from "./globalNote.js";

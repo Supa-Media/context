@@ -8,5 +8,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:35:10.419Z"
+  },
+  "move-published-chart": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:35:46.900Z"
   }
 }

@@ -12,7 +12,7 @@ import { organizationPermissions } from "./organizationPermission.js";
 import { orgCoreOn } from "../seats/orgCore.js";
 import { isLinkedActor } from "../seats/actorLink.js";
 import { positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
-import { readPublishedChart } from "./publishedChart.js";
+import { readPublishedChart } from "../seats/publishedChart.js";
 import { isPositionNotePath, positionNotePath, preferFolders } from "../seats/positionPaths.js";
 
 const positionsRoot = "organization/positions";

@@ -23,7 +23,7 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { seatsHeldBy } from "../../orient/orgGuide.js";
 import { positionByIdOrAlias } from "../../seats/positionIds.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../../seats/positionPaths.js";
-import { readPublishedChart } from "../../organization/publishedChart.js";
+import { readPublishedChart } from "../../seats/publishedChart.js";
 
 const MAX_FACT_LENGTH = 500;
 const KINDS = new Set(["stated", "inferred"]);
