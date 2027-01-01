@@ -10,6 +10,8 @@ import { DelegateBar } from "./organization/DelegateBar";
 import { PanelOwnerRows, PanelRules } from "./organization/PanelSeatFields";
 import { SeatDialog } from "./organization/SeatDialog";
 
+export { useAreasAppSlot } from "./areas/app/AreasAppSlot";
+
 const PARTS: AreaParts = { Owner: PanelOwnerRows, Rules: PanelRules, SeatEditor: SeatDialog };
 
 export type AreasPageProps = Omit<AreasViewProps, "view" | "parts"> & Omit<BotsFolderProps, "seatBar"> & { view: AreasViewProps["view"] | "bots" };

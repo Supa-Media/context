@@ -61,6 +61,7 @@ export { FORM_FENCE_LANG };
 /** One declared field, as `parseFormBlocks` normalizes it. */
 export interface FormField {
   readonly name: string;
+  readonly ask?: string;
   readonly type: "line" | "text" | "select" | "number" | "date" | "checkbox";
   readonly required: boolean;
   readonly max?: number;
@@ -776,7 +777,7 @@ export class FormWidget extends WidgetType {
 
     const label = el("label", "cm-lp-form-label");
     label.htmlFor = id;
-    label.textContent = field.name.replace(/_/g, " ");
+    label.textContent = field.ask ?? field.name.replace(/_/g, " ");
     if (field.required) {
       const mark = el("span", "cm-lp-form-required", "· required");
       label.append(" ", mark);

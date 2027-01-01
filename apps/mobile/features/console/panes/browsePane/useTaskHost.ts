@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { useAction } from "convex/react";
 import { useEntryMoves } from "../../files/useEntryMoves";
+import { useReadNote } from "../../files/useReadNote";
+import { toFileError } from "../../files/browser/errors";
 import { useWriteNote } from "../../files/useWriteNote";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -32,6 +34,7 @@ export function useTaskHost(
   source: (FolderListSource & ListWriteBack) | undefined,
   setDialog: (dialog: Dialog) => void,
 ): TaskHost | undefined {
+  const readNote = useReadNote({ peek: true });
   const writeNote = useWriteNote();
   const { moveEntry, trashEntry } = useEntryMoves();
   const createDirectory = useAction(api.functions.files.createDirectory);
@@ -70,7 +73,26 @@ export function useTaskHost(
     });
     if (io === null) return undefined;
     return {
-      io,
+      io: {
+        ...io,
+        async edit(path: string, change: (text: string) => string | null) {
+          try {
+            const note = await readNote({ workspaceId: id, path });
+            if (note.path !== path) return "That note isn’t there any more.";
+            if (note.encrypted || typeof note.text !== "string") return "That note is encrypted, so it can only be changed from inside it.";
+            if (!note.etag) return "The note’s version is missing. Try again.";
+            const text = change(note.text);
+            if (text === null) return "That change couldn’t be made.";
+            if (text !== note.text) {
+              await writeNote({ workspaceId: id, path, text, expectedEtag: note.etag });
+              told(path);
+            }
+            return null;
+          } catch (error) {
+            return toFileError(error).message;
+          }
+        },
+      },
       say,
       ...(mayMove === undefined ? {} : { mayMove }),
       ...(remember === undefined ? {} : { remember }),
@@ -87,5 +109,5 @@ export function useTaskHost(
           }
         : {}),
     };
-  }, [canEdit, canShare, macSharing, workspaceId, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
+  }, [canEdit, canShare, macSharing, workspaceId, readNote, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
 }

@@ -359,6 +359,8 @@ export function planPark(task: TaskRef, list: StatusList): Planned {
 export interface TaskWriteIO {
   /** A new note; refused (thrown) when something is already there. */
   create(path: string, text: string): Promise<unknown>;
+  /** Change the latest text at this path only if the version read is still current. Null from change cancels the write. */
+  edit?(path: string, change: (text: string) => string | null): Promise<string | null>;
   /** `moveEntry`: a note or folder, with every link to it rewritten. */
   move(from: string, to: string): Promise<unknown>;
   /** `FolderListSource.setProperties`: resolves to why not, or null. */
