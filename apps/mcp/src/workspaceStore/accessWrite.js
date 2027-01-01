@@ -386,7 +386,7 @@ function writePending(ctx, body, set, actor, asked) {
 }
 
 /**
- * The rules' etag as the control plane spells it (`readerRules.ts` `privacyEtagFrom`): a 32-bit FNV-1a of the sorted
+ * The rules' etag as the control plane spells it (`lib/nodes/rowAccess.ts` `rowsEtag`): a 32-bit FNV-1a of the sorted
  * folders and notes, then the access version.
  */
 export function rulesEtag({ folders, notes }, version) {

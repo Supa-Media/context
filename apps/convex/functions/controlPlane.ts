@@ -44,8 +44,6 @@
  * `scripts/check-exit-is-ungated.mjs` scans alongside this file.
  */
 
-import { audienceOfNames } from "./lib/pinnedReaders";
-import { readsAsChat } from "./lib/nodes/chatFolders";
 import { TEX_SETUP_CLIENTS } from "./lib/texSetupRead";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -395,12 +393,6 @@ export const openStorageBinding = internalAction({
       rotation,
       noteCap,
       managedEncryption,
-      // Tex's setup read is judged by neither of the two below: its rules are its own (`lib/texSetupRead.ts`).
-      ...(setupRead ? { setupRead: true as const } : {}),
-      // A pin reader's rules are rendered for a guest (`lib/pinnedReaders.ts`), from the names the grant resolved to.
-      ...(!setupRead && audienceOfNames(covered.grantedNames) === "guest" ? { audience: "guest" as const } : {}),
-      // A Tex guest chat's are read for it, from the same names (`lib/nodes/chatFolders.ts`).
-      ...(!setupRead && readsAsChat(covered.grantedNames) ? { chatNames: covered.grantedNames ?? [] } : {}),
     };
   },
 });

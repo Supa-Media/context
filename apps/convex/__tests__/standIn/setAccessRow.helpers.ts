@@ -38,7 +38,7 @@ import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { recordRouteChangeAtHandler } from "../../functions/lib/websites/routeChangeAt";
 import { treeAudiences } from "../../functions/lib/treeAudiences";
 import { stampTreeAudiences } from "../../functions/treeSignals";
-import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { rulesForReaders } from "./readerRules.helpers";
 import { liveNodeAt, nodeAt } from "../../functions/lib/nodes/paths";
 import type { Grantee } from "../../functions/lib/nodes/shareList";
 import { CHAT_HOMES_CLIENT_ID, inChatHomes, touchesChatHomes } from "../../functions/lib/nodes/sealedChats";

@@ -20,6 +20,13 @@ object would never reach the judge.
 ([object-row-writes](./object-row-writes.md), "Convex keeps no copy"): the object's rules are the only ones, a
 gateway holding none gets none, and the rollbacks and parity runs described here no longer exist.
 
+**Since 2027-01-01** Convex renders no rules at all: `nodesPrivacy.authority` is deleted, `/gateway/binding` never
+sends `privacy`, for any workspace, and the notice before a copy, move or archive (`lib/nodes/opening.ts`) compares
+settings in the object alone. Where the object does not answer, the gateway judges everything private and the app says
+it can't tell who would be able to open it. Convex still states the access a new object opens with, which holds no
+setting (`lib/nodes/firstAccess.ts`), and the object checks it against its own rendering before it takes it. Tests:
+`apps/convex/__tests__/bindingPrivacyStopped.test.ts`, `sharedFoldersOpening.test.ts`, `nodes/firstAccess.test.ts`.
+
 **Decision.**
 1. For `home: object`, the workspace object renders the reader's rules (the same `{etag, folders, notes,
    accessVersion, readOnly?}` shape, per audience: member, guest, Tex chat names, Tex setup) from its own access

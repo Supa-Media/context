@@ -8,10 +8,13 @@ import { clearanceOf } from "../../functions/lib/clearance";
 import { listingValidator } from "../../functions/lib/filesFns/validators";
 import { folderJobsAndClaims } from "../../functions/lib/nodes/folderJobs";
 import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
-import { readerMirror } from "../../functions/lib/nodes/readerRules";
+import { accessVersionOf } from "../../functions/lib/nodes/accessRows";
 import { copyStale } from "../../functions/lib/nodes/treeCopyStop";
+import { objectAccessSet } from "./accessSet.helpers";
+import { chatRules } from "./chatRules.helpers";
 import { listFolderFromNodes, treeServesNow } from "./listingRows.helpers";
 import { authorizeGrant, visibleGrantedPaths } from "./outsider.helpers";
+import { privacyEtagAt, readerMirror, readerViewFor } from "./readerRules.helpers";
 import { TAKEN_PATHS, treeTaken } from "./treeTaken.helpers";
 
 /** Rows one `listLive` call returns at most. */
@@ -175,4 +178,36 @@ export const grant = internalQuery({
     if (found.kind === "folder") await (await nodePaths(ctx.db, args.workspaceId)).walk(found.path, undefined, (doc) => void under.push(doc.path));
     return { ...found, visible: await visibleGrantedPaths(ctx, { userId: args.userId, workspaceId: args.workspaceId, paths: under }) };
   },
+});
+
+/** The rules the rows render for an audience, or for a chat's names. */
+export const authority = internalQuery({
+  args: { workspaceId: v.id("workspaces"), audience: v.optional(v.union(v.literal("member"), v.literal("guest"))), chatNames: v.optional(v.array(v.string())) },
+  returns: v.object({
+    etag: v.string(),
+    folders: v.array(v.object({ prefix: v.string(), visibility: v.string() })),
+    notes: v.array(v.object({ path: v.string(), visibility: v.string() })),
+    accessVersion: v.number(),
+    readOnly: v.optional(v.object({ folders: v.array(v.string()), notes: v.array(v.string()) })),
+  }),
+  handler: async (ctx, { workspaceId, audience = "member", chatNames }) => {
+    const view = await readerViewFor(ctx, workspaceId, chatNames === undefined ? audience : "guest");
+    const chat = chatNames === undefined ? null : chatRules(view.judged, chatNames);
+    const rendered = chat ?? view.judged;
+    const accessVersion = await accessVersionOf(ctx, workspaceId);
+    return {
+      etag: privacyEtagAt(view.mirror, accessVersion),
+      folders: rendered.rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis as string })),
+      notes: [...rendered.overrides].map(([path, visibility]) => ({ path, visibility: visibility as string })),
+      accessVersion,
+      ...(chat !== null ? { readOnly: chat.readOnly } : {}),
+    };
+  },
+});
+
+/** The whole access set the rows hold, as an object keeps it: what `fillObject.helpers.ts` starts one from. */
+export const accessSet = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.any(),
+  handler: async (ctx, { workspaceId }) => await objectAccessSet(ctx, workspaceId),
 });

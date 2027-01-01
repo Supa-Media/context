@@ -166,12 +166,6 @@ export interface OpenedGatewayBinding {
    * a customer owns. `docs/decisions/storage-and-credentials/managed-encryption.md`.
    */
   managedEncryption?: { mode: "migrating" | "encrypted" | "decrypting" };
-  /** `guest` for a pin reader, whose rules are rendered for a guest (`lib/pinnedReaders.ts`). Absent otherwise. */
-  audience?: "guest";
-  /** A Tex guest chat's names, whose rules are the guest rules read for it (`lib/nodes/chatFolders.ts`). Absent otherwise. */
-  chatNames?: string[];
-  /** Tex's setup read (`lib/texSetupRead.ts`): rules narrowed to the setup's folders. Absent otherwise. */
-  setupRead?: true;
 }
 
 /**

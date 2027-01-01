@@ -30,7 +30,7 @@ export const readerReturns = v.union(
   }),
 );
 
-/** One grantee as an access set names it (`lib/nodes/accessSet.ts`): an account id or an address. */
+/** One grantee as an access set names it (`apps/mcp/src/workspaceStore/accessRows.js`): an account id or an address. */
 const granteeValidator = v.object({ kind: v.union(v.literal("user"), v.literal("email")), id: v.string() });
 
 /** The person's facts the object's grant view takes (`grantView.js`), for a person already named. */

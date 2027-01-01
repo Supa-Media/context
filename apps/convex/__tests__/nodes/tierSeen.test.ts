@@ -15,7 +15,6 @@ import { parentRows } from "./treeRows.helpers";
 import { effectiveVisibility } from "../../functions/lib/privacy";
 import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
-import { renderedRules } from "../../functions/lib/nodes/renderedRules";
 import { storePrivacyAuthority } from "../../functions/lib/nodes/storeAuthority";
 import { withPrivacyAuthority } from "../../../mcp/src/store/privacyAuthority.js";
 
@@ -56,7 +55,7 @@ async function world({ folder, base, named }: Start) {
     });
   /** The gateway's store as one request holds it: the rules as they are now, and Convex's own write. */
   const store = async (role: "owner" | "editor") => {
-    const rules = renderedRules(await t.query(internal.functions.nodesPrivacy.authority, { workspaceId: ws, audience: "member" }));
+    const rules = await t.query(internal.functions.testRows.authority, { workspaceId: ws, audience: "member" });
     return withPrivacyAuthority({} as never, { rules, setAccess: async (change: never) => await set(change, role) } as never) as unknown as {
       rowAccess: { setTier(path: string, tier: Tier): Promise<{ ok: boolean; code?: string }> };
     };

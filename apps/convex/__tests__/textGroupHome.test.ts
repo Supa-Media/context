@@ -11,7 +11,6 @@ import { ensureChatHome, HOME_FOLDERS } from "../functions/lib/textGroupHome";
 import { homeTold } from "./homeTold.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { PERSON_ONLY_TEX_PARTS, TEX_PARTS } from "@context/shared/src/folderJobInfo.cjs";
-import { renderedRules } from "../functions/nodesPrivacy";
 
 /**
  * A GROUP CHAT'S HOME: MADE FOR ITS PEOPLE, AND THE ONE PLACE ITS TURN MAY CHANGE IN THE PIN (decided by the owner,
@@ -230,8 +229,8 @@ describe("what the chat's session carries in the pin", () => {
     const answer = await turn(w.t, ADA, [ADA, BO, CY, LINE]);
     const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
     const setup = (await resolves(w.t, answer.accessToken as string))?.workspaces.find((entry) => entry.homeOnly === true);
-    const held = renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames }));
-    const ruleAt = (prefix: string) => held.folders.find((rule) => rule.prefix === prefix)?.visibility;
+    const held = await w.t.query(internal.functions.testRows.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames });
+    const ruleAt = (prefix: string) => held.folders.find((rule: { prefix: string }) => rule.prefix === prefix)?.visibility;
     expect(ruleAt(folder)).toBe("team");
     expect(ruleAt("tex/groups")).toBe("private");
     expect(ruleAt("areas")).toBe("private");
@@ -250,8 +249,8 @@ describe("what the chat's session carries in the pin", () => {
     });
     expect(other).toMatch(/^tex\/groups\//);
     const setup = (await resolves(w.t, answer.accessToken as string))?.workspaces.find((entry) => entry.homeOnly === true);
-    const held = renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames }));
-    expect(held.folders.find((rule) => rule.prefix === other)?.visibility).toBe("private");
+    const held = await w.t.query(internal.functions.testRows.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames });
+    expect(held.folders.find((rule: { prefix: string }) => rule.prefix === other)?.visibility).toBe("private");
   });
 
   test("an owner of the pin still can't set the home's people by hand", async () => {

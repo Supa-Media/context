@@ -25,7 +25,7 @@ import { type FileStore } from "../../functions/lib/fileOps";
 import { setFolderVisibility, setVisibility, translateSeededRules, renderPrivacyManifest } from "../seededRules.helpers";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
-import { readerView, rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { readerView, rulesForReaders } from "../standIn/readerRules.helpers";
 import { PRE_PARSED_RULES } from "../../../mcp/src/privacy/engine.js";
 import type { QueryCtx } from "../../_generated/server";
 import { factsFrom } from "../factsStandIn.helpers";

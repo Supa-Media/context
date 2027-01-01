@@ -66,7 +66,7 @@ saves. Tests: added with each step, named in this file as they land.
 The first step of moving access writes: the object holds the grant rows and renders the member and guest rules
 itself, before anything is judged by them. Every push that carried rules (the push went on 2027-01-01) also carried the
 **access set** they were rendered from, read beside them (`nodesPrivacy.accessSet`,
-`lib/nodes/accessSet.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
+since 2027-01-01 only the empty set a new object opens with, `lib/nodes/firstAccess.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
 and its grantees in the `nodeAccess` shape (`{kind, id, role}`), the access version, the private paths still pending
 their row, and whether `accounts` grants are honoured and the chat homes sealed here. It rides the round's last
 call, once every row of the round is held. The object keeps it in `ws_access` (`workspaceStore/accessRows.js`),

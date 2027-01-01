@@ -2,7 +2,7 @@
  * The workspace's access rows, read from the database as `rowAccess.ts`
  * takes them. Shared by the parity check (`accessParity.ts`) and every reader
  * that answers from rows once `nodeMigration.accessSource` is `rows`
- * (`readerRules.ts`, `grantedNames.ts`), so they cannot read rows differently.
+ * (`grantedNames.ts`), so they cannot read rows differently.
  *
  * Readers read the snapshot one derivation leaves on `nodeAccessState` (one
  * document, not a scan of the tree). The snapshot is absent while a derivation
@@ -123,7 +123,7 @@ export function onePerPath(rows: AccessRow[], gone: ReadonlySet<string> = new Se
  *
  * It holds the access snapshot, the largest thing a reader reads, and one
  * query used to read it up to four times: the rules, the rules' etag, and the
- * access version each asked again (`nodesPrivacy.authority`, the live head,
+ * access version each asked again (the live head,
  * folder listings; Convex invoice, owner 2026-10-30). A query cannot change
  * it, so its first answer is the answer for the rest of the query. A mutation
  * (a `db` that can write) always reads afresh, as it may have just written it.
@@ -177,8 +177,7 @@ export async function accessRowsOf(
 }
 
 /**
- * The rows that carry a setting, before any overlay: the snapshot, else the scan. What the workspace object is sent
- * to render its own rules from (`accessSet.ts`), so both sides start from the same rows.
+ * The rows that carry a setting, before any overlay: the snapshot, else the scan.
  */
 export async function settingRowsOf(
   ctx: QueryCtx,

@@ -20,8 +20,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { FileStore } from "../fileOps/store";
 import { consoleWorkspaceClient, type WorkspaceObjectClient } from "../workspaceObjects/door";
 import { nodesPagedStore, type NodePage } from "./manifestStore";
-import { rowsEtag } from "./readerRules";
-import type { Audience } from "./rowAccess";
+import { rowsEtag, type Audience } from "./rowAccess";
 import type { NodeRow, PrivacyMirror } from "./table";
 
 type HeldRules = { etag?: string; accessVersion?: number; folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
@@ -41,7 +40,7 @@ export class ObjectTreeBehind extends Error {
   }
 }
 
-/** The held rules as a reader's mirror, exactly as `readerRules.readerMirror` renders Convex's rows. */
+/** The held rules as a reader's mirror, its version moving exactly when they do. */
 export function mirrorOfHeld(held: HeldRules): PrivacyMirror {
   const folders = held.folders
     .map((rule) => ({ prefix: rule.prefix, visibility: rule.visibility }))

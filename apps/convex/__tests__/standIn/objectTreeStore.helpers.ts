@@ -4,7 +4,6 @@ import type * as Paged from "../../functions/lib/nodes/manifestStore";
 // @ts-expect-error `?real` names the same module, past the stand-in.
 import * as past from "../../functions/lib/nodes/objectTreeStore.ts?real";
 import { internal } from "../../_generated/api";
-import { renderedRules } from "../../functions/lib/nodes/renderedRules";
 import { homeIsObject } from "./home.helpers";
 
 // @ts-expect-error as above
@@ -13,7 +12,7 @@ const real = past as typeof Real;
 const rows = internal.functions.testRows;
 
 export const objectRules: typeof Real.objectRules = async (ctx, workspaceId, audience) =>
-  (await homeIsObject(ctx, workspaceId)) ? await real.objectRules(ctx, workspaceId, audience) : renderedRules(await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience }));
+  (await homeIsObject(ctx, workspaceId)) ? await real.objectRules(ctx, workspaceId, audience) : await ctx.runQuery(internal.functions.testRows.authority, { workspaceId, audience });
 
 export const objectServedStore: typeof Real.objectServedStore = async (ctx, workspaceId, base, audience, options) => {
   if (await homeIsObject(ctx, workspaceId)) return await real.objectServedStore(ctx, workspaceId, base, audience, options);

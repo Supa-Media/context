@@ -145,7 +145,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
           ? { completeEncryptionRotation: rotationRequest.complete }
           : {}),
         // The tree's cap, for the tree's reason: the answer carries the workspace's access rules, one line per
-        // note with its own (`nodesPrivacy.ts` heldFor), so the 256 KB every other answer is held to refused
+        // note with its own, from a control plane older than 2027-01-01, so the 256 KB every other answer is held to refused
         // every request to a workspace past a few thousand such notes (@supa, 2026-10-29: group Tex dark).
       }, { maxBytes: TREE_RESPONSE_BYTE_CAP });
       // Four siblings on the response, not one shape with the other three
