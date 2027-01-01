@@ -16,6 +16,7 @@
     "./browser": "./browser.ts",
     "./storage": "./storage.ts",
     "./wav": "./wav.ts",
+    "./pauseCut": "./pauseCut.ts",
     "./chunks": "./chunks.js",
     "./recorder": "./recorder.js",
     "./microphone": "./microphone.ts",

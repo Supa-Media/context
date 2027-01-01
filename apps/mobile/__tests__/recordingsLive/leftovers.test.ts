@@ -45,10 +45,10 @@ const { openInputs } = require("@context/recordings/expo/recordingFiles") as typ
 
 const MEETING = `mtg_${"a".repeat(20)}`;
 const CACHE = "file:///cache/ExpoAudio";
-const HEARD = 7_500;
+const HEARD = 22_500;
 const inCache = () => [...mockDisk.keys()].filter((name) => name.startsWith(CACHE));
 const kept = (spool: ReturnType<typeof createDeviceSpool>) => spool.list().map((clip) => [clip.offsetMs, clip.offsetMs + clip.durationMs]);
-const WHOLE = [[0, 3000], [3000, 6000], [6000, HEARD]];
+const WHOLE = [[0, 10_000], [10_000, 20_000], [20_000, HEARD]];
 
 /** The process ends: its timers, its recorders and what it remembered go, and only the disk is left. */
 function crash() {

@@ -42,6 +42,8 @@ export interface ChunkPlacement {
 
 export interface ActiveWav {
   interrupted?(): void;
+  /** Only where the recorder's own file could not be protected: keep this WAV of what is not in a piece yet. */
+  copy?(wav: Uint8Array): void;
   advance(index: number, offsetMs: number, cursor: number): void;
   close(): void;
 }

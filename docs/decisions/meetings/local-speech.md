@@ -6,7 +6,25 @@ With Xcode 26 and iOS or macOS 26, the host checks the current locale in the bac
 
 On Apple silicon Macs from macOS 14, the signed app includes an optional FluidAudio library. Local capture warms the selected Parakeet model after speech authorization. The menu bar offers multilingual v3, English v2 and Apple Speech. The model is downloaded separately and local audio never goes to the model host. The SDK revises each open channel from in-memory checkpoints. These drafts are temporary and cannot acknowledge a clip. A natural pause closes a clip after two seconds, with a ten-second cap when Parakeet is loaded and three seconds otherwise. Dictate keeps Apple partials and refines the final draft with Parakeet on stop.
 
-The phone collects three-second PCM slices. SpeechAnalyzer processes them when the model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Independent slices may split words. Test accuracy across boundaries and throughput with both Mac channels active.
+The phone cuts its PCM into pieces of five to ten seconds, each ending in a pause ([why](#a-phones-pieces-end-in-a-pause)). SpeechAnalyzer processes them when the model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Test throughput with both Mac channels active.
+
+## A phone's pieces end in a pause
+
+Until Dec 31, 2026 an iPhone cut every three seconds wherever that fell, and each piece became words alone. Words were
+split, and the cloud model guessed the language again for every piece: one meeting came back in English, Portuguese,
+German, Spanish and Dutch. Measured on a computer with LibriSpeech dev-clean, clean speech passed through a simulated
+phone and room (48 seconds or more a speaker; not a real iPhone):
+
+| Words wrong | 3 s pieces | Pieces ending in a pause |
+|---|---|---|
+| Whisper large v3 turbo, near the phone, 2 speakers | 16% | 6% |
+| Parakeet v3, near, 6 speakers | 37% | 3% |
+| Parakeet v3, far, in noise, 6 speakers | 35% | 8% |
+
+So the Mac's model alone would not have helped. `packages/recordings/pauseCut.ts` takes the first quarter-second pause
+after five seconds, or the quietest spot once ten have passed. Only the sound decides, never when it was looked at,
+because recovery must cut where the recorder did (`recordingsPieces.test.ts`). Words now appear after five to ten
+seconds, not three.
 
 ## Connection and fallback
 
@@ -22,7 +40,7 @@ Both hosts need new native builds and the updated console. Check a signed Mac an
 
 Mac writes an encrypted snapshot of each open channel on a 100 ms target interval. The complete slice takes precedence over a leftover checkpoint. Launch promotes interrupted snapshots before the retry worker runs. This requires writable storage and the keychain. A blocked recorder thread or an in-flight write can increase the loss window.
 
-On a signed-in iPhone the native module creates a hard link from the continuous WAV to an account-owned meeting directory before recording. The link follows writes even with JavaScript suspended. After each durable slice the app renames the link to record the next index, offset and byte cursor. Startup cleanup can unlink the cache name safely. Restore checks ownership, skips active files and uses complete PCM frames from the file size, since a crash can leave a stale WAV header. It checks for a completed slice if the process died before updating the cursor. Clean shutdown removes the link. Audio buffered by the OS before it reaches the file can still be lost. If linking fails the recorder reports reduced protection.
+On a signed-in iPhone the native module creates a hard link from the continuous WAV to an account-owned meeting directory before recording. The link follows writes even with JavaScript suspended. After each durable slice the app renames the link to record the next index, offset and byte cursor. Startup cleanup can unlink the cache name safely. Restore checks ownership, skips active files and uses complete PCM frames from the file size, since a crash can leave a stale WAV header. It checks for a completed slice if the process died before updating the cursor. Clean shutdown removes the link. Audio buffered by the OS before it reaches the file can still be lost. Where linking fails, as in an app from before that module, the newest seconds are copied beside the meeting's pieces every two seconds, so a crash costs at most three.
 
 There is one more boundary after recognition. On Mac an emitted segment and its page write are separate operations. Closing the page during delivery or while local recognition is stalled needs special attention. Native emission does not confirm durable storage in the page.
 

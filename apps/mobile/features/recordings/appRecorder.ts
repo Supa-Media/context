@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { createRecordings, isMicrophoneRefused, type RecordingSession, type RecordingScope } from "@context/sdk/recordings";
 import { chunkIdFor, segmentIdFor } from "@context/recordings/chunks";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
@@ -16,7 +17,7 @@ import { browserName } from "./browser";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "./callAudioMemory";
 import {
   ALREADY_RECORDING, BROWSER_CANNOT, CALL_AUDIO_ROOM, INTERRUPTED, IOS_BACKGROUND_UNAVAILABLE, MIC_DENIED, MIC_LOST, NO_SESSION_ID, NO_SPEECH,
-  NO_TRANSCRIBER, NOT_YET, SYSTEM_AUDIO_ENDED, SYSTEM_AUDIO_UNSHARED, TAB_ONLY, callAudioSkipped,
+  NO_TRANSCRIBER, NOT_YET, PHONE_ONLY, SYSTEM_AUDIO_ENDED, SYSTEM_AUDIO_UNSHARED, TAB_ONLY, callAudioSkipped,
 } from "./messages";
 
 /** How long nobody has to speak before the recorder says it is quiet. */
@@ -256,7 +257,7 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
         // Without the cloud, or in the signed-out demo, nothing sends it later.
         if (event.reason === "model" && cloud && !visitor) { sayOfWords(NOT_YET); return; }
         said = null;
-        report({ recoverable: true, message: event.reason === "storage" ? TAB_ONLY : NO_TRANSCRIBER });
+        report({ recoverable: true, message: event.reason !== "storage" ? NO_TRANSCRIBER : Platform.OS === "web" ? TAB_ONLY : PHONE_ONLY });
       });
     },
     async pause() {
