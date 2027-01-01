@@ -73,18 +73,17 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
     const latest = read(noteId, row.path, project === null || parked(row.path), found);
     if (latest === null) return null;
     // The queues hold who was asked at its last save. Where that is not who its steps reach now (a person's delegate
-    // changed, a finished project was taken up again), the tables, as that save left them, answer until it is handed
-    // over again, which asks and lets go (`lifecycleAsks.js`).
+    // changed, a finished project was taken up again), whom that save asked stays asked until it is handed over again,
+    // which asks and lets go (`lifecycleAsks.js`). What it says besides is told as it is now.
     const last = asked(noteId);
-    if (last.length !== latest.asks.length || last.some(({ step, bot }) => !latest.asks.some((ask) => ask.bot === bot && ask.step === step))) {
-      moved(noteId);
-      return null;
-    }
+    const same = last.length === latest.asks.length && last.every(({ step, bot }) => latest.asks.some((ask) => ask.bot === bot && ask.step === step));
+    if (!same) moved(noteId);
     const of = { note_id: noteId, path: row.path, project: project?.project ?? "" };
     const kept = {
       version,
       path: row.path,
-      asks: latest.asks.map((ask) => ({ ...of, ...Object.fromEntries(Object.entries(ask).map(([name, value]) => [name, text(value)])) })).sort(byStep),
+      asks: !same ? null : latest.asks.map((ask) => ({ ...of, ...Object.fromEntries(Object.entries(ask).map(([name, value]) => [name, text(value)])) })).sort(byStep),
+      words: new Map(latest.asks.map(({ step, done_when, prompt }) => [step, { done_when: text(done_when), prompt: text(prompt) }])),
       requests: latest.own.map(({ step, person, role }) => {
         const { key: thread, body, expects } = stepInteraction(step, role, person);
         return { thread, person, topic: text(body), expects };
@@ -103,10 +102,16 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
     stepsOf,
     read,
     begun,
-    /** The asks of the sheet `noteId`, as the table's rows by step and bot, or null where its rows can't answer. */
+    /** What the open step `step` of the sheet `noteId` asks, `{done_when, prompt}`, whoever it is on; blank where its rows can't answer. */
+    words(noteId, step) {
+      return said(noteId)?.words.get(step) ?? { done_when: "", prompt: "" };
+    },
+    /** The project of the sheet at `path`, or "". */
+    project: (path) => placeOf(path)?.project ?? "",
+    /** The asks of the sheet `noteId`, as the table's rows by step and bot, or null where its rows can't answer or it is to be handed over again. */
     asks(noteId) {
-      const kept = said(noteId);
-      return kept === null ? null : begun(noteId, kept.asks);
+      const asks = said(noteId)?.asks ?? null;
+      return asks === null ? null : begun(noteId, asks);
     },
     /**
      * What the open step kept under `thread` asks `person`, `{topic, expects}`, or null where its rows can't
@@ -114,8 +119,8 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
     request(noteId, thread, person) {
       return said(noteId)?.requests.findLast((each) => each.thread === thread && each.person === person) ?? null;
     },
-    /** Every name an open step waits on that reaches no inbox, as the table's rows; `other(noteId)` answers for a sheet whose rows can't. */
-    unreached(other) {
+    /** Every name an open step waits on that reaches no inbox, as the table's rows. A sheet whose rows can't answer tells none, and is asked again next time. */
+    unreached() {
       const look = names === null ? files().map((file) => file.note_id).filter((noteId) => typeof noteId === "string") : [...again];
       names ??= new Map();
       // Moved with a folder above it, which names no sheet.
@@ -125,11 +130,9 @@ export function stepsNow({ db, rows, sheets, routing, files, asked, moved, roots
         const found = sheets(some);
         for (const noteId of some) {
           const list = said(noteId, found)?.unknown;
-          // Its rows can't answer: asked again next time.
           if (list === undefined) again.add(noteId);
           else again.delete(noteId);
-          const known = list ?? other(noteId);
-          if (known.length > 0) names.set(noteId, known);
+          if (list?.length > 0) names.set(noteId, list);
           else names.delete(noteId);
         }
       }

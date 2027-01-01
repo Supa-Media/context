@@ -11,7 +11,7 @@
 
 import { stepInteraction } from "./ownSteps.js";
 import { readHere } from "./sheetsRead.js";
-import { lastAsks } from "./stepsAnswered.js";
+import { lastAsks, lastRequests } from "./stepsAnswered.js";
 import { PROJECT_META } from "./lifecycleAskSchema.js";
 
 const LOOKED_AT = 10;
@@ -35,15 +35,18 @@ function compared(kept, found, columns) {
 }
 
 const ASK = ["step_name", "roles", "via", "due", "owner", "state", "done_when", "prompt", "step_assigned", "expects"];
+// What Context keeps of them for the app (`stepsAnswered.js` `saidOf`).
+const KEPT = ASK.filter((name) => name !== "done_when" && name !== "prompt");
 
 /**
  * `steps` reads a sheet from its rows (`stepsNow.js`), or is null where nothing keeps them. `carry` keeps what a sheet asked, and which save was read, outside these tables, for one not saved since they are kept there.
+ * `moved` is told of a sheet whose steps reach others than its last save asked.
  * `rules()` names the rules a sheet is read under now, as `ws_lifecycle_files.mode` keeps them. `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
  *
- * @param {{db: any, rows: any, steps: any, carry: (noteId: string) => void,
+ * @param {{db: any, rows: any, steps: any, carry: (noteId: string) => void, moved?: (noteId: string) => void,
  *   resting: () => (path: string) => boolean, rules: () => string, enabled: () => boolean, now: () => number}} deps
  */
-export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now }) {
+export function stepsKept({ db, rows, steps, carry, moved = () => {}, resting, rules, enabled, now }) {
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
   function compare(noteId, path, rests) {
     const found = steps.read(noteId, path, rests);
@@ -54,7 +57,7 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
     const asks = compared(kept, next, ASK);
     const since = [...kept].filter(([id, row]) => next.has(id) && Number(row.since) !== next.get(id).since).length;
     // What the next save is told of this one, in place of the table.
-    const last = compared(kept, byAsk(lastAsks(db, noteId)), ["state", "roles", "due"]);
+    const last = compared(kept, byAsk(lastAsks(db, noteId)), KEPT);
     // And which save the next sweep is told was read.
     const one = (each) => new Map(each === undefined ? [] : [["", each]]);
     const read = compared(one(all(db.exec("SELECT etag, mode FROM ws_lifecycle_files WHERE note_id = ?", noteId))[0]), one(readHere(db, noteId)), ["etag", "mode"]);
@@ -71,16 +74,19 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
       })),
       ["topic", "expects"],
     );
+    // What a person is asked, as it is told while the rows can't: the same people and kinds of answer.
+    const byPerson = (list) => new Map(list.map((row) => [key(row.thread, row.person), row]));
+    const people = compared(byPerson(all(db.exec("SELECT thread, person, expects FROM ws_step_requests WHERE note_id = ?", noteId))), byPerson(lastRequests(db, noteId)), ["expects"]);
     const off = ({ missing, extra, columns }) => missing + extra + columns.length > 0;
-    const same = !off(asks) && !off(last) && !off(read) && since === 0 && !off(unknown) && !off(requests);
-    return { same, asks: next.size, ...(same ? {} : { ...(off(asks) ? { inbox: asks } : {}), ...(off(last) ? { last } : {}), ...(off(read) ? { read } : {}), ...(since > 0 ? { since } : {}), ...(off(unknown) ? { unknown } : {}), ...(off(requests) ? { requests } : {}) }) };
+    const same = !off(asks) && !off(last) && !off(read) && since === 0 && !off(unknown) && !off(requests) && !off(people);
+    return { same, asks: next.size, ...(same ? {} : { ...(off(asks) ? { inbox: asks } : {}), ...(off(last) ? { last } : {}), ...(off(read) ? { read } : {}), ...(since > 0 ? { since } : {}), ...(off(unknown) ? { unknown } : {}), ...(off(requests) ? { requests } : {}), ...(off(people) ? { people } : {}) }) };
   }
 
   const say = (noteId, found, more) => console.log(JSON.stringify({ event: "lifecycle_steps_check", noteId, ...found, ...more }));
 
   // The look over every sheet: where it stands, what it has counted, and when the next may start. Kept in the table, as an
   // object that restarts often would never get past the first few.
-  const LOOK = "steps_look_4"; // Named anew where what a look finds or mends changed, so the next starts at once.
+  const LOOK = "steps_look_5"; // Named anew where what a look finds or mends changed, so the next starts at once.
   const NEW = { after: "", notBefore: 0, sheets: 0, same: 0, unsure: 0 };
   let look = null;
   function lookNow() {
@@ -123,6 +129,8 @@ export function stepsKept({ db, rows, steps, carry, resting, rules, enabled, now
           const found = compare(noteId, path, resting);
           // After it, so a start its ask lost is counted once before it is said again.
           carry(noteId);
+          // Somebody else is reached now, or somebody at last: its next hand-over asks them, though nothing of the project was saved.
+          if ((found.inbox?.missing ?? 0) + (found.inbox?.extra ?? 0) > 0) moved(noteId);
           count.sheets += 1;
           if (found.same) count.same += 1;
           else if (found.unsure) count.unsure += 1;

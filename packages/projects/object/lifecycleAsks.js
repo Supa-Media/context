@@ -49,7 +49,7 @@
 
 import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
-import { saidOf, stepsAnswered } from "./stepsAnswered.js";
+import { keepRequests, lastRequests, saidOf, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
 import { stepsKept } from "./stepsKept.js";
 import { stepsNow } from "./stepsNow.js";
@@ -57,7 +57,7 @@ import areaBots from "../../shared/src/areaBots.cjs";
 import { plainName, sameName } from "../../shared/src/plainWords.cjs";
 import { currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
 import { DEFAULT_PROJECT_ROOTS } from "../rules/projectPlace.js";
-import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS } from "./ownSteps.js";
+import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
 
 const { mailJoinName } = areaBots;
 
@@ -132,6 +132,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     const steps = projectParked ? [] : fromIndex ?? routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
     const { wanted, unknown, own } = routing.routed(project.path, steps);
     keepOwnSteps(db, { noteId, steps: own, at });
+    keepRequests(db, noteId, own.map(({ step, person, role }) => ({ thread: `${LIFECYCLE_THREAD}${step.id}`, person, topic: step.step.slice(0, 120), expects: stepInteraction(step, role, person).expects })));
     const queue = inbox();
     const where = { noteId, note: project.path };
     const kept = new Map(answered.last(noteId).map((each) => [`${each.step}\u0000${each.bot}`, each]));
@@ -244,19 +245,25 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const behind = new Set();
   // Sheets whose project's own note changed, which the next sweep compares: a project taken up again may be asked for by nobody.
   const taken = new Set();
+  const moved = (noteId) => {
+    behind.add(noteId);
+    sweepDue = true;
+  };
   const stepsHere = stepsNow({ db, rows, sheets, routing, files, roots,
     asked: (noteId) => answered.last(noteId),
-    moved: (noteId) => {
-      behind.add(noteId);
-      sweepDue = true;
-    },
+    moved,
     parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
-  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind });
+  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind, read: read.of });
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
   const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
     remember(noteId);
+    // The step's name as its save kept it, else as far as the table's words tell it.
+    const named = lastRequests(db, noteId);
+    keepRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)).map((each) => ({ ...each, topic: named.find((had) => had.thread === each.thread && had.person === each.person)?.topic ?? String(each.topic).split(" — ")[0].slice(0, 120) })));
     read.carry(noteId);
+  }, moved: (noteId) => {
+    if (on()) moved(noteId);
   }, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
@@ -275,7 +282,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
     nextDue: answered.nextDue,
     firstOpen: answered.firstOpen,
-    /** What a step asks a person, from its sheet's rows; null leaves it to `ownSteps.js` `lifecycleRequest`. */
+    /** What a step asks a person, or null. */
     request: answered.request,
     /** A note was saved that may be a whole project, `x.md`: its sheet, `x.lifecycle.csv`, is read for what it says now. */
     noteSaved(path) {

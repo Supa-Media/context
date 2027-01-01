@@ -108,12 +108,16 @@ let one look finish before `"steps"`.
 `CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
 one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. `"on"` reads only the
 list's steps from them. A sheet's asks are remembered in memory by its version and read again after a save, a move or a change of its project
-(`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save is told from the tables.
-So is one whose steps reach other bots than were asked at its last save (a person's delegate
-changed, or a finished project was taken up again); the next check-in's sweep hands it over again, which asks them. A save asks by the rows too.
+(`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save (one with a step ID twice, or saved a moment ago) is told as its last
+save asked, which Context keeps (`workspaceStore/lastAsked.js`): the step, who, since when, until when and what kind of answer
+a person owes, without what the step says to do or its names with no inbox. Nobody is woken for one whose newest save wasn't read.
+One whose steps reach other bots than were asked at its last save (a person's delegate changed, or a finished project was
+taken up again) stays with those asked; the next check-in's sweep hands it over again, which asks the others. Somebody's delegate
+changes with nothing of the project saved, so the hourly look notices that one. A save asks by the rows too.
 Every step of `projectCosts.workerd.test.mjs` stays within the same limits with it, with `"on"` and off (`LIFECYCLE_ROWS`).
 
-So no table can go yet: with `"steps"` they still tell the open steps of a sheet its rows can't answer for, and they are the way back.
+With `"steps"` nothing is told from the tables. They are still written, as the way back, and read for a sheet whose last
+save isn't in Context's records yet, or that an older gateway saved since, and by the look. Whoever drops them fills those records first.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
 in place of one a sheet (`projectCosts.workerd.test.mjs`).
 
