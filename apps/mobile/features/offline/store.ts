@@ -97,6 +97,11 @@ export function openDeviceStore(): KeyValueStore {
   return deviceStore();
 }
 
+/** A browser's alone: a phone has room. */
+export function nearlyFull(): boolean {
+  return false;
+}
+
 /** A browser's alone (`store.web.ts`): a phone keeps its copies. */
 export function gatherCopies(_writeText: boolean): void {}
 

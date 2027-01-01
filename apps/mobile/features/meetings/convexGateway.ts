@@ -223,7 +223,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     return to?.kind === "personalInbox" && id !== options.resolveWorkspaceId(null) ? null : id;
   }
 
-  const { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved } = createNoteSplicer({
+  const { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved, holds } = createNoteSplicer({
     readNote: options.readNote,
     writeNote: options.writeNote,
     trashNote: options.trashNote,
@@ -260,6 +260,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
 
     checkpoint: options.readNote === undefined ? undefined : checkpointNote,
     trashSaved: options.readNote === undefined || options.trashNote === undefined ? undefined : trashSaved,
+    holds: options.readNote === undefined ? undefined : holds,
 
     /*
       A finished meeting this device holds, checked once against its note:

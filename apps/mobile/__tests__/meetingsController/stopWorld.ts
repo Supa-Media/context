@@ -36,7 +36,8 @@ const etagOf = (version: number) => `c2.note.r${version}`;
 const START = Date.parse("2026-09-05T18:00:00.000Z");
 const dead = new Promise<never>(() => {});
 
-export function world() {
+/** `letsGo` is a browser, where a finished meeting leaves the device once its note is confirmed. */
+export function world(letsGo?: { full(): boolean }) {
   const device = new Map<string, string>();
   const notes = new Map<string, { text: string; version: number }>();
   /** The saves each note has taken, by base and text: the server answers one sent again without taking it twice. */
@@ -130,7 +131,7 @@ export function world() {
     const recorder = fakeRecorder();
     const configured = controller.configure({
       workspaceId, store, gateway, recorder, device: { platform: "web" },
-      now: () => now, persistDebounceMs: 0, syncThrottleMs: 0, drainDeadlineMs: 20,
+      now: () => now, persistDebounceMs: 0, syncThrottleMs: 0, drainDeadlineMs: 20, ...(letsGo && { letsGo }),
     });
     const online = (yes: boolean) => {
       setCaptureOffline(!yes);

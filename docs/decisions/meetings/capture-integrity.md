@@ -286,3 +286,36 @@ The test cases in meetingsFlow, meetingsWebSpool, meetingsKeptAudio and
 meetingsController/saveAsYouGo cover connection, retry and recovery. Run a
 physical device interruption test before promotion. Compare the last spoken
 sentence before the interruption and the first after it with the saved note.
+
+## A finished meeting leaves the browser once its note holds it (2026-12-31)
+
+Dev2, the day a full browser could not write down a new meeting: "make sure
+that future peoples storage doesnt fill up". Twenty finished meetings were a
+quarter of that browser's five megabytes, and nothing ever removed one.
+
+In a browser, a finished meeting's record is removed seven days after the
+meeting ended, or after one day when less than a megabyte is left, the oldest
+first. It happens when the app opens, and when the browser refuses to write a
+meeting down. A phone and the desktop app keep theirs.
+
+Every one of these has to hold, and whatever can't be told keeps the meeting:
+
+- It is complete, has a note, and its words were checked against the note
+  (`noteChecked`). Nothing of it is unsent, refused, left out, typed later,
+  being discarded, or in the desktop app's queue.
+- No sound of it is kept, no other tab has it, and no later part of it is still
+  being saved. A later part itself is never removed, because nothing checks its
+  words against the note.
+- Just before, its note is read once at its path, opens, and carries this
+  meeting's id. A note that was moved, trashed or can't be reached keeps it.
+- After that answer all of it is asked again, and the stored record is byte for
+  byte what it was.
+
+Only the record goes. The note is read and never written, and this is not a
+discard, which would move the note to the trash. Its link still works: the page
+looks the note up by its `meeting-id` (`host/useElsewhere.tsx`).
+
+The rule is `packages/meetings/saving/letGo.ts`, and the asking is
+`apps/mobile/features/meetings/controller/letGo.ts`. The tests are in
+`meetingsController/letGo.test.ts`: each condition alone keeps the meeting, and
+the app stopped at any step leaves one untouched note.

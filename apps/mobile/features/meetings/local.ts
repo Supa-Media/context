@@ -162,9 +162,8 @@ export async function loadMeetings(
 /**
  * Forget one meeting.
  *
- * The only path that removes a person's recording from this device, and it is
- * reachable from exactly one place: a control they pressed. Nothing ages a
- * meeting out and nothing bounds how many are kept — see `record.ts`.
+ * Reached from a control they pressed, and, in a browser, once a finished
+ * meeting's note is confirmed to hold it (`controller/letGo.ts`).
  */
 export async function forgetMeeting(
   store: KeyValueStore,

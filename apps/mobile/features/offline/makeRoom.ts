@@ -3,7 +3,7 @@ import { parseKey, type ParsedKey } from "./keys";
 import { parseOutbox } from "./outbox";
 
 /** Freed at once, so that a browser that is full doesn't look for room again on every write. */
-const ROOM = 1024 * 1024;
+export const ROOM = 1024 * 1024;
 
 type Local = Pick<Storage, "getItem" | "removeItem" | "key" | "length">;
 

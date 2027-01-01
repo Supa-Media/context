@@ -510,7 +510,16 @@ export function createNoteSplicer(options: {
     throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
   }
 
-  return { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved };
+  async function holds(to: MeetingAddress, sessionId: string, path: string): Promise<boolean> {
+    const workspaceId = options.workspaceFor(to);
+    if (options.readNote === undefined || workspaceId === null) return false;
+    const { text, encrypted } = await options.readNote({ workspaceId, path });
+    if (encrypted === true) return false;
+    const { type, "meeting-id": id } = parseMeetingNote(text).frontmatter;
+    return type === "meeting" && id === sessionId;
+  }
+
+  return { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved, holds };
 }
 
 /**

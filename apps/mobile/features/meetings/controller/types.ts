@@ -146,6 +146,8 @@ export interface MeetingsSnapshot {
 
 export interface ConfigureInput {
   visitor?: boolean;
+  /** Only in a browser, whose storage is small: a finished meeting leaves it once its note is confirmed. See `letGo.ts`. */
+  letsGo?: { /** Whether there is little room left, so that it leaves sooner. */ full(): boolean };
   workspaceId: string;
   store: KeyValueStore;
   gateway: MeetingsGateway;

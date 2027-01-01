@@ -1,7 +1,7 @@
 import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
 import { LAST_ACCOUNT } from "./account";
 import { filedStore, parseFiled } from "./filed";
-import { makeRoom, parsedOf } from "./makeRoom";
+import { makeRoom, parsedOf, ROOM } from "./makeRoom";
 import { memoryStore, type KeyValueStore } from "./memory";
 import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
 import { tabCopies, type TabCopies } from "./tabCopies";
@@ -213,6 +213,21 @@ export function gatherCopies(writeText: boolean): void {
     writeDown(storage, tab, tab?.writeText(writeText) ?? []);
   } catch {
     // Blocked storage holds none.
+  }
+}
+
+/** Whether less than the room `makeRoom` keeps spare is left of the five megabytes a browser gives. */
+export function nearlyFull(): boolean {
+  try {
+    const storage = window.localStorage;
+    let size = 0;
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key !== null) size += key.length + (storage.getItem(key)?.length ?? 0);
+    }
+    return size > 4 * ROOM;
+  } catch {
+    return false;
   }
 }
 

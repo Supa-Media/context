@@ -4,7 +4,8 @@ import { useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { defaultContext } from "../console/nav";
 import { useReachability } from "../offline/reachability";
-import { openStore } from "../offline/store";
+import { nearlyFull, openStore } from "../offline/store";
+import { getDesktopBridge } from "@context/desktop-bridge";
 import { recordings } from "./recordings";
 import { useEntryMoves } from "../console/files/useEntryMoves";
 import { useWriteNote } from "../console/files/useWriteNote";
@@ -308,6 +309,7 @@ export function useMeetingsSetup(
         gateway,
         recorder,
         device: { platform: platformFor(), appVersion: undefined },
+        ...(Platform.OS === "web" && getDesktopBridge() === null ? { letsGo: { full: nearlyFull } } : {}),
         selfName: () => ownName(directory.current),
         onAComputer: (slug) => hostedOnAComputer(directory.current, slug),
         defaultDestination: () => {
