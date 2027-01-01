@@ -53,6 +53,53 @@ export async function releaseForStorageHandler(
   return { releasing: true };
 }
 
+/** Far past the workspaces there are, and inside one mutation's reads and schedules. */
+const MAX_OLD_INDEXES = 400;
+/** Cloudflare allows 1,200 calls in five minutes, and each delete opens the credential first. */
+const BETWEEN_DELETES_MS = 500;
+
+/**
+ * Delete every workspace's old search database (D1) and old meaning index (Vectorize) for good (Dev2, 2027-01-01).
+ *
+ * Nothing fills or reads either: each workspace's own object answers both searches. Each remote copy goes before what
+ * names it, and one whose delete failed keeps its row, so running this again tries the rest. The owner's switch for
+ * search by meaning is the same row as the old index's name and is left as it was. A database whose old replay lines
+ * were never copied out, or one from before they were ours, is counted and kept. Counts only: a public log prints them.
+ */
+export async function releaseEveryOldIndexHandler(
+  ctx: MutationCtx,
+  args: { remove: boolean },
+): Promise<{ databases: number; meaningIndexes: number; rowsOnly: number; keptForHistory: number; keptNotOurs: number }> {
+  const counts = { databases: 0, meaningIndexes: 0, rowsOnly: 0, keptForHistory: 0, keptNotOurs: 0 };
+  let after = 0;
+  for (const row of await ctx.db.query("searchIndexes").take(MAX_OLD_INDEXES)) {
+    if (row.databaseId === undefined) {
+      counts.rowsOnly += 1;
+      if (args.remove) await ctx.db.delete(row._id);
+    } else if (row.generation !== FAST_SEARCH_GENERATION) {
+      counts.keptNotOurs += 1;
+    } else if (row.historyCopiedAt === undefined) {
+      counts.keptForHistory += 1;
+    } else {
+      counts.databases += 1;
+      if (!args.remove) continue;
+      await ctx.db.patch(row._id, { optedIn: false, optedOut: undefined, status: "releasing", updatedAt: Date.now() });
+      await ctx.scheduler.runAfter((after += BETWEEN_DELETES_MS), internal.functions.fastSearchProvision.releaseIndex, {
+        workspaceId: row.workspaceId,
+      });
+    }
+  }
+  for (const row of await ctx.db.query("meaningIndexes").take(MAX_OLD_INDEXES)) {
+    if (row.indexName === undefined) continue;
+    counts.meaningIndexes += 1;
+    if (!args.remove) continue;
+    await ctx.scheduler.runAfter((after += BETWEEN_DELETES_MS), internal.functions.meaningProvision.releaseMeaningIndex, {
+      workspaceId: row.workspaceId,
+    });
+  }
+  return counts;
+}
+
 export async function forgetIndexHandler(
   ctx: MutationCtx,
   args: { workspaceId: Id<"workspaces"> },
