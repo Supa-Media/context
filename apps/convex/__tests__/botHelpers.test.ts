@@ -33,6 +33,7 @@ async function aBot(role: "owner" | "editor" | "member" = "owner") {
     person = await createUser(t, "kim@example.invalid");
     await addMember(t, supa, person, role);
   }
+  await createWorkspace(t, person, "helper-own");
   const grantId = await seedGrant(t, supa, person, "grok-client", await hashToken(`${BOT_TOKEN}-refresh`), Date.now() + HOUR);
   await t.run(async (ctx) => {
     await ctx.db.insert("oauthClients", { clientId: "grok-client", clientName: "Cursor", redirectUris: [], hashedClientSecret: null, tokenEndpointAuthMethod: "none", grantTypes: [], responseTypes: [], createdAt: Date.now() });
@@ -59,7 +60,7 @@ describe("a bot's helpers", () => {
     const started = await start(t, supa);
     expect(started.ticket).toEqual(expect.any(String));
     const claimed = await claim(t, started.ticket);
-    expect(claimed.accessToken).toMatch(/^cxh_/);
+    expect(claimed.accessToken).toMatch(/^cat1\./);
     expect(await claim(t, started.ticket)).toMatchObject({ error: expect.stringMatching(/already used/) });
     const rows = await t.run((ctx) => ctx.db.query("botHelpers").collect());
     expect(JSON.stringify(rows)).not.toContain(claimed.accessToken as string);

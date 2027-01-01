@@ -90,7 +90,7 @@ describe("handing out a due run", () => {
     const runs = await due(f.t);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ path: DAILY, timeZone: "America/New_York", send: "text" });
-    expect(runs[0]!.accessToken).toMatch(/^cat_/);
+    expect(runs[0]!.accessToken).toMatch(/^cat1\./);
 
     const grant = await f.t.run(async (ctx) =>
       (await ctx.db.query("oauthGrants").collect()).find((row) => row.clientId === "context_routines"),

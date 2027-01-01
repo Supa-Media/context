@@ -8,7 +8,7 @@
  * from `rotate_connection`.
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hasUsedAgent } from "../functions/lib/agentUse";
@@ -56,6 +56,10 @@ const createArgs = (workspaceId: Id<"workspaces">, userId: Id<"users">, hashedRe
   hashedAccessToken,
   accessTokenExpiresAt: Date.now() + HOUR,
 });
+
+/** These are about somebody who is not on their object yet, which the stand-ins otherwise rule out (`standIn/door.helpers.ts`). */
+beforeEach(() => void vi.stubEnv("NO_OBJECTS", "1"));
+afterEach(() => void vi.unstubAllEnvs());
 
 describe("who is switched", () => {
   test("personOf answers convex for an unswitched person and object once their personal workspace is switched", async () => {

@@ -182,8 +182,8 @@ export const revokeGrantByTokenArgs = {
  * decides — the grant and the personal workspace whose object revokes it. The
  * gateway revokes it there, then writes this copy behind
  * (`apps/mcp/src/oauth/objectGrants.js`). Only reached by a token the gateway
- * could not place itself: an old access token (`cat_…`), which still resolves
- * here until it expires.
+ * could not place itself: an old access token (`cat_…`), which opens no
+ * session but whose grant is still found here by its hash.
  */
 export const revokeGrantByTokenReturns = v.union(
   v.boolean(),

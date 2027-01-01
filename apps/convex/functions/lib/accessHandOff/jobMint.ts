@@ -2,7 +2,7 @@
  * The short grant one of Tex's scheduled turns runs under (a routine, a check-in, a night), held by its person's object
  * like every other connection of theirs: the session is then built from the one list of workspaces that object keeps.
  * Convex asks whether the run may start and writes its row, the object keeps the connection, and the token names it.
- * An action, so it can reach the object. A person not switched yet gets a token Convex answers.
+ * An action, so it can reach the object.
  */
 
 import { internal } from "../../../_generated/api";
@@ -11,7 +11,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { randomOpaqueToken } from "../gatewayAuth";
 import type { EndedGrant, MintedToken } from "../texJobs";
-import { answerable, objectPair, openConnectionsWithin, putConnection, switchedPerson } from "./objectMint";
+import { objectPair, openConnectionsWithin, putConnection, saidIfUnset, switchedPerson } from "./objectMint";
 
 type Minted<T> = { status: "granted"; accessToken: string; granted: T } | { status: "refused" } | { status: "not_kept" };
 
@@ -29,11 +29,14 @@ const PUT_TRIES = 2;
  */
 export async function mintJobGrant<T extends { grantId: Id<"oauthGrants">; fresh: boolean }>(ctx: ActionCtx, userId: Id<"users">, make: (token: MintedToken) => Promise<T | null>): Promise<Minted<T>> {
   const personal = await switchedPerson(ctx, userId);
-  if (!answerable(personal)) return { status: "not_kept" };
-  const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
+  if (personal === null) {
+    saidIfUnset();
+    return { status: "not_kept" };
+  }
+  const { accessToken } = objectPair(personal);
   const granted = await make({ hashedAccessToken: await hashToken(accessToken), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) });
   if (granted === null) return { status: "refused" };
-  if (personal !== null && !(await kept(ctx, personal, granted.grantId))) {
+  if (!(await kept(ctx, personal, granted.grantId))) {
     await endBehind(ctx, personal, { grantId: granted.grantId, tokenHash: await hashToken(accessToken) }, userId, granted.fresh ? "drop" : "queue");
     return { status: "not_kept" };
   }

@@ -33,7 +33,7 @@ import { CONSOLE_CLIENT_ID, CONSOLE_GRANT_TTL_MS, CONSOLE_MINT_LIMIT } from "../
  *
  * Applied, suite run, named test observed failing, reverted.
  *
- *  1. `applyConsoleGrant` storing `CONSOLE_SCOPES` rather than the clamped set.
+ *  1. `applyConsoleGrantBehind` storing `CONSOLE_SCOPES` rather than the clamped set.
  *     → **2 fail**: `a member of somebody else's context gets read and no
  *     write` and `an editor gets write but not the private tier`. Three scopes
  *     asked for, three stored, and a member of a shared context holds a write
@@ -78,7 +78,7 @@ describe("what the console is handed", () => {
 
     const minted = await mint(t, ownerId, workspaceId);
 
-    expect(minted.accessToken).toMatch(/^cat_[0-9a-f]{64}$/);
+    expect(minted.accessToken).toMatch(/^cat1\.[^.]+\.[A-Za-z0-9_-]{43}$/);
     expect(minted.scopes).toEqual(SCOPES_ASKED);
     expect(await resolves(t, minted.accessToken)).toBe(true);
   });
@@ -127,6 +127,7 @@ describe("what the role decides", () => {
     const workspaceId = await createWorkspace(t, ownerId, "nora");
     const mateId = await createUser(t, "mate@example.invalid");
     await addMember(t, workspaceId, mateId, "member");
+    await createWorkspace(t, mateId, "mate-own");
 
     const minted = await mint(t, mateId, workspaceId);
 
@@ -141,6 +142,7 @@ describe("what the role decides", () => {
     const workspaceId = await createWorkspace(t, ownerId, "nora");
     const editorId = await createUser(t, "editor@example.invalid");
     await addMember(t, workspaceId, editorId, "editor");
+    await createWorkspace(t, editorId, "editor-own");
 
     const minted = await mint(t, editorId, workspaceId);
 
@@ -153,6 +155,7 @@ describe("what the role decides", () => {
     const ownerId = await createUser(t, "owner@example.invalid");
     const workspaceId = await createWorkspace(t, ownerId, "nora");
     const strangerId = await createUser(t, "stranger@example.invalid");
+    await createWorkspace(t, strangerId, "stranger-own");
 
     const error = await captureError(() => mint(t, strangerId, workspaceId));
 

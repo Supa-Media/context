@@ -33,11 +33,10 @@ Changing the id sends the hash to an object that does not hold it; changing
 the secret changes the hash. Both get the refusal a token that never existed
 gets, so no signature is needed and none is kept.
 
-Old tokens (`cat_…`, `crt_…`) keep working. An old access token resolves
-through the control plane until it expires (an hour for a client's). An old
-refresh token is found through a small `token:<sha256>` object that names the
-person object, written when the connection is copied across. New-format tokens
-are minted only for a person whose access is already in their object.
+The control plane mints no other kind, and somebody whose object is not there
+yet gets none. An old refresh token (`crt_…`) is found through a small
+`token:<sha256>` object that names the person object, written when the
+connection was copied across; no session opens on an old access token.
 
 ## Writes that touch two objects
 
@@ -57,8 +56,7 @@ keeps the connection; if the object refuses it, the row is revoked. A refresh
 rotates in the object (client, reach and reuse checks there), then the copy
 follows; a copy that fails to follow is logged, never a failed refresh, since
 the old refresh token is already spent. A revocation is the object first, then
-the copy, because an old access token still resolves through the control plane
-until it expires. The control plane refuses to rotate a switched person's grant
+the copy. The control plane refuses to rotate a switched person's grant
 and hands a revocation back to the gateway with the grant's id.
 
 The grants the control plane mints itself, the app's own sign-in and a phone's
@@ -110,7 +108,8 @@ The control plane mints one for every turn, job report and lab text of a chat wh
 person's access is on their object, and hands out the token only once the object has
 taken the row. If it hasn't after two tries, the turn is told 503 `connection_not_kept`
 and there is no token: falling back to the control plane's own would keep the second list
-alive. A person not switched yet still gets a token the control plane answers.
+alive. The same holds for every token the control plane mints: a person whose object is not
+there yet is asked to try again, and gets none.
 
 A change to the chat (who is in it, stopped or started, a phone's sign-in paused or let
 back, its grant removed in the app) queues one telling (`accessTakeAways`, kind `chat`),

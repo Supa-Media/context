@@ -14,7 +14,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { action, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
-import { boundKey, boundSecretFields, endRun, endRunsOn, keptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
+import { boundKey, endRun, endRunsOn, keptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
 import { recordAudit } from "./lib/audit";
 import { hashToken } from "./lib/crypto";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
@@ -352,13 +352,13 @@ export const declineByHash = internalMutation({
 export const issueTexMachineRunGrant = internalMutation({
   args: {
     hashedParentToken: v.string(),
-    ...boundSecretFields,
+    secret: v.string(),
     machineId: v.string(),
     runId: v.string(),
     jobId: v.optional(v.string()),
     expiresAt: v.number(),
   },
-  returns: v.object({ expiresAt: v.number(), kept: v.optional(keptBoundValidator) }),
+  returns: v.object({ expiresAt: v.number(), kept: keptBoundValidator }),
   handler: async (ctx, args) => {
     const parent = await resolveLiveGrant(ctx, args.hashedParentToken);
     if (parent === null) throw texMachineRefusal("MACHINE_RUN_PARENT_INVALID");
@@ -376,7 +376,8 @@ export const issueTexMachineRunGrant = internalMutation({
     const expiresAt = Math.floor(Math.min(args.expiresAt, now + TEX_MACHINE_RUN_MAX_MS));
     if (expiresAt <= now) throw texMachineRefusal("BAD_RUN");
 
-    const key = await boundKey(ctx, parent.grant.userId, args);
+    const key = await boundKey(ctx, parent.grant.userId, args.secret);
+    if (key === null) throw texMachineRefusal("MACHINE_RUN_PARENT_INVALID");
     await ctx.db.insert("texMachineRunGrants", {
       hashedAccessToken: key.hashedAccessToken,
       parentGrantId: parent.grant._id,
@@ -386,7 +387,7 @@ export const issueTexMachineRunGrant = internalMutation({
       expiresAt,
       createdAt: now,
     });
-    return { expiresAt, ...keptBound(key, { kind: "run", grantId: parent.grant._id, expiresAt }) };
+    return { expiresAt, kept: keptBound(key, { kind: "run", grantId: parent.grant._id, expiresAt }) };
   },
 });
 
