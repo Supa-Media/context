@@ -49,16 +49,15 @@
 
 import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
-import { carryRequests, keepAsked } from "./recordsFilled.js";
-import { keepRequests, stepsAnswered } from "./stepsAnswered.js";
+import { keepAsked, keepRequests, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
-import { stepsKept } from "./stepsKept.js";
+import { stepsLook } from "./stepsLook.js";
 import { stepsNow } from "./stepsNow.js";
 import areaBots from "../../shared/src/areaBots.cjs";
 import { plainName, sameName } from "../../shared/src/plainWords.cjs";
 import { currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
 import { DEFAULT_PROJECT_ROOTS } from "../rules/projectPlace.js";
-import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
+import { keepOwnSteps, LIFECYCLE_THREAD, stepInteraction } from "./ownSteps.js";
 
 const { mailJoinName } = areaBots;
 
@@ -75,7 +74,6 @@ export function lifecycleProjectParked(props, path) {
 
 /** Sheets one sweep hands over at most. */
 export const STALE_PER_SWEEP = 10;
-import { ASKS_BY_SHEET, SCHEMA, addNoteColumns } from "./lifecycleAskSchema.js";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 /**
  * `{saved, stale, describe, unknown}` over the object's SQL.
@@ -84,18 +82,14 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * @param {{rows: any, props: (path: string) => any, people: any, returned?: () => boolean, inbox: () => any, bots: () => any, areasRoot: () => string | null,
  *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned = () => false, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, sheets = null, fromRows = () => false, changed = () => {}, now = Date.now }) {
-  for (const statement of [...SCHEMA, ASKS_BY_SHEET, STEP_REQUESTS]) db.exec(statement);
-  addNoteColumns(db);
+export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned = () => false, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, sheets = null, changed = () => {}, now = Date.now }) {
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : db.relay({ thread: RELAY_THREAD, seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const routing = stepRouting({ props: propsAt, people, bots, areasRoot, holderOf, pinnedOn: () => pinnedOn(), waitingOnOn: () => waitingOnOn() });
   const { inboxOf, senderOf, sinceOf } = routing;
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
-  // Whether a sheet's rows answer in place of this app's tables, and what it kept for itself beside them does.
-  const on = () => sheets !== null && enabled() && fromRows() === true;
-  const read = sheetsRead({ db, on });
+  const read = sheetsRead({ db });
   // Backfill human step requests and typed runner tasks from open sheets.
   const modeNow = () => `routing-v6:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
@@ -129,7 +123,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     const at = now();
     const projectParked = retired || lifecycleProjectParked(propsAt, path);
     // From its rows where they answer, so a save asks whoever they are then read to ask.
-    const fromIndex = projectParked || !on() ? null : stepsHere.stepsOf(noteId, project.path);
+    const fromIndex = projectParked || sheets === null ? null : stepsHere.stepsOf(noteId, project.path);
     const steps = projectParked ? [] : fromIndex ?? routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
     const { wanted, unknown, own } = routing.routed(project.path, steps);
     keepOwnSteps(db, { noteId, steps: own, at });
@@ -155,7 +149,6 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       else if (heir) log.reassigned({ id: stepId(each.step, each.bot), toId: stepId(each.step, heir.bot), toBot: heir.bot, toPosition: null, at, by: "sheet", outcome: "moved" });
       // The step moved on, or this holder's part is done (an approver who approved): fulfilled.
       else log.fulfilled({ id: stepId(each.step, each.bot), at, by: "sheet", outcome: "moved" });
-      db.exec("DELETE FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, each.step, each.bot);
       queue?.dropDoc?.(each.bot, where, `${LIFECYCLE_THREAD}${each.step}`);
       queue?.states?.settle?.(each.bot, where);
       relay?.forget(noteId, each.step, each.bot);
@@ -202,27 +195,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       asks.push({ ...ask, since });
-      db.exec(
-        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned, expects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned, expects = excluded.expects",
-        noteId,
-        ask.step, ask.bot, project.path, project.project, ask.step_name, roles, ask.via, dueAt, since,
-        ask.owner, ask.state, ask.done_when, ask.prompt, ask.step_assigned, ask.expects,
-      );
-    }
-    db.exec("DELETE FROM ws_lifecycle_unknown WHERE note_id = ?", noteId);
-    for (const { step, name } of unknown.slice(0, 20)) {
-      db.exec("INSERT OR IGNORE INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, ?, ?, ?, ?)", noteId, step.id, name.slice(0, 80), project.path, step.step.slice(0, 120));
     }
     read.kept(noteId, {
-      path: project.path,
       etag: typeof row?.etag === "string" ? row.etag : null,
       mode: retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
-      at,
     });
     keepAsked(db, noteId, asks);
     behind.delete(noteId);
     stepsHere.changed(noteId);
-    check.kept(noteId, project.path, projectParked);
     changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
@@ -249,19 +229,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     asked: (noteId) => answered.last(noteId),
     moved,
     parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
-  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind, read: read.of });
-
-  // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
-  const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
-    keepAsked(db, noteId, all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)));
-    carryRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)));
-    read.carry(noteId);
-  }, moved: (noteId) => {
-    if (on()) moved(noteId);
-  }, resting: () => {
-    const under = roots();
-    return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
-  }, rules: modeNow, enabled, now });
+  const answered = stepsAnswered({ db, rows, steps: stepsHere, read: read.of });
 
   // Whether a sweep has anything to look at (`stale`): set when a sheet's row or a project's about.md changes, when the
   // routing rules change, and on every start of this object; cleared by a sweep that finds nothing waiting. A check-in
@@ -272,7 +240,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
 
   return {
     saved,
-    checkSome: check.some,
+    checkSome: stepsLook({ db, steps: stepsHere, enabled, now }),
     /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
     nextDue: answered.nextDue,
     firstOpen: answered.firstOpen,
@@ -280,7 +248,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     request: answered.request,
     /** A note was saved that may be a whole project, `x.md`: its sheet, `x.lifecycle.csv`, is read for what it says now. */
     noteSaved(path) {
-      const noteId = on() && isNotePath(path) ? rows.byPath?.(`${path.slice(0, -"md".length)}${LIFECYCLE_FILE}`)?.noteId : null;
+      const noteId = isNotePath(path) ? rows.byPath?.(`${path.slice(0, -"md".length)}${LIFECYCLE_FILE}`)?.noteId : null;
       if (!noteId) return;
       stepsHere.changed(noteId);
       taken.add(noteId);
@@ -299,7 +267,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
         if (!row?.noteId) continue;
         stepsHere.changed(row.noteId);
         if (!about) continue;
-        if (on()) taken.add(row.noteId);
+        taken.add(row.noteId);
         const held = read.of(row.noteId);
         if (held !== undefined) pauseIfParked(sheet, held);
       }

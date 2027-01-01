@@ -452,7 +452,6 @@ test/projectIndex.test.mjs
 test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
-test/projectSheetsFromRows.test.mjs
 test/projectIds.test.mjs
 test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs

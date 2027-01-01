@@ -154,8 +154,6 @@ CONTEXT_KEEP_COMMENTS = "on"
 CONTEXT_TEX_INBOX = "@supa"
 # Project index (SUPA-310, packages/projects/object/projectIndex.js): "serve" is the index; "shadow" logs differences; "off" reads every note.
 CONTEXT_PROJECT_INDEX = "serve"
-# Projects reads lifecycle sheets from the row index of CSV files (SUPA-542, `app-sheets.md`); "on" the drawn steps alone, "off" its own copy, still kept.
-CONTEXT_LIFECYCLE_ROWS = "steps"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
@@ -627,7 +625,6 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
-CONTEXT_LIFECYCLE_ROWS = "steps"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
@@ -895,9 +892,8 @@ CONTEXT_COMMENT_ROLES = "on"
 CONTEXT_KEEP_COMMENTS = "on"
 # Tex works the mail of a position it holds (SUPA-367, `src/workspaceStore/texInbox.js`). On in previews so it can be tried.
 CONTEXT_TEX_INBOX = "on"
-# Project index and lifecycle steps from their indexes (SUPA-310, SUPA-542), as production does.
+# Project index (SUPA-310), as production does.
 CONTEXT_PROJECT_INDEX = "serve"
-CONTEXT_LIFECYCLE_ROWS = "steps"
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"

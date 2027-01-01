@@ -3,7 +3,7 @@
 // until the sheet moves it. Fake values only.
 //
 // Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `people.botOf`
-// branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
+// branch of `inboxOf` → "a person reaches their delegate" fails; keep no `unknown` in `stepsNow.js` `said` → "a name with
 // no inbox" fails; drop `NOT (${appAsks.keptWhere})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
 // `!appAsks.isKept(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
 // Waiting on (SUPA-207, `CONTEXT_LIFECYCLE_WAITING_ON`): drop the `blockedOn` branch of `saved` → "a step waiting on someone
@@ -25,6 +25,8 @@ import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { handOverUnread } from "../src/apps/unreadSheets.js";
 import { unreadLifecycles } from "../src/projects/rules.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
+import { readDeclared } from "../../../packages/sdk/sheets.js";
+import { sheetCatalog } from "../src/apps/sheetCatalog.js";
 import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
@@ -40,6 +42,7 @@ const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durabl
 const NOW = Date.parse("2026-12-09T04:00:00.000Z");
 const HEAD = "id,step,type,owner,approvers,due,state,by,at,link,approved";
 const SHEET = "projects/inbox-steps/lifecycle.csv";
+const LIFECYCLE = sheetCatalog.of(SHEET).sheet;
 
 const CARDS = new Map([
   ["workhorse", { slug: "workhorse", path: "bots/ada/workhorse/about.md", ownerFolder: "ada", props: { holder: "Workhorse" } }],
@@ -69,8 +72,8 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
       return row ? { noteId: row.note_id, path, etag: row.etag } : null;
     },
     byNoteId: (id) => {
-      const row = sql.exec("SELECT path FROM ws_rows WHERE note_id = ? AND gone = 0", id).toArray()[0];
-      return row ? { path: row.path } : null;
+      const row = sql.exec("SELECT path, etag FROM ws_rows WHERE note_id = ? AND gone = 0", id).toArray()[0];
+      return row ? { path: row.path, etag: row.etag } : null;
     },
     filesUnder: (prefix) => [...PEOPLE.keys()].filter((path) => path.startsWith(prefix)).map((path) => ({ path })),
   };
@@ -82,7 +85,13 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
+  // The row index, as the object keeps it: a sheet's rows at its newest save.
+  const sheets = (noteIds) => new Map(noteIds.flatMap((id) => {
+    const row = rows.byNoteId(id);
+    const read = row && files.has(row.path) ? readDeclared(LIFECYCLE, files.get(row.path)) : null;
+    return read?.whole && read.bad.length === 0 ? [[id, { etag: row.etag, rows: read.rows }]] : [];
+  }));
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, sheets, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -133,7 +142,7 @@ test("a sheet's UTC due is that instant, and one stored five hours late is corre
   const due = Date.parse("2026-12-09T15:00:00Z");
   assert.equal(inbox.check("steve-jobs")[0].due, due);
   // As the old reader left it: read under the old rules, the time taken for Eastern.
-  sql.exec("UPDATE ws_lifecycle_files SET mode = 'routing-v2:'");
+  sql.exec("UPDATE ws_last_read SET said = 'routing-v2:'");
   assert.deepEqual(watch.stale(), [SHEET], "a sheet read under the old rules is read again");
 });
 
@@ -163,17 +172,17 @@ test("a name with no inbox is flagged, never sent anywhere", { skip }, () => {
   assert.deepEqual(watch.unknown(() => false), [], "only in sheets the reader may open");
 });
 
-test("a stored no-inbox row is checked again on read: a pre-split owner cell and a name given a card since (SUPA-201)", { skip }, () => {
-  const { sql, watch, save } = world();
-  save(sheet("brief,Write the brief,blocking,Stev Jobs,Urkel,,active,,,,"));
-  const [{ note_id: noteId }] = sql.exec("SELECT note_id FROM ws_lifecycle_unknown").toArray();
-  // As #549 found them: one row holding the whole cell, from a save before owners were split on ";".
-  sql.exec("INSERT INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, 'brief', 'Steve Jobs; Urkel', ?, 'Write the brief')", noteId, SHEET);
-  sql.exec("INSERT INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, 'brief', 'Urkel; Nobody Here', ?, 'Write the brief')", noteId, SHEET);
-  assert.deepEqual(watch.unknown(), [
-    { path: SHEET, step: "brief", stepName: "Write the brief", name: "Stev Jobs" },
-    { path: SHEET, step: "brief", stepName: "Write the brief", name: "Nobody Here" },
-  ]);
+test("names with no inbox are checked again on read: each of a cell's, and one given a card since (SUPA-201)", { skip }, () => {
+  const { watch, save } = world();
+  save(sheet("brief,Write the brief,blocking,Stev Jobs; Urkel; Nobody Here,,,active,,,,"));
+  const named = () => watch.unknown().map(({ name }) => name);
+  assert.deepEqual(named(), ["Stev Jobs", "Nobody Here"]);
+  CARDS.set("nobody-here", { slug: "nobody-here", path: "bots/ada/nobody-here/about.md", ownerFolder: "ada", props: { holder: "Nobody Here" } });
+  try {
+    assert.deepEqual(named(), ["Stev Jobs"]);
+  } finally {
+    CARDS.delete("nobody-here");
+  }
 });
 
 test("a step's row survives 14 days and the 50-ask cap", { skip }, () => {
@@ -408,10 +417,10 @@ test("a human decision reaches the person and delegate once, updates in place, t
   const [request] = open();
   assert.equal(request?.owed_by, "@ada");
   assert.equal(request.thread, "lifecycle:choice");
-  const { lifecycleRequest, queuedStep } = await import("../src/projects/objectRules.js");
-  assert.equal(lifecycleRequest(appDb(sql), request).expects, "decision");
-  assert.match(lifecycleRequest(appDb(sql), request).topic, /Which cover should we print\?/);
-  assert.equal(lifecycleRequest(appDb(sql), { ...request, owed_by: "@kim" }), null);
+  const { queuedStep } = await import("../src/projects/objectRules.js");
+  assert.equal(watch.request(request).expects, "decision");
+  assert.match(watch.request(request).topic, /Which cover should we print\?/);
+  assert.equal(watch.request({ ...request, owed_by: "@kim" }), null);
   assert.equal(queuedStep(appDb(sql), "grok-bot", request.note_id, request.thread), true);
   assert.equal(queuedStep(appDb(sql), "billy", request.note_id, request.thread), false);
   assert.equal(inbox.check("workhorse").length, 0);
@@ -420,12 +429,12 @@ test("a human decision reaches the person and delegate once, updates in place, t
   tick(1000);
   assert.equal(save(csv.replace("cover", "photo")).added, 0);
   assert.deepEqual(open().map(r => r.rowid), [request.rowid]);
-  assert.match(lifecycleRequest(appDb(sql), request).topic, /Which photo/);
+  assert.match(watch.request(request).topic, /Which photo/);
   assert.equal(inbox.check("grok-bot").length, 1);
   tick(1000);
   save(csv.replace("ready", "done"));
   assert.deepEqual(open(), []);
-  assert.equal(lifecycleRequest(appDb(sql), request), null);
+  assert.equal(watch.request(request), null);
   assert.equal(inbox.check("grok-bot").length, 0);
   const [print] = watch.describe("workhorse", inbox.check("workhorse"));
   assert.equal(print.expects, "work");

@@ -9,7 +9,6 @@ import { PROJECT_ID_KEY } from "../rules/projectPlace.js";
 import { isProjectId } from "../../shared/src/workspaceIds.cjs";
 import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "../rules/projectColumns.js";
 import { FRONT_NOTES, LIFECYCLE_FILE, lifecycleCandidatesOf } from "./projectSheets.js";
-import { stepsAnswered } from "./stepsAnswered.js";
 import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
 
 const NOTE_KEY = /^notes\/(.+)\.md$/;
@@ -25,11 +24,11 @@ export function projectIndexMode(value) {
  * Projects' part of the index.
  *
  * @param {{db: object, sheets: {own: (path: string) => {etag: string | null, text: string | null}}, root: () => string}} options
- *   `sheets`: the lifecycle sheets as kept (`projectSheets.js`); `root`: the projects folder, under which an `about.md`
+ *   `sheets`: the lifecycle sheets from their rows (`projectSheets.js`); `root`: the projects folder, under which an `about.md`
  *   is a project with or without an id.
  */
 export function projectIndex({ db, sheets, root }) {
-  let nextDue = (path) => (db.has("ws_lifecycle_asks") ? stepsAnswered({ db }).nextDue(path) : undefined);
+  let nextDue = () => undefined;
 
   /** The soonest due open step the lifecycle watch keeps for the sheet at `path`, as a check-in reads it (`projectStalls.js`). */
   function openStep(path) {

@@ -1,4 +1,4 @@
-/** Two projects with lifecycle sheets and the bots and people they name, for `stepsKept` and `stepsAnswered`. Fake values only. */
+/** Two projects with lifecycle sheets and the bots and people they name, for `stepsAnswered` and `oldTables`. Fake values only. */
 import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 
@@ -43,11 +43,5 @@ export async function world(t, env = {}) {
     await work();
     return lines.map((line) => JSON.parse(line)).filter((line) => line.event === event).map(({ event: _event, noteId: _noteId, ...rest }) => rest);
   };
-  /** The same workspace asleep and awake again: another object over its database, once `change` ran there. */
-  const wake = async (...changes) => {
-    for (const change of changes) w.store.sql.exec(change);
-    const next = new w.object.constructor(w.object.state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret", CONTEXT_POSITION_ACTOR_LINKS: "on", ...env });
-    return { object: next, store: next.ready() };
-  };
-  return { ...w, wake, lifecycleAsks, save, said, some: () => lifecycleAsks.checkSome(), change: (statement) => w.store.sql.exec(statement), kept: (table) => w.store.sql.exec(`SELECT * FROM ${table}`).toArray() };
+  return { ...w, lifecycleAsks, save, said, some: () => lifecycleAsks.checkSome(), change: (statement) => w.store.sql.exec(statement), kept: (table) => w.store.sql.exec(`SELECT * FROM ${table}`).toArray() };
 }

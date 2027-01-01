@@ -67,10 +67,12 @@ const STEPS = {
   "the index, the rest of building it again": { read: 5_700, written: 370, says: /^192 projects/ },
   // Three projects past their next dated step: their owner's bot is told of each.
   "three stall alerts sent": { read: 7_500, written: 120, says: /^3 told/ },
-  // Steps come from the row index, as in production: a row a step, where Projects' own copy reads one a sheet. The same
-  // limits hold for that copy: `LIFECYCLE_ROWS=off` runs all of this so, and `on` reads the drawn steps alone from the index.
+  // Steps come from the row index, a row a step.
   "the index, every lifecycle read": { read: 6_400, written: 10, says: /^192 projects with 61 sheets/ },
   "the projects page, every lifecycle read": { read: 3_700, written: 0, says: /^174 projects/ },
+  // What a save of a lifecycle leaves: its rows, whom it asks and that it was read.
+  "a lifecycle first read": { read: 400, written: 60, says: /^"?true/ },
+  "a step that moves on": { read: 160, written: 5, says: /^"?true/ },
   "off: the index": { read: 50, written: 0, says: /^app_disabled/ },
   // The first call after the switch also tells the object, which keeps it, keeps when that was and the last
   // number given out by then (three rows, `projectsOff.js`), and asks its alarm again. Once only.
@@ -148,8 +150,16 @@ export class WorkspaceStore extends BenchStore {
     if (path === "/test/fill") return Response.json(this.fill());
     if (path === "/test/sheets") {
       const store = this.ready(), text = await request.text();
-      for (const { path, etag } of store.sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND path LIKE '%/lifecycle.csv'").toArray()) store.sheets.saved({ path, text, etag }), store.facts.projectSheetSaved({ path, text, etag });
+      for (const { path, etag } of store.sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND path LIKE '%/lifecycle.csv'").toArray()) store.sheets.saved({ path, text, etag });
       return Response.json({});
+    }
+    // One sheet's save handed over, as projectOps.js does it, with the sheet's row as it is.
+    if (path === "/test/sheet") {
+      const store = this.ready(), text = await request.text(), { etag } = store.rows.byPath("projects/p4/lifecycle.csv");
+      store.sheets.saved({ path: "projects/p4/lifecycle.csv", text, etag });
+      const { lifecycleAsks } = store.apps.of("projects").app;
+      const { watched, added, dropped } = lifecycleAsks.saved({ path: "projects/p4/lifecycle.csv", text });
+      return Response.json(watched + " " + (added + dropped > 0));
     }
     if (path === "/test/looked") return Response.json(this.ready().sheets.stale());
     if (path === "/test/sql") return Response.json(this.ready().sql.exec(await request.text()).toArray());
@@ -296,8 +306,10 @@ async function calls(real) {
     "the index, the rest of building it again": { run: index },
     "three stall alerts sent": { before: () => void (ahead += 4 * DAY), run: () => inside("/test/stalls") },
     // A check-in's sweep has handed over every sheet by then, so the object tells each project's steps itself.
-    "the index, every lifecycle read": { before: async () => (await inside("/test/sheets", sheet("done", "active")), await index()), run: async () => (await index()).replace("projects", "projects with " + (await inside("/test/sql", "SELECT count(*) AS n FROM ws_project_sheets"))[0].n + " sheets") },
+    "the index, every lifecycle read": { before: async () => (await inside("/test/sheets", sheet("done", "active")), await index()), run: async () => (await index()).replace("projects", "projects with " + (await inside("/test/sql", "SELECT count(*) AS n FROM ws_sheet_files"))[0].n + " sheets") },
     "the projects page, every lifecycle read": { run: () => page("controller") },
+    "a lifecycle first read": { run: () => inside("/test/sheet", sheet("done", "active")) },
+    "a step that moves on": { run: () => inside("/test/sheet", sheet("done", "done")) },
     "off: the index": { before: () => env[WORLD_BUCKETS](TEAM).put(".context/plugins/enabled.json", JSON.stringify({ version: 1, enabled: [], disabled: ["context-app-projects", "context-projects"] })), run: index },
     "off: open a project": { run: () => open("off") },
     "off: edit a project": fresh(front(6), (etag) => save(front(6), project(6, "done"), etag)),
@@ -359,7 +371,7 @@ test("each thing the Projects app does reads and writes a bounded number of rows
       script: bundle.outputFiles[0].text,
       compatibilityDate: "2026-08-01",
       compatibilityFlags: ["nodejs_compat"],
-      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", CONTEXT_LIFECYCLE_ROWS: process.env.LIFECYCLE_ROWS ?? "steps", ...on },
+      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", ...on },
       durableObjects: { WORKSPACE_STORE: { className: "WorkspaceStore", useSQLite: true } },
       handleRuntimeStdio: (stdout, stderr) => (stdout.resume(), stderr.resume()),
     }),

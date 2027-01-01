@@ -318,14 +318,14 @@ test("Tex in the position under theirs is their assistant whatever bot the card 
 
 test("a human step remains in their inbox without dispatching their delegate twice", async () => {
   const w = await office();
-  const { keepOwnSteps, STEP_REQUESTS } = await import("../src/projects/objectRules.js");
+  const { keepOwnSteps, keepRequests } = await import("../src/projects/objectRules.js");
   const noteId = "0199a000-0000-7000-8000-000000000002";
   const path = "projects/fair/lifecycle.csv";
   await w.space.make(noteId, path, "id,step\nv,Venue");
-  w.store.sql.exec(STEP_REQUESTS);
   const at = w.space.clock.now;
   const step = { id: "v", step: "Venue", type: "decision", assignee: "@ada", instructions: "Which venue should we use?" };
   keepOwnSteps(appDb(w.store.sql), { noteId, steps: [{ step, person: "@ada", role: "owner" }], at });
+  keepRequests(appDb(w.store.sql), noteId, [{ thread: "lifecycle:v", person: "@ada", topic: "Venue", expects: "decision" }]);
   const human = () => serveMailRowAsk(w.store, { ask: "asks", userId: "acct-ada", handles: ["@ada"] }, SEES, { now: at }).you.find(q => q.note === path);
   assert.equal(human().interaction.expects, "decision");
   assert.equal(w.shown()[0].asks.length, 3);

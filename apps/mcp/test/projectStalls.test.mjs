@@ -96,8 +96,10 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
   };
   const inbox = botInbox(sql, { rows, now: () => clock });
   const byName = (name) => CARDS[String(name).toLowerCase().replace(/\s+/g, "-")] ?? null;
+  const steps = { nextDue: () => undefined, firstOpen: () => undefined };
   const watch = stallWatch(appDb(sql), {
     rows,
+    steps: () => steps,
     noteText: (id) => notes.get(id)?.text ?? null,
     facts: { props: ({ paths }) => ({ props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }),
@@ -119,7 +121,7 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
     watch.noted(`notes/${id}.md`, { changed: true });
     watch.drain();
   };
-  return { sql, told, inbox, watch, write, save, at: (ms) => (clock = ms), tick: (ms) => (clock += ms), now: () => clock };
+  return { sql, told, inbox, watch, steps, write, save, at: (ms) => (clock = ms), tick: (ms) => (clock += ms), now: () => clock };
 }
 
 const ET = (hhmm) => `2026-12-06 ${hhmm} ET`;
@@ -298,15 +300,13 @@ test("a project the reader can't open is not listed", { skip }, () => {
 });
 
 test("an owned project's next due is its soonest open lifecycle step when that comes first", { skip }, () => {
-  const { sql, write, watch } = world();
+  const { steps, write, watch } = world();
   write("o1", "projects/launch/about.md", "Ops Bot", "in progress", [["ship", ET("6:00 PM")]]);
   write("o2", "projects/plain/about.md", "Ops Bot", "in progress", []);
   // No lifecycle watch here yet: the timeline's step stands.
   assert.equal(watch.owned("ops-bot", () => true).find((each) => each.path === "projects/launch/about.md").step, "ship");
-  sql.exec("CREATE TABLE ws_lifecycle_asks (note_id TEXT, step TEXT, bot TEXT, path TEXT, project TEXT, step_name TEXT, roles TEXT, via TEXT, due INTEGER, since INTEGER)");
-  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('n1', 'qa', 'keeper', 'projects/launch/lifecycle.csv', 'launch', 'QA', 'owner', '', ?, 0)", Date.parse("2026-12-06T15:00:00Z"));
-  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('n1', 'live', 'keeper', 'projects/launch/lifecycle.csv', 'launch', 'Live', 'owner', '', ?, 0)", Date.parse("2026-12-06T16:00:00Z"));
-  sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('n2', 'code', 'ops-bot', 'projects/plain/lifecycle.csv', 'plain', 'Code complete', 'owner', '', NULL, 0)");
+  const sheets = { "projects/launch/lifecycle.csv": { due: Date.parse("2026-12-06T15:00:00Z"), step_name: "QA" } };
+  steps.nextDue = (sheet) => sheets[sheet];
   const owned = watch.owned("ops-bot", () => true);
   const launch = owned.find((each) => each.path === "projects/launch/about.md");
   assert.equal(launch.due, Date.parse("2026-12-06T15:00:00Z"));

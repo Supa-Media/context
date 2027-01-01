@@ -20,6 +20,8 @@ export function lastRead(sql) {
     of: (reader, noteId) => all(sql.exec("SELECT etag, said FROM ws_last_read WHERE reader = ? AND note_id = ?", reader, noteId))[0],
     /** Every note `reader` read, `{note_id, etag, said}`. */
     all: (reader) => all(sql.exec("SELECT note_id, etag, said FROM ws_last_read WHERE reader = ?", reader)),
+    /** The next `count` notes `reader` read after `noteId`, by ID: `{note_id}`. */
+    after: (reader, noteId, count) => all(sql.exec("SELECT note_id FROM ws_last_read WHERE reader = ? AND note_id > ? ORDER BY note_id LIMIT ?", reader, noteId, count)),
     /** Written only where it differs. */
     keep(reader, noteId, { etag, said }) {
       const held = store.of(reader, noteId);

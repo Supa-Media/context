@@ -3,6 +3,7 @@
  * it, with a files bucket that honours conditional writes. For `planningClose.test.mjs`: fake people and bots only.
  */
 
+import { askedNow } from "./helpers/lastAsked.mjs";
 import assert from "node:assert/strict";
 
 import worker from "../src/index.js";
@@ -242,7 +243,7 @@ export async function inWorld(options, work) {
         await client.rules.put({ ...RULES, etag: "m.2", accessVersion: 2, notes: [{ path: SHEET, visibility: "private" }] }, "member");
       },
       /** The open steps' asks, as `bot:step`. */
-      asks: () => sql.exec("SELECT bot, step FROM ws_lifecycle_asks ORDER BY bot, step").toArray().map((row) => `${row.bot}:${row.step}`),
+      asks: () => askedNow(sql).sort((a, b) => (`${a.bot} ${a.step}` < `${b.bot} ${b.step}` ? -1 : 1)).map((row) => `${row.bot}:${row.step}`),
       /** Every save of the project's sheet so far, oldest first. */
       saves: () => files.puts.filter((put) => put.text.startsWith("id,step")).map((put) => put.text),
     };
