@@ -106,6 +106,24 @@ export const mailArchive = mailAside("archive");
 export const mailBringBack = mailAside("bring_back");
 
 /**
+ * One note moved between a workspace kept on a computer and one in the cloud. The app names workspaces by their ids, on a
+ * grant for the person's own workspace; an agent names them by their handles.
+ */
+export const moveNoteAcross = {
+  id: "notes.moveAcross", path: "/files/move-across", action: "across",
+  agent: { family: "manage", name: "move", tool: "move_note" },
+  request({ from, to }) {
+    if (![from?.workspaceId, from?.path, to?.workspaceId, to?.path].every(named)) throw new TypeError("Expected a note and where it goes");
+    return { from: { workspaceId: from.workspaceId, path: from.path }, to: { workspaceId: to.workspaceId, path: to.path } };
+  },
+  call: (send, input) => send(moveNoteAcross.path, moveNoteAcross.request(input)),
+  mcp({ from, to }) {
+    if (![from?.workspace, from?.path, to?.workspace, to?.path].every(named)) throw new TypeError("Expected a note and where it goes");
+    return { name: "manage", arguments: { action: "move", args: { source: from.path, source_context: from.workspace, destination: to.path, destination_context: to.workspace } } };
+  },
+};
+
+/**
  * A workspace moving to a server of its owner's, or back (`docs/decisions/app-and-console/server-hosting.md`), one
  * bounded step a call. A person's own step: it asks for their approval twice. An agent hands the page it is done on.
  */

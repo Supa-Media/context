@@ -195,6 +195,7 @@ export function useContextSurfaces({
           id: context.id,
           label: atName(context.slug),
           displayName: context.displayName,
+          ...(context.hosting === "local" ? { local: true as const } : {}),
         })),
     [contexts],
   );

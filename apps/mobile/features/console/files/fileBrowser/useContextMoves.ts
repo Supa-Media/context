@@ -25,6 +25,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
 import type { LeavingValues } from "./useLeaving";
+import { useFoldersAcross } from "./useMoveAcross";
 import { useUnfinishedMoves } from "./useUnfinishedMoves";
 import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
@@ -67,10 +68,17 @@ export function useContextMoves(deps: ContextMovesDeps) {
    */
   const moveDestinations = useMemo(
     () =>
-      options.isOwner === true && options.device === undefined
-        ? (options.destinations ?? []).filter((destination) => destination.id !== workspaceId)
+      options.isOwner === true
+        ? (options.destinations ?? []).filter((destination) => destination.id !== workspaceId && (options.device === undefined || destination.local !== true))
         : [],
     [options.destinations, options.device, options.isOwner, workspaceId],
+  );
+
+  const foldersAcross = useFoldersAcross();
+  /** Whether a computer keeps this workspace or that one, so the move is a note at a time (`useMoveAcross.ts`). */
+  const crosses = useCallback(
+    (contextId: string) => options.device !== undefined || options.destinations?.find((one) => one.id === contextId)?.local === true,
+    [options.destinations, options.device],
   );
 
   /**
@@ -79,13 +87,15 @@ export function useContextMoves(deps: ContextMovesDeps) {
    */
   const destinationFolders = useCallback(
     async (contextId: string, folder: string) => {
-      const listing = await listFiles({ workspaceId: contextId as Id<"workspaces">, path: folder });
+      const listing = crosses(contextId)
+        ? await foldersAcross(contextId, folder, options.device === undefined)
+        : await listFiles({ workspaceId: contextId as Id<"workspaces">, path: folder });
       return {
         folders: listing.entries.filter((entry) => entry.kind === "folder").map((entry) => entry.path),
         truncated: listing.truncated,
       };
     },
-    [listFiles],
+    [crosses, foldersAcross, listFiles, options.device],
   );
 
   /**
@@ -250,7 +260,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
 
   const unfinishedMoves = useUnfinishedMoves({ ...deps, contextMoves, dismissContextMove, resumeContextMove });
 
-  return { moveDestinations, destinationFolders, contextMoves, moveToContext, resumeContextMove, unfinishedMoves };
+  return { crosses, moveDestinations, destinationFolders, contextMoves, moveToContext, resumeContextMove, unfinishedMoves };
 }
 
 export type ContextMovesValues = ReturnType<typeof useContextMoves>;
