@@ -1,5 +1,5 @@
 /**
- * `POST /notes/move-across`: the app moving a note between two workspaces when a computer keeps one of them (SUPA-544;
+ * `POST /files/move-across`: the app moving a note between two workspaces when a computer keeps one of them (SUPA-544;
  * `docs/decisions/gateway-protocol/local-workspace-reach.md`, "Moving a note to or from the cloud"). It is the move an
  * agent makes with `manage move` (`tools/moves/acrossComputer.js`), by the same call, so every gate is the same.
  *
@@ -12,7 +12,7 @@ import { readBody } from "./deviceWorkspace.js";
 import { hostedOnMac } from "./ownMac.js";
 import { json } from "./responses.js";
 
-export const MOVE_ACROSS_PATH = "/notes/move-across";
+export const MOVE_ACROSS_PATH = "/files/move-across";
 
 const CONSOLE_CLIENT_ID = "context_console";
 const MAX_BODY_BYTES = 8 * 1024;

@@ -182,7 +182,7 @@ interface AcrossEnd { workspaceId: string; path: string }
 interface AcrossHandle { workspace: string; path: string }
 export const moveNoteAcross: {
   readonly id: "notes.moveAcross";
-  readonly path: "/notes/move-across";
+  readonly path: "/files/move-across";
   request(input: { from: AcrossEnd; to: AcrossEnd }): { from: AcrossEnd; to: AcrossEnd };
   call<T>(send: (path: string, body: { from: AcrossEnd; to: AcrossEnd }) => T, input: { from: AcrossEnd; to: AcrossEnd }): T;
   mcp(input: { from: AcrossHandle; to: AcrossHandle }): { name: "manage"; arguments: { action: "move"; args: Record<string, string> } };

@@ -110,7 +110,7 @@ export const mailBringBack = mailAside("bring_back");
  * grant for the person's own workspace; an agent names them by their handles.
  */
 export const moveNoteAcross = {
-  id: "notes.moveAcross", path: "/notes/move-across", action: "across",
+  id: "notes.moveAcross", path: "/files/move-across", action: "across",
   agent: { family: "manage", name: "move", tool: "move_note" },
   request({ from, to }) {
     if (![from?.workspaceId, from?.path, to?.workspaceId, to?.path].every(named)) throw new TypeError("Expected a note and where it goes");

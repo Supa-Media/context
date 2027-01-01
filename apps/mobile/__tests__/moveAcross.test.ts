@@ -70,13 +70,13 @@ beforeEach(() => {
   Object.assign(mockNote, { text: "old words", etag: "e1", refuse: false });
   answer = { status: 200, body: { ok: true, text: "moved: @here/note.md → @studio/in/note.md (etag e)\nvisibility: private" } };
   globalThis.fetch = (async (url: unknown, init: { body: string }) => {
-    if (String(url).endsWith("/notes/move-across")) mockSteps.push("moved");
+    if (String(url).endsWith("/files/move-across")) mockSteps.push("moved");
     sent.push({ url: new URL(String(url)).pathname, body: JSON.parse(init.body) });
     return { ok: answer.status === 200, status: answer.status, json: async () => answer.body };
   }) as never;
 });
 afterEach(() => { unmount?.(); unmount = undefined; });
-const moves = () => sent.filter((one) => one.url === "/notes/move-across").map((one) => one.body);
+const moves = () => sent.filter((one) => one.url === "/files/move-across").map((one) => one.body);
 
 describe("from a workspace in the cloud", () => {
   test("a note goes to a computer through the gateway, and its row leaves", async () => {
