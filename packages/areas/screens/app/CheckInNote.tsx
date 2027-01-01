@@ -48,14 +48,14 @@ export function CheckInNote(page: CheckInNoteProps) {
               <Schedule when={when} words={whenWords} compact={compact} saving={saving}
                 change={(next) => void save(() => onWhen(next))} />
             ) : <Text style={detail}>{whenWords}</Text>}
-            <Text aria-hidden style={styles.muted}>·</Text>
+            {compact ? null : <Text aria-hidden style={styles.muted}>·</Text>}
             {[["asks", `Asks ${asks}`], ["about", `About ${about}`]].map(([key, words]) => (
               <View key={key} style={styles.dotted}>
               <PressRow testID={`check-in-${key}`} accessibilityLabel={`${words}. ${onWhen ? "Change" : "Open as text"}`}
                 style={[styles.detail, compact && styles.touch]} hoverStyle={styles.hover} disabled={saving} onPress={onText}>
                 <Text style={detail}>{words}</Text>
               </PressRow>
-              {key === "asks" ? <Text aria-hidden style={styles.muted}>·</Text> : null}
+              {key === "asks" && !compact ? <Text aria-hidden style={styles.muted}>·</Text> : null}
               </View>
             ))}
             {paused ? <Text style={detail}>Paused</Text> : null}
@@ -100,12 +100,9 @@ function answerKind(q: Question) {
 
 type Reply = CheckInNoteProps["answers"][number];
 
-/** What one answer said to one question. The first words question is the one the answer keeps apart. */
-function replyTo(question: Question, questions: readonly Question[], { words, rest }: Reply) {
-  const other = rest.find(({ ask }) => ask === question.ask);
-  if (other) return other.value;
-  const first = questions.find(({ name, type }) => name !== "standing" && (type === "text" || type === "line"));
-  return first === question ? words : "";
+/** What one answer said to one question. */
+function replyTo(question: Question, { words, wordsFrom, rest }: Reply) {
+  return wordsFrom === question.name ? words : rest.find(({ ask }) => ask === question.ask)?.value ?? "";
 }
 
 function Answers({ page, stacked }: { page: CheckInNoteProps; stacked: boolean }) {
@@ -122,23 +119,24 @@ function Answers({ page, stacked }: { page: CheckInNoteProps; stacked: boolean }
     </View>
   );
   if (stacked) return answers.map(({ id, by, standing, words, rest, at }) => {
-    const said = [standing, words, ...rest.map(({ ask, value }) => `${ask} ${value}`)].filter(Boolean).join(" · ");
+    const said = [words, ...rest.map(({ ask, value }) => `${ask} ${value}`)].filter(Boolean);
     return (
       <View key={id} testID={`check-in-answer-${id}`} style={[styles.row, styles.phoneAnswer]}>
-        {who(by)}
         <View style={styles.person}>
+          {who(by)}
           {mark(id, standing)}
-          <Text style={[styles.touchDetail, styles.shrink]}>
-            {said}<Text style={styles.muted}>{said ? " ·\u00a0" : ""}{dayOf(at)}</Text>
-          </Text>
+          {standing ? <Text style={styles.touchDetail}>{standing}</Text> : null}
         </View>
+        <Text style={[styles.muted, styles.touchDetail]}>{[dayOf(at), ...said].join(" · ")}</Text>
       </View>
     );
   });
   const columns = [
     { label: "When", width: 3 * space.x8 },
     { label: "Who", width: 4 * space.x6 },
-    ...questions.map((question) => ({ label: wordingOf(question), hint: wordingOf(question), flex: question.type === "text" || question.type === "line" ? 2 : 1 })),
+    ...questions.map((question) => ({ label: wordingOf(question),
+      ...(question.name === "standing" ? { width: 4 * space.x6 } : { flex: question.type === "text" || question.type === "line" ? 2 : 1 }),
+    })),
   ];
   return (
     <View role="table" accessibilityLabel="Answers">
@@ -153,7 +151,7 @@ function Answers({ page, stacked }: { page: CheckInNoteProps; stacked: boolean }
                 {mark(answer.id, answer.standing)}
                 <Text style={styles.body}>{answer.standing ?? ""}</Text>
               </View>
-            ) : <Text key={question.name} style={[styles.body, styles.cell]}>{replyTo(question, questions, answer)}</Text>),
+            ) : <Text key={question.name} style={[styles.body, styles.cell]}>{replyTo(question, answer)}</Text>),
           ]} />
       ))}
     </View>

@@ -39,6 +39,13 @@ describe("a check-in's note", () => {
     expect(words("check-in-note")).toContain("Nobody has answered yet.");
   });
 
+  test("words go under the question they answer, when an earlier one was left blank", async () => {
+    const line = (name: string, ask: string): Question => ({ name, ask, type: "line", required: false });
+    await note({ questions: [STANDING, line("happening", "What’s happening?"), line("blocked", "Who is blocked?")], answers: [{ ...answer("kim", 21, "Good", "Lin"), wordsFrom: "blocked" }] });
+    const cells = [...one("check-in-answer-kim-21").querySelectorAll("[role=cell]")].map((each) => each.textContent);
+    expect(cells).toEqual(["Dec 21", "Kim", "Good", "", "Lin"]);
+  });
+
   test("how often, the day and the time change where they are read", async () => {
     await note();
     await choose("check-in-on");

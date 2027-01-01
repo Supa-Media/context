@@ -18,6 +18,8 @@ interface Given {
   host?: FolderPageHost | undefined;
   listings: Listings;
   selected: string | null;
+  /** Some check-ins take answers from owners only. */
+  isOwner?: boolean;
   onSelect: (path: string) => void;
   submit: (submission: FormSubmission, at?: string) => Promise<FormOutcome>;
 }
@@ -30,7 +32,7 @@ function candidate(path: string | null, root: string, listings: Listings) {
   return entry ? entry.kind === "folder" : extensionOf(path) === "";
 }
 
-export function useAreasAppSlot(compact: boolean, { host, listings, selected, onSelect, submit }: Given) {
+export function useAreasAppSlot(compact: boolean, { host, listings, selected, isOwner = false, onSelect, submit }: Given) {
   const rebuilt = useRebuiltAreas();
   const enabled = useAreasOn();
   const root = areasFolderNow();
@@ -44,7 +46,7 @@ export function useAreasAppSlot(compact: boolean, { host, listings, selected, on
   const key = [active.workspaceId, active.source.tabKey, active.botOwnerHandle, page.canEdit, root].join("\n");
   return (
     <WorkspaceAreas key={key} compact={compact} host={active} listings={listings} selected={selected}
-      root={root} loaded={notes} onSelect={onSelect} submit={submit} />
+      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} submit={submit} />
   );
 }
 
@@ -58,13 +60,13 @@ interface WorkspaceProps extends Given {
 
 // Keep pending property changes with their writer, even if the same path opens in another workspace.
 // Supplying the slot’s settled read avoids a second fetch and subscription.
-function WorkspaceAreas({ compact, host, listings, selected, root, loaded, onSelect, submit }: WorkspaceProps) {
+function WorkspaceAreas({ compact, isOwner = false, host, listings, selected, root, loaded, onSelect, submit }: WorkspaceProps) {
   const page = useFolderNotes(host, root, loaded);
   const notes = page.notes ?? loaded;
   const tree = useMemo(() => areaTree(root, root, notes), [root, notes]);
   const seats = useMemo(() => flatSeats(tree), [tree]);
   return (
-    <AreasAppPage compact={compact} host={host} listings={listings} selected={selected}
+    <AreasAppPage compact={compact} isOwner={isOwner} host={host} listings={listings} selected={selected}
       tree={tree} seats={seats} notes={notes} canEdit={page.canEdit} chooseMany={page.chooseMany}
       onSelect={onSelect} submit={submit} />
   );

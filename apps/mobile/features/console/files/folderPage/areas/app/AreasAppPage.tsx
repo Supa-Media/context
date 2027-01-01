@@ -36,6 +36,7 @@ import { useCheckIns } from "./useCheckIns";
 
 interface Props extends Pick<FolderNotes, "chooseMany" | "canEdit"> {
   compact: boolean;
+  isOwner: boolean;
   host: FolderPageHost;
   listings: Listings;
   tree: AreaNode;
@@ -54,7 +55,7 @@ type Open =
 
 const join = (names: string[]) => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
 
-export function AreasAppPage({ compact, host, listings, tree, seats, notes, selected, canEdit, chooseMany, onSelect, submit }: Props) {
+export function AreasAppPage({ compact, isOwner, host, listings, tree, seats, notes, selected, canEdit, chooseMany, onSelect, submit }: Props) {
   const root = tree.seat.folder;
   const me = host.botOwnerHandle?.trim() ?? "";
   const { source, tasks } = host;
@@ -75,8 +76,8 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const projects = useAreaProjects(projectsOn && selected !== root ? host : undefined, projectsFolderNow());
   const { checkIns, refresh } = useCheckIns(ws.sources, source.readBody,
     (path) => !!entryOf(path));
-  // A form that takes answers from editors only asks nothing of anybody else.
-  const mine = canEdit ? checkIns : checkIns.filter(({ checkIn }) => checkIn.membersAnswer);
+  // A form that takes answers from editors or owners only asks nothing of anybody else.
+  const mine = checkIns.filter(({ checkIn: { answersFrom } }) => answersFrom === "member" || (answersFrom === "editor" ? canEdit : isOwner));
 
   const now = Date.now();
   const areas = appAreas({

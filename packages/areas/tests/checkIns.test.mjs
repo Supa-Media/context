@@ -19,7 +19,7 @@ test("a note that isn't a check-in is nothing, and a whole one reads", () => {
   const c = made({ title: "Team check-in", areas: ["areas/team-energy/", "areas/team-energy"] });
   assert.deepEqual({ ...c, questions: c.questions.map((q) => q.ask) }, {
     folder: "data/team", title: "Team check-in", areas: ["areas/team-energy"], every: "week", on: 1, at: { hour: 9, minute: 0 }, timeZone: "America/New_York",
-    asks: ["@ada", "@kim"], remind: true, paused: false, formId: "team", membersAnswer: true, responses: "data/team/answers.csv", questions: ["How’s it going?", "What’s happening?", "away"],
+    asks: ["@ada", "@kim"], remind: true, paused: false, formId: "team", answersFrom: "member", responses: "data/team/answers.csv", questions: ["How’s it going?", "What’s happening?", "away"],
   });
 });
 
@@ -81,8 +81,8 @@ test("answers keep who, when, which area and the words", () => {
     { id: "r3", by: "ada", at: "", values: { standing: "Good" } },
   ];
   assert.deepEqual(answersOf(made(), rows), [
-    { id: "r1", by: "ada", at: at("2026-12-28T15:00:00Z"), area: "areas/team-energy", standing: "Good", words: "", rest: [] },
-    { id: "r2", by: "kim", at: at("2026-12-29T10:00:00Z"), area: "areas/team-energy", standing: "Slipping", words: "Two people were away.", rest: [{ ask: "away", value: "2" }] },
+    { id: "r1", by: "ada", at: at("2026-12-28T15:00:00Z"), area: "areas/team-energy", standing: "Good", words: "", wordsFrom: null, rest: [] },
+    { id: "r2", by: "kim", at: at("2026-12-29T10:00:00Z"), area: "areas/team-energy", standing: "Slipping", words: "Two people were away.", wordsFrom: "happening", rest: [{ ask: "away", value: "2" }] },
   ]);
   const two = made({ areas: ["areas/a", "areas/b"] }, form(AREA, HAPPENING));
   const about = (area) => ({ id: area, by: "ada", at: "2026-12-28T15:00:00Z", values: { area, happening: "x" } });

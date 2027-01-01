@@ -30,7 +30,7 @@ export const shared = (more: Partial<Shared> = {}): Shared => ({
   ...more,
 });
 
-export const answer = (by: string, day: number, standing: Answer["standing"], words = "", rest: Answer["rest"] = []): Answer => ({ id: `${by}-${day}`, by, at: dec(day), area: "areas/signups", standing, words, rest });
+export const answer = (by: string, day: number, standing: Answer["standing"], words = "", rest: Answer["rest"] = []): Answer => ({ id: `${by}-${day}`, by, at: dec(day), area: "areas/signups", standing, words, wordsFrom: words ? "happening" : null, rest });
 
 export const area = (name: string, state: AppArea["standing"]["state"], more: Partial<Omit<AppArea, "standing">> & { standing?: Partial<AppArea["standing"]> } = {}): AppArea => {
   const { standing, ...rest } = more;

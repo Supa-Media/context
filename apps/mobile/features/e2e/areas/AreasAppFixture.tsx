@@ -86,7 +86,9 @@ function filesFor(first: boolean) {
     if (answers.length) files.push([form.responses, renderResponsesFile(form, answers, undefined)]);
   }
 
-  // Kim has two rounds waiting, regardless of the day. Only Lin and Ada have answered this week.
+  // Nobody has said why, and Kim is asked: the card offers "Say why".
+  checkIn("finance", "Finance", [ME], []);
+  // Kim has three rounds waiting, regardless of the day. Only Lin and Ada have answered this week.
   checkIn("team-energy", "Team energy", ["@Lin", ME], [
     [49, "@Lin", "Good"], [42, "@Lin", "Good"], [35, "@Lin", "Good"], [28, "@Lin", "Good"],
     [21, "@Lin", "Slipping"], [14, "@Lin", "Good"], [7, "@Lin", "Good", "Everyone is back and the release is out.", "0"],

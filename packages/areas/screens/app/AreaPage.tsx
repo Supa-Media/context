@@ -212,6 +212,8 @@ function Say({ compact, onSay, folder, drafts }: { compact: boolean; folder: str
     }
     sent.current = true;
     if (await save(() => reply(standing, words.trim()))) {
+      // Also when somebody has moved on to another area meanwhile: it is said, not half written.
+      drafts.delete(folder);
       setReply(null);
       setStanding(null);
       setWords("");
@@ -264,7 +266,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   bold: { fontWeight: "600", fontSize: pointerType.ui },
   words: { fontSize: areasType.value, lineHeight: touchType.h2 },
   target: { minHeight: layout.minTouchTarget },
-  touchLink: { paddingVertical: space.x3, lineHeight: space.x5 },
+  touchLink: { fontSize: touchType.ui, paddingVertical: space.x3, lineHeight: space.x5 },
   touch: { fontSize: touchType.ui, lineHeight: space.x6 },
   extra: { marginTop: space.x1, gap: space.x2, flexDirection: "row", alignItems: "baseline", flexWrap: "wrap" },
   side: { width: SIDE_WIDTH, flexGrow: 0, flexShrink: 0, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.line },

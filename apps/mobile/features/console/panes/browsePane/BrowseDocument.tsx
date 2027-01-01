@@ -280,6 +280,7 @@ export function BrowseDocument({
   const areasSlot = useAreasAppSlot(compact, {
     host: data.visitor !== undefined || covered ? undefined : folderPage,
     listings: folderNesting, selected: files.selectedPath, onSelect: files.select, submit: files.submitForm,
+    isOwner: capabilitiesForRole(current?.role).isOwner,
   });
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();

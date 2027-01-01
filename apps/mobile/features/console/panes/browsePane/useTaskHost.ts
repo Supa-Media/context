@@ -15,6 +15,33 @@ import type { TaskHost } from "../../files/folderPage/tasks/taskHost";
 import { taskWriteIO } from "../../files/folderPage/tasks/taskWrites";
 import { copyTargetFor } from "../../files/shareDialog/copyTarget";
 
+type NoteRead = { path: string; encrypted?: boolean; text?: string | null; etag?: string | null };
+
+/** One note changed in place: written back only over the version that was read, or the reason it wasn't. */
+export function noteEdit(
+  read: (at: { path: string }) => Promise<NoteRead>,
+  write: (note: { path: string; text: string; expectedEtag: string }) => Promise<unknown>,
+  told: (path: string) => void,
+) {
+  return async (path: string, change: (text: string) => string | null): Promise<string | null> => {
+    try {
+      const note = await read({ path });
+      if (note.path !== path) return "That note isn’t there any more.";
+      if (note.encrypted || typeof note.text !== "string") return "That note is encrypted, so it can only be changed from inside it.";
+      if (!note.etag) return "The note’s version is missing. Try again.";
+      const text = change(note.text);
+      if (text === null) return "That change couldn’t be made.";
+      if (text !== note.text) {
+        await write({ path, text, expectedEtag: note.etag });
+        told(path);
+      }
+      return null;
+    } catch (error) {
+      return toFileError(error).message;
+    }
+  };
+}
+
 /**
  * What a project's List and its side panel add, nest and move tasks with —
  * the one road for both: the console's own
@@ -75,23 +102,7 @@ export function useTaskHost(
     return {
       io: {
         ...io,
-        async edit(path: string, change: (text: string) => string | null) {
-          try {
-            const note = await readNote({ workspaceId: id, path });
-            if (note.path !== path) return "That note isn’t there any more.";
-            if (note.encrypted || typeof note.text !== "string") return "That note is encrypted, so it can only be changed from inside it.";
-            if (!note.etag) return "The note’s version is missing. Try again.";
-            const text = change(note.text);
-            if (text === null) return "That change couldn’t be made.";
-            if (text !== note.text) {
-              await writeNote({ workspaceId: id, path, text, expectedEtag: note.etag });
-              told(path);
-            }
-            return null;
-          } catch (error) {
-            return toFileError(error).message;
-          }
-        },
+        edit: noteEdit(({ path }) => readNote({ workspaceId: id, path }), (write) => writeNote({ workspaceId: id, ...write }), told),
       },
       say,
       ...(mayMove === undefined ? {} : { mayMove }),

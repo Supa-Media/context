@@ -256,6 +256,22 @@ describe("who can answer", () => {
     }
   });
 
+  test("an answer that was sent never comes back as half written", async () => {
+    const w = world();
+    let finish = () => {};
+    const submit = w.submit;
+    w.submit = async (...given) => (await new Promise<void>((done) => { finish = done; }), submit(...given));
+    await open("areas/team", w);
+    await tap("area-say-Good");
+    await type("area-say-words", "All calm.");
+    await tap("area-say-send");
+    await open("areas/search", w);
+    await act(async () => finish());
+    await settle();
+    await open("areas/team", w);
+    expect((one("area-say-words") as HTMLInputElement).value).toBe("");
+  });
+
   test("words half written are still there after looking at another area", async () => {
     const w = await open("areas/team");
     await type("area-say-words", "All calm.");

@@ -14,7 +14,7 @@ export interface Question {
 
 /** What `parseFormBlocks` gives for one block of the note. */
 export interface FormRead {
-  readonly config?: { readonly id: string; readonly responses: string; readonly submit?: string; readonly fields: readonly (Omit<Question, "ask"> & { readonly ask?: string })[] };
+  readonly config?: { readonly id: string; readonly responses: string; readonly submit?: "member" | "editor" | "owner"; readonly fields: readonly (Omit<Question, "ask"> & { readonly ask?: string })[] };
   readonly error?: string;
 }
 
@@ -35,8 +35,8 @@ export interface CheckIn {
   readonly remind: boolean;
   readonly paused: boolean;
   readonly formId: string;
-  /** False where the form takes answers from editors or owners only. */
-  readonly membersAnswer: boolean;
+  /** The least somebody has to be for the form to take their answer. */
+  readonly answersFrom: "member" | "editor" | "owner";
   /** Where its answers are kept. */
   readonly responses: string;
   /** Without the `area` field, which is never a question to read out. */
@@ -70,6 +70,8 @@ export interface Answer {
   readonly standing: "Good" | "Slipping" | null;
   /** The first `text` or `line` answer: what is happening. */
   readonly words: string;
+  /** Which question `words` answers; null without words. */
+  readonly wordsFrom: string | null;
   /** Everything else that was answered, in the form's order. */
   readonly rest: readonly { readonly ask: string; readonly value: string }[];
 }

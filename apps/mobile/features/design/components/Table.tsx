@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { pointerType, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { useHoverTitle } from "../useHoverTitle";
 import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
@@ -18,7 +19,7 @@ export interface Column {
   flex?: number;
   width?: number;
   align?: "left" | "right";
-  /** What the header means, as a tooltip on web and to a screen reader. */
+  /** What the header means, as a tooltip on web and to a screen reader. Without it the tooltip is the whole name. */
   hint?: string;
   /** Present on a column the table can be sorted by; handed back to `onSort`. */
   sortKey?: string;
@@ -55,16 +56,18 @@ function HeadCell({ column, sorted, onSort, sortTestID }: { column: Column; sort
   const [focused, setFocused] = useState(false);
   const sortKey = column.sortKey;
   const active = sortKey !== undefined && sorted?.key === sortKey;
+  const box = useRef<View>(null);
+  useHoverTitle(box, column.hint ?? (column.label || null));
   const words = (
-    <Text
-      numberOfLines={1}
-      style={[styles.headWords, (active || hovered) && styles.ink]}
-      accessibilityLabel={column.hint ? `${column.label}. ${column.hint}` : undefined}
-      // RN-Web forwards `title` to the DOM node: the cheapest honest tooltip.
-      {...(Platform.OS === "web" && column.hint ? ({ title: column.hint } as object) : null)}
-    >
-      {column.label}
-    </Text>
+    <View ref={box} style={styles.headBox}>
+      <Text
+        numberOfLines={1}
+        style={[styles.headWords, (active || hovered) && styles.ink]}
+        accessibilityLabel={column.hint ? `${column.label}. ${column.hint}` : undefined}
+      >
+        {column.label}
+      </Text>
+    </View>
   );
   if (onSort === undefined || sortKey === undefined) return words;
   return (
@@ -178,6 +181,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: space.x4 },
     head: { minHeight: 32, paddingBottom: space.x1, borderBottomWidth: 1, borderBottomColor: colors.lineStrong },
+    headBox: { minWidth: 0, flexShrink: 1, maxWidth: "100%" },
     headWords: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     sort: { flexDirection: "row", alignItems: "center", gap: space.x1, maxWidth: "100%", outlineStyle: "none" } as never,
     down: { transform: [{ rotate: "180deg" }] },

@@ -70,7 +70,7 @@ export function checkInOf(folder, properties, form) {
       remind: remind !== "off",
       paused: ["true", "yes", "on", "y"].includes(text(properties.paused).toLowerCase()),
       formId: id,
-      membersAnswer: !submit || submit === "member",
+      answersFrom: submit ?? "member",
       responses,
       questions,
     },
@@ -104,6 +104,7 @@ export function answersOf({ areas, questions }, rows) {
 
     let standing = null;
     let words = "";
+    let wordsFrom = null;
     const rest = [];
     for (const { name, ask, type } of questions) {
       const value = text(values[name]);
@@ -112,11 +113,12 @@ export function answersOf({ areas, questions }, rows) {
         if (value === "Good" || value === "Slipping") standing = value;
       } else if (!words && (type === "text" || type === "line")) {
         words = value;
+        wordsFrom = name;
       } else {
         rest.push({ ask, value });
       }
     }
-    answers.push({ id, by, at, area, standing, words, rest });
+    answers.push({ id, by, at, area, standing, words, wordsFrom, rest });
   }
   return answers.sort((a, b) => a.at - b.at);
 }

@@ -213,7 +213,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   choice: { minHeight: layout.phoneTopBar, flexDirection: "row", alignItems: "center", gap: space.x3,
     paddingVertical: space.x2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   option: { fontSize: pointerType.lede, lineHeight: space.x6 },
-  touchLink: { paddingVertical: space.x3, lineHeight: space.x5 },
+  touchLink: { fontSize: touchType.ui, paddingVertical: space.x3, lineHeight: space.x5 },
   touch: { fontSize: touchType.body, lineHeight: space.x6 },
   selected: { fontWeight: "600", color: colors.pickInk },
   hover: { backgroundColor: colors.rowSelected },
