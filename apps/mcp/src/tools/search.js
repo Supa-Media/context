@@ -205,7 +205,8 @@ export async function toolOpenAiSearch(store, scope, rules, overrides, query, pr
     { query, scope, isVisible: (path) => canSee(path, scope, rules, overrides) && (!prefix || path === prefix || path.startsWith(`${prefix}/`)) },
   );
   if (found.busy === true) return toolError(found.error ?? SEARCH_BUSY_MESSAGE);
-  if (found.meaningBusy === true && found.hits.length === 0) return toolError(SEARCH_BUSY_MESSAGE);
+  // An index still catching up that found nothing is not "no notes", and this answer has nowhere else to say so.
+  if ((found.meaningBusy === true || found.indexIncomplete === true) && found.hits.length === 0) return toolError(SEARCH_BUSY_MESSAGE);
   const keptHits = found.hits.filter((hit) => keep(hit.key));
   found = { ...found, hits: keptHits };
   const hits = found.hits;

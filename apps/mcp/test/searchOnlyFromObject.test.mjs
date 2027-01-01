@@ -8,6 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { searchVisibleNotes } from "../src/search/visibleNotes.js";
+import { toolOpenAiSearch } from "../src/tools/search.js";
 import { indexWrittenNotesAfterResponse } from "../src/search/writeProjection.js";
 
 /** A store that counts every call to its bucket. */
@@ -41,6 +42,11 @@ test("an object that is behind, or that fails, finds nothing, says so, and nothi
     assert.equal(found.indexIncomplete, true, "never read as no notes");
     assert.deepEqual(store.calls, []);
   }
+});
+
+test("the search an app reads as JSON says it is busy instead of answering with no results", async () => {
+  const answer = await toolOpenAiSearch(countingStore({ objectSearch: behind }), "private", { rules: [], default: "private" }, {}, "willow harbor");
+  assert.equal(answer.isError, true);
 });
 
 test("a save in a workspace whose object answers writes no index outside it", async () => {

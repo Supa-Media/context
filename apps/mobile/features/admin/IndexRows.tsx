@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button, Text, space, useThemedStyles, type Colors } from "../design";
+import { Text, space, useThemedStyles, type Colors } from "../design";
 import { StatusIcon, type StatusTone } from "../design/components/StatusWords";
 import { useCompact } from "./AdminKit";
 import { Icon } from "../design/components/Icon";
