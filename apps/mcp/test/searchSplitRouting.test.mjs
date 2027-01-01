@@ -451,17 +451,24 @@ test("rollback catch-up answers busy for old word, meaning and grep paths instea
   assert.doesNotMatch(busy.content[0].text, /no matches/i);
   assert.equal(reads, 0, "no scan fallback");
 
-  // Meaning: the object's meaning index is behind while rollback is on -> meaningBusy.
+  // Meaning: the object's meaning index is behind while rollback is on -> meaningBusy, never Vectorize.
+  let vectorizeCalls = 0;
   const meaningStore = {
     actor: { workspaceId: "ws-1" },
     meaningOn: true,
     ai: AI,
     searchRollback: true,
     objectMeaning: { meaningQuery: async () => ({ served: false, waiting: 2 }) },
+    meaningIndex: { state: "ready", accountId: "acct", apiToken: "token" },
   };
-  const matches = await meaningMatches(meaningStore, { query: "lantern", scope: "team", isVisible: () => true });
+  const fetchImpl = async () => {
+    vectorizeCalls += 1;
+    return new Response("{}", { status: 500 });
+  };
+  const matches = await meaningMatches(meaningStore, { query: "lantern", scope: "team", isVisible: () => true, fetchImpl });
   assert.equal(matches, null);
   assert.equal(meaningStore.meaningBusy, true);
+  assert.equal(vectorizeCalls, 0, "no Vectorize fallback during rollback catch-up");
   const merged = await withMeaning(meaningStore, { hits: [], matchCount: 0, matchCountIsFloor: false }, matches, { query: "lantern" });
   assert.equal(merged.meaningBusy, true);
 

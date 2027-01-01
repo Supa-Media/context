@@ -6,6 +6,7 @@ import { freeManagedRefusal, startFreeManagedHandler } from "../billing/freeMana
 import { planFor } from "../billing/plan";
 import { retryManagedProvisioningHandler } from "../managedProvisioningFns/retry";
 import { noteCapFor } from "../premium";
+import { TEXTS_DONE } from "../scaffold/missedTexts";
 
 /**
  * Storage in Context Cloud for a workspace that was born on a computer and never had any, so it can move here
@@ -27,9 +28,9 @@ async function bindingOf(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
   return await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
 }
 
-/** The object is named as the home with the binding, before it is open; the run that opens it says when it has (`done`, or `done_texts` on 2027-01-01). */
+/** The object is named as the home with the binding, before it is open; the run that opens it says when it has. */
 function opened(home: Doc<"workspaceObjectHomes"> | null): boolean {
-  return home?.home === "object" && home.access === "object" && (home.moveNote?.startsWith("done") === true || home.moveNote === "texting_skipped");
+  return home?.home === "object" && home.access === "object" && (home.moveNote === "done" || home.moveNote === TEXTS_DONE || home.moveNote === "texting_skipped");
 }
 
 /** Whether there is a whole workspace here to bring up to date. New storage counts once its own key has answered too. */

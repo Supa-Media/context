@@ -175,6 +175,22 @@
  * hold an S3 key from before a rebind. See `src/store/factory.js`.
  *
  * ----------------------------------------------------------------------------
+ * 2a. THE OPTIONAL `meaningIndex` SIBLING — search by meaning
+ * ----------------------------------------------------------------------------
+ *
+ *   "meaningIndex": {
+ *       "indexName": "context-meaning-<workspace id>",
+ *       "accountId": "<cloudflare account id>",
+ *       "apiToken":  "<cloudflare token>",   // radioactive
+ *       "state":     "backfilling" | "ready"
+ *   }
+ *
+ * Absent is ordinary and a partial descriptor is none. The token gets the
+ * treatment `secretAccessKey` gets: it lives in one header (`search/meaning/client.js`), and the
+ * control plane stops sending it the moment the workspace turns it off. Sent
+ * while `backfilling` too, so a save during the catch-up pass reaches it.
+ *
+ * ----------------------------------------------------------------------------
  * THE REFRESH TOKEN NEVER CROSSES THIS BOUNDARY
  * ----------------------------------------------------------------------------
  *

@@ -177,7 +177,7 @@ export async function inWorld(options, work) {
     store.rows.markBackfilled(1);
     const binding = {
       binding: { workspaceId: PWID, provider: "r2", endpoint: "https://s3.example-files.test", bucket: "bucket-alice", accessKeyId: "key-alice", secretAccessKey: "not-a-secret", capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-      encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+      meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
     };
     store.binding.put({ sealed: await sealBinding(binding, { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: store.binding.get().epoch });
 

@@ -14,7 +14,7 @@
 
 import { describe, expect, test } from "vitest";
 import { emojiMeaningTexts, nameMeaningText } from "@context/shared/src/emojiMeaning";
-import { bindingEmbedder } from "../../mcp/src/search/meaning/embed.js";
+import { createRestEmbedder } from "../../mcp/src/search/meaning/embed.js";
 
 const account = process.env.ICON_MODELS_ACCOUNT ?? "";
 const token = process.env.ICON_MODELS_TOKEN ?? "";
@@ -54,17 +54,7 @@ function cosine(a: readonly number[], b: readonly number[]): number {
 
 describe.skipIf(!account || !token)("the suggested icon by meaning, live", () => {
   test("prints the closest emoji for each name, and the time one name takes", async () => {
-    // The Workers AI binding's shape over the REST API, which is how a test outside a Worker reaches the model.
-    const run = async (model: string, input: unknown) => {
-      const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      if (!response.ok) throw new Error(`the model answered ${response.status}`);
-      return ((await response.json()) as { result: unknown }).result;
-    };
-    const embed = bindingEmbedder({ run }) as (texts: string[]) => Promise<number[][]>;
+    const embed = createRestEmbedder({ accountId: account, apiToken: token }) as (texts: string[]) => Promise<number[][]>;
     const emoji = emojiMeaningTexts();
     const started = Date.now();
     const vectors = await embed(emoji.map(({ text }) => text));

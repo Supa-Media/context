@@ -71,6 +71,7 @@ function answerFor(workspaceId, extra = {}) {
       notesHome: "object",
       status: "active",
     },
+    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: 1000,

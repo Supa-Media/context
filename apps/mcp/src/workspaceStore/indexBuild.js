@@ -3,7 +3,7 @@
  * object's own alarm, not only behind a search (decided 2026-11-03, Dev's "every read under 0.1 s").
  *
  * Behind a search alone, an index first built in a workspace of 50,000 passages took dozens of searches to finish,
- * and every search before then went without meaning. Here, once a build call or a search says
+ * and every search before then asked Vectorize instead (about 350 ms). Here, once a build call or a search says
  * changes are still waiting, the object wakes `GAP_MS` later and builds again, until nothing waits. A note saved
  * while nobody searches is indexed the same way.
  *

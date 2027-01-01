@@ -27,6 +27,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { mayEditNote, VIEW_ONLY } from "../privacy/noteEdit.js";
 import { normalizePath } from "../notes/paths.js";
 import { probeWithLegacyFallback } from "../notes/storage.js";
+import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
@@ -208,6 +209,15 @@ export async function handleCollaboration(request, store, session, origin) {
       previous_bytes: byteSize(storedText),
       // A status chosen in the editor reaches every open List, as an agent's does.
       ...(frontMatterChanged(storedText, result.text) ? { front_matter_changed: true } : {}),
+    });
+    await projectWrittenNoteAfterResponse(store, {
+      path: effectivePath,
+      content: result.text,
+      version: result.etag,
+      visibility,
+      // A commit per typing pause: search by meaning catches the note up from
+      // its new version rather than re-embedding it every few seconds.
+      meaning: false,
     });
   }
   await announceCommittedToPresence(store, effectivePath, result);

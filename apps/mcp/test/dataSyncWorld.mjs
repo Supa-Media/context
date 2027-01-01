@@ -153,6 +153,7 @@ export const GOOD_URL = "https://status.example.com/incidents.json";
 export function answerFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-sync.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
+    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,

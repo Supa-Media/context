@@ -220,6 +220,7 @@ function keeper(object, workspaceId, secret, epoch, encryption, now) {
       const sealed = await sealBinding(
         {
           binding: opened.binding,
+          meaningIndex: opened.meaningIndex,
           meaningOn: opened.meaningOn,
           encryptionKey: opened.encryptionKey,
           managedEncryption: opened.managedEncryption,

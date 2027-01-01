@@ -30,6 +30,7 @@ import { placeSaveLine } from "./placeSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
 import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
+import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
 import { checkNoteSave, prepareNoteSave, afterSheetSave } from "../../apps/saveHooks.js";
 import { recordChange } from "../../activity/record.js";
 import { shareWrittenNote } from "../links.js";
@@ -617,6 +618,12 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     }, { as: options.as ?? null }),
   );
   await phase(store, "write_mock_maker", () => recordMockMaker(store, { path, before: storedBody, after: body, created: !existing, as: options.as ?? args?.as ?? null }));
+  await projectWrittenNoteAfterResponse(store, {
+    path,
+    content: body,
+    version: put.etag,
+    visibility: savedVisibility,
+  });
   // A Tex sign-up's untouched starter notes take the person's own facts from their about note (SUPA-205).
   if (fillsStarters(path)) await phase(store, "write_starters", () => fillTexStarters(store, body).catch(() => []));
   // And anybody who has this note open right now, so an agent's write appears

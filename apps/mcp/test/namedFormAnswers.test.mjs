@@ -39,16 +39,3 @@ test("an editor named to view answers sends and changes their own, and nobody el
   assert.notEqual((await run(toolRetractSubmission, w.as("@ben", [TOKEN, `${TOKEN}!edit`]), { response_id })).isError, true);
   assert.doesNotMatch(w.answers(), /Hers again/);
 });
-
-test("an answer asks the workspace's object to catch its meaning index up, behind the response", async () => {
-  const deferred = [];
-  let builds = 0;
-  const olu = world().as("@olu", [TOKEN]);
-  Object.assign(olu.store, {
-    defer: (work) => void deferred.push(work),
-    objectMeaning: { meaningBuild: async () => ((builds += 1), { served: true, waiting: 0 }) },
-  });
-  assert.notEqual((await run(toolSubmitForm, olu, { values: values("Hers") })).isError, true);
-  await Promise.all(deferred);
-  assert.equal(builds, 1);
-});

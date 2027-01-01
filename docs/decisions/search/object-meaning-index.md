@@ -10,7 +10,7 @@ search is then the embedding and one call to the object, and the embedding is th
 
 - **The same passages and model.** `workspaceStore/meaningIndex.js` cuts each note with `meaningPassages`
   (`search/meaning/project.js`) and embeds the passages with the binding embedder (`search/meaning/embed.js`), so its
-  scores are cosines and the floors in `search/meaning/serve.js` keep their meaning.
+  scores are the cosine Vectorize gives and the floors in `search/meaning/serve.js` keep their meaning.
 - **Kept small, scanned whole.** Each passage is kept as one bit per dimension (its sign, 128 bytes, also held in
   memory) and one byte per dimension (1 KB, with its scale). A query scans every passage's bits by Hamming distance,
   keeps the closest `CANDIDATES` (400), and scores those by their bytes. Locally, 52,000 passages take about 20 ms per
@@ -60,12 +60,13 @@ search is then the embedding and one call to the object, and the embedding is th
 - **Snippets from the object.** The snippets for the notes a search found only by meaning come from the object in
   one call (`ws.meaning.snippets`), read beside the text, instead of from the search database (about 170 ms) or a
   read of each note (two calls each). The gateway asks only for paths its `canSee` already let through.
-- **Served once built.** Until its first build has finished, the object answers `served: false` and the search is
-  words only (`search/meaning/objectMeaning.js`). After that it answers from what it holds: a note
-  saved a moment ago ranks by its last fingerprint until the next build. Who may see a match is still the gateway's live `canSee`, run on every match.
-- **No other meaning index.** Until 2027-01-01 a search the object did not answer went to the workspace's Vectorize
-  index, and every save was embedded there too. Nothing named that index to the gateway any more, so its client, its
-  writes and the `MEANING_FROM_OBJECT` switch went (SUPA-93). A store with no object has no search by meaning.
+- **Served once built.** Until its first build has finished, the object answers `served: false` and the gateway asks
+  Vectorize exactly as before (`search/meaning/objectMeaning.js`). After that it answers from what it holds: a note
+  saved a moment ago ranks by its last fingerprint until the next build, which is what Vectorize did too (the write
+  path embedded behind the save). Who may see a match is still the gateway's live `canSee`, run on every match.
+- **Vectorize stays.** Its write path and catch-up pass are unchanged. It answers a workspace whose notes are not in
+  its object, one whose object has not finished building, the console's own searches, and every search while
+  `MEANING_FROM_OBJECT=off`.
 
 ## The index is read into memory while the model is asked
 
@@ -98,15 +99,16 @@ woken, or if one person's kept fingerprint answers another's search.
 
 - Each object holds about 1.2 KB per passage: some 60 MB for a workspace of 50,000 passages, within an object's 10 GB.
   Dropping the tables loses nothing, and the next build fills them again.
+- Every passage is embedded twice, once for Vectorize and once for the object, until Vectorize is retired.
 - A workspace's first build embeds every note: about 9 s of local work for 52,000 passages, started by a search's
   build calls (`MEANING_BUILD_CALLS`) and carried on by the alarm.
 - The object starts building when a search's query says changes wait, or when a save, move or removal of a note is written behind
   its response (`meaningBuildBehind`, 2026-11-03: a save with no search after it had no fingerprint until one came).
-  A search only asks where meaning search is on for that
+  Live-editor saves (`meaning: false`) do not start it. A search only asks where meaning search is on for that
   workspace. One whose owner turned it off keeps whatever it built until its next layout change.
 - A group chat's home notes live in that chat's own object and are not in this index, as with the word index.
 
-Reversing this means deleting `meaningIndex.js` and `objectMeaning.js`.
+Reversing this means setting `MEANING_FROM_OBJECT=off`, or deleting `meaningIndex.js` and `objectMeaning.js`.
 `apps/mcp/test/workspaceMeaningIndex.test.mjs` fails if the tier filter, the no-re-embed path for moves, the retry
 after a failed model, the batched model calls or the served-after-build rule goes;
 `apps/mcp/test/workspaceIndexBuild.test.mjs` fails if the alarm stops building, never stops, or stops backing off.
@@ -120,3 +122,8 @@ the passages' own table, reads every passage when every row is packed, or trusts
 A gateway write on the live split search route asks the workspace's existing SearchStore to schedule its
 five-minute refresh. The first search still starts the index. Further writes share the same durable alarm,
 which drains the search outbox and embeds changes without a Convex job. A pending earlier wake stays earlier.
+
+The activity dot still goes to the control plane. Only a confirmed alarm and a workspace on its object with
+a latched stale tree copy together suppress that activity's Vectorize catch-up. A timeout, a refused alarm,
+rollback, a behind binding or a console edit keeps the usual path. Vectorize's daily repair and stalled
+backfills still cover its other readers. No flag change or new stored field is required.

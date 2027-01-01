@@ -107,6 +107,9 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // A cron-scheduled bucket pass that returns no credential and records ids, counts and fixed labels only:
       // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures the workspace object made).
       "functions.trashEmptying.eraseWorkspace",
+      // A cron-scheduled pass that returns nothing and logs ids and counts only: once for each workspace whose first
+      // notes were laid in its bucket alone, it copies them to its object (`lib/scaffold/fillTexts.ts`, temporary).
+      "functions.workspaceObjectsMove.advance",
       // THE FILE EDITOR'S CREDENTIAL BARRIER. Builds one S3Store for one
       // file operation and hands it to lib/fileOps.ts, which never sees the
       // credential. internalAction, and the only member of

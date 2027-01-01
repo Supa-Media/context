@@ -1,11 +1,11 @@
 /**
  * Search by meaning answered by the workspace's object (`workspaceStore/meaningIndex.js`): the query's fingerprint
- * sent to the object that holds the notes (decided 2026-11-03;
- * `docs/decisions/search/object-meaning-index.md`). Ranking, the score floors and the live
- * `canSee` over every match are the gateway's (`serve.js`).
+ * sent to the object that holds the notes, instead of to Vectorize over Cloudflare's HTTP API (decided 2026-11-03;
+ * `docs/decisions/search/object-meaning-index.md`). The answer has the shape `client.js` `query` gives, so ranking,
+ * the score floors and the live `canSee` over every match are the same.
  *
- * `null` is "not answered", and the search is words only: the object is not where the notes live, its first build has
- * not finished, or it failed. Then, and
+ * `null` is "not answered here", and the caller asks Vectorize exactly as before: the object is not where the notes
+ * live, the switch is off (`MEANING_FROM_OBJECT=off`), its first build has not finished, or it failed. Then, and
  * whenever the object says changes still wait for the model, a build is sent behind the response, so the object
  * catches up with what changed.
  */
