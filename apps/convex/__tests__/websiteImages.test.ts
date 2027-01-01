@@ -30,8 +30,9 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 3, 4]);
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
-async function site(): Promise<Fixture> {
+async function site(more: Record<string, Uint8Array | string> = {}): Promise<Fixture> {
   const f = await fixture();
+  for (const [key, value] of Object.entries(more)) f.backend.seed(key, value);
   f.backend.seed(`${IMAGES}paste-be3b688afc175efb.png`, PNG);
   f.backend.seed(`${IMAGES}paste-0123456789abcdef.jpg`, JPG);
   f.backend.seed(`${IMAGES}paste-5ec2e75ec2e75ec2.png`, PNG);
@@ -104,6 +105,17 @@ describe("a published page's pasted pictures", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  // 2027-01-01: a page of photos near the limit lost its tab icon, and nothing said so.
+  test("the page's own icon is counted before its photos, so they never push it out", async () => {
+    const photos = ["paste-1111111111111111.jpg", "paste-2222222222222222.jpg"];
+    const f = await site({
+      ...Object.fromEntries(photos.map((photo) => [IMAGES + photo, new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES)])),
+      "website/photos.md": ["---\ntitle: Photos\nfavicon: paste-be3b688afc175efb.png\n---\n", ...photos.map((photo) => `![a photo](${photo})`), ""].join("\n"),
+    });
+    const answer = await f.t.action(api.functions.websites.resolvePage, { handle: "atlas", routePath: "/photos" });
+    expect(Object.keys((answer.kind === "page" && answer.images) || {}).sort()).toEqual([photos[0], "paste-be3b688afc175efb.png"]);
   });
 
   test("travel with the page, and only the ones it embeds outside code", async () => {
