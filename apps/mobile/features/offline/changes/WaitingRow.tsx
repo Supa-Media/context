@@ -63,28 +63,35 @@ export function sheetQuestion(change: PropertyChange, title: string): Question {
 
 export function withWaitingRows(page: FolderPageHost | undefined, fieldFor: FieldLookup | undefined, children: ReactNode) {
   const waiting = (page?.source as Partial<WaitingSource> | undefined)?.waiting;
-  if (!page || !waiting) return children;
-  return <WaitingRows fieldFor={fieldFor} key={page.workspaceId} workspaceId={page.workspaceId} answer={waiting.answer}>{children}</WaitingRows>;
+  // The source can arrive after the first draw. Keep the same parent while it loads.
+  return <WaitingRows fieldFor={fieldFor} workspaceId={page?.workspaceId} answer={waiting?.answer}>{children}</WaitingRows>;
 }
 
 /** One queue lookup and one dialog for the page, including nested rows and board lanes. */
 export function WaitingRows({ workspaceId, answer, children, fieldFor }: {
   fieldFor?: FieldLookup;
-  workspaceId: string;
-  answer: Answer;
+  workspaceId?: string;
+  answer?: Answer;
   children: ReactNode;
 }) {
-  const changes = useWaitingChanges(workspaceId);
+  const workspace = answer ? workspaceId : undefined;
+  const changes = useWaitingChanges(workspace);
   const [question, choose] = useState<Question | null>(null);
+  // Reset just the question on a workspace switch, before showing the next list.
+  const [previous, setPrevious] = useState(workspace);
+  if (previous !== workspace) {
+    setPrevious(workspace);
+    choose(null);
+  }
   const lookup = useMemo(() => {
     if (fieldFor) return fieldFor;
     const byPath = new Map(firstChanges(changes).map(change => [change.path, change]));
     return (path: string) => byPath.get(path);
   }, [changes, fieldFor]);
   return (
-    <Rows.Provider value={{ fieldFor: lookup, choose, answer }}>
+    <Rows.Provider value={workspace && answer ? { fieldFor: lookup, choose, answer } : null}>
       {children}
-      {question !== null && changes.some(change => change.id === question.change.id && change.theirs !== undefined && change.refused === undefined) ? (
+      {answer && question !== null && changes.some(change => change.id === question.change.id && change.theirs !== undefined && change.refused === undefined) ? (
         <ConflictDialog {...question} onAnswer={which => answer(question.change, which)} onClose={() => choose(null)} />
       ) : null}
     </Rows.Provider>

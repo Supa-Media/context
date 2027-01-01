@@ -29,12 +29,13 @@ interface Inputs {
 }
 
 type Recent = { change: PropertyChange; until: number };
-type DirectPick = { key: string; value: FieldValue; path: string; noteId?: string; later?: PropertyChange; refused?: boolean };
+type DirectPick = { key: string; value: FieldValue; path: string; noteId?: string; later?: boolean };
 type Flight = { again: boolean; retryRefused: boolean; promise: Promise<SendResult> };
 interface Workspace {
   observers: Set<() => void>;
   recent: Recent[];
   direct: Set<DirectPick>;
+  reading?: Promise<PropertyChange[] | null>;
   firstPick?: number;
   clockOffset?: number;
   expiry?: ReturnType<typeof setTimeout>;
@@ -162,8 +163,15 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
   const active = () => session === currentEpoch() && store.maySend() && mine();
   const waits = (change: PropertyChange) => change.theirs === undefined && change.refused === undefined;
 
+  // Remember the identity shown by this source. A direct save can then
+  // follow a move between presses without starting a folder request.
+  const listed = new Map<string, string>();
   async function draw(notes: readonly ListNote[], select?: readonly string[]) {
     if (!active() || !notes.length) return notes;
+    for (const note of notes) {
+      if (note.noteId) listed.set(note.path, note.noteId);
+      else listed.delete(note.path);
+    }
     const pending = await store.list().catch(() => []);
     if (!active()) return notes;
     const selected = (change: PropertyChange) => !select || select.includes(change.key);
@@ -203,11 +211,16 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
     if (options?.create) return direct();
     // Keep the requests that were on the wire at the moment of the press,
     // even if one finishes while this pick is looking up the note.
-    const earlier = [...space.direct].reverse();
+    const displayedId = listed.get(path);
+    const earlier = new Set(space.direct);
     const picks = edits.map(([key, value]) => ({ key, value, id: newId(), at: pickedAt() }));
     space.firstPick ??= picks[0]?.at;
     try {
-      const pending = await store.list().catch(() => null);
+      // Overlapping presses must resume in press order even if a second
+      // storage read would have finished before the first.
+      const reading = space.reading ??= store.list().catch(() => null);
+      const pending = await reading;
+      if (space.reading === reading) delete space.reading;
       if (!active()) return unavailable;
       if (!pending) return online() ? await direct() : failed;
       // A phone clock can move backwards between launches. Shift every pick
@@ -217,16 +230,25 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       );
       const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
       const lookup = async () => (await source.load(parent, false))?.notes.find((item) => item.path === path);
-      const editing = (change: PropertyChange) => edits.some(([key]) => key === change.key);
-      // Resolve a move by ID. An unrelated pending field must not block the usual online writer.
+      const editing = (change: { key: string }) => edits.some(([key]) => key === change.key);
+      // Two presses can both start before either queue read finishes.
+      for (const pick of space.direct) earlier.add(pick);
+      const inFlight = [...earlier].filter(editing).reverse();
+      // The ordinary online write already reads the note. Resolve its identity
+      // only when a second pick or an existing change could share this field.
       let note: ListNote | undefined;
-      if (!options?.noteId) {
+      if (!options?.noteId && (pending.some(editing) || inFlight.length)) {
         note = await lookup().catch(() => undefined);
         if (!active()) return unavailable;
         if (!note?.noteId && pending.some((entry) => waits(entry) && editing(entry) && entry.path === path)) return unavailable;
       }
       const knownId = options?.noteId ?? note?.noteId;
-      const matches = (change: PropertyChange) => editing(change) &&
+      // When the first press had only a path, the second press supplies
+      // the ID before filing its edit, so sync waits for the first reply.
+      for (const pick of inFlight) {
+        if (!pick.noteId && pick.path === path) pick.noteId = knownId;
+      }
+      const matches = (change: { key: string; noteId?: string; path: string }) => editing(change) &&
         (knownId ? change.noteId === knownId : change.path === path);
       const previous = pending.filter(matches);
       if (knownId && !seen && !note && previous.some(entry => entry.theirs !== undefined)) {
@@ -238,9 +260,9 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       const unseen = shown && previous.some(entry =>
         entry.theirs !== undefined && !sameValue(entry.theirs, shown[entry.key] ?? null));
       let attempted = false;
-      if (online() && !unseen && !previous.some(waits)) {
+      if (online() && !unseen && !previous.some(waits) && !inFlight.some(matches)) {
         attempted = true;
-        const writing: DirectPick[] = picks.map(({ key, value }) => ({ key, value: trimmed(value), path, noteId: knownId }));
+        const writing: DirectPick[] = picks.map(({ key, value }) => ({ key, value: trimmed(value), path, noteId: knownId ?? displayedId }));
         for (const pick of writing) space.direct.add(pick);
         let answer;
         try {
@@ -261,14 +283,9 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
           return null;
         }
         if (online()) {
-          // A definitive failure rules out a lost success, including for an undo.
-          for (const pick of writing) pick.refused = true;
-          const later = writing.flatMap(pick => pick.later ? [{ ...pick.later, value: pick.value }] : []);
-          if (later.length) {
-            await store.notWritten(later);
-            if (active()) await notify(space, source);
-            if (active() && online()) send();
-          }
+          // A timeout, refusal and lost reply all look alike here. Preserve
+          // the later pick and its tried value until sync reads the note.
+          if (writing.some(pick => pick.later)) send();
           return answer;
         }
       }
@@ -286,8 +303,7 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       const changes = picks.map(({ id, at, key, value: raw }) => {
         // The ordinary folder writer trims its inputs before saving.
         const value = trimmed(raw);
-        const prior = earlier.find(pick => !pick.refused && pick.key === key &&
-          pick.noteId === noteId);
+        const prior = inFlight.find(pick => pick.key === key && pick.noteId === noteId);
         // Persist the latest pick even when it undoes the field. The pending
         // direct save can still land, with or without an answer reaching us.
         const change = {
@@ -295,7 +311,7 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
           ...(seen ? { cell: true } : {}),
           ...(attempted ? { tried: value } : prior ? { tried: prior.value } : {}),
         };
-        if (prior && !attempted) prior.later = change;
+        if (prior && !attempted) prior.later = true;
         return change;
       });
       await store.addMany(changes);
