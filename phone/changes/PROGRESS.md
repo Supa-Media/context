@@ -1,19 +1,19 @@
 # Offline changes
 
-All six open steps passed. Nothing is parked.
+All eight open steps passed. Nothing is parked.
 
-Phone list edits survive a restart. The queue belongs to the signed-in account. Reconnecting sends changes across workspaces, even when the open list is read only. Each save checks the note ID and version. A private index can supply a path for a background read. The server still checks access and identity.
+Status and owner edits survive a restart on the phone. They belong to the signed-in account. Reconnecting sends them across workspaces, checking the note ID and version before each save.
 
-## Review fixes
+Rows, board cards, the header and the sync sheet now show waiting changes. A note in both queues counts once. Choose answers one field at a time. Dismiss drops a refused field. Browsers keep no queue.
 
-A late failure keeps the newer pick. A fresh edit uses the value the person saw. Undo persists even if cleanup fails. Temporary failures retry after 1, 5, 15 and then 30 minutes. Refused edits stay hidden and count at sign-out. A mount or reconnect retries them. Lists refresh when the 15-second display of a saved value ends.
+## What review caught
 
-Review also caught path reuse, a clock rollback, interrupted retries and a delayed answer closing a different question. The dialog checks that the exact change still waits before applying either answer.
+An undo could disappear during a delayed save. Sync now waits for that field’s original request to finish. We also fixed stale answers, interrupted retries, local renames hiding a question and a rename press dismissing a refused field. Browser pictures caught the choice crossing a row divider. Marked rows now grow to fit.
 
 ## Checks and limits
 
-The faults proof passed 79 focused and 182 related tests. The question proof passed 71 tests and the mobile typecheck after correcting a test input type. The TypeScript test entry point imports the TSX cases for Jest discovery. UI tests use a simulated browser. No physical phone was tested.
+The runner repeated all eight steps, including 719 offline tests, 348 related UI and status tests and the mobile typecheck. The three Chromium pictures use the real components with sample data. No physical phone was tested.
 
-The dialog, row signs and count are ready for later wiring after the row migration. Offline creation, descriptions, folder status definitions and SDK app support remain separate.
+Rows match by path because listings lack note IDs. A sheet without a mounted row uses fallback names and colors. After a lost reply, a reset to the exact original value can still be overwritten once. If storage cannot list keys at all, sign-out counts zero.
 
-After a lost reply, another person's reset to the exact original value can still be overwritten once. If storage cannot list keys at all, sign-out counts zero. A listed but unreadable queue counts once.
+Offline note creation, descriptions, folder status definitions and SDK apps remain outside these steps.
