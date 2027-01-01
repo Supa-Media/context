@@ -347,19 +347,6 @@ describe("mapping the worker's answer", () => {
     ]);
   });
 
-  test("the language the worker was sure of comes back, and nothing else under that name does", async () => {
-    const t = setupTest();
-    configureWorker();
-    const heard = [{ startMs: 0, endMs: 10, text: "ok" }];
-
-    workerReturning(heard, "pt");
-    expect((await transcribe(t)).language).toBe("pt");
-    for (const unreadable of [undefined, null, 4, "Portuguese"]) {
-      workerReturning(heard, unreadable);
-      expect(await transcribe(t)).not.toHaveProperty("language");
-    }
-  });
-
   test("an offset of zero leaves the worker's own times alone", async () => {
     const t = setupTest();
     configureWorker();

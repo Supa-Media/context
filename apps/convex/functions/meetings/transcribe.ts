@@ -71,7 +71,7 @@
  * Sign-up is open email OTP with no invite gate and `api.auth.signIn` is
  * public, so "a signed-in account" is a barrier of approximately zero; each
  * call carries up to 8 MiB of audio; and the body posted to the worker was
- * `{ audioBase64, mimeType, durationMs, usualLanguage? }` — no caller at all — so a surprising
+ * `{ audioBase64, mimeType, durationMs }` — no caller at all — so a surprising
  * bill had no account behind it to find.
  *
  * **What was tried.** The limit was put in the Worker
@@ -671,8 +671,6 @@ export const transcribeChunk = action({
      * is not the same act as trimming a time the engine stated.
      */
     durationMs: v.number(),
-    /** The language this recording has been in so far, as a fallback for an unclear piece. Never a setting. */
-    usualLanguage: v.optional(v.string()),
     /** What the person was asked about: a meeting when absent, or a message they are speaking (SUPA-388). */
     about: v.optional(v.literal("dictation")),
   },
@@ -693,13 +691,11 @@ export const transcribeChunk = action({
      * is not working. `segments: []` with `refusedSegments: 0` is the second.
      */
     refusedSegments: v.number(),
-    /** The language the engine was sure it heard. Passed back to the recorder and kept nowhere. */
-    language: v.optional(v.string()),
   }),
   handler: async (
     ctx,
     { about, ...args },
-  ): Promise<WorkerAnswer> => {
+  ): Promise<{ segments: TranscriptSegment[]; refusedSegments: number }> => {
     // Before anything is read and before a byte of inference is spent. An
     // action has no `ctx.db`, so `requireAuthId` is unavailable here; this is
     // the same check it makes. There is no workspace argument to authorize
@@ -743,17 +739,7 @@ export type ChunkArgs = {
   chunkId: string;
   offsetMs: number;
   durationMs: number;
-  usualLanguage?: string;
 };
-
-/** What the worker heard. `language` is absent when it was not sure, or too old to say. */
-export type WorkerAnswer = { segments: TranscriptSegment[]; refusedSegments: number; language?: string };
-
-/** Whisper's language codes. Anything else is no hint and no answer, never a failed piece. */
-const LANGUAGE_CODE = /^[a-z]{2,3}$/;
-function readLanguage(value: unknown): { language?: string } {
-  return typeof value === "string" && LANGUAGE_CODE.test(value) ? { language: value } : {};
-}
 
 /**
  * Send one chunk to the transcription Worker and read its words back.
@@ -771,8 +757,7 @@ function readLanguage(value: unknown): { language?: string } {
 export async function transcribeAtWorker(
   args: ChunkArgs,
   callerId: string,
-): Promise<WorkerAnswer> {
-  const usualLanguage = readLanguage(args.usualLanguage).language;
+): Promise<{ segments: TranscriptSegment[]; refusedSegments: number }> {
   // After authentication, because the shape of an unauthenticated caller's
   // arguments is not something to tell them about — and before the fetch,
   // because a check that runs after one has already bought the inference.
@@ -802,8 +787,7 @@ export async function transcribeAtWorker(
         "Content-Type": "application/json",
         [CALLER_HEADER]: caller,
       },
-      // The audio, what it is, how long it is and, once known, the language
-      // the recording has been in. Nothing else: no chunk
+      // The audio, what it is, and how long it is. Nothing else: no chunk
       // id, no offset, no session and no user, because a stateless
       // transcriber that knew where a chunk sat in a recording would be
       // holding a fragment of somebody's meeting. The caller identifier is a
@@ -813,7 +797,6 @@ export async function transcribeAtWorker(
         audioBase64: args.audioBase64,
         mimeType: args.mimeType,
         durationMs: args.durationMs,
-        ...(usualLanguage ? { usualLanguage } : {}),
       }),
     });
   } catch {
@@ -903,5 +886,5 @@ export async function transcribeAtWorker(
   const refusedSegments =
     typeof refused === "number" && Number.isFinite(refused) && refused > 0 ? Math.floor(refused) : 0;
 
-  return { segments, refusedSegments, ...readLanguage((payload as { language?: unknown })?.language) };
+  return { segments, refusedSegments };
 }
