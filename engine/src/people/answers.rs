@@ -46,7 +46,8 @@ pub(super) fn kept_for<'a>(node: &Node, text: &'a str) -> Option<For<'a>> {
 
 /// Whether the first columns are `Id,By,At`, whatever type or width a person gave each (`Id:text:w90`).
 fn is_sheet(text: &str) -> bool {
-    let line = text.trim_start_matches('\u{feff}').lines().next();
+    let mut lines = text.trim_start_matches('\u{feff}').lines();
+    let line = lines.find(|line| !line.trim().is_empty());
     let mut cells = line.unwrap_or("").split(',').map(|cell| {
         let cell = cell.trim().trim_matches('"');
         cell.split(':').next().unwrap_or("").trim()

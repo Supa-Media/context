@@ -586,8 +586,12 @@ fn a_sheet_of_answers_is_answered_by_the_form_that_names_it_and_stays_one() {
         w.ask(&reader, json!({"op":"read","id":id})),
         Err(Error::NotFound)
     ));
+    // A blank line above the columns is nothing to the gateway, nor here.
+    let more = format!("\n{more}");
+    w.own(json!({"op":"save","id":id,"expected":2,"markdown":more}));
+    assert!(w.ask(&reader, at("mine/answers.csv")).is_ok());
     // Somebody's own sheet is no form's answers.
-    w.own(json!({"op":"save","id":id,"expected":2,"markdown":"name,sum\nrent,9\n"}));
+    w.own(json!({"op":"save","id":id,"expected":3,"markdown":"name,sum\nrent,9\n"}));
     assert!(matches!(
         w.ask(&reader, at("mine/answers.csv")),
         Err(Error::NotFound)

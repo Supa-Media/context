@@ -115,7 +115,7 @@ export async function formLines(store, rules, overrides, markdown, path, own) {
     }
     try {
       if (!own && isCsvResponses(config) && await store.head(normalizePath(config.responses)) === null) {
-        not(`${config.id} → ${config.responses} (a new answers sheet is its owner's alone, so the computer's owner has to make it: ask them to save this form, or keep the answers in a .md note)`);
+        lines.push(`form answers: ${config.id} → ${config.responses}, a sheet you can't see. If the computer's owner has made it, answers go on arriving there. If not, ask them to save this form: a new answers sheet is theirs alone.`);
         continue;
       }
       const { created, occupied } = await ensureFormResponseFiles(store, "private", rules, overrides, [block], path);

@@ -204,7 +204,11 @@ answer from somebody who can edit the file puts it right.
 A sheet of answers (`.csv`) carries no form's id, there or in the cloud
 ([answers-sheet](../forms/answers-sheet.md)). So the computer takes its first columns, `Id,By,At`, for the mark, and a
 save has to keep them: any form that names a sheet of answers may add to it, and no form reaches another kind of sheet.
-It keeps every column a form doesn't name, so a lookalike with fewer fields drops nothing and needs no check. Losing the
+A save changes no cell but the answerer's own, so a lookalike drops nothing and needs no check like the one above: columns
+it doesn't name are kept, a cell nobody changed stays as it was typed, and a name that differs from a column's only by
+case is refused, since a sheet with both can't be read. What is left, as in the cloud: somebody who may write a form that
+names the sheet and guesses a column its owner added can fill that column on their own answer. The sheet is given a
+setting of its own when it is made, so sharing its folder later leaves it closed; one that can't be given it goes to the trash. Losing the
 look at the columns would let a form rewrite any sheet on the computer. An app there from before this answers that the form isn't collecting.
 
 In the app, answering, changing, taking back and voting are `{op: "form", action, args}` to `/device-workspace/own`, also

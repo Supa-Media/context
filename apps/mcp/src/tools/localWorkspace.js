@@ -121,8 +121,20 @@ function rowsOn(hosted) {
     ...(parent === undefined ? {} : { parent }), ...(kind === "note" ? { markdown } : {}),
   });
 
+  /** As the app's own Delete: into the trash at the top, or, for an owner whose computer it isn't, by a command of its own. */
+  async function discard(node) {
+    try {
+      const trash = await folder(TRASH);
+      const held = (await ask({ op: "list", parent: trash })).map((row) => row.name);
+      await ask({ op: "move", id: node.id, expected: node.version, parent: trash, name: freeName(node.path, held) });
+    } catch (error) {
+      if (!(error instanceof MacSaidNo) || error.code !== "forbidden") throw error;
+      await ask({ op: "trash", id: node.id, expected: node.version });
+    }
+  }
+
   return {
-    role, ask, answers: askBy(hosted.answers), find, open, folder, create,
+    role, ask, answers: askBy(hosted.answers), close: askBy(hosted.close), find, open, folder, create, discard,
     notes: (text, under) => ask({ op: "query", ...(text === undefined ? {} : { text }), ...inside(under) }),
     top: () => ask({ op: "list" }),
   };
@@ -352,10 +364,11 @@ async function savedWithForms(mac, { target }, path, markdown, run) {
   const problem = formProblem(markdown);
   if (problem) return toolError(problem);
   const answer = await run();
-  const store = macStore(mac, { actor: actorFor(target), makes: true });
+  const saved = await mac.find(path);
+  // Only an answer to somebody whose computer it isn't says `editable`. Gone again, nobody knows whose it is.
+  const own = saved !== null && saved.editable === undefined;
+  const store = macStore(mac, { actor: actorFor(target), makes: true, own });
   const { rules, overrides } = await loadPrivacyState(store);
-  // Only an answer to somebody whose computer it isn't says `editable`.
-  const own = (await mac.find(path))?.editable === undefined;
   const lines = await formLines(store, rules, overrides, markdown, path, own);
   return lines.length === 0 ? answer : toolText([answer.content[0].text, ...lines].join("\n"));
 }
@@ -602,17 +615,6 @@ export function computerEnd(hosted) {
       throw new MoveRefused(wordsFor(error, name, target.role), { uncertain: error.code === MAC_UNCERTAIN });
     }
   };
-  /** As the app's own Delete: into the trash at the top, or, for an owner whose computer it isn't, by a command of its own. */
-  async function trash({ node }) {
-    try {
-      const folder = await mac.folder(TRASH);
-      const held = (await mac.ask({ op: "list", parent: folder })).map((row) => row.name);
-      await mac.ask({ op: "move", id: node.id, expected: node.version, parent: folder, name: freeName(node.path, held) });
-    } catch (error) {
-      if (!(error instanceof MacSaidNo) || error.code !== "forbidden") throw error;
-      await mac.ask({ op: "trash", id: node.id, expected: node.version });
-    }
-  }
   return {
     name,
     read: step(async (path) => {
@@ -638,6 +640,6 @@ export function computerEnd(hosted) {
       const node = await mac.create(await mac.folder(parentOf(path)), nameOf(path), "note", text);
       return { path, etag: etagOf(node), tier: reachOf(node) };
     }),
-    trash: step(trash),
+    trash: step(async ({ node }) => await mac.discard(node)),
   };
 }

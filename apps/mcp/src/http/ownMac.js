@@ -125,6 +125,16 @@ export async function askAnswers(env, session, workspaceId, command) {
   return answer;
 }
 
+/**
+ * Closes a file the gateway just made for the owner of the computer, by a setting of its own: then it stays closed when
+ * its folder is shared. It only ever closes, and only what nobody has set yet.
+ */
+export async function closeMade(env, session, workspaceId, id) {
+  const own = ownIdentity(session, workspaceId);
+  if (own === null || !(session.grantScopes ?? []).includes(SCOPE_WRITE) || !noteIdIn(id)) return reply({ error: "forbidden" }, 403);
+  return await forward(env, own, "share", { command: { id, kind: "note", base: "private", people: [], expected: 0 } });
+}
+
 /** Whether that computer lets somebody else, known by their live grant, read the note `command` names. */
 export async function macSaid(env, workspaceId, { userId, reader }, command) {
   if (!validId(userId) || !readsAsMember(reader.names)) return false;
@@ -142,6 +152,7 @@ export class HostedOnMac extends StorageUnavailable {
     this.target = target;
     this.run = (command) => askOwnMac(env, session, target.workspaceId, command);
     this.answers = (command) => askAnswers(env, session, target.workspaceId, command);
+    this.close = (id) => closeMade(env, session, target.workspaceId, id);
     this.reachable = ownIdentity(session, target.workspaceId) !== null || readerOf(session, target.workspaceId) !== null;
   }
 }
