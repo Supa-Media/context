@@ -197,7 +197,9 @@ tools' to say, at the team tier, as in the cloud; an editor of the workspace who
 Anybody can write a form that names the same answers with other fields or its votes off, and its save would change what
 others answered, unseen. So for somebody who can't open the file, a form that wouldn't leave those answers as they are
 isn't collecting (`keepsAll`). After a field is added to a form, somebody who can edit the file answers first. The cloud
-has no such check yet.
+has no such check yet. Somebody who may make notes there can still hold a form up: a lookalike with one more field,
+answered before anybody else, leaves a line the real form doesn't know. Nothing is lost or shown by it, and the next
+answer from somebody who can edit the file puts it right.
 
 A computer with an older app refuses the commands, and the person is told it needs the newest one.
 
