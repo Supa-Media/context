@@ -113,6 +113,7 @@ mobile:
   - 'packages/drawings/**'
   - 'packages/areas/**'
   - 'packages/meetings/**'
+  - 'packages/metrics/**'
   - 'packages/projects/**'
   - 'packages/recordings/**'
   - 'packages/sdk/**'
