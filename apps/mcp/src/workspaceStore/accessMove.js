@@ -162,11 +162,15 @@ export function pinCarriedAccess(ctx, moves) {
 }
 
 /**
- * Pin every live note a narrowing note override folds onto, before the row carrying that override moves
+ * Pin every live row a narrowing note override folds onto, before the row carrying that override moves
  * (`files.whole-folder-moves`): a private or listed note override narrows its case-folded twin only while it stands
  * at the folding path, so moving that row (or the folder holding it) aside must not widen the twin. Each covered
  * twin keeps its current visibility on its own record (base `private`, with the deciding override's grantees when it
- * was a list), on the object and in the mirror. Rows under `from` travel with it and are left to the move.
+ * was a list; `base: team` only to keep a covered folder's visible descendant open), on the object and in the
+ * mirror. Fold matching uses the engine's own fold (NFC and lowercase) over the live rows, never SQLite `lower()`,
+ * which folds ASCII only and does not normalize. A covered folder is pinned as its own folder rule, so every live
+ * descendant whose visibility that rule would change is pinned to the visibility it had before. Rows under `from`
+ * travel with it and are left to the move.
  */
 export function pinFoldCoveredBy(ctx, from) {
   const set = judgingSet(ctx);
@@ -176,43 +180,66 @@ export function pinFoldCoveredBy(ctx, from) {
   const leaving = (path) => path === from || path.startsWith(`${from}/`);
   const covers = member.rules.notes.filter((note) => note.visibility !== "team" && leaving(note.path));
   if (covers.length === 0) return { ready: true, change: null };
+  const foldedCovers = new Set(covers.map((cover) => fold(cover.path)));
   const without = new PrivacyOverrides();
   for (const note of member.rules.notes) if (!leaving(note.path)) without.set(note.path, note.visibility);
-  const liveOf = ctx.access.liveOf();
-  const pinned = [];
+  const live = ctx.sql.exec("SELECT id, path, kind, note_id FROM ws_rows WHERE gone = 0").toArray();
+  const targets = [];
   const seen = new Set();
-  for (const cover of covers) {
-    const folded = fold(cover.path);
-    const candidates = ctx.sql.exec(
-      "SELECT id, path, kind, note_id FROM ws_rows WHERE gone = 0 AND lower(path) = lower(?) AND path <> ?",
-      cover.path, cover.path,
-    ).toArray();
-    for (const row of candidates) {
-      if (seen.has(row.id) || row.kind !== "file" || leaving(row.path)) continue;
-      if (fold(row.path) !== folded) continue;
-      const now = effectiveVisibility(row.path, rules.folders, rules.overrides);
-      if (now === "team") continue;
-      if (effectiveVisibility(row.path, rules.folders, without) === now) continue;
-      let grantees = [];
-      if (now.startsWith("@#")) {
-        const id = now.slice(2);
-        const rec = set.rows.find(
-          (record) =>
-            record.kind === "file" &&
-            (record.token === id || fold(liveOf(record)) === fold(row.path)) &&
-            memberVis(record) === now,
-        );
-        if (rec !== undefined) grantees = rec.grantees;
-      }
-      seen.add(row.id);
-      pinned.push({ row, token: row.note_id ?? row.id, grantees });
+  for (const row of live) {
+    if (seen.has(row.id) || leaving(row.path) || !foldedCovers.has(fold(row.path))) continue;
+    const now = effectiveVisibility(row.path, rules.folders, rules.overrides);
+    if (now === "team") continue;
+    if (effectiveVisibility(row.path, rules.folders, without) === now) continue;
+    seen.add(row.id);
+    targets.push({ row, desired: now });
+  }
+  if (targets.length === 0) return { ready: true, change: null };
+  const depthOf = (path) => path.split("/").length;
+  const byDepth = (a, b) => depthOf(a.row.path) - depthOf(b.row.path) || (a.row.path < b.row.path ? -1 : a.row.path > b.row.path ? 1 : 0);
+  // Every covered row, and every live descendant of a covered folder row whose visibility a folder pin could change.
+  const work = new Map(targets.map(({ row, desired }) => [row.id, { row, desired }]));
+  for (const { row } of targets) {
+    if (row.kind !== "folder") continue;
+    const prefix = `${row.path}/`;
+    for (const child of live) {
+      if (!child.path.startsWith(prefix) || leaving(child.path) || work.has(child.id)) continue;
+      work.set(child.id, { row: child, desired: effectiveVisibility(child.path, rules.folders, rules.overrides) });
     }
   }
-  if (pinned.length === 0) return { ready: true, change: null };
+  // Judge the after state without the leaving overrides: every pin written is mirrored in this local rendering.
+  const simFolders = rules.folders.map((folder) => ({ ...folder }));
+  const simOverrides = new PrivacyOverrides();
+  for (const note of member.rules.notes) if (!leaving(note.path)) simOverrides.set(note.path, note.visibility);
+  const liveOf = ctx.access.liveOf();
   const version = Math.max(ctx.now, set.version + 1);
-  for (const { row, token, grantees } of pinned) {
-    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: "private", grantees }, version);
+  const pinned = [];
+  for (const { row, desired } of [...work.values()].sort(byDepth)) {
+    const current = effectiveVisibility(row.path, simFolders, simOverrides);
+    if (current === desired) continue;
+    const token = row.note_id ?? row.id;
+    let grantees = [];
+    let vis = desired;
+    if (desired.startsWith("@#")) {
+      const id = desired.slice(2);
+      const rec = set.rows.find(
+        (record) =>
+          (record.token === id || fold(liveOf(record)) === fold(row.path)) &&
+          memberVis(record) === desired,
+      );
+      if (rec !== undefined) grantees = rec.grantees;
+      vis = grantees.length > 0 ? `@#${token}` : "private";
+    }
+    const base = vis === "team" ? "team" : "private";
+    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base, grantees }, version);
+    if (row.kind === "folder") {
+      const at = simFolders.findIndex((folder) => folder.prefix === row.path);
+      if (at >= 0) simFolders[at] = { prefix: row.path, vis };
+      else simFolders.push({ prefix: row.path, vis });
+    } else simOverrides.set(row.path, vis);
+    pinned.push({ row, base, grantees });
   }
+  if (pinned.length === 0) return { ready: true, change: null };
   keepRules(ctx, version);
   return {
     ready: true,
@@ -220,7 +247,7 @@ export function pinFoldCoveredBy(ctx, from) {
     change: {
       op: "narrowBases",
       record: {
-        rows: pinned.map(({ row, grantees }) => ({ rowId: row.id, base: "private", ...(grantees.length > 0 ? { grantees } : {}) })),
+        rows: pinned.map(({ row, base, grantees }) => ({ rowId: row.id, base, ...(grantees.length > 0 ? { grantees } : {}) })),
         baseVersion: set.version,
         version,
       },

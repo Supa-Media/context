@@ -3,70 +3,10 @@
 // and a visible merge numbers past a hidden destination folder holding visible content at a numbered slot.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
-import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
-import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { effectiveVisibility } from "../src/privacy/engine.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
-import { durableSqlite } from "./durableSqlite.mjs";
-import { texObjects } from "../src/texStore/objects.js";
-
-const WS = "ws_one";
-const TEAM = { scope: "team" };
-
-function objectStore(baseRows = []) {
-  const { sql, transact } = durableSqlite();
-  const rows = workspaceRows(sql);
-  rows.pinWorkspace(WS);
-  rows.put(baseRows);
-  const access = workspaceAccess(sql);
-  const mirror = mirrorOutbox(sql);
-  const store = {
-    sql, rows, access, mirror, transact, objects: texObjects(sql),
-    flushMirror: async () => ({ done: true }),
-    mirrorSoon: () => {},
-  };
-  return { store, mirror };
-}
-
-const setOf = (version, rows) => ({ version, rows, pending: [], accounts: false, sealsChats: false, moving: 0 });
-const toAccessRow = (row) => ({ path: row.path, noteId: row.token, kind: row.kind, grantees: row.grantees, ...(row.base ? { base: row.base } : {}) });
-
-function rendered(rows, audience) {
-  const { rules, overrides } = renderAccess(withChatSeal(rows.map(toAccessRow)), audience);
-  return {
-    folders: rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort((a, b) => (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0)),
-    notes: [...overrides].map(([path, visibility]) => ({ path, visibility })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-  };
-}
-
-async function push(store, set) {
-  const request = new Request("https://ws.test/call", {
-    method: "POST",
-    headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.apply" })) },
-    body: JSON.stringify({
-      workspaceId: WS, rows: [], removed: [], at: 1,
-      rules: { member: { ...rendered(set.rows, "member"), accessVersion: set.version }, guest: { ...rendered(set.rows, "guest"), accessVersion: set.version } },
-      access: set,
-    }),
-  });
-  const response = await serveWorkspaceStore(store, request);
-  assert.equal(response.status, 200);
-  return response.json();
-}
-
-function callMove(store, fields) {
-  const request = new Request("https://ws.test/call", {
-    method: "POST",
-    headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.write.move" })) },
-    body: JSON.stringify({ workspaceId: WS, ...fields }),
-  });
-  return serveWorkspaceStore(store, request);
-}
-
-const pathOf = (store, id) => store.rows.get([id])[0].path;
+import { TEAM, TAKEN, objectStore, setOf, toAccessRow, push, callMove, pathOf } from "./helpers/wholeFolderStore.mjs";
 
 function memberRules(store) {
   const after = store.access.set();
@@ -318,4 +258,225 @@ test("a merge displacing a hidden destination private twin first leaves its exac
   assert.equal(effectiveVisibility("archive/projects/pack/a.md", after.rules, after.overrides), "team");
   assert.equal(effectiveVisibility(privPath, after.rules, after.overrides), "private");
   assert.equal(effectiveVisibility(foldPath, after.rules, after.overrides), "private");
+});
+
+test("a merge moving a private non-ASCII override first leaves its fold-hidden twin private and uncounted", async () => {
+  const { store } = objectStore([]);
+  const KEEP = "0190aaaa-0000-7000-8000-0000000008a1";
+  const PRIV = "0190aaaa-0000-7000-8000-0000000008a2";
+  const FOLD = "0190aaaa-0000-7000-8000-0000000008a3";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src-pack", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-keep", noteId: KEEP, path: "projects/pack/keep.md", kind: "file", storageKey: "notes/keep.md", etag: "e-k", at: 1 },
+    { id: "row-priv", noteId: PRIV, path: "projects/pack/\u00c9.md", kind: "file", storageKey: "notes/E.md", etag: "e-E", at: 1 },
+    { id: "row-fold", noteId: FOLD, path: "projects/pack/\u00e9.md", kind: "file", storageKey: "notes/e.md", etag: "e-e", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-pack", path: "archive/projects/pack", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-src-pack", kind: "folder", path: "projects/pack", base: "team", grantees: [] },
+    { token: KEEP, kind: "file", path: "projects/pack/keep.md", base: "team", grantees: [] },
+    { token: PRIV, kind: "file", path: "projects/pack/\u00c9.md", base: "private", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+  const before = memberRules(store);
+  assert.equal(effectiveVisibility("projects/pack/\u00e9.md", before.rules, before.overrides), "private");
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.count, 1);
+  assert.deepEqual(answer.files.map((file) => file.from), ["projects/pack/keep.md"]);
+  assert.equal(pathOf(store, "row-keep"), "archive/projects/pack/keep.md");
+  const after = memberRules(store);
+  assert.equal(effectiveVisibility(pathOf(store, "row-keep"), after.rules, after.overrides), "team");
+  assert.equal(effectiveVisibility(pathOf(store, "row-priv"), after.rules, after.overrides), "private");
+  assert.equal(effectiveVisibility(pathOf(store, "row-fold"), after.rules, after.overrides), "private");
+});
+
+test("an NFC/NFD fold twin stays private and uncounted when its private override moves", async () => {
+  const { store } = objectStore([]);
+  const KEEP = "0190aaaa-0000-7000-8000-0000000008b1";
+  const PRIV = "0190aaaa-0000-7000-8000-0000000008b2";
+  const FOLD = "0190aaaa-0000-7000-8000-0000000008b3";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src-pack", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-keep", noteId: KEEP, path: "projects/pack/keep.md", kind: "file", storageKey: "notes/keep.md", etag: "e-k", at: 1 },
+    { id: "row-priv", noteId: PRIV, path: "projects/pack/Cafe\u0301.md", kind: "file", storageKey: "notes/nfd.md", etag: "e-n", at: 1 },
+    { id: "row-fold", noteId: FOLD, path: "projects/pack/Caf\u00e9.md", kind: "file", storageKey: "notes/nfc.md", etag: "e-c", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-pack", path: "archive/projects/pack", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-src-pack", kind: "folder", path: "projects/pack", base: "team", grantees: [] },
+    { token: KEEP, kind: "file", path: "projects/pack/keep.md", base: "team", grantees: [] },
+    { token: PRIV, kind: "file", path: "projects/pack/Cafe\u0301.md", base: "private", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+  const before = memberRules(store);
+  assert.equal(effectiveVisibility("projects/pack/Caf\u00e9.md", before.rules, before.overrides), "private");
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.count, 1);
+  assert.deepEqual(answer.files.map((file) => file.from), ["projects/pack/keep.md"]);
+  const after = memberRules(store);
+  assert.equal(effectiveVisibility(pathOf(store, "row-priv"), after.rules, after.overrides), "private");
+  assert.equal(effectiveVisibility(pathOf(store, "row-fold"), after.rules, after.overrides), "private");
+});
+
+test("a non-ASCII folder segment fold twin stays private and uncounted when its private override moves", async () => {
+  const { store } = objectStore([]);
+  const KEEP = "0190aaaa-0000-7000-8000-0000000008c1";
+  const PRIV = "0190aaaa-0000-7000-8000-0000000008c2";
+  const FOLD = "0190aaaa-0000-7000-8000-0000000008c3";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src-pack", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-keep", noteId: KEEP, path: "projects/pack/keep.md", kind: "file", storageKey: "notes/keep.md", etag: "e-k", at: 1 },
+    { id: "row-sub", path: "projects/pack/S\u00fcb", kind: "folder", at: 1 },
+    { id: "row-sub-fold", path: "projects/pack/s\u00fcb", kind: "folder", at: 1 },
+    { id: "row-priv", noteId: PRIV, path: "projects/pack/S\u00fcb/\u00c9.md", kind: "file", storageKey: "notes/E.md", etag: "e-E", at: 1 },
+    { id: "row-fold", noteId: FOLD, path: "projects/pack/s\u00fcb/\u00e9.md", kind: "file", storageKey: "notes/e.md", etag: "e-e", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-pack", path: "archive/projects/pack", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-src-pack", kind: "folder", path: "projects/pack", base: "team", grantees: [] },
+    { token: KEEP, kind: "file", path: "projects/pack/keep.md", base: "team", grantees: [] },
+    { token: "row-sub", kind: "folder", path: "projects/pack/S\u00fcb", base: "team", grantees: [] },
+    { token: "row-sub-fold", kind: "folder", path: "projects/pack/s\u00fcb", base: "team", grantees: [] },
+    { token: PRIV, kind: "file", path: "projects/pack/S\u00fcb/\u00c9.md", base: "private", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+  const before = memberRules(store);
+  assert.equal(effectiveVisibility("projects/pack/s\u00fcb/\u00e9.md", before.rules, before.overrides), "private");
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.count, 1);
+  assert.deepEqual(answer.files.map((file) => file.from), ["projects/pack/keep.md"]);
+  const after = memberRules(store);
+  assert.equal(effectiveVisibility(pathOf(store, "row-priv"), after.rules, after.overrides), "private");
+  assert.equal(effectiveVisibility(pathOf(store, "row-fold"), after.rules, after.overrides), "private");
+});
+
+test("an archive displacing a private non-ASCII override before its hidden numbered twin leaves the twin private", async () => {
+  const { store } = objectStore([]);
+  const SRC = "0190aaaa-0000-7000-8000-0000000008d1";
+  const TAKEN = "0190aaaa-0000-7000-8000-0000000008d2";
+  const PRIV = "0190aaaa-0000-7000-8000-0000000008d3";
+  const FOLD = "0190aaaa-0000-7000-8000-0000000008d4";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src", noteId: SRC, path: "projects/\u00e9.md", kind: "file", storageKey: "notes/e.md", etag: "e-e", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-taken", noteId: TAKEN, path: "archive/projects/\u00e9.md", kind: "file", storageKey: "notes/taken.md", etag: "e-t", at: 1 },
+    { id: "row-priv", noteId: PRIV, path: "archive/projects/\u00e9 (2).md", kind: "file", storageKey: "notes/p2.md", etag: "e-p2", at: 1 },
+    { id: "row-fold", noteId: FOLD, path: "archive/projects/\u00c9 (2).md", kind: "file", storageKey: "notes/f2.md", etag: "e-f2", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: SRC, kind: "file", path: "projects/\u00e9.md", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: TAKEN, kind: "file", path: "archive/projects/\u00e9.md", base: "team", grantees: [] },
+    { token: PRIV, kind: "file", path: "archive/projects/\u00e9 (2).md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  const before = memberRules(store);
+  assert.equal(effectiveVisibility("archive/projects/\u00c9 (2).md", before.rules, before.overrides), "private");
+
+  const answer = await (await callMove(store, {
+    from: "projects/\u00e9.md",
+    archive: { root: "archive", roots: ["archive"] },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-src"), "archive/projects/\u00e9 (2).md");
+  const after = memberRules(store);
+  assert.equal(effectiveVisibility("archive/projects/\u00e9 (2).md", after.rules, after.overrides), "team");
+  assert.equal(effectiveVisibility(pathOf(store, "row-priv"), after.rules, after.overrides), "private");
+  assert.equal(effectiveVisibility(pathOf(store, "row-fold"), after.rules, after.overrides), "private");
+});
+
+test("a folder row held private only by a folded note override is pinned private and keeps its visible child team", async () => {
+  const { store } = objectStore([]);
+  const SRC = "0190aaaa-0000-7000-8000-0000000008e1";
+  const FOLDER = "0190aaaa-0000-7000-8000-0000000008e2";
+  const CHILD = "0190aaaa-0000-7000-8000-0000000008e3";
+  const COVER = "0190aaaa-0000-7000-8000-0000000008e4";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src", noteId: SRC, path: "projects/a.md", kind: "file", storageKey: "notes/a.md", etag: "e-a", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-folder", noteId: FOLDER, path: "archive/projects/a.md", kind: "folder", at: 1 },
+    { id: "row-child", noteId: CHILD, path: "archive/projects/a.md/c.md", kind: "file", storageKey: "notes/c.md", etag: "e-c", at: 1 },
+    { id: "row-cover", noteId: COVER, path: "archive/projects/A.md", kind: "file", storageKey: "notes/A.md", etag: "e-A", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: SRC, kind: "file", path: "projects/a.md", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: "row-arch-projects", kind: "folder", path: "archive/projects", base: "team", grantees: [] },
+    { token: FOLDER, kind: "folder", path: "archive/projects/a.md", base: "team", grantees: [] },
+    { token: CHILD, kind: "file", path: "archive/projects/a.md/c.md", base: "team", grantees: [] },
+    { token: COVER, kind: "file", path: "archive/projects/A.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  const before = memberRules(store);
+  assert.equal(effectiveVisibility("archive/projects/a.md", before.rules, before.overrides), "private");
+  assert.equal(effectiveVisibility("archive/projects/a.md/c.md", before.rules, before.overrides), "team");
+
+  const answer = await (await callMove(store, {
+    from: "projects/a.md",
+    archive: { root: "archive", roots: ["archive"] },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.count, 1);
+  assert.deepEqual(answer.files.map((file) => file.from), ["projects/a.md"]);
+  const after = memberRules(store);
+  assert.equal(effectiveVisibility(pathOf(store, "row-folder"), after.rules, after.overrides), "private");
+  assert.equal(effectiveVisibility(pathOf(store, "row-child"), after.rules, after.overrides), "team");
+  assert.equal(effectiveVisibility(pathOf(store, "row-src"), after.rules, after.overrides), "team");
+  assert.equal(effectiveVisibility(pathOf(store, "row-cover"), after.rules, after.overrides), "private");
 });
