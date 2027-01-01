@@ -23,7 +23,7 @@ import { CloseKey } from "../../../mail/app/parts/Bits";
 import { BotDetails, type PanelLink } from "../../../mail/app/parts/BotDetails";
 import { Section } from "../../../mail/app/parts/Section";
 import type { BotView } from "../../../mail/app/ports";
-import { MAIL_HOME } from "../../../mail/page/mailAddress";
+import { MAIL_HOME } from "../../../appDoors/mail/address";
 import { useMailRoute } from "../../../mail/page/MailRouteContext";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { AppChecks } from "../appHost/AppChecks";
