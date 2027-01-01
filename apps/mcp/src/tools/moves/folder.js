@@ -49,7 +49,7 @@ import { rewriteReferencesAfterMove } from "./references.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { botsTotalRefusal } from "../botsTotalGuard.js";
 
-export async function toolMoveFolder(store, scope, rules, overrides, sourceArg, destinationArg, dryRun) {
+export async function toolMoveFolder(store, scope, rules, overrides, sourceArg, destinationArg, dryRun, wholeFolder = false) {
   const source = normalizePath(sourceArg)?.replace(/\/+$/, "");
   const destination = normalizePath(destinationArg)?.replace(/\/+$/, "");
   if (!source || !destination) return toolError("invalid folder path: give the folder's full path, like projects/portal");
@@ -68,7 +68,7 @@ export async function toolMoveFolder(store, scope, rules, overrides, sourceArg, 
   // paths are frozen copies, so the folder moves as rows in the control plane
   // and never by path (`keyedFolder.js`), dry run included.
   if (store?.keyedLayout === true || (await isKeyedWorkspace(store))) {
-    return await toolMoveKeyedFolder(store, scope, rules, overrides, source, destination, dryRun);
+    return await toolMoveKeyedFolder(store, scope, rules, overrides, source, destination, dryRun, wholeFolder);
   }
   // The folder playing a built-in role stays where every client expects it
   // (folderRoles.cjs); a duplicate of it is an ordinary folder, and the new

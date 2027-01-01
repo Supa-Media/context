@@ -120,7 +120,17 @@ function lastWords(changes, pending, rowOf) {
     } else if (op === "narrowBases") {
       for (const pin of record.rows) {
         const row = rowOf(pin.rowId);
-        if (row !== null) wordOn(row.token, row.kind, row.path).base = pin.base;
+        if (row === null) continue;
+        const word = wordOn(row.token, row.kind, row.path);
+        word.base = pin.base;
+        // Grantees a hidden carry copied from the folder it inherited from: keep them with the row as the object has it.
+        for (const grantee of pin.grantees ?? []) {
+          word.list.set(keyOf(grantee), {
+            role: grantee.role,
+            by: writerOf(grantee, grantee.grantedBy),
+            at: grantee.grantedAt,
+          });
+        }
       }
     } else if (op === "dropGrantee") {
       dropped.add(keyOf(record));

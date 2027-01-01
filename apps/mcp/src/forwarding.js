@@ -208,11 +208,28 @@ export function serializeForwarding(state) {
  */
 export function addForwarding(state, moves, { now = Date.now(), cap = FORWARDING_ENTRY_CAP } = {}) {
   let entries = state.entries.slice();
+  const cleaned = [];
   for (const move of moves) {
     const from = cleanPath(move?.from);
     const to = cleanPath(move?.to);
     if (from === null || to === null || from === to) continue;
-    const kind = cleanKind(move?.kind);
+    cleaned.push({ from, to, kind: cleanKind(move?.kind) });
+  }
+  // A move into a path another move in this same batch leaves is ordered after the leave: the leave collapses
+  // references that pointed at its old path, and only then does the arrival record its own. Without this,
+  // an archive clash recorded arrival-first would collapse the visible note's old link onto the hidden aside.
+  const pending = cleaned.slice();
+  const ordered = [];
+  while (pending.length > 0) {
+    const index = pending.findIndex((move) => !pending.some((other) => other !== move && other.from === move.to));
+    if (index < 0) {
+      ordered.push(...pending);
+      break;
+    }
+    ordered.push(pending.splice(index, 1)[0]);
+  }
+  for (const move of ordered) {
+    const { from, to, kind } = move;
 
     /*
       COLLAPSE BEFORE APPENDING.
@@ -257,13 +274,19 @@ export function forwardPath(state, path) {
   let current = start;
   // Each hop looks only at the moves recorded after the one before it: an older entry from where this note landed is
   // about another note, which had left that place first (`plan.md` archived, then `draft.md` renamed to `plan.md`).
+  // A cycle ends at the start path (a split's displaced-then-restored visible content returns there); returning
+  // an intermediate aside path would send old links to a path that does not exist.
   let entries = state.entries;
+  const seen = new Set([current]);
   for (let hop = 0; hop < FORWARD_MAX_HOPS; hop += 1) {
     const at = hopFrom(entries, current);
     if (at === -1) return current;
     const { from, to } = entries[at];
     if (to === null) return null;
-    current = repoint(current, from, to);
+    const next = repoint(current, from, to);
+    if (seen.has(next)) return start;
+    seen.add(next);
+    current = next;
     entries = entries.slice(at + 1);
   }
   return current;

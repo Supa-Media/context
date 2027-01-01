@@ -174,6 +174,23 @@ test("a keyed dry run refuses a folder holding something the caller cannot see, 
   assert.doesNotMatch(answer.content[0].text, /secret/);
 });
 
+test("a keyed dry run with whole-folder moves counts and names only what the caller sees", async () => {
+  const made = workspace({ ...PROJECT, "1-projects/context-ci-cd/secret/plan.md": "# Hidden\n" });
+  const asked = rowMovingObject(made);
+  const rules = [
+    { prefix: "1-projects", vis: "team" },
+    { prefix: "2-areas", vis: "team" },
+    { prefix: "1-projects/context-ci-cd/secret", vis: "private" },
+  ];
+
+  const answer = await toolMoveFolder(made.store, "team", rules, new Map(), SOURCE, "2-areas/context-ci-cd", true, true);
+
+  assert.notEqual(answer.isError, true, answer.content?.[0]?.text);
+  assert.match(answer.content[0].text, /^preflight ok: folder 1-projects\/context-ci-cd\/ → 2-areas\/context-ci-cd\/ \(4 objects: 4 notes in 4 folders\)/);
+  assert.doesNotMatch(answer.content[0].text, /\/secret\//);
+  assert.deepEqual(asked, []);
+});
+
 test("a keyed dry run of a folder the caller cannot see at all is not found", async () => {
   const made = workspace(PROJECT);
   rowMovingObject(made);

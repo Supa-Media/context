@@ -128,6 +128,6 @@ export async function startKeyedBatchMove(store, scope, rules, overrides, moves)
 }
 
 /** A folder moved in a workspace kept by id. */
-export async function startKeyedFolderMove(store, scope, source, destination, privacy) {
-  return (await startObjectMove(store, scope, source, destination, undefined, { kind: "folder", action: "move_folder", privacy })) ?? toolError(NOT_NOW);
+export async function startKeyedFolderMove(store, scope, source, destination, privacy, { wholeFolder = false } = {}) {
+  return (await startObjectMove(store, scope, source, destination, undefined, { kind: "folder", action: "move_folder", privacy, wholeFolder })) ?? toolError(NOT_NOW);
 }

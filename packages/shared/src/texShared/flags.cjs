@@ -108,6 +108,14 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
+  "files.whole-folder-moves": {
+    guarded: true,
+    label: "Whole-folder moves",
+    description: "Moving, renaming or archiving a folder acts on the whole folder as one step, hidden items included, and the answer, counts and activity read the same whatever the folder holds. Off: today's refusals return.",
+    added: "2026-12-30",
+    expires: "2027-01-06",
+    defaultOn: true,
+  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",

@@ -251,10 +251,12 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
      *
      * `check`: decide every refusal and write nothing; the answer then names the rows that would move.
      * `judge(path)`: whether the caller may see a path; absent, everything is seen (a caller that judged already).
+     * `includeHidden`: a folder's hidden rows move with it (`files.whole-folder-moves`); they are still never named
+     * back by the caller's answer.
      * Nothing crosses the chat homes' seal, in any workspace (`chatHomesMoveRefused`). `meetingsPath`: the meetings
      * setting's folder.
      */
-    move({ from, to, now, trash = false, expectedEtag, plannedFiles, judge, meetingsPath = null, check = false }) {
+    move({ from, to, now, trash = false, expectedEtag, plannedFiles, judge, meetingsPath = null, check = false, includeHidden = false }) {
       const refuse = (reason, extra = {}) => ({ ok: false, reason, ...extra });
       if (!validPath(from) || !validPath(to) || !Number.isFinite(now)) return refuse("invalid");
       if (from === to || under(to, from) || under(from, to)) return refuse("invalid");
@@ -267,7 +269,7 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
       if (root === null || (judge !== undefined && !judge(from))) return refuse("not_found");
       const below = liveBelow(from);
       const rows = [root, ...below];
-      if (judge !== undefined && rows.some((row) => row.kind === "file" && !judge(row.path))) return refuse("hidden");
+      if (!includeHidden && judge !== undefined && rows.some((row) => row.kind === "file" && !judge(row.path))) return refuse("hidden");
       const jobs = jobsNow();
       if (!trash) {
         const fenced = archiveRefusal(root, to, jobs);

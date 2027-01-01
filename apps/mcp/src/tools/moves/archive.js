@@ -58,13 +58,14 @@ const NO_ARCHIVE =
  * object judges the note, finds the Archive, names the first free destination and moves it. Nothing here reads the
  * note's text or editing history.
  */
-async function archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse) {
+async function archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse, wholeFolder = false) {
   const version = await phase(store, "archive_version", () => rowVersionOf(store, path, expectedEtag));
   if (version.conflict) return refuse(toolError("conflict: the note changed since you read it; re-read and retry"));
   return startObjectMove(store, scope, path, null, version.etag, {
     kind: "note",
     action: "archive_note",
     privacy: { rules, overrides },
+    wholeFolder,
     archive: { root: archiveRoot(rules) ?? null, roots: archiveRoots(rules) },
     onCode: (code) =>
       code === "NO_ARCHIVE" ? toolError(NO_ARCHIVE)
@@ -75,7 +76,7 @@ async function archiveInObject(store, scope, rules, overrides, path, expectedEta
   });
 }
 
-export async function toolArchiveNote(store, scope, rules, overrides, pathArg, expectedEtag) {
+export async function toolArchiveNote(store, scope, rules, overrides, pathArg, expectedEtag, wholeFolder = false) {
   const path = normalizePath(pathArg);
   if (!path) return toolError("invalid path");
   const capRefusal = botsTotalRefusal(store, [path]);
@@ -103,7 +104,7 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
   // no `jobs` ask goes first (`moveWrites.js` `archiveTo`; about 25 ms in production, 2026-11-04). A team archive with
   // no expected etag is refused below, as before.
   if (objectAsked && (scope === "private" || expectedEtag)) {
-    return await archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse);
+    return await archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse, wholeFolder);
   }
   const jobsAsked = factJobs(store);
   if (!objectAsked && !(await present())) {
@@ -177,6 +178,17 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
     const refusal = await destinationRefusal(store, candidate, ARCHIVE_TAKEN);
     // A tree that cannot answer refuses in its own words, never as a taken name, and is asked no more.
     if (refusal && refusal.content?.[0]?.text !== ARCHIVE_TAKEN) unanswered = refusal;
+    if (
+      refusal &&
+      refusal.content?.[0]?.text === ARCHIVE_TAKEN &&
+      wholeFolder &&
+      store?.keyedLayout === true &&
+      !canSee(candidate, scope, rules, overrides)
+    ) {
+      // The name is held by something this caller cannot see: the archive keeps the plain name and the hidden item
+      // takes the number, as it does in the workspace object.
+      return false;
+    }
     return refusal !== null && !unanswered;
   });
   if (unanswered) return unanswered;

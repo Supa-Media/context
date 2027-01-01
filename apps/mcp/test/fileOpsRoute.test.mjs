@@ -152,6 +152,17 @@ test("a move cannot ask for a hidden move or name the caller", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("the whole-folder rollback switch rides only on a move, from the session's flags", async () => {
+  const { calls, store } = storeWith(() => ({ ok: true, from: "a", to: "b", count: 1, at: 1 }));
+  const on = { ...session, flags: ["files.whole-folder-moves"] };
+  await handleFileOp(post("/files/move", { from: "a", to: "b" }), "/files/move", store, on);
+  await handleFileOp(post("/files/trash", { path: "a" }), "/files/trash", store, on);
+  await handleFileOp(post("/files/move", { from: "a", to: "b" }), "/files/move", store, session);
+  assert.equal(calls[0].body.wholeFolder, true);
+  assert.equal("wholeFolder" in calls[1].body, false);
+  assert.equal("wholeFolder" in calls[2].body, false);
+});
+
 test("only an owner moves, trashes, restores or copies the bots daily total", async () => {
   const editor = { ...session, role: "editor" };
   const owner = { ...session, role: "owner" };

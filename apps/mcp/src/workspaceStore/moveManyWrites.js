@@ -21,7 +21,7 @@ export const MOVE_MANY_LIMIT = 100;
 const under = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 
 /** The caller's fields every item is judged by, never an item's own. */
-const CALLER_FIELDS = ["scope", "groups", "userId", "sealsChatHomes"];
+const CALLER_FIELDS = ["scope", "groups", "userId", "sealsChatHomes", "wholeFolder"];
 
 /** `ws.write.moveMany`: `{moves: [{from, to | archive, expectedEtag?}], scope, groups?, userId?, sealsChatHomes?}`. */
 function moveMany(ctx, body) {

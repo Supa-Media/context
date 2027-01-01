@@ -77,7 +77,7 @@ export const FOLLOWING_LINE = "\nreferences: updated in the background (old link
  * too, and nobody is told of them.
  * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, twins = [], details = {} }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, twins = [], carried = [], details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -89,7 +89,9 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
   );
-  const every = [...pairs, ...twins];
+  // A hidden row that travelled with a folder is forwarded and has its icon remapped too, but its old and new names
+  // never enter the caller's activity line. Its forwarding is recorded before the visible arrival's.
+  const every = [...carried, ...pairs, ...twins];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
       ...(twins.length === 0 ? [] : [followChangeAfterResponse(store, { moved: twins.map((twin) => [twin.from, twin.to]) })]),
@@ -111,7 +113,7 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
  *
  * @returns {Promise<object|null>} `{pairs, files}` once every item moved, a tool error, or null
  */
-export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode }) {
+export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode, wholeFolder = false }) {
   const reading = objectFor(store);
   if (reading === null || typeof reading.client.write.moveMany !== "function") return null;
   let answer;
@@ -124,6 +126,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
           ...(typeof item.expectedEtag === "string" && item.expectedEtag !== "" ? { expectedEtag: item.expectedEtag } : {}),
         })),
         ...callerOf(reading, scope),
+        ...(wholeFolder ? { wholeFolder: true } : {}),
       }),
     );
   } catch (error) {
@@ -153,7 +156,11 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   // forwarding row to `undefined`: the others keep their bookkeeping, and the answer names the one to re-read.
   const known = pairs.filter((pair) => landed(pair.to));
   const files = moved.flatMap((move, index) => (!landed(pairs[index].to) ? [] : Array.isArray(move?.files) ? move.files : [pairs[index]]));
-  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files, twins: moved.flatMap((move) => move?.twins ?? []) });
+  if (known.length > 0) await afterObjectMoves(store, scope, {
+    action, kind, privacy, pairs: known, files,
+    twins: moved.flatMap((move) => move?.twins ?? []),
+    carried: moved.flatMap((move) => (Array.isArray(move?.carriedMoves) ? move.carriedMoves : [])),
+  });
   if (known.length < pairs.length) {
     const lost = pairs.filter((pair) => !landed(pair.to)).map((pair) => pair.from);
     reading.log?.("workspace_object_move_unplaced", { workspaceId: reading.workspaceId, batch: items.length, unplaced: lost.length });
@@ -235,7 +242,7 @@ async function behind(store, work) {
  *
  * @returns {Promise<object|null>} a tool result, or null where the workspace is not served by its object
  */
-export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode }) {
+export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode, wholeFolder = false }) {
   const reading = objectFor(store);
   if (reading === null) return null;
   let answer;
@@ -255,6 +262,7 @@ export async function startObjectMove(store, scope, source, destination, expecte
       ...(archive === undefined ? { to: destination } : { archive }),
       ...(typeof expectedEtag === "string" && expectedEtag !== "" ? { expectedEtag } : {}),
       ...callerOf(reading, scope),
+      ...(wholeFolder ? { wholeFolder: true } : {}),
     });
     receivedAt = Date.now();
   } catch (error) {
@@ -282,7 +290,8 @@ export async function startObjectMove(store, scope, source, destination, expecte
   if (typeof answer.to === "string" && answer.to !== "") destination = answer.to;
   const files = Array.isArray(answer.files) ? answer.files : [{ from: source, to: destination }];
   const pair = [{ from: source, to: destination }];
-  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, twins: answer.twins });
+  const carried = Array.isArray(answer.carriedMoves) ? answer.carriedMoves : [];
+  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, twins: answer.twins, carried });
   const text =
     kind === "folder"
       ? `moved folder: ${source}/ → ${destination}/ (${files.length} objects)\nEvery app shows it at the new name now.`
