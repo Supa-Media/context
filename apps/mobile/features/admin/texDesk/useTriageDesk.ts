@@ -1,7 +1,7 @@
 /**
  * The triage desk as `texDashboard.triageNow` answers it, from the pinned context's workspace object. An action cannot
  * be subscribed to, so it is asked when the page opens and once a minute while it stays open. An ask that fails leaves
- * what is on screen.
+ * what is on screen, or says the desk could not be read when there is nothing there yet.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +11,8 @@ import type { TexTriage } from "./insights";
 
 /** How often the desk is read again while the page stays open. */
 export const DESK_REFRESH_MS = 60_000;
+
+const NOT_ANSWERED: TexTriage = { available: false, reason: "not_answered" };
 
 export function useTriageDesk(enabled: boolean): TexTriage | undefined {
   // Held in a ref so the request follows the clock, not the identity of the function handed back.
@@ -28,8 +30,10 @@ export function useTriageDesk(enabled: boolean): TexTriage | undefined {
     if (!enabled) return;
     let current = true;
     ask.current({})
-      .then((desk) => current && setFresh(desk))
-      .catch(() => undefined);
+      .catch((): TexTriage => NOT_ANSWERED)
+      .then((desk) => {
+        if (current) setFresh((shown) => (!desk.available && desk.reason === "not_answered" && shown?.available ? shown : desk));
+      });
     return () => {
       current = false;
     };

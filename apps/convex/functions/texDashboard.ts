@@ -24,6 +24,7 @@ import type { Id } from "../_generated/dataModel";
 import { action, internalQuery, type ActionCtx } from "../_generated/server";
 import { requireAdmin } from "./lib/admin";
 import { toConvexError } from "./lib/adminFns/errors";
+import { objectFactRows } from "./lib/nodes/objectFacts";
 import {
   STATUS_AFTER,
   TRIAGE_ACTIONS,
@@ -66,7 +67,14 @@ export const triageNow = action({
     const member = await ctx.runQuery(internal.functions.texDashboard.deskFor, {});
     if (!member.available) return member;
     // Reports are shared with the members by name, and the object is who knows those names (`fileAccessOf`).
-    return { available: true, slug: PINNED_CONTEXT_SLUG, ...(await deskFromObject(ctx, member.workspaceId, await clearance(ctx, member, "member"))) };
+    const access = await clearance(ctx, member, "member");
+    try {
+      return { available: true, slug: PINNED_CONTEXT_SLUG, ...(await deskFromObject(ctx, member.workspaceId, access)) };
+    } catch (error) {
+      // Said, never thrown: the console's other numbers stand beside this one, and the page asks again.
+      console.warn(JSON.stringify({ event: "tex_desk_not_answered", error: error instanceof Error ? error.name : "Error" }));
+      return { available: false, reason: "not_answered" };
+    }
   },
 });
 
@@ -74,7 +82,7 @@ export const triageNow = action({
 async function deskAt(ctx: ActionCtx, path: string): Promise<Desk> {
   const member = await ctx.runQuery(internal.functions.texDashboard.deskFor, {});
   if (!member.available) throw new ConvexError({ code: "FORBIDDEN", message: "The triage desk is for staff on the team." });
-  if (!onTheDesk(await deskFolders(ctx, member.workspaceId), path)) throw new ConvexError({ code: "FORBIDDEN", message: "Only bug reports and reviews open here." });
+  if (!onTheDesk(await deskFolders(await objectFactRows(ctx, member.workspaceId)), path)) throw new ConvexError({ code: "FORBIDDEN", message: "Only bug reports and reviews open here." });
   return { userId: member.userId, workspaceId: member.workspaceId };
 }
 

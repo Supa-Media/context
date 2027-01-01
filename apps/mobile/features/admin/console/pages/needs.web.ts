@@ -48,8 +48,8 @@ export function needsSourcesOf(raw: {
   secrets: readonly { name: string }[] | undefined;
   reports: readonly unknown[] | undefined;
   /**
-   * Open Tex reports (`openTexReports`): undefined while the desk loads, null when it cannot be read (no pinned desk, or
-   * not a member), so only content reports count.
+   * Open Tex reports (`openTexReports`): undefined while the desk loads, null when it cannot be read (no pinned desk,
+   * not a member, or no answer just now), so only content reports count.
    */
   texReports: number | null | undefined;
   turns: Pick<Turns, "current"> | undefined;

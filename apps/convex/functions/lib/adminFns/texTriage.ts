@@ -102,7 +102,7 @@ export const themeRowValidator = v.object({
 });
 
 export const texTriageValidator = v.union(
-  v.object({ available: v.literal(false), reason: v.union(v.literal("no_pinned_context"), v.literal("not_a_member")) }),
+  v.object({ available: v.literal(false), reason: v.union(v.literal("no_pinned_context"), v.literal("not_a_member"), v.literal("not_answered")) }),
   v.object({
     available: v.literal(true),
     slug: v.string(),

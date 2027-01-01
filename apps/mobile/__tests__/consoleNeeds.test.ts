@@ -86,6 +86,7 @@ describe("needsSourcesOf", () => {
     const desk = { available: true as const, slug: "bugs", bugs: ["new", "Open", "triaged", "fixing", "fixed", "retired", "triage"].map(bug), reviews: [], themes: [] };
     expect(openTexReports(desk)).toBe(2);
     expect(openTexReports({ available: false, reason: "not_a_member" })).toBeNull();
+    expect(openTexReports({ available: false, reason: "not_answered" })).toBeNull();
     expect(openTexReports(undefined)).toBeUndefined();
   });
 

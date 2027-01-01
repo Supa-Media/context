@@ -7,25 +7,24 @@
  * since was on the desk.
  */
 
-import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { objectFactRows, objectJobs } from "../nodes/objectFacts";
+import { objectFactRows, objectJobs, objectPropsAt, type FactRows } from "../nodes/objectFacts";
 import { deskRows, triageFolders, type DeskNote, type TriageFolders } from "./texTriage";
 
 /** Pages of a folder read before the desk is refused: 2,000 notes each (`FOLDER_PAGE_ROWS`). */
 const MAX_PAGES = 20;
 
 /** The desk's folders, under the folder doing the Areas job now. Throws where the object does not answer. */
-export async function deskFolders(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<TriageFolders> {
-  return triageFolders((await objectJobs(await objectFactRows(ctx, workspaceId))).jobs.areas ?? null);
+export async function deskFolders(rows: FactRows | null): Promise<TriageFolders> {
+  return triageFolders((await objectJobs(rows)).jobs.areas ?? null);
 }
 
-const notAnswered = () => new ConvexError({ code: "UNAVAILABLE", message: "The reports could not be read just now. Try again in a moment." });
+const notAnswered = () => new Error("the workspace object did not answer the reports");
 
 /** The notes at any depth under `folder` that somebody reading so may see. */
-async function notesUnder(ctx: ActionCtx, workspaceId: Id<"workspaces">, access: { scope: "private" | "team"; grantedNames: string[] }, folder: string): Promise<DeskNote[]> {
+async function notesUnder(ctx: ActionCtx, rows: FactRows | null, workspaceId: Id<"workspaces">, access: { scope: "private" | "team"; grantedNames: string[] }, folder: string): Promise<DeskNote[]> {
   const notes: DeskNote[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -37,17 +36,21 @@ async function notesUnder(ctx: ActionCtx, workspaceId: Id<"workspaces">, access:
     });
     if (read.kind !== "folderNotes" || !read.available) throw notAnswered();
     for (const note of read.notes) notes.push({ path: note.path, props: note.props });
-    // A note whose facts are not read yet is on the desk by its name alone.
-    for (const path of read.missing) notes.push({ path, props: null });
+    // Left out because it has no facts, or because the ask for them failed, which is asked again: a report whose status
+    // was not read would be listed as open. One that has none is on the desk by its name alone.
+    const again = read.missing.length === 0 ? new Map<string, { props: string | null }>() : await objectPropsAt(rows, read.missing);
+    if (again === null) throw notAnswered();
+    for (const path of read.missing) notes.push({ path, props: again.get(path)?.props ?? null });
     if (read.cursor === null) return notes;
     cursor = read.cursor;
   }
   throw notAnswered();
 }
 
-/** Everything on the desk the caller may see. */
+/** Everything on the desk the caller may see. Throws where the object does not answer all of it. */
 export async function deskFromObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, access: { scope: "private" | "team"; grantedNames: string[] }) {
-  const folders = await deskFolders(ctx, workspaceId);
-  const [bugs, reviews] = await Promise.all([folders.bugs, folders.reviews].map((folder) => notesUnder(ctx, workspaceId, access, folder)));
+  const rows = await objectFactRows(ctx, workspaceId);
+  const folders = await deskFolders(rows);
+  const [bugs, reviews] = await Promise.all([folders.bugs, folders.reviews].map((folder) => notesUnder(ctx, rows, workspaceId, access, folder)));
   return deskRows(folders, { bugs: bugs!, reviews: reviews! });
 }

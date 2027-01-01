@@ -30,7 +30,9 @@ export type ReportsData = {
 const NO_TEX: readonly TexBug[] = [];
 const NO_BUGS_BANNER = "No bugs workspace is pinned for Tex reports.";
 const NOT_A_MEMBER_BANNER = "Tex reports need the pinned bugs workspace; you are not a member.";
+const NOT_ANSWERED_BANNER = "Tex reports could not be read just now. Trying again every minute.";
 const SAVE_FAILED = "That did not save. Try again.";
+const BANNERS = { no_pinned_context: NO_BUGS_BANNER, not_a_member: NOT_A_MEMBER_BANNER, not_answered: NOT_ANSWERED_BANNER } as const;
 const failed = (): void => toast(SAVE_FAILED);
 /** An undo: the same failure toast as the page's writes, when it fails. */
 const undoable = (fn: () => Promise<unknown>) => (): Promise<void> => fn().then(() => undefined, failed);
@@ -89,7 +91,7 @@ function useReportsData(): ReportsData {
     () => (content === undefined ? undefined : mergeReports({ content, tex: texBugs, notes, now: Date.now() })),
     [content, texBugs, notes],
   );
-  const banner = desk === undefined || desk.available ? null : desk.reason === "no_pinned_context" ? NO_BUGS_BANNER : NOT_A_MEMBER_BANNER;
+  const banner = desk === undefined || desk.available ? null : BANNERS[desk.reason];
   return useMemo(() => ({ reports, banner, call }), [reports, banner, call]);
 }
 

@@ -34,12 +34,10 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 vi.setConfig({ testTimeout: 30_000 });
 
 import { api, internal } from "../../_generated/api";
-import { getFunctionName } from "convex/server";
 import type { Id } from "../../_generated/dataModel";
 import { fileBugNote } from "../../functions/bugNotes";
 import { filedAsBugNote } from "../../functions/lib/gatewayRoutes/feedback";
 import { bugFolder, bugNotePath, renderBugNote } from "../../functions/lib/feedback/bugNote";
-import { rowNamesHeld } from "../rowNames.helpers";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 // A workspace laid out before the numbers were dropped (2026-10-21): its folders keep them.
 import { LEGACY_PARA_FOLDERS } from "../../functions/lib/scaffold";

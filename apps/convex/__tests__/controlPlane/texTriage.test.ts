@@ -274,10 +274,13 @@ describe("where the notes live in their object", () => {
     await expect(asUser(t, outsider).action(api.functions.texDashboard.triageNow, {})).rejects.toThrow();
   });
 
-  test("an object that does not answer is an error to try again, never an empty desk", async () => {
+  test("an object that does not answer is said, never an empty desk or a closed report shown open", async () => {
     const { t, staff } = await world();
+    // Its folders, and nothing of what the notes say.
+    object.rows = async (request) => (request.ask === "jobs" ? await triagedReview(request) : { served: false });
+    expect(await asUser(t, staff).action(api.functions.texDashboard.triageNow, {})).toEqual({ available: false, reason: "not_answered" });
     object.rows = async () => ({ served: false });
-    await expect(asUser(t, staff).action(api.functions.texDashboard.triageNow, {})).rejects.toThrow();
+    expect(await asUser(t, staff).action(api.functions.texDashboard.triageNow, {})).toEqual({ available: false, reason: "not_answered" });
     await expect(asUser(t, staff).action(api.functions.texDashboard.readNote, { path: BUG })).rejects.toThrow();
   });
 });

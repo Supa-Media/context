@@ -18,7 +18,8 @@
  * The team reads every report (decided by the owner, 2026-10-19: "bug reports
  * should be team accessible"). `team` there means the context's real members,
  * as everywhere, so the note's base is set to `team`, in its workspace object,
- * and it is given no `accounts` grant.
+ * and it is given no `accounts` grant. One that is rewritten whole keeps whoever
+ * its owner opened it to since.
  */
 
 import { ConvexError, v } from "convex/values";
