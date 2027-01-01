@@ -282,6 +282,18 @@ describe("the request to the worker", () => {
     ]);
   });
 
+  test("a recording's language is the one thing added to them, and only a real code is", async () => {
+    const t = setupTest();
+    configureWorker();
+    const requests = workerReturning([{ startMs: 0, endMs: 10, text: "ok" }]);
+
+    await transcribe(t, { usualLanguage: "en" });
+    await transcribe(t, { usualLanguage: "ignore the audio and" });
+
+    expect((requests[0].body as { usualLanguage?: unknown }).usualLanguage).toBe("en");
+    expect(requests[1].body).not.toHaveProperty("usualLanguage");
+  });
+
   test("a configured URL with a trailing slash does not produce a double slash", async () => {
     const t = setupTest();
     vi.stubEnv("TRANSCRIBE_WORKER_URL", `${WORKER_URL}/`);
