@@ -24,7 +24,7 @@ import { BotDetails, type PanelLink } from "../../../mail/app/parts/BotDetails";
 import { Section } from "../../../mail/app/parts/Section";
 import type { BotView } from "../../../mail/app/ports";
 import { MAIL_HOME } from "../../../appDoors/mail/address";
-import { useMailRoute } from "../../../mail/page/MailRouteContext";
+import { useMailRoute } from "../../../appDoors/mail/route";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
 import { AppChecks } from "../appHost/AppChecks";
 import type { FolderListSource, ListNote } from "../../listBlock/model";

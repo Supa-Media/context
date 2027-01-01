@@ -13,7 +13,7 @@ import { trashFromQuery } from "../trash/TrashRouteContext";
 import { vaultFromQuery } from "../vault/route";
 import { texFromQuery } from "../aside/texAsk";
 import { mapFromQuery } from "../map/live/route";
-import { mailFromQuery } from "../mail/page/MailRouteContext";
+import { mailFromQuery } from "../appDoors/mail/route";
 import { orgFromQuery } from "../appDoors/organization/address";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
 import { meetingFromQuery, meetingsPanelFromQuery } from "../../meetings/route";

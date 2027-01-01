@@ -9,7 +9,7 @@ import { Text } from "../../design/components/Text";
 import { ASIDE_TABS, type AsideTab } from "./tabs";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, type RailPageApp } from "./railApps";
 import { useMapRoute } from "../map/live/MapRouteContext";
-import { useMailRoute, type MailRoute } from "../mail/page/MailRouteContext";
+import { useMailRoute, type MailRoute } from "../appDoors/mail/route";
 import { useOrgRoute } from "../appDoors/organization/address";
 import { useNewMail } from "../mail/page/useNewMail";
 import { NextUpCard, useNextUpCard } from "../../meetings/components/NextUpCard";

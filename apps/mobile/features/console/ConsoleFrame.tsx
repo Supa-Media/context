@@ -94,7 +94,7 @@ import { hasTrashPage, TrashRouteProvider, useConsoleTrashRoute } from "./trash/
 import { useMailFillsWindow } from "./mail/app/fillsWindow";
 import type { MailAddress } from "./appDoors/mail/address";
 import type { OrgAddress } from "./appDoors/organization/address";
-import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mail/page/MailRouteContext";
+import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./appDoors/mail/route";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./appDoors/organization/address";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";

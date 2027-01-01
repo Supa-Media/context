@@ -5,7 +5,7 @@ import { Avatar } from "../../../features/console/AccountBlock";
 import { ConsoleFrame } from "../../../features/console/ConsoleFrame";
 import { routeForPath } from "../../../features/console/nav";
 import { BrowseScreen } from "../../../features/console/BrowseScreen";
-import { useMailAt, useMailRouter } from "../../../features/console/mail/page/useMailAt";
+import { useMailAt, useMailRouter } from "../../../features/console/appDoors/mail/route";
 import { useOrgAt } from "../../../features/console/appDoors/organization/address";
 import { useLiveConsoleData } from "../../../features/console/useLiveConsoleData";
 import { useCleanUrls } from "../../../features/urls/cleanUrls";

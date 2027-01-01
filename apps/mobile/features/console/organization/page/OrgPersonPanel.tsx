@@ -8,7 +8,7 @@ import { ViewSwitch } from "../../../design/components/ViewSwitch";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";
 import { officeArt } from "../../../design/tokens/officeColors";
-import { useMailRoute } from "../../mail/page/MailRouteContext";
+import { useMailRoute } from "../../appDoors/mail/route";
 import type { CastMember } from "../office/officeCast";
 import { OfficeAvatar } from "../office/OfficeFloor";
 import type { OfficeSelection } from "../office/officeModel";

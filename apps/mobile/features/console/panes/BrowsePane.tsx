@@ -62,7 +62,7 @@ import { FOLDERS_PAGE, useHomeView } from "../home/homeView";
 import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import { useMapRoute } from "../map/live/MapRouteContext";
-import { useMailRoute } from "../mail/page/MailRouteContext";
+import { useMailRoute } from "../appDoors/mail/route";
 import { MeetingNoteFrame } from "../../meetings/EitherNoteFrame";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useOrgRoute } from "../appDoors/organization/address";

@@ -21,7 +21,7 @@ import {
 import { atName } from "./format";
 import { isOwnWorkspace, railGroup } from "./rail";
 import { useTrashRoute } from "./trash/TrashRouteContext";
-import { useMailRoute } from "./mail/page/MailRouteContext";
+import { useMailRoute } from "./appDoors/mail/route";
 import { useOrgRoute } from "./appDoors/organization/address";
 import { useVaultRoute } from "./vault/route";
 import { useOnThisMac } from "./files/device/useLocalNotes";
