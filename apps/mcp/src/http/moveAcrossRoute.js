@@ -3,8 +3,8 @@
  * `docs/decisions/gateway-protocol/local-workspace-reach.md`, "Moving a note to or from the cloud"). It is the move an
  * agent makes with `manage move` (`tools/moves/acrossComputer.js`), by the same call, so every gate is the same.
  *
- * The body is `{from: {workspaceId, path}, to: {workspaceId, path}}`, on a grant for the one in the cloud: nothing opens
- * with a grant for the other. Two in the cloud move through the control plane, and are refused here. A name that is
+ * The body is `{from: {workspaceId, path}, to: {workspaceId, path}}`, on a grant for the
+ * person's own workspace: nothing opens with a grant for one on a computer. Two in the cloud move through the control plane, and are refused here. A name that is
  * taken gets the next number, as it does there. The answer is `{ok, text}`, `text` being the tool's own words.
  */
 import { callToolForSession } from "../tools/session.js";

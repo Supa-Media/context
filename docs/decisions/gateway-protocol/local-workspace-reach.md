@@ -182,8 +182,9 @@ between. An encrypted note and a drawing are refused. Nothing of a computer's is
 but the note it was given.
 
 The app's own Move is the same move by the same call (`POST /notes/move-across`, `http/moveAcrossRoute.js`; the SDK's
-`moveNoteAcross`). It names the two workspaces by id, on a grant for the one in the cloud, because nothing opens with a
-grant for a workspace on a computer; so from a computer the app offers only workspaces in the cloud. Two in the cloud
+`moveNoteAcross`). It names the two workspaces by id, on a grant for the person's own workspace, as an agent's
+is: nothing opens with a grant for a workspace on a computer, and one for a workspace they only edit reads no private
+notes. Two computers are not offered yet. What was typed a moment ago is saved before the note leaves. Two in the cloud
 are refused there and keep the control plane's engine. A name that is taken gets the next number. An answer that never
 came is said as not known, never as a failure.
 

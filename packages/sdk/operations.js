@@ -107,7 +107,7 @@ export const mailBringBack = mailAside("bring_back");
 
 /**
  * One note moved between a workspace kept on a computer and one in the cloud. The app names workspaces by their ids, on a
- * grant for the one in the cloud; an agent names them by their handles.
+ * grant for the person's own workspace; an agent names them by their handles.
  */
 export const moveNoteAcross = {
   id: "notes.moveAcross", path: "/notes/move-across", action: "across",
