@@ -1,12 +1,20 @@
 const { describe, expect, test } = require("@jest/globals");
 const fs = require("node:fs");
 const path = require("node:path");
-const { raiseMinimum, MINIMUM } = require("../plugins/with-phone-speech");
+const { addPod, raiseMinimum, MINIMUM } = require("../plugins/with-phone-speech");
 
 const recordings = path.join(__dirname, "../../../packages/recordings");
 const read = (file) => fs.readFileSync(path.join(recordings, file), "utf8");
 
 describe("Parakeet in the iPhone app", () => {
+  test("the Podfile names our spec once, however often it is written", () => {
+    const once = addPod("target 'Context' do\n  use_expo_modules!\nend\n");
+    const named = once.match(/pod 'FluidAudio', :podspec => '\.\.\/([^']+)'/)[1];
+    expect(fs.existsSync(path.join(__dirname, "..", named))).toBe(true);
+    expect(addPod(once)).toBe(once);
+    expect(() => addPod("target 'Context' do\nend\n")).toThrow(/use_expo_modules/);
+  });
+
   test("the app's minimum rises and an extension's own stays", () => {
     const list = {
       app: { buildSettings: { IPHONEOS_DEPLOYMENT_TARGET: "15.1" } },
@@ -20,7 +28,7 @@ describe("Parakeet in the iPhone app", () => {
 
   test("the phone, its test and the Mac run the same engine, for the same languages", () => {
     const commit = read("mac/Package.swift").match(/revision: "([0-9a-f]{40})"/)[1];
-    expect(read("phone/FluidAudio.podspec")).toContain(commit);
+    expect(fs.readFileSync(path.join(__dirname, "../plugins/phone-speech/FluidAudio.podspec"), "utf8")).toContain(commit);
     expect(read("phone/Package.swift")).toContain(commit);
     const languages = /"(bg hr [a-z ]+)"/;
     expect(read("ios/Parakeet.swift").match(languages)[1]).toBe(read("desktop/Voice.swift").match(languages)[1]);

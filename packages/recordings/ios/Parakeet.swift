@@ -92,7 +92,11 @@ enum Parakeet {
         if load {
           attempts += 1
           let models = try await AsrModels.load(from: folder, version: .v3)
-          loaded = AsrManager(models: models)
+          let fresh = AsrManager(models: models)
+          // The first run is much the slowest. Spend it on silence, not on somebody's words.
+          var decoder = try TdtDecoderState()
+          _ = try? await fresh.transcribe([Float](repeating: 0, count: 32000), decoderState: &decoder)
+          loaded = fresh
         }
       } catch { failed = true }
       // Reached only when the app lived through it. Three deaths in a row stop it until the next update.
