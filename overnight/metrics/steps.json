@@ -1,0 +1,168 @@
+{
+  "thread": "metrics",
+  "owns": [
+    "packages/metrics/**",
+    "apps/mcp/src/data/formula/**",
+    "apps/mobile/features/console/files/data/targets.ts",
+    "apps/mobile/features/console/files/data/verdict.ts",
+    "apps/mobile/features/console/files/data/trendPoints.ts",
+    "apps/mobile/features/console/files/data/workOut.ts",
+    "apps/mobile/features/console/files/data/metrics.ts",
+    "apps/mobile/features/console/files/data/sources.ts",
+    "apps/mobile/features/console/files/data/MetricRows.tsx",
+    "apps/mobile/features/console/files/folderPage/areas/goalDirection.ts",
+    "apps/mobile/features/console/files/folderPage/areas/shortTarget.ts"
+  ],
+  "steps": [
+    {
+      "id": "metrics-1-formula",
+      "title": "Move the formula language into the Metrics package",
+      "needs": [],
+      "read": [
+        "packages/areas/rules/seat.js",
+        "apps/mcp/src/data/formula/evaluate.js",
+        "apps/mcp/src/sheets/csv.js"
+      ],
+      "do": "Move the code of these eight files, unchanged, from apps/mcp/src/data/formula/ to packages/metrics/formula/: evaluate.js, format.js, index.js, lex.js, parse.js, refs.js, render.js, windows.js. Then write all eight old files again, each holding one line and nothing else, such as: export * from \"../../../../../packages/metrics/formula/evaluate.js\"; (the same for each name). All eight must stay, because apps/mcp/src/orient/areaMetrics.js, the app's words.ts and six gateway tests import them one by one. In the moved evaluate.js only one import leaves the folder: replace `import { cellText, dateMs, typedValue } from \"../../sheets/csv.js\";` with `import sheetCsv from \"../../shared/src/sheetCsv.cjs\";` and, after the last import, add `const { cellText, dateMs, typedValue } = sheetCsv;` (packages/areas/rules/seat.js does the same with its .cjs files). Change no other line. Don't use overnight/move.mjs here: it rewrites the importers, and this move must leave them alone.",
+      "prove": [
+        "node --test packages/metrics/tests/formula.test.mjs packages/metrics/tests/reach.test.mjs",
+        "cd apps/mcp && node --test test/dataFormula.test.mjs test/dataFormulaCompare.test.mjs test/dataFormulaLatest.test.mjs test/dataFormulaNoData.test.mjs test/narrowSheet.test.mjs test/dataSyncUsageFirstDay.test.mjs test/metricsRoute.test.mjs",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "A named import from a .cjs file (`import { cellText } from …cjs`) works in the app and fails in node: use the default import and take the names from it. Importing @context/shared by name instead of by path fails in the Worker's build."
+    },
+    {
+      "id": "metrics-2-targets",
+      "title": "Move how a goal's words are read",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/console/files/data/targets.ts"
+      ],
+      "do": "Move apps/mobile/features/console/files/data/targets.ts, unchanged, to packages/metrics/rules/targets.ts. It imports nothing. Write the old file again as one line: export * from \"../../../../../../packages/metrics/rules/targets\"; That line carries the types too. Change no importer.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests/targets.test.ts",
+        "node --test packages/metrics/tests/reach.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areaReadings.test.ts __tests__/apps/areas/areaMetric.test.ts",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "A wrong number of ../ in the old file. From files/data it is six, and from folderPage/areas it is seven."
+    },
+    {
+      "id": "metrics-3-verdict",
+      "title": "Move the words of a verdict",
+      "needs": [
+        "metrics-2-targets"
+      ],
+      "read": [
+        "apps/mobile/features/console/files/data/verdict.ts"
+      ],
+      "do": "Move apps/mobile/features/console/files/data/verdict.ts, unchanged, to packages/metrics/rules/verdict.ts. Its one import, ./targets, already points at the moved file beside it. Write the old file again as one line: export * from \"../../../../../../packages/metrics/rules/verdict\"; Change no word a verdict says: 1,544 recorded calls hold them.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests/verdict.test.ts",
+        "node --test packages/metrics/tests/reach.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/areaVerdict.test.ts",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "Tidying the wording or the rounding on the way. The recorded calls compare every field."
+    },
+    {
+      "id": "metrics-4-trend-points",
+      "title": "Move a trend's dates and hit areas",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/console/files/data/trendPoints.ts"
+      ],
+      "do": "Move apps/mobile/features/console/files/data/trendPoints.ts, unchanged, to packages/metrics/rules/trendPoints.ts. It imports nothing. Write the old file again as one line: export * from \"../../../../../../packages/metrics/rules/trendPoints\"; Leave apps/mobile/features/console/files/data/Trend.tsx where it is: it draws with react-native-svg, which no package may use.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests/trendPoints.test.ts",
+        "node --test packages/metrics/tests/reach.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areaTrendPoints.test.ts",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "Moving Trend.tsx or headline.ts as well. Both stay in the app."
+    },
+    {
+      "id": "metrics-5-goal-words",
+      "title": "Move a goal's shape and its short form",
+      "needs": [
+        "metrics-2-targets"
+      ],
+      "read": [
+        "apps/mobile/features/console/files/folderPage/areas/goalDirection.ts",
+        "apps/mobile/features/console/files/folderPage/areas/shortTarget.ts"
+      ],
+      "do": "Move apps/mobile/features/console/files/folderPage/areas/goalDirection.ts and apps/mobile/features/console/files/folderPage/areas/shortTarget.ts to packages/metrics/rules/ under the same names. In both, change the import of \"../../data/targets\" to \"./targets\" and nothing else. Write each old file again as one line: export * from \"../../../../../../../packages/metrics/rules/goalDirection\"; and the same for shortTarget. These two are the only files in folderPage/areas this thread may edit. Never touch the rebuilt*.tsx files there.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests/goalDirection.test.ts packages/metrics/tests/shortTarget.test.ts",
+        "node --test packages/metrics/tests/reach.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areaGoalDirection.test.ts __tests__/apps/areas/areaMetric.test.ts",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "Six ../ instead of seven: these files sit one folder deeper than the ones in files/data."
+    },
+    {
+      "id": "metrics-6-work-out",
+      "title": "Move how a metric is worked out",
+      "needs": [
+        "metrics-1-formula",
+        "metrics-2-targets"
+      ],
+      "read": [
+        "apps/mobile/features/console/files/data/workOut.ts",
+        "apps/mobile/features/console/files/data/metrics.ts",
+        "apps/mobile/features/console/files/data/sources.ts"
+      ],
+      "do": "1. Make packages/metrics/rules/types.ts with the exact text of four types and their comments: FormulaTree, ParsedFormula and MetricNote, cut from apps/mobile/features/console/files/data/metrics.ts, and SourceKind, cut from apps/mobile/features/console/files/data/sources.ts. 2. In metrics.ts, in their place, write: import type { FormulaTree, MetricNote, ParsedFormula } from \"../../../../../../packages/metrics/rules/types\"; and export type { FormulaTree, MetricNote, ParsedFormula }; Do the same in sources.ts for SourceKind. Leave everything else in those two files alone. 3. Move apps/mobile/features/console/files/data/workOut.ts to packages/metrics/rules/workOut.ts and change only its imports: the formula engine is now \"../formula/index.js\", and the types from ./metrics and ./sources are now from \"./types\". 4. Write the old workOut.ts again as one line: export * from \"../../../../../../packages/metrics/rules/workOut\";",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests/workOut.test.ts",
+        "node --test packages/metrics/tests/reach.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/dataSources.test.ts __tests__/dataPages.test.ts __tests__/metricDraft.test.ts __tests__/metricBuilder.test.ts",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "Writing only `export type { MetricNote } from …` in metrics.ts: that file also uses the types itself, so it needs the import as well. metrics.ts's own functions stay in the app, because they read the app's folder rules."
+    },
+    {
+      "id": "metrics-7-rows",
+      "title": "Draw the metric rows from the package",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/console/files/data/MetricRows.tsx",
+        "apps/mobile/features/console/files/data/Parts.tsx",
+        "apps/mobile/features/console/files/data/views.ts",
+        "packages/areas/screens/AreasList.tsx",
+        "packages/sdk/screens/index.d.ts"
+      ],
+      "do": "1. Copy apps/mobile/features/console/files/data/MetricRows.tsx to packages/metrics/screens/MetricRows.tsx. Take everything it can from \"@context/sdk/screens\": PickedName, pointerType, TableHead, TableRow, Text, touchType, useThemedStyles and the types Colors and Column. Pressable, StyleSheet and View come from react-native. 2. Replace the SketchBox and useTurnedOn code for the open row with <PickedName on={selected} seed={`metric:${metric.path}`}> around the name. 3. Give it a type of its own, MetricRow, with the nine fields a row reads (path, name, slug, shown, status: string, problem, parts: readonly unknown[], usedBy, inputs), and make MetricRows generic: MetricRows<M extends MetricRow>. 4. Copy ValueText and its three styles (value, valueCompact, hiddenValue) from Parts.tsx into the new file. Leave Parts.tsx as it is. 5. The SDK has no line drawing, so add a prop `draw` with two functions the app fills in: trend(metric, compact) and fileMark(). In the table, wrap the trend in <View key=\"trend\">. 6. Make packages/metrics/screens/index.ts: export { MetricRows, type MetricRow, type RowDrawing } from \"./MetricRows\"; 7. Rewrite apps/mobile/features/console/files/data/MetricRows.tsx as a thin file that exports MetricRows with the same props as today (without `draw`), and draws the package's rows from \"@context/metrics/screens\" with trend = <Spark series target compact /> from ./Parts and fileMark = <FileGlyph size={16} color={useColors().accent} /> from ./Marks. This old path isn't a plain re-export, because the app has to hand in those two drawings. Change no importer. MetricPanel.tsx stays in the app: its head, rows and navigation are the app's.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests/rows.test.ts",
+        "node --test packages/metrics/tests/reach.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/dataPages.test.ts",
+        "pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "Calling useColors inside the fileMark function itself: make a small component for the mark and return that. Styles left in the old file also fail the test, which wants no StyleSheet, TableRow or Pressable there."
+    },
+    {
+      "id": "metrics-8-whole",
+      "title": "Check the whole move",
+      "needs": [
+        "metrics-1-formula",
+        "metrics-3-verdict",
+        "metrics-4-trend-points",
+        "metrics-5-goal-words",
+        "metrics-6-work-out",
+        "metrics-7-rows"
+      ],
+      "read": [
+        "scripts/precheck.mjs"
+      ],
+      "do": "Change nothing unless a command below fails. If one does, fix it inside this thread's own files. Never edit a test, a guard or a limit to make it pass. Stop here: signals from a metric (M4) and a Metrics app of its own (M5) are not part of tonight.",
+      "prove": [
+        "node --test packages/metrics/tests/*.test.mjs",
+        "pnpm --dir apps/mobile exec jest packages/metrics/tests",
+        "pnpm --dir apps/mobile typecheck",
+        "pnpm check"
+      ],
+      "breaks": "`pnpm check` compares with origin/main, so it needs git and a fetched main. Without them, the first three commands are the proof, and say that in the report. Its test part stops by itself at a time limit, which is not a failure."
+    }
+  ]
+}
