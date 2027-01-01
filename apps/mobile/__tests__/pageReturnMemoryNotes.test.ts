@@ -750,3 +750,23 @@ test("a comment asked for before the web editor's restore frame is not scrolled 
   stop();
   takeWantedThread(NOTE, () => true);
 });
+
+test("a page is never opened where the same page of another workspace was left", () => {
+  roots = [];
+  let seen = 0;
+  const Draw = ({ workspace, returned }: { workspace: string; returned: boolean }) => {
+    seen = usePageScroll("", returned, workspace);
+    return null;
+  };
+  // Home of one workspace, scrolled, then Mail, then another workspace's Home.
+  const root = mount(createElement(Draw, { workspace: "a", returned: false }));
+  rememberScroll("", 180, "a");
+  act(() => root.render(createElement(Draw, { workspace: "b", returned: true })));
+  expect(seen).toBe(0);
+  act(() => root.render(createElement(Draw, { workspace: "a", returned: true })));
+  expect(seen).toBe(180);
+  // With no Mail between them, neither.
+  act(() => root.render(createElement(Draw, { workspace: "b", returned: false })));
+  expect(seen).toBe(0);
+  forgetPageScrolls();
+});

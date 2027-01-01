@@ -41,6 +41,7 @@ export function DocumentSurface({
   noteComing = null,
   centred = false,
   grows = false,
+  workspace = "",
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -72,6 +73,8 @@ export function DocumentSurface({
   centred?: boolean;
   /** On a phone, what is under the notices is as tall as what is left of the screen, so a few words sit in its middle (`LayingOutPage`). */
   grows?: boolean;
+  /** Whose pages these are: where one was left is kept apart from the same path in another workspace. */
+  workspace?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   // There a swipe right is the files, from anywhere on the page.
@@ -131,7 +134,7 @@ export function DocumentSurface({
   const previousFill = useRef(fill);
   const returnToPage = previousFill.current && !fill;
   previousFill.current = fill;
-  const restoredOffset = usePageScroll(pageKey, returnToPage);
+  const restoredOffset = usePageScroll(pageKey, returnToPage, workspace);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
   // A swipe has already carried Home into place, so it does not slide in as well.
@@ -192,7 +195,7 @@ export function DocumentSurface({
           home={
             <ScreenViewport padding={padding} style={styles.statusBand}>
               <ScrollView
-                contentOffset={{ x: 0, y: leftAt("") }}
+                contentOffset={{ x: 0, y: leftAt("", workspace) }}
                 showsVerticalScrollIndicator={false}
                 style={styles.scroll}
                 contentContainerStyle={{ paddingTop: padding.content.top, paddingBottom: padding.content.bottom }}
@@ -234,7 +237,7 @@ export function DocumentSurface({
                   */
                   key={pageKey}
                   contentOffset={startAt}
-                  onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
+                  onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y, workspace)}
                   scrollEventThrottle={64}
                   style={[styles.scroll, workTab && styles.onGround]}
                   contentContainerStyle={{
