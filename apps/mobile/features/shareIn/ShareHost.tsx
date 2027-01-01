@@ -152,7 +152,9 @@ function ShareTaker({ data }: { data: ConsoleData }) {
 
     async function save(address: string) {
       // The phone's own modules, loaded only when something was shared.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- see above.
       const { takeShared }: typeof import("./take") = require("./take");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- see above.
       const { dropCopy, fileBytes }: typeof import("./fileBytes") = require("./fileBytes");
       const shared = await takeShared(address).catch(() => null);
       await saveShare(shared, {
