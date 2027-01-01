@@ -35,17 +35,8 @@ What carries it, each failing a test if removed
   it does the title. A card already unfurled cannot be taken back.
 - **The cover is the customer's own bytes**, written to their bucket under
   `.context/assets/images/cover-<hash>-<hash>.png`, never named after the note.
-  The control plane keeps only the leaf, on each link of the page
-  (`noteShares.pageCover`, 2026-12-31), never the page's text. The newest cover
-  is also written at `page-<keyed hash of the page's id>.png`, so a link made
-  after the cover was drawn finds it. The hash is keyed so that a member who
-  knows a private page's id cannot work out the name of its picture.
-- **The cover goes with the page.** Before the picture is served, the workspace
-  object is asked where the page is, and the page is read at `team` scope, as
-  its link would be. Made private, moved into a private folder, trashed, or not
-  answered for, there is no picture.
-  Known limit: a link still active at a path another page has since taken keeps
-  the first page's cover, as it keeps that page's id.
+  The control plane keeps only the leaf, on the page's tree row
+  (`nodes.pageCover`), never the page's text.
 - **Only a writer's turn sets it.** The gateway reports a cover it drew
   (`POST /gateway/page-cover`) with the person's own token, which must reach
   the workspace as owner or editor with `context:write`; the bytes must be a

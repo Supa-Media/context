@@ -1,25 +1,32 @@
 /**
  * A page's cover, kept for its link's card (`lib/shares/pageCover.ts`). The
  * gateway reports the cover it drew (`lib/gatewayRoutes/pageCover.ts`); the
- * bytes go to the owner's bucket and each link of the page keeps the leaf. A
- * link made later finds the picture by the note's id (`lib/shares/entryNote.ts`).
+ * bytes go to the owner's bucket and the row keeps the leaf.
  */
 
 import { v } from "convex/values";
+import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { isCoverable } from "./lib/shares/pageCover";
-import { MAX_ACTIVE_SHARES } from "./lib/shares/standing";
+import { livePageRow } from "./lib/shares/pageCover";
 
-/** Keep the leaf on the page's live links. INTERNAL: the caller has checked the writer and the page. */
+/** The page a cover is for: its note id (or path, on a row from before ids), or `null` when there is no live page there. INTERNAL. */
+export const coverTarget = internalQuery({
+  args: { workspaceId: v.id("workspaces"), path: v.string() },
+  returns: v.union(v.null(), v.object({ key: v.string() })),
+  handler: async (ctx, { workspaceId, path }) => {
+    const row = await livePageRow(ctx.db, workspaceId, path);
+    return row === null ? null : { key: row.noteId ?? row.path };
+  },
+});
+
+/** Keep the leaf on the page's row, if it is still a live page. INTERNAL. */
 export const recordCover = internalMutation({
-  args: { workspaceId: v.id("workspaces"), noteId: v.string(), leaf: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, noteId, leaf }) => {
-    const shares = await ctx.db
-      .query("noteShares")
-      .withIndex("by_workspace_status", (q) => q.eq("workspaceId", workspaceId).eq("status", "active"))
-      .take(MAX_ACTIVE_SHARES);
-    for (const share of shares) if (share.entryNoteId === noteId && isCoverable(share)) await ctx.db.patch(share._id, { pageCover: leaf });
-    return null;
+  args: { workspaceId: v.id("workspaces"), path: v.string(), leaf: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { workspaceId, path, leaf }) => {
+    const row = await livePageRow(ctx.db, workspaceId, path);
+    if (row === null) return false;
+    await ctx.db.patch(row._id, { pageCover: leaf });
+    return true;
   },
 });

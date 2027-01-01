@@ -33,7 +33,6 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { cardImageLeaf, hashTitle } from "./lib/cardKey";
-import { objectPathOf } from "./lib/nodes/objectFacts";
 import { pageCoverLeaf } from "./lib/shares/pageCover";
 import { findName } from "./lib/nameClaims";
 import { shortLinkSlugFrom } from "./lib/shareSlug";
@@ -274,32 +273,6 @@ export const recordCardLeaf = internalMutation({
 });
 
 /**
- * A card's picture, or `null`. A page's cover shows what the page says, so it is served only where the page itself would
- * be read through its link: found by its id and visible at `team` scope now. Moved somewhere private, trashed, or not
- * answered for, there is none.
- */
-async function cardBytes(ctx: ActionCtx, card: { workspaceId: Id<"workspaces">; leaf: string; page?: string }): Promise<ArrayBuffer | null> {
-  try {
-    if (card.page !== undefined) {
-      const path = await objectPathOf(ctx, card.workspaceId, card.page, "file");
-      if (path === null) return null;
-      // Throws where a `team` reader may not open it.
-      await ctx.runAction(internal.functions.files.runFileOperation, { workspaceId: card.workspaceId, scope: "team", operation: { kind: "read", path } });
-    }
-    const result = await ctx.runAction(internal.functions.files.runFileOperation, {
-      workspaceId: card.workspaceId,
-      scope: "team",
-      operation: { kind: "readImage", leaf: card.leaf },
-    });
-    return result.kind === "image" ? result.bytes : null;
-  } catch {
-    // A deleted object, a revoked bucket key, a store that is down. The card
-    // is unavailable, which is the same answer as never having had one.
-    return null;
-  }
-}
-
-/**
  * The card's bytes for a token. NO SESSION.
  *
  * The second unauthenticated function in this product, beside
@@ -325,7 +298,20 @@ export const cardBytesForToken = internalAction({
     const card = await ctx.runQuery(internal.functions.shareCard.cardLocation, {
       token: args.token,
     });
-    return card === null ? null : await cardBytes(ctx, card);
+    if (card === null) return null;
+
+    try {
+      const result = await ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId: card.workspaceId,
+        scope: "team",
+        operation: { kind: "readImage", leaf: card.leaf },
+      });
+      return result.kind === "image" ? result.bytes : null;
+    } catch {
+      // A deleted object, a revoked bucket key, a store that is down. The card
+      // is unavailable, which is the same answer as never having had one.
+      return null;
+    }
   },
 });
 
@@ -334,7 +320,7 @@ export const cardLocation = internalQuery({
   args: { token: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ workspaceId: v.id("workspaces"), leaf: v.string(), page: v.optional(v.string()) }),
+    v.object({ workspaceId: v.id("workspaces"), leaf: v.string() }),
   ),
   handler: async (ctx, args) => {
     const share = await ctx.db
@@ -345,8 +331,8 @@ export const cardLocation = internalQuery({
     if (share.expiresAt !== undefined && share.expiresAt <= Date.now()) return null;
     if (!share.titleInPreview) return null;
     // A linked page's card is its cover (`lib/shares/pageCover.ts`), titled or not yet rendered.
-    const cover = share.previewTitle?.trim() ? pageCoverLeaf(share) : null;
-    if (cover !== null) return { workspaceId: share.workspaceId, leaf: cover, page: share.entryNoteId };
+    const cover = share.previewTitle?.trim() ? await pageCoverLeaf(ctx.db, share) : null;
+    if (cover !== null) return { workspaceId: share.workspaceId, leaf: cover };
     if (share.cardImageLeaf === undefined) return null;
 
     /**
@@ -419,7 +405,7 @@ export const cardLocationForShortLink = internalQuery({
   args: { handle: v.string(), slug: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ workspaceId: v.id("workspaces"), leaf: v.string(), page: v.optional(v.string()) }),
+    v.object({ workspaceId: v.id("workspaces"), leaf: v.string() }),
   ),
   handler: async (ctx, args) => {
     const slug = shortLinkSlugFrom(args.slug.toLowerCase());
@@ -440,8 +426,8 @@ export const cardLocationForShortLink = internalQuery({
     if (share.expiresAt !== undefined && share.expiresAt <= now) return null;
     if (share.recipientKind !== "anyone") return null;
     if (!share.titleInPreview) return null;
-    const cover = share.previewTitle?.trim() ? pageCoverLeaf(share) : null;
-    if (cover !== null) return { workspaceId: share.workspaceId, leaf: cover, page: share.entryNoteId };
+    const cover = share.previewTitle?.trim() ? await pageCoverLeaf(ctx.db, share) : null;
+    if (cover !== null) return { workspaceId: share.workspaceId, leaf: cover };
     if (share.cardImageLeaf === undefined) return null;
     if (share.previewTitle === undefined || share.previewTitle.trim() === "") return null;
     // The leaf is recomputed rather than trusted, for the reason `cardLocation`
@@ -470,7 +456,19 @@ export const cardBytesForShortLink = internalAction({
       internal.functions.shareCard.cardLocationForShortLink,
       { handle: args.handle, slug: args.slug },
     );
-    return card === null ? null : await cardBytes(ctx, card);
+    if (card === null) return null;
+    try {
+      const result = await ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId: card.workspaceId,
+        scope: "team",
+        operation: { kind: "readImage", leaf: card.leaf },
+      });
+      return result.kind === "image" ? result.bytes : null;
+    } catch {
+      // A deleted object, a revoked bucket key, a store that is down. The card
+      // is unavailable, which is the same answer as never having had one.
+      return null;
+    }
   },
 });
 

@@ -50,7 +50,6 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 
-import { entryPathNow } from "./lib/shares/objectEntry";
 import { internal } from "../_generated/api";
 import { action, internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
@@ -93,8 +92,6 @@ export const collectTarget = internalQuery({
       shareId: v.id("noteShares"),
       workspaceId: v.id("workspaces"),
       entryPath: v.string(),
-      mintedAt: v.number(),
-      objectEntry: v.optional(v.object({ noteId: v.string(), kind: v.literal("file") })),
       handle: v.string(),
       slug: v.union(v.string(), v.null()),
       cap: v.number(),
@@ -142,8 +139,6 @@ export const collectTarget = internalQuery({
       shareId: row._id,
       workspaceId: row.workspaceId,
       entryPath: row.entryPath,
-      mintedAt: row.createdAt,
-      ...(row.entryNoteId === undefined ? {} : { objectEntry: { noteId: row.entryNoteId, kind: "file" as const } }),
       handle: workspace.slug,
       slug: row.slug ?? null,
       cap: row.collectCap ?? DEFAULT_COLLECT_CAP,
@@ -249,10 +244,6 @@ export const submitThroughLink = action({
       throw refuse("CHALLENGE_REFUSED", challengeRefusal(outcome));
     }
 
-    // Where the form's note is now, which a rename changes, and asked before a slot is spent on an answer with nowhere to go.
-    const path = normalizePath((await entryPathNow(ctx, target)) ?? "");
-    if (path === null) throw linkNotCollecting();
-
     const room = await ctx.runMutation(internal.functions.collect.spendCollectSlot, {
       shareId: target.shareId,
     });
@@ -262,6 +253,9 @@ export const submitThroughLink = action({
         "This form has taken all the answers it was set up for.",
       );
     }
+
+    const path = normalizePath(target.entryPath);
+    if (path === null) throw linkNotCollecting();
 
     /*
       `scope: "team"` — what the link's readers already read at, and the only

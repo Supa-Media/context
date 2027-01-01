@@ -210,7 +210,6 @@ export async function createShareHandler(
       recipientHeldSince: heldSince,
       revokedAt: undefined,
       entryNoteId: undefined,
-      pageCover: undefined,
     });
   } else {
     shareId = await ctx.db.insert("noteShares", {
@@ -357,7 +356,6 @@ export async function mintTeamShare(
         createdAt: now,
         revokedAt: undefined,
         entryNoteId: undefined,
-        pageCover: undefined,
       });
     } else {
       shareId = await ctx.db.insert("noteShares", {
