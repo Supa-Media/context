@@ -40,6 +40,7 @@ async function arrived(ctx: ActionCtx, userId: Id<"users">, home: Home): Promise
   if (home.access === "object" || !gatewayReachable()) return home;
   const until = Date.now() + ARRIVE_WITHIN_MS;
   for (const wait of ARRIVING_MS) {
+    if (Date.now() + wait >= until) break;
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     try {
       // Does nothing when the other run has finished meanwhile.
