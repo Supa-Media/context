@@ -490,6 +490,8 @@ export interface ConsoleData {
   graph: MapGraph;
   stats: ConsoleStat[];
   clients: ConsoleClient[];
+  /** False while any workspace's grants are unknown. Omitted for complete, static lists. */
+  clientsKnown?: boolean;
   /** Attach while a shared workspace welcome needs to check the viewer's AI connections. */
   watchWelcomeConnections?: () => () => void;
   /**
