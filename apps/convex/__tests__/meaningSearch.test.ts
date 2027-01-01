@@ -137,14 +137,17 @@ describe("turning it off", () => {
     expect(after?.indexName).toBe(`context-meaning-${workspaceId}`);
   });
 
-  /** Sabotage: drop `if (row.enabled)` from `releaseMeaningIndex`. */
-  test("turned back on before the release ran, the index is kept", async () => {
+  /** Sabotage: drop `if (row.enabled)` from `forgetMeaningIndexHandler`. */
+  test("with the search on, the old index goes and the switch stays on", async () => {
     const t = setupTest();
     await configured(t);
     const { workspaceId } = await ready(t, "back-on");
     const requests = stubCloudflare(() => ok());
-    expect((await t.action(internal.functions.meaningProvision.releaseMeaningIndex, { workspaceId })).released).toBe(false);
-    expect(requests).toHaveLength(0);
-    expect((await row(t, workspaceId))?.enabled).toBe(true);
+    expect((await t.action(internal.functions.meaningProvision.releaseMeaningIndex, { workspaceId })).released).toBe(true);
+    expect(requests).toHaveLength(1);
+    const after = await row(t, workspaceId);
+    expect(after).toMatchObject({ enabled: true, status: "ready" });
+    expect(after?.indexName).toBeUndefined();
+    expect(await t.query(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId })).toBe(true);
   });
 });

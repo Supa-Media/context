@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { storageMoved } from "../../functions/storage";
 import { asUser, seedAppSecret, setupTest, type TestConvex } from "../fixtures.helpers";
-import { fastSearchOptedIn, oldDatabaseOf } from "../../functions/lib/fastSearch";
+import { oldDatabaseOf } from "../../functions/lib/fastSearch";
 import { bindingRow, context, seedRow } from "./fixtures.helpers";
 
 /**
@@ -149,15 +149,16 @@ describe("storage going away takes the projection with it", () => {
     expect(row?.databaseId).toBe("db-storage");
   });
 
-  test("...and it serves nothing from the moment the credential is gone", async () => {
+  /** Or "Delete the Messages backup" would pass over a database whose delete failed, and leave its texts there. */
+  test("...and it is still named while its delete is waited for", async () => {
     const t = setupTest();
     const { owner, workspaceId } = await bound(t, "disc-serve", "their-bucket");
     await asUser(t, owner).mutation(api.functions.storage.disconnectStorage, {
       workspaceId,
     });
     const row = await bindingRow(t, workspaceId);
-    expect(fastSearchOptedIn(row)).toBe(false);
-    expect(oldDatabaseOf(row)).toBeNull();
+    expect(row?.status).toBe("releasing");
+    expect(oldDatabaseOf(row)).toBe("db-storage");
   });
 
   test("rebinding onto a different bucket releases it too", async () => {
