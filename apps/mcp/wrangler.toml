@@ -141,7 +141,7 @@ CONTEXT_ORG_CORE = "on"
 CONTEXT_POSITION_ACTOR_LINKS = "on"
 # Links follow a note that moves, from each object's log of moves (SUPA-378, src/workspaceStore/moveLog.js): "on", else off.
 CONTEXT_MOVE_LOG = "on"
-# Automatic position numbers (SUPA-281, `src/organization/positionNumbering.js`): a position note saved without `pos:` gets the
+# Automatic position numbers (SUPA-281, `src/seats/positionNumbering.js`): a position note saved without `pos:` gets the
 # next free pos-N, under CONTEXT_ORG_CORE. "on" or a list of workspace names; clear it to roll back (seats keep their numbers).
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
@@ -686,7 +686,7 @@ CONTEXT_ORG_CORE = "on"
 CONTEXT_POSITION_ACTOR_LINKS = "on"
 # Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
 CONTEXT_MOVE_LOG = "on"
-# Automatic position numbers (SUPA-281, `src/organization/positionNumbering.js`), as in production.
+# Automatic position numbers (SUPA-281, `src/seats/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. As in production.
@@ -886,7 +886,7 @@ CONTEXT_ORG_CORE = "on"
 CONTEXT_POSITION_ACTOR_LINKS = "on"
 # Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
 CONTEXT_MOVE_LOG = "on"
-# Automatic position numbers (SUPA-281, `src/organization/positionNumbering.js`), as in production.
+# Automatic position numbers (SUPA-281, `src/seats/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
 # names, under CONTEXT_ORG_CORE. On in previews so it can be tried.
