@@ -38,10 +38,8 @@ export const status = query({
  * deleted for good. It has to be said, so a call that lost its workspace id deletes nothing.
  */
 export const releaseForStorage = internalMutation({
-  args: v.union(
-    v.object({ workspaceId: v.id("workspaces") }),
-    v.object({ every: v.union(v.literal("count"), v.literal("delete")) }),
-  ),
+  // One or the other, checked below: an exported function's args have to be one object (`registeredArgs.test.ts`).
+  args: { workspaceId: v.optional(v.id("workspaces")), every: v.optional(v.union(v.literal("count"), v.literal("delete"))) },
   returns: v.union(
     v.object({ releasing: v.boolean() }),
     v.object({
@@ -53,11 +51,13 @@ export const releaseForStorage = internalMutation({
     }),
   ),
   handler: async (ctx, args) => {
-    if ("every" in args) return await releaseEveryOldIndexHandler(ctx, { remove: args.every === "delete" });
+    const { workspaceId, every } = args;
+    if (every !== undefined && workspaceId === undefined) return await releaseEveryOldIndexHandler(ctx, { remove: every === "delete" });
+    if (workspaceId === undefined || every !== undefined) throw new Error("Name one workspace, or say every.");
     // Search by meaning's comes back by itself once storage is connected again, unless the owner had switched it off
     // (`MeaningOffReason`).
-    await disableMeaningHandler(ctx, { workspaceId: args.workspaceId, reason: "storage" });
-    return await releaseForStorageHandler(ctx, args);
+    await disableMeaningHandler(ctx, { workspaceId, reason: "storage" });
+    return await releaseForStorageHandler(ctx, { workspaceId });
   },
 });
 

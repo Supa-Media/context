@@ -106,8 +106,10 @@ describe("deleting every old search copy", () => {
     expect((await meaningRow(t, ids.copied))?.indexName).toBeUndefined();
   });
 
-  test("a call that names neither a workspace nor every one is refused", async () => {
-    const { t } = await world();
-    await expect(t.mutation(internal.functions.fastSearch.releaseForStorage, {} as never)).rejects.toThrow();
+  test("a call that names neither a workspace nor every one, or both, is refused and deletes nothing", async () => {
+    const { t, ids } = await world();
+    await expect(t.mutation(internal.functions.fastSearch.releaseForStorage, { workspaceId: ids.copied, every: "delete" })).rejects.toThrow();
+    await expect(t.mutation(internal.functions.fastSearch.releaseForStorage, {})).rejects.toThrow();
+    expect(await bindingRow(t, ids.copied)).toMatchObject({ status: "ready" });
   });
 });
