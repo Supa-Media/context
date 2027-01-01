@@ -12,7 +12,7 @@ export type MeetingActivityAction = "pause" | "resume" | "end";
 
 export interface MeetingActivityControl {
   meetingId: string;
-  action: "pause" | "end";
+  action: MeetingActivityAction;
   controlToken: string;
 }
 
