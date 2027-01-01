@@ -429,3 +429,4 @@ test/machineHost.test.mjs
 test/meetingsApp.test.mjs
 test/areasApp.test.mjs
 test/sessionFromConvex.test.mjs
+test/objectIdHooks.test.mjs

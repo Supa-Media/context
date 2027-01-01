@@ -1,17 +1,23 @@
 /**
- * Mail into a keyed workspace (`docs/decisions/storage-and-credentials/notes-by-id.md`).
+ * Mail into a workspace's own object (`docs/decisions/storage-and-credentials/notes-by-id.md`): the real object, over
+ * in-memory SQLite. A capture's note gets a new id, its text goes to that id's key, and the object makes its row.
+ * Convex's copy of the tree, stopped since 2026-12-26, is never asked.
  *
- * A keyed workspace's notes live at `notes/<noteId>.md`, so a capture is written
- * through the id layer (`apps/mcp/src/store/idLayout.js`, mode "keys"): the note
- * gets a new id, its bytes land at that id's key, and the control plane is asked
- * for its row under the capture's ticket. These tests drive that path with a
- * control plane that keeps rows the way the Convex routes do.
- *
- * Sabotage: drop `idLayout` from `storeFor` in `index.ts` and the first case
- * fails (the note lands at its path, which nothing reads).
+ * Sabotage: drop `idLayout` from `storeFor` in `index.ts` and the first case fails; take the job carry out of
+ * `objectIdHooks.js` `lookup` and the first and third fail.
  *
  * Every test runs offline, and every value here is obviously fake.
  */
+import { DatabaseSync } from "node:sqlite";
+import { workspaceClient } from "../../../apps/mcp/src/workspaceStore/api.js";
+import { serveWorkspaceStore } from "../../../apps/mcp/src/workspaceStore/serve.js";
+import { workspaceRows } from "../../../apps/mcp/src/workspaceStore/rows.js";
+import { workspaceMembers } from "../../../apps/mcp/src/workspaceStore/members.js";
+import { workspaceAccess } from "../../../apps/mcp/src/workspaceStore/accessRows.js";
+import { workspaceMarks } from "../../../apps/mcp/src/workspaceStore/marks.js";
+import { workspaceFacts } from "../../../apps/mcp/src/workspaceStore/facts.js";
+import { mirrorOutbox } from "../../../apps/mcp/src/workspaceStore/mirrorOutbox.js";
+import { texObjects } from "../../../apps/mcp/src/texStore/objects.js";
 import { describe, expect, it } from "vitest";
 import { handleEmail, type Env, type InboundMessage } from "./index";
 import { AUTHSERV, rawMessage, streamOf } from "./fixtures.test-helpers";
@@ -59,24 +65,66 @@ const RESOLUTION = {
   policy: { allowedSenders: ["alice@example.com"], allowedDomains: [], allowAnySender: false },
 };
 
-/** A keyed row, as the control plane holds it. */
-interface Row {
-  state: "keyed";
-  key: string;
-  etag: string;
-  noteId: string;
+/** One workspace's own object, the real one over in-memory SQLite, holding `folders` (path to the job it does). */
+async function workspaceObject(folders: Record<string, string | null> = { Capture: "inbox" }) {
+  const db = new DatabaseSync(":memory:");
+  const sql = {
+    exec(query: string, ...binds: unknown[]) {
+      const statement = db.prepare(query);
+      const rows = /^\s*SELECT/i.test(query) ? statement.all(...(binds as never[])) : (statement.run(...(binds as never[])), []);
+      return { toArray: () => rows };
+    },
+  };
+  const objects = texObjects(sql);
+  const ops: string[] = [];
+  let down: string | null = null;
+  const store = {
+    sql,
+    objects,
+    facts: workspaceFacts(sql, objects),
+    rows: workspaceRows(sql),
+    members: workspaceMembers(sql),
+    access: workspaceAccess(sql),
+    marks: workspaceMarks(sql),
+    mirror: mirrorOutbox(sql),
+    transact: (work: () => unknown) => work(),
+    mirrorSoon: () => {},
+    now: () => 1_791_450_000_000,
+  };
+  const env = {
+    WORKSPACE_STORE: {
+      idFromName: (name: string) => ({ name }),
+      get: () => ({
+        fetch: async (request: Request) => {
+          const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+          ops.push(op);
+          if (op === down) return new Response(null, { status: 500 });
+          return await serveWorkspaceStore(store as never, request);
+        },
+      }),
+    },
+  };
+  const client = workspaceClient(env as never, "ws-1")!;
+  const made = Object.entries(folders).map(([path, role], n) => ({ id: `row-${n}`, noteId: null, path, kind: "folder", role, storageKey: null, etag: null, size: null, collaborates: false, uploaded: 1, at: 1 }));
+  if (made.length > 0) await client.rows.put(made as never);
+  await client.apply({ rules: { member: RULES, guest: RULES } } as never);
+  await client.markBackfilled(1);
+  await client.setHome("object");
+  ops.length = 0;
+  return {
+    env,
+    ops,
+    fail: (op: string | null) => { down = op; },
+    notes: () => db.prepare("SELECT path, storage_key AS key FROM ws_rows WHERE gone = 0 AND kind = 'file' ORDER BY path").all() as { path: string; key: string }[],
+    text: async (key: string) => await (await client.bodies.get(key))?.text(),
+  };
 }
 
-/**
- * A control plane for one workspace, answering the id routes the way the Convex
- * handlers do: rows by path, a lookup that names them, adopt refused for a name
- * already held, and a record that is kept only for the row's own key.
- */
-function keyedPlane(options: { keyed: boolean }) {
-  const rows = new Map<string, Row>();
+const RULES = { etag: "m.1", accessVersion: 1, folders: [], notes: [] };
+
+function controlPlane(workspaceId: string | null = "ws-1") {
   const calls: string[] = [];
   return {
-    rows,
     calls,
     async resolveIngestion() {
       calls.push("resolve");
@@ -86,10 +134,11 @@ function keyedPlane(options: { keyed: boolean }) {
       calls.push("binding");
       return {
         binding: {
-          workspaceId: "ws-1",
+          ...(workspaceId === null ? {} : { workspaceId }),
           provider: "r2-binding",
           bindingName: "TEST_BUCKET",
-          capabilities: { conditionalWrite: true },
+          capabilities: { conditionalWrite: true, conditionalCreate: true },
+          notesHome: "object",
           status: "active",
         },
         noteCap: null,
@@ -98,36 +147,11 @@ function keyedPlane(options: { keyed: boolean }) {
         encryptionKey: null,
       };
     },
-    async record() {
-      calls.push("record");
-    },
-    async noteIdLookup(ticket: string, paths: string[]) {
-      calls.push(`lookup:${ticket}`);
-      const notes: Record<string, Row> = {};
-      for (const path of paths) {
-        const row = rows.get(path);
-        if (row) notes[path] = row;
-      }
-      return { keyed: options.keyed, notes };
-    },
-    async noteIdAdopt(ticket: string, note: { path: string; noteId: string; key: string; etag: string }) {
-      calls.push(`adopt:${ticket}`);
-      const held = rows.get(note.path);
-      if (held) return { adopted: false, taken: held };
-      rows.set(note.path, { state: "keyed", key: note.key, etag: note.etag, noteId: note.noteId });
-      return { adopted: true, taken: null };
-    },
-    async noteIdWrote(ticket: string, copy: { path: string; key: string; etag: string }) {
-      calls.push(`wrote:${ticket}`);
-      const row = rows.get(copy.path);
-      if (!row || row.key !== copy.key) return { recorded: false };
-      row.etag = copy.etag;
-      return { recorded: true };
+    async record(_ticket: string, outcome: string) {
+      calls.push(outcome);
     },
   };
 }
-
-type Plane = ReturnType<typeof keyedPlane>;
 
 function inbound(raw: Uint8Array, from: string) {
   const observed = { rejected: [] as string[] };
@@ -144,78 +168,64 @@ function inbound(raw: Uint8Array, from: string) {
   return { message, observed };
 }
 
-async function deliver(plane: Plane, bucket: ReturnType<typeof bucketStub>, raw = rawMessage(), from = "alice@example.com") {
+type World = Awaited<ReturnType<typeof workspaceObject>>;
+
+async function deliver(world: Pick<World, "env"> | null, { raw = rawMessage(), from = "alice@example.com", plane = controlPlane() } = {}) {
   const { message, observed } = inbound(raw, from);
-  await handleEmail(message, { ...ENV, TEST_BUCKET: bucket }, {
+  await handleEmail(message, { ...ENV, TEST_BUCKET: bucketStub(), ...(world?.env ?? {}) } as never, {
     controlPlane: plane as never,
     now: () => new Date("2026-10-15T09:00:00.000Z"),
     nonce: () => "0123456789abcdef",
   });
-  return observed;
+  return { ...observed, calls: plane.calls };
 }
 
-/** The keys of a bucket that hold note bodies at their id keys. */
-function idKeysIn(bucket: ReturnType<typeof bucketStub>): string[] {
-  return [...bucket.objects.keys()].filter((key) => key.startsWith("notes/"));
-}
-
-describe("mail into a keyed workspace", () => {
-  it("lands at a notes/<uuid>.md key, never at its path, and the control plane adopts that key", async () => {
-    const plane = keyedPlane({ keyed: true });
-    const bucket = bucketStub();
-    const observed = await deliver(plane, bucket);
-
-    expect(observed.rejected).toEqual([]);
-    const keys = idKeysIn(bucket);
-    expect(keys).toHaveLength(1);
-    expect(keys[0]).toMatch(NOTE_KEY);
-    expect([...bucket.objects.keys()].some((key) => key.startsWith("0-inbox/email/"))).toBe(false);
-
-    // The row names the same key, under the path the capture was filed at.
-    const [[path, row]] = [...plane.rows.entries()];
-    expect(path).toMatch(/^0-inbox\/email\/[0-9a-f]{24}\.md$/);
-    expect(row).toMatchObject({ state: "keyed", key: keys[0] });
-    expect(bucket.objects.get(keys[0])).toContain("alice@example.com");
+describe("mail into the workspace's own object", () => {
+  it("lands at its id key with its row, in the folder doing the Inbox's job now", async () => {
+    const world = await workspaceObject();
+    expect((await deliver(world)).rejected).toEqual([]);
+    const notes = world.notes();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.key).toMatch(NOTE_KEY);
+    expect(notes[0]!.path).toMatch(/^Capture\/email\/[0-9a-f]{24}\.md$/);
+    expect(await world.text(notes[0]!.key)).toContain("alice@example.com");
   });
 
-  it("makes every id call under the ticket it was minted with", async () => {
-    const plane = keyedPlane({ keyed: true });
-    await deliver(plane, bucketStub());
-    const idCalls = plane.calls.filter((call) => /^(lookup|adopt|wrote):/.test(call));
-    expect(idCalls.length).toBeGreaterThan(0);
-    expect(idCalls.every((call) => call.endsWith(":ticket-1"))).toBe(true);
+  it("makes the Inbox where no folder does its job", async () => {
+    const world = await workspaceObject({ projects: "projects" });
+    expect((await deliver(world)).rejected).toEqual([]);
+    expect(world.notes().map(({ path }) => path)).toEqual([expect.stringMatching(/^0-inbox\/email\//)]);
   });
 
   it("a duplicate delivery of the same message is accepted and adds no second note", async () => {
-    const plane = keyedPlane({ keyed: true });
-    const bucket = bucketStub();
-    await deliver(plane, bucket);
-    const adoptsBefore = plane.calls.filter((call) => call.startsWith("adopt:")).length;
-
-    const observed = await deliver(plane, bucket);
-    expect(observed.rejected).toEqual([]);
-    expect(idKeysIn(bucket)).toHaveLength(1);
-    expect(plane.calls.filter((call) => call.startsWith("adopt:")).length).toBe(adoptsBefore);
+    const world = await workspaceObject();
+    await deliver(world);
+    const again = await deliver(world);
+    expect(again.rejected).toEqual([]);
+    expect(again.calls).toContain("duplicate");
+    expect(world.notes()).toHaveLength(1);
   });
 
-  it("refuses a sender the owner does not admit before any id call or write", async () => {
-    const plane = keyedPlane({ keyed: true });
-    const bucket = bucketStub();
-    const observed = await deliver(plane, bucket, rawMessage({ from: "bob@example.com" }), "bob@example.com");
-
+  it("refuses a sender the owner does not admit before the object is asked anything", async () => {
+    const world = await workspaceObject();
+    const observed = await deliver(world, { raw: rawMessage({ from: "bob@example.com" }), from: "bob@example.com" });
     expect(observed.rejected).toHaveLength(1);
-    expect(plane.calls.some((call) => call.includes(":"))).toBe(false);
-    expect(bucket.objects.size).toBe(0);
+    expect(world.ops).toEqual([]);
   });
 
-  it("a workspace the control plane says is not keyed takes nothing: no path write, no row", async () => {
-    const plane = keyedPlane({ keyed: false });
-    const bucket = bucketStub();
-    const observed = await deliver(plane, bucket);
+  it("refuses, and keeps no row, when the object can't say what is there or can't make the row", async () => {
+    for (const op of ["ws.rows.indexKeys", "ws.facts.rows", "ws.write.adopt"]) {
+      const world = await workspaceObject();
+      world.fail(op);
+      expect((await deliver(world)).rejected, op).toHaveLength(1);
+      expect(world.notes(), op).toEqual([]);
+    }
+  });
 
-    expect(observed.rejected).toHaveLength(1);
-    expect([...bucket.objects.keys()].filter((key) => key.startsWith("0-inbox/"))).toEqual([]);
-    expect(idKeysIn(bucket)).toHaveLength(0);
-    expect(plane.rows.size).toBe(0);
+  it("refuses without a way to the object, or a workspace to ask", async () => {
+    expect((await deliver(null)).rejected).toHaveLength(1);
+    const world = await workspaceObject();
+    expect((await deliver(world, { plane: controlPlane(null) })).rejected).toHaveLength(1);
+    expect(world.notes()).toEqual([]);
   });
 });

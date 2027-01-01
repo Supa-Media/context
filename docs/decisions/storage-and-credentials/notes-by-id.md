@@ -17,6 +17,14 @@ note's row and a note's new version are the object's too, and Convex's rows
 are neither read nor written. A partial object reply, or an object with a
 change still coming, stops the operation. See `apps/convex/__tests__/noteIds/consoleLayer.test.ts`.
 
+Since 2027-01-01 the gateway's second ask and an incoming email do the same,
+through one set of hooks the three share (`apps/mcp/src/store/objectIdHooks.js`).
+What a reader's own view leaves open, such as a built-in folder's default name
+or a note they may not see, is asked of the object again, never of Convex,
+whose rows stopped on 2026-12-26. The email worker needs its `WORKSPACE_STORE`
+binding to file anything. Tests: `apps/mcp/test/objectIdHooks.test.mjs` and
+`infra/email-worker/src/keyedMail.test.ts`, which runs the real object.
+
 ## Names, folders and privacy live on tree rows; the bucket holds bodies by id
 
 *Decided by the owner, 2026-10-15* ("I want like a clean migration. I don't

@@ -127,7 +127,7 @@ describe("writes", () => {
   test("a note that is there is found in one call, and its save is recorded there", async () => {
     const { calls, lookup, wrote } = layer(holding(note.path), {});
     expect((await lookup([note.path])).notes[note.path]).toMatchObject({ key });
-    expect(await wrote({ path: note.path, key, etag: "v3", keyed: true, size: 4, at: 6 })).toBe(true);
+    expect(await wrote({ path: note.path, key, etag: "v3", keyed: true, size: 4, at: 6 })).toEqual({ recorded: true });
     expect(calls.map(({ op }) => op)).toEqual(["ws.rows.indexKeys", "ws.write.wrote"]);
     expect(calls[1]!.fields).toEqual({ path: note.path, key, etag: "v3", keyed: true, size: 4, at: 6 });
   });

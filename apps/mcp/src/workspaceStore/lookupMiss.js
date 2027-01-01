@@ -63,7 +63,7 @@ export function texFolderOf(rows) {
 /**
  * The Tex owner a new note at `path` is kept in (`person:<workspaceId>` or `chat:<key>`), placed by the object the way
  * the control plane places it (`apps/convex/functions/lib/noteIds/texHome.ts` `texHomesFor`), or `null` when the path
- * is no Tex home here or the object cannot tell (then the control plane is asked, as before):
+ * is no Tex home here or the object cannot tell (then the caller's second ask settles it, `store/objectIdHooks.js`):
  *  - in a personal workspace (`workspaceKind` from the gateway's session), a note beneath its Tex folder is its
  *    person's;
  *  - in the workspace that seals the chat homes (the pin), a note beneath a home `tex/groups/<words>/` is that

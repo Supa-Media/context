@@ -5,7 +5,7 @@
  * it, and each suite imports what it needs.
  */
 import { afterEach, beforeEach, vi } from "vitest";
-import { handleEmail, type Env, type InboundMessage } from "./index";
+import { handleEmail, type Env, type InboundMessage, type NoteQuestions } from "./index";
 import { REFUSAL } from "./refusal";
 import { AUTHSERV, streamOf } from "./fixtures.test-helpers";
 
@@ -167,9 +167,9 @@ export interface StubOptions {
 /** The shape the handler needs, plus the call log the assertions read. */
 export type StubbedControlPlane = NonNullable<
   NonNullable<Parameters<typeof handleEmail>[2]>["controlPlane"]
-> & { calls: string[]; rows: Map<string, KeyedRow> };
+> & { calls: string[]; rows: Map<string, KeyedRow>; notes: NoteQuestions };
 
-/** A keyed row, as the control plane holds it: the note's id key and the key's version. */
+/** A keyed row, as the workspace's object holds it: the note's id key and the key's version. */
 export interface KeyedRow {
   state: "keyed";
   key: string;
@@ -178,37 +178,43 @@ export interface KeyedRow {
 }
 
 /**
- * The control plane the handler talks to. Every workspace is keyed, so it
- * answers the id routes the way the Convex handlers do: rows by path, a lookup
- * that names them, adopt refused for a name already held, and a record kept
- * only for the row's own key. `rows` is the tree, by path.
+ * The workspace's object as a capture asks it: rows by path, adopt refused for a name already held, and a record kept
+ * only for the row's own key. `rows` is the tree. `keyedMail.test.ts` runs the real one.
  */
+export function objectNotes(rows: Map<string, KeyedRow>, seen: (op: string) => void = () => {}): NoteQuestions {
+  return {
+    async indexKeys({ paths }) {
+      seen("indexKeys");
+      return { served: true, rows: paths.map((path) => ({ path, found: false, ...(rows.has(path) ? { found: true, kind: "file", ...rows.get(path) } : {}) })) };
+    },
+    async jobs() {
+      return { served: true, jobs: {}, roots: [] };
+    },
+    async adopt(note) {
+      seen("adopt");
+      const path = String(note.path);
+      if (rows.has(path)) return { ok: false, code: "DEFER", reason: "taken" };
+      rows.set(path, { state: "keyed", key: String(note.key), etag: String(note.etag), noteId: String(note.noteId) });
+      return { ok: true, adopted: true };
+    },
+    async wrote({ path, key, etag }) {
+      seen("wrote");
+      const row = rows.get(String(path));
+      if (!row || row.key !== key) return { ok: false, code: "NOT_FOUND" };
+      row.etag = String(etag);
+      return { ok: true };
+    },
+  };
+}
+
+/** The control plane the handler talks to, and the object beside it (`notes`, over `rows`). */
 export function controlPlaneStub(options: StubOptions = {}): StubbedControlPlane {
   const calls: string[] = [];
   const rows = new Map<string, KeyedRow>();
   return {
     calls,
     rows,
-    async noteIdLookup(_ticket: string, paths: string[]) {
-      const notes: Record<string, KeyedRow> = {};
-      for (const path of paths) {
-        const row = rows.get(path);
-        if (row) notes[path] = row;
-      }
-      return { keyed: true, notes };
-    },
-    async noteIdAdopt(_ticket: string, note: { path: string; noteId: string; key: string; etag: string }) {
-      const held = rows.get(note.path);
-      if (held) return { adopted: false, taken: held };
-      rows.set(note.path, { state: "keyed", key: note.key, etag: note.etag, noteId: note.noteId });
-      return { adopted: true, taken: null };
-    },
-    async noteIdWrote(_ticket: string, copy: { path: string; key: string; etag: string }) {
-      const row = rows.get(copy.path);
-      if (!row || row.key !== copy.key) return { recorded: false };
-      row.etag = copy.etag;
-      return { recorded: true };
-    },
+    notes: objectNotes(rows),
     async resolveIngestion() {
       calls.push("resolve");
       if (options.resolveThrows) throw new Error("control plane down");
@@ -262,6 +268,7 @@ export async function run(
   try {
     await handleEmail(message, fullEnv, {
       controlPlane,
+      notes: () => controlPlane.notes,
       now: () => new Date("2026-08-26T09:00:00.000Z"),
       nonce: () => "0123456789abcdef",
     });

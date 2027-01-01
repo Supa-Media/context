@@ -1,17 +1,16 @@
 /**
  * The id layer's row questions, answered by the workspace's object where its notes live there
- * (`workspaceStore/api.js` `rows.lookup` / `rows.resolve`), and by the control plane for everything the object
- * cannot answer alone.
+ * (`workspaceStore/api.js` `rows.lookup` / `rows.resolve`). The control plane answers only where they don't live there.
  *
  * The object judges each path with the same `canSee` and the reader's own scope and row tokens, and answers only
- * what the reader may see. The control plane's answer is wider (a built-in folder's default name, a move in flight,
- * a Tex home for a new note, a gone row, a note the reader may not see), so every path the object does not find is
- * asked there, in one call, as before. A note the reader sees is the common case and costs one call to the object.
+ * what the reader may see. A path that leaves open (a built-in folder's default name, a Tex home for a new note, a note
+ * the reader may not see) is asked of the object again, whoever may see it (`objectSecondAsk`, `objectIdHooks.js`). A
+ * note the reader sees is the common case and costs one call.
  *
  * Every reader goes to the object, judged by its own audience's rules there (`workspaceStore/serve.js` `judgeFor`): a
  * member by the member rules, a guest (`READS_AS_GUEST` in the session's names) by the guest rules, and a Tex guest
  * chat (`READS_AS_CHAT`) by the guest rules as its own names render them (`workspaceStore/chatRules.js`), the same
- * rendering the control plane gives it. A chat whose names are not known is asked of the control plane.
+ * rendering the control plane gives it.
  * A failure of the object, or an object still behind after its wait, is `WorkspaceBusy`: the caller is told to try again
  * in a moment, and the control plane is never asked instead (decided by the owner, 2026-11-06: "we shouldn't be falling
  * back to convex for anything note related"). Asking it sent a busy object's readers to Convex, which read its tree from
@@ -28,6 +27,7 @@
 import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
 import { narrowNote } from "../controlPlane/noteIds.js";
 import { isPlumbing, READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
+import { objectIdHooks } from "./objectIdHooks.js";
 import { HOMES } from "../workspaceStore/api.js";
 import { OBJECT_FACT_ASKS } from "../workspaceStore/facts.js";
 import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
@@ -73,7 +73,7 @@ function entryOf(row) {
 /**
  * Whether a Tex home the object placed a new note in (`workspaceStore/lookupMiss.js` `texHomeOwner`) is one this
  * session's write may be kept in: its own person's (`person:<this workspace>`), or a group chat's (`chat:<key>`) for a
- * member; for a chat's own session, only its own chat. A guest is placed in none, and the control plane is asked.
+ * member; for a chat's own session, only its own chat. A guest is placed in none, and the object is asked again (`objectSecondAsk`).
  */
 function texHomeTaken(texHome, { audience, chatHome, workspaceId }) {
   if (typeof texHome !== "string") return false;
@@ -244,6 +244,49 @@ export function objectFirstNames(options) {
     if (settledBehind(answer)) throw new WorkspaceBusy("names behind");
     if (answer?.served !== true || !Array.isArray(answer.files) || !Array.isArray(answer.folders)) return null;
     return { served: true, files: answer.files, folders: answer.folders };
+  };
+}
+
+/**
+ * The hooks behind `objectFirstHooks` where the notes live in the object: a path this reader's own view doesn't settle
+ * is asked of the object again, whoever may see it (`objectIdHooks.js`), as a write must find the note; the store's
+ * rules judge it. Saves are recorded for the sessions the control plane took one from: `records` (`objectReader`), or a
+ * grant that writes. `null` where the notes don't live there.
+ *
+ * @param {Parameters<typeof objectReader>[0]} options
+ */
+export function objectSecondAsk(options) {
+  const { client, home, recordsWrites = false, workspaceKind = null, workspaceId, log = () => {} } = options;
+  if (!client || home !== HOMES.OBJECT) return null;
+  const reader = objectReader({ ...options, log: () => {} });
+  const hooks = objectIdHooks(
+    {
+      indexKeys: (fields) => client.rows.indexKeys(fields),
+      lookup: (fields) => client.rows.lookup(fields),
+      jobs: () => client.factRows({ ask: "jobs" }),
+      wrote: (record) => client.write.wrote(record),
+      adopt: (note) => client.write.adopt(note),
+    },
+    {
+      busy: (why) => new WorkspaceBusy(why),
+      kind: async () => (workspaceKind === "personal" || workspaceKind === "shared" ? workspaceKind : null),
+      refused: (reason) => log("workspace_object_adopt_refused", { workspaceId, reason }),
+    },
+  );
+  const may = (write) => async (record) => {
+    if (reader?.records !== true && recordsWrites !== true) throw new Error("this session may not record a save");
+    return await write(record);
+  };
+  return {
+    lookup: hooks.lookup,
+    wrote: may(hooks.wrote),
+    adopt: may(hooks.adopt),
+    removed: hooks.removed,
+    // Left to here: a path that is no note's name, and an id two live rows hold. Neither names a note.
+    resolve: async (noteIds) => {
+      if (reader === null) throw new WorkspaceBusy("reader not judged");
+      return { paths: Object.fromEntries(noteIds.map((noteId) => [noteId, null])) };
+    },
   };
 }
 
