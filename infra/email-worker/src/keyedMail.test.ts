@@ -18,7 +18,7 @@ import { workspaceMarks } from "../../../apps/mcp/src/workspaceStore/marks.js";
 import { workspaceFacts } from "../../../apps/mcp/src/workspaceStore/facts.js";
 import { mirrorOutbox } from "../../../apps/mcp/src/workspaceStore/mirrorOutbox.js";
 import { texObjects } from "../../../apps/mcp/src/texStore/objects.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handleEmail, type Env, type InboundMessage } from "./index";
 import { AUTHSERV, rawMessage, streamOf } from "./fixtures.test-helpers";
 
@@ -114,6 +114,8 @@ async function workspaceObject(folders: Record<string, string | null> = { Captur
   return {
     env,
     ops,
+    /** A change still on its way at every ask, each of which waits 2 s for it (`marks.js` `waitForMarks`). */
+    openMark: () => { store.marks.behind = () => true; },
     fail: (op: string | null) => { down = op; },
     notes: () => db.prepare("SELECT path, storage_key AS key FROM ws_rows WHERE gone = 0 AND kind = 'file' ORDER BY path").all() as { path: string; key: string }[],
     text: async (key: string) => await (await client.bodies.get(key))?.text(),
@@ -220,6 +222,18 @@ describe("mail into the workspace's own object", () => {
       expect((await deliver(world)).rejected, op).toHaveLength(1);
       expect(world.notes(), op).toEqual([]);
     }
+  });
+
+  it("files mail while a change to who may see the workspace is still on its way", async () => {
+    const world = await workspaceObject();
+    world.openMark();
+    vi.stubGlobal("setTimeout", (run: () => void) => setImmediate(run));
+    try {
+      expect((await deliver(world)).rejected).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(world.notes()).toHaveLength(1);
   });
 
   it("refuses without a way to the object, or a workspace to ask", async () => {

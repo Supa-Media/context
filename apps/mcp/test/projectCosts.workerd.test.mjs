@@ -75,7 +75,8 @@ const STEPS = {
   // The first call after the switch also tells the object, which keeps it, keeps when that was and the last
   // number given out by then (three rows, `projectsOff.js`), and asks its alarm again. Once only.
   // It also looks at each lifecycle the row index holds, so one edited while Projects is off is read as new after.
-  "off: open a project": { read: 330, written: 12, says: /turned off/ },
+  // And the workspace's log (`activity.md`) is a note here too, so the saves before it left a few more rows to count.
+  "off: open a project": { read: 345, written: 12, says: /turned off/ },
   // Turned off, an edit still keeps the project's ID and its lifecycle's history.
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },

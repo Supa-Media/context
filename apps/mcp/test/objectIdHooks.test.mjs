@@ -7,6 +7,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { objectIdHooks, UNCONFIRMED } from "../src/store/objectIdHooks.js";
+import { SLUG, send, skip, stored, withBucket, world } from "./noteWriteWorld.mjs";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { objectFirstHooks, objectSecondAsk, WorkspaceBusy } from "../src/store/objectLookup.js";
 
 const ID = "0199a000-0000-7000-8000-00000000000c";
@@ -125,3 +127,45 @@ test("notes not at home in the object have no second ask there", () => {
   assert.equal(objectSecondAsk({ client: {}, home: "bucket", scope: "team", names: [] }), null);
   assert.equal(objectSecondAsk({ client: null, home: "object", scope: "team", names: [] }), null);
 });
+
+test("the gateway: a member whose grant may not write records nothing through the second ask", async () => {
+  const ob = object(["plans/a.md"], { wrote: () => ({ ok: false }), adopt: () => ({ ok: false, code: "DEFER", reason: "taken" }) });
+  const hooks = gateway(ob, {});
+  await assert.rejects(hooks.adopt(note), /may not record/);
+  assert.equal(ob.asked("adopt").length, 0);
+});
+
+test("the gateway: a second ask the object doesn't answer is a busy workspace", async () => {
+  for (const op of ["indexKeys", "jobs"]) {
+    const ob = object([], { lookup: ({ paths }) => ({ rows: paths.map((path) => ({ path, found: false })) }), [op]: () => { throw new Error("cut off"); } });
+    await assert.rejects(gateway(ob, { recordsWrites: true }).lookup(["inbox/new.md"]), WorkspaceBusy, op);
+  }
+});
+
+test("the gateway: a group chat's new note names its own home both times it is asked", async () => {
+  const chatHome = { folder: "tex/groups/a-b-c", chat: "a".repeat(64) };
+  const ob = object([], { lookup: ({ paths }) => ({ rows: paths.map((path) => ({ path, found: false })) }) });
+  const hooks = gateway(ob, { names: ["@#reads-as-chat"], chatNames: [], chatHome, recordsWrites: true });
+  await hooks.adopt({ ...note, path: "tex/groups/a-b-c/n.md", tier: undefined });
+  assert.deepEqual(ob.asked("adopt")[0].chatHome, chatHome);
+  await hooks.lookup(["tex/groups/a-b-c/n.md"]).catch(() => null);
+  assert.deepEqual(ob.asked("lookup").at(-1).chatHome, chatHome);
+});
+
+// The control plane here answers only what was moved (`forwarding`), so this fails if a session's store asks it where a note is
+// (`sessionStore.js` giving `objectFirstHooks` the control plane's hooks).
+test("an AI client's note under a built-in folder's old name lands in the folder doing that job, Convex unasked", { skip }, withBucket(async () => {
+  const w = await world({ scopes: ["context:read", "context:write", "context:private"], rows: [{ id: "d-capture", path: "Capture", kind: "folder", role: "inbox", at: 1 }] });
+  w.object.store.facts = workspaceFacts(w.object.store.sql, w.object.store.objects);
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    return url.pathname === "/gateway/tree/facts" ? Response.json({ served: true, forwarding: [] }) : await inner(input, init);
+  };
+  const response = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write_note", arguments: { path: "inbox/idea.md", content: "# Idea\n" } } }, w.aiToken);
+  const text = JSON.stringify(await response.json());
+  assert.match(text, /written: /, text);
+  const row = w.object.store.rows.byPath("Capture/idea.md");
+  assert.equal(row?.kind, "file", text);
+  assert.match(await stored(w, row.storageKey), /# Idea/);
+}));

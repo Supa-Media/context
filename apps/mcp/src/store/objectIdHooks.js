@@ -42,19 +42,22 @@ export const UNCONFIRMED = "adoption not confirmed";
  *   placesTexNotes?: boolean,
  *   defaults?: Record<string, unknown>,
  *   landing?: boolean,
+ *   acceptsBehind?: boolean,
  *   refused?: (reason: string|null) => void,
  * }} [options]
  *   `kind`: the workspace's, which decides whether a new note has a Tex home.
  *   `keepsChatHomes`: whether this is the workspace that keeps group chats' homes, asked only when the object could not
  *   place a note there and doesn't say (`sealsChats`). `placesTexNotes: false`: a writer whose new notes are never kept in Tex's store (mail).
  *   `defaults`: what every adoption says besides the note, its tier included; the note's own tier wins.
+ *   `acceptsBehind`: a writer who is nobody's view (mail): an access change still on its way moves no note, so it doesn't
+ *   hold the save. Everybody else is refused until it has landed.
  *   `landing`: notes brought from another workspace, which never save over what is here.
  */
-export function objectIdHooks(object, { busy = (why) => new Error(why), kind = async () => null, keepsChatHomes = async () => true, placesTexNotes = true, defaults = { tier: "team" }, landing = false, refused = () => {} } = {}) {
+export function objectIdHooks(object, { busy = (why) => new Error(why), kind = async () => null, keepsChatHomes = async () => true, placesTexNotes = true, defaults = { tier: "team" }, landing = false, acceptsBehind = false, refused = () => {} } = {}) {
   /** The object's answer as one row for each path asked, or a refusal. */
   const rowsFor = (paths, answer) => {
     const rows = answer?.rows;
-    if (answer?.behind === true || answer?.served === false || !Array.isArray(rows) || rows.length !== paths.length) throw busy("rows not served");
+    if ((answer?.behind === true && !acceptsBehind) || answer?.served === false || !Array.isArray(rows) || rows.length !== paths.length) throw busy("rows not served");
     paths.forEach((path, at) => {
       if (rows[at]?.path !== path || typeof rows[at].found !== "boolean") throw busy("rows malformed");
     });

@@ -294,8 +294,8 @@ function storeFor(
     // to reach it (`WORKSPACE_STORE`) the message is refused.
     const asked = typeof binding.workspaceId === "string" && binding.workspaceId !== "" ? questions(env, binding.workspaceId) : null;
     if (asked === null) return null;
-    // A capture is never kept in Tex's store, a group chat's mail included.
-    const idLayout = objectIdHooks(asked, { placesTexNotes: false });
+    // A capture is never kept in Tex's store, a group chat's mail included, and an access change in flight never bounces it.
+    const idLayout = objectIdHooks(asked, { placesTexNotes: false, acceptsBehind: true });
     return storeForBinding(binding, env, {
       noteCap,
       noteCount,

@@ -549,6 +549,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^5.20260719.1
         version: 5.20260826.1
+      '@context/mcp':
+        specifier: workspace:*
+        version: link:../../apps/mcp
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.1

@@ -250,8 +250,8 @@ export function objectFirstNames(options) {
 /**
  * The hooks behind `objectFirstHooks` where the notes live in the object: a path this reader's own view doesn't settle
  * is asked of the object again, whoever may see it (`objectIdHooks.js`), as a write must find the note; the store's
- * rules judge it. Saves are recorded for the sessions the control plane took one from: `records` (`objectReader`), or a
- * grant that writes. `null` where the notes don't live there.
+ * rules judge it. Saves are recorded for the sessions the control plane took one from: a grant that may write, with a
+ * role its record takes (`recordsWrites`). `null` where the notes don't live there.
  *
  * @param {Parameters<typeof objectReader>[0]} options
  */
@@ -259,13 +259,24 @@ export function objectSecondAsk(options) {
   const { client, home, recordsWrites = false, workspaceKind = null, workspaceId, log = () => {} } = options;
   if (!client || home !== HOMES.OBJECT) return null;
   const reader = objectReader({ ...options, log: () => {} });
+  const place = reader?.place ?? {};
+  // A question the object did not answer is a busy workspace to the caller, as the first ask's is.
+  const asked = (ask, question) => async (fields) => {
+    try {
+      return await question(fields);
+    } catch (error) {
+      log("workspace_object_second_ask_failed", { workspaceId, ask, error: String(error?.message ?? error) });
+      throw new WorkspaceBusy(`${ask} failed`);
+    }
+  };
   const hooks = objectIdHooks(
     {
-      indexKeys: (fields) => client.rows.indexKeys(fields),
-      lookup: (fields) => client.rows.lookup(fields),
-      jobs: () => client.factRows({ ask: "jobs" }),
-      wrote: (record) => client.write.wrote(record),
-      adopt: (note) => client.write.adopt(note),
+      indexKeys: asked("rows", (fields) => client.rows.indexKeys(fields)),
+      // `place`: a group chat's own home, which the object may not have been told of yet.
+      lookup: asked("lookup", (fields) => client.rows.lookup({ ...place, ...fields })),
+      jobs: asked("jobs", () => client.factRows({ ask: "jobs" })),
+      wrote: asked("wrote", (record) => client.write.wrote(record)),
+      adopt: (note) => client.write.adopt({ ...place, ...note }),
     },
     {
       busy: (why) => new WorkspaceBusy(why),
@@ -274,7 +285,7 @@ export function objectSecondAsk(options) {
     },
   );
   const may = (write) => async (record) => {
-    if (reader?.records !== true && recordsWrites !== true) throw new Error("this session may not record a save");
+    if (recordsWrites !== true) throw new Error("this session may not record a save");
     return await write(record);
   };
   return {
