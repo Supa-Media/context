@@ -13,5 +13,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T20:07:44.556Z"
+  },
+  "work-from-phone": {
+    "state": "open",
+    "tries": 1,
+    "failed": "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areaMetricPicker.test.ts __tests__/apps/areas/areasInstant.test.ts __tests__/apps/projects/instantPagesDetailsHold.test.ts __tests__/apps/projects/leadChart.test.ts __tests__/apps/projects/lifecycleRowFanout.test.ts __tests__/apps/projects/projectFocus.test.ts __tests__/apps/projects/projectIndexLifecycle.test.ts __tests__/apps/projects/projectsLoadingPerformance.test.ts __tests__/botDirectoryRetry.test.ts __tests__/botHelperFolder.test.ts __tests__/deviceNamespaces.test.ts __tests__/folderListsNoGrant.test.ts __tests__/folderReadCancelled.test.ts __tests__/folderReadPermissions.test.ts __tests__/folderReadQueue.test.ts __tests__/gatewayFolderNotes.test.ts __tests__/lastAccountUnread.test.ts __tests__/noteChrome/folderTags.test.ts __tests__/projectsInstant.test.ts __tests__/smoothNavigation.test.ts __tests__/useFolderListsEdit.test.ts",
+    "at": "2027-01-01T20:12:52.531Z"
   }
 }
