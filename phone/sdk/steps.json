@@ -1,0 +1,101 @@
+{
+  "thread": "sdk",
+  "goal": "A folder page that is already on the phone is drawn from the phone, and the server's answer follows.",
+  "owns": [
+    "packages/sdk/noteOrder.js",
+    "packages/sdk/noteOrder.d.ts",
+    "packages/sdk/localQuery.js",
+    "packages/sdk/localQuery.d.ts",
+    "packages/sdk/deviceFirst.js",
+    "packages/sdk/deviceFirst.d.ts",
+    "packages/sdk/README.md",
+    "apps/mcp/src/workspaceStore/noteQuery.js",
+    "apps/mcp/test/unit.list",
+    "apps/mobile/features/offline/deviceQuery.ts",
+    "apps/mobile/features/offline/useFolderLists.ts",
+    "apps/mobile/features/console/files/folderPage/pageCache.ts"
+  ],
+  "later": [
+    "Other lists built on the SDK reading the phone first (after the overnight branches are in main).",
+    "The approvals list, which waits up to 4 seconds for each of two other servers.",
+    "Fewer requests when the app opens: about 190 in one minute today, under 30 is the goal."
+  ],
+  "steps": [
+    {
+      "id": "one-order",
+      "title": "One place decides what matches and what comes first",
+      "needs": [],
+      "read": [
+        "apps/mcp/src/workspaceStore/noteQuery.js",
+        "packages/sdk/queryNotes.js",
+        "packages/sdk/queryNotes.d.ts"
+      ],
+      "do": "Move the small pure functions of noteQuery.js that decide whether a value matches, how values sort and how totals add up into packages/sdk/noteOrder.js: numeric, matches (valueMatches), rank (sortRank), compare (compareSorted), own (ownValue) and reduction. Move them, don't rewrite them. noteQuery.js imports them, as it already imports checkedQuery. Nothing else changes there.",
+      "prove": [
+        "grep -q noteOrder apps/mcp/src/workspaceStore/noteQuery.js",
+        "node --test apps/mcp/test/noteQuery.test.mjs",
+        "node scripts/sdk-guard.mjs > /dev/null"
+      ],
+      "breaks": "Any difference in the server's answers. The move must leave every existing test as it is."
+    },
+    {
+      "id": "local-answer",
+      "title": "The SDK answers a folder's question from rows it already has",
+      "needs": [
+        "one-order"
+      ],
+      "read": [
+        "packages/sdk/noteOrder.js",
+        "packages/sdk/queryNotes.js",
+        "packages/sdk/readNoteRows.js",
+        "apps/mcp/src/workspaceStore/noteQuery.js",
+        "apps/mcp/test/localQueryParity.test.mjs"
+      ],
+      "do": "Write packages/sdk/localQuery.js and its types: `answerLocally(rows, input)` takes the rows a device holds ({noteId, path, properties}) and the same question `queryNotes` takes, and gives the page the server would give: same rows, same order, same totals, same paging. It answers null whenever it can't be sure: `offer`, `linksTo` or `diagnose` in the question, more than 2,000 rows, a row without an ID or with one seen twice, a meeting, a total that isn't a finite number, or a cursor it didn't make for these same rows. Its own cursor starts with a mark the server's never has. Add the lines `test/localQueryParity.test.mjs` and `test/deviceFirst.test.mjs` at the end of apps/mcp/test/unit.list. Name it in one short paragraph of packages/sdk/README.md.",
+      "prove": [
+        "node --test apps/mcp/test/localQueryParity.test.mjs apps/mcp/test/noteQuery.test.mjs",
+        "node scripts/sdk-guard.mjs > /dev/null"
+      ],
+      "breaks": "A guess. null is always a right answer, a wrong row never is."
+    },
+    {
+      "id": "device-first",
+      "title": "The phone's answer first, the server's always last",
+      "needs": [
+        "local-answer"
+      ],
+      "read": [
+        "apps/mcp/test/deviceFirst.test.mjs",
+        "apps/mobile/features/offline/deviceFirst.ts"
+      ],
+      "do": "Write packages/sdk/deviceFirst.js and its types: `deviceFirst({device, server, show, drop, refused, signal})`. Ask both at once. Show the device's answer only while the server hasn't answered and the page is still open. The promise is the server's: its answer, or its error. When the error is a refusal (`refused(error)`), call `drop`. Any other error leaves what was shown. It imports nothing and keeps nothing. Name it in packages/sdk/README.md.",
+      "prove": [
+        "node --test apps/mcp/test/deviceFirst.test.mjs",
+        "node scripts/sdk-guard.mjs > /dev/null"
+      ],
+      "breaks": "A late answer from the device drawn over the server's, or drawn again after a refusal."
+    },
+    {
+      "id": "work-from-phone",
+      "title": "Work opens from the phone",
+      "needs": [
+        "device-first"
+      ],
+      "read": [
+        "apps/mobile/features/console/files/folderPage/pageCache.ts",
+        "apps/mobile/features/offline/useFolderLists.ts",
+        "apps/mobile/features/offline/mirrorLists.ts",
+        "apps/mobile/features/offline/deviceFirst.ts",
+        "apps/mobile/features/offline/savedCopies.ts",
+        "apps/mobile/__tests__/phone/workFromDevice.test.ts"
+      ],
+      "do": "Write features/offline/deviceQuery.ts: `deviceReads({workspaceId, scope, openMirror})` gives `queryNotes(input)` and `loadFront(folders)` from the phone's copy, through mirroredListNotes (depth 1) and answerLocally; null when the copy is missing or may be missing a note of that folder. useFolderLists.ts gives it to the source as `onDevice`, for editors and readers alike, only where `deviceFirst()` is true. In pageCache.ts, `readFolder` wraps its two reads in the SDK's deviceFirst: with `onDevice` and nothing kept for that folder, the phone's rows are remembered as the page while the server is asked; with something kept, only the server is asked, because what it said last is newer. Type `onDevice` inside pageCache.ts and don't edit listBlock/model.ts: another branch is changing it. Everything that already happens on a refusal, a sign-out or a changed role stays as it is and must take the phone's rows away too.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/workFromDevice.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/apps/areas/areaMetricPicker.test.ts __tests__/apps/areas/areasInstant.test.ts __tests__/apps/projects/instantPagesDetailsHold.test.ts __tests__/apps/projects/leadChart.test.ts __tests__/apps/projects/lifecycleRowFanout.test.ts __tests__/apps/projects/projectFocus.test.ts __tests__/apps/projects/projectIndexLifecycle.test.ts __tests__/apps/projects/projectsLoadingPerformance.test.ts __tests__/botDirectoryRetry.test.ts __tests__/botHelperFolder.test.ts __tests__/deviceNamespaces.test.ts __tests__/folderListsNoGrant.test.ts __tests__/folderReadCancelled.test.ts __tests__/folderReadPermissions.test.ts __tests__/folderReadQueue.test.ts __tests__/gatewayFolderNotes.test.ts __tests__/lastAccountUnread.test.ts __tests__/noteChrome/folderTags.test.ts __tests__/projectsInstant.test.ts __tests__/smoothNavigation.test.ts __tests__/useFolderListsEdit.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Rows drawn for somebody who may no longer see them, or after signing out. An incomplete copy drawn as if it were the whole folder."
+    }
+  ]
+}

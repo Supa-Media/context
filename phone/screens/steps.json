@@ -1,0 +1,58 @@
+{
+  "thread": "screens",
+  "goal": "A screen never flashes white and never says something is empty before it knows.",
+  "owns": [
+    "apps/mobile/features/console/files/LiveEditor.tsx",
+    "apps/mobile/features/console/files/webview/host.ts",
+    "apps/mobile/features/console/files/webview/host/document.ts",
+    "apps/mobile/features/console/liveConsole/grantsKnown.ts",
+    "apps/mobile/features/console/types.ts",
+    "apps/mobile/features/console/settings/previews.ts",
+    "apps/mobile/features/console/useLiveConsoleData.ts"
+  ],
+  "later": [
+    "Mail keeping its list on the phone (after the overnight Screens branch is in main).",
+    "The Tex panel never showing another note's chat, or an error, while it is loading.",
+    "Fewer requests before the first screen is drawn."
+  ],
+  "steps": [
+    {
+      "id": "dark-from-start",
+      "title": "A note opens in its own colours",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/console/files/LiveEditor.tsx",
+        "apps/mobile/features/console/files/webview/host.ts",
+        "apps/mobile/features/console/files/webview/host/document.ts",
+        "apps/mobile/__tests__/phone/editorFirstFrame.test.ts"
+      ],
+      "do": "In dark mode an opened note is white until its editor has started. Write `firstFrameScript(vars)` in webview/host/document.ts, and export it from webview/host.ts: a small script that sets the `--lp-` names from `themeVars` on the page's root element and its background to `var(--lp-bg)`. It names no colour itself, so a later change of theme is followed. Escape what it holds so that no value can end the script. LiveEditor.tsx makes it once, when the note opens, and hands it to the WebView as injectedJavaScriptBeforeContentLoaded, for the main frame only.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/editorFirstFrame.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/accessibleNames.test.ts __tests__/commentSheet.test.ts __tests__/folderAbout.test.ts __tests__/highlightControls.test.ts __tests__/linkHold.test.ts __tests__/liveMapWebview.test.ts __tests__/livePreview/highlight.test.ts __tests__/livePreview/tags.test.ts __tests__/nativePluginSuggest.test.ts __tests__/noteAccessory.test.ts __tests__/noteEditorDismiss.test.ts __tests__/noteEditorEncryption.test.ts __tests__/noteEditorReadOnly.test.ts __tests__/noteProperties.test.ts __tests__/notePropertiesEdit.test.ts __tests__/notePropertyChips.test.ts __tests__/noteUxWebOnly.test.ts __tests__/oneMicrophone.test.ts __tests__/sidePeek.test.ts __tests__/starterHints.test.ts __tests__/starterLine.test.ts __tests__/tagClicks.test.ts __tests__/taskPanel.test.ts __tests__/trashedNoteEditor.test.ts __tests__/typeScale.test.ts __tests__/voiceButton.test.ts __tests__/webLinks.test.ts __tests__/webviewHost.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A script that changes while somebody types loads the page again and loses the cursor."
+    },
+    {
+      "id": "none-yet",
+      "title": "\"None yet\" only when it is true",
+      "needs": [
+        "dark-from-start"
+      ],
+      "read": [
+        "apps/mobile/features/console/useLiveConsoleData.ts",
+        "apps/mobile/features/console/settings/previews.ts",
+        "apps/mobile/features/console/types.ts",
+        "apps/mobile/__tests__/phone/noneYet.test.ts"
+      ],
+      "do": "Settings says \"None yet\" beside Connected apps, then a number, then \"None yet\" again, because it counts while some workspaces haven't answered. Write liveConsole/grantsKnown.ts: `grantsKnown(workspaceIds, lists, results)` is true only when every workspace has answered, by its list or its query; still asking and failed are both not known. Add the optional `clientsKnown` to ConsoleData, fill it in useLiveConsoleData.ts, and have the Connected apps row in settings/previews.ts say nothing while it is false. Absent means known, so other callers stay as they are. useLiveConsoleData.ts is close to 1,000 lines: keep the logic in the new file.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/noneYet.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/appsPanel.test.ts __tests__/bottomRowWidth.test.ts __tests__/clientOwnership.test.ts __tests__/consoleDepartedContexts.test.ts __tests__/consoleIdentityChrome.test.ts __tests__/consoleLayoutCleanUrls.test.ts __tests__/consoleQueryFailure.test.ts __tests__/contextHygiene.test.ts __tests__/desktopSyncAnswers.test.ts __tests__/emptyConsoleStats.test.ts __tests__/lastPlaceConsole.test.ts __tests__/liveConsoleFacts.test.ts __tests__/offlineColdLaunch.test.ts __tests__/offlineScope.test.ts __tests__/openedWorkspace.test.ts __tests__/ownContextPrompt.test.ts __tests__/settingsPreviews.test.ts __tests__/signOutHygiene.test.ts __tests__/viewerIdentityLive.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "New words or a new spinner. While it isn't known, the row shows nothing beside it, as it does today while loading."
+    }
+  ]
+}

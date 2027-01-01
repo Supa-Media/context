@@ -1,0 +1,143 @@
+{
+  "thread": "storage",
+  "goal": "The phone keeps its copy of a workspace without ever holding up a tap.",
+  "owns": [
+    "apps/mobile/features/observability/timing/stalls.ts",
+    "apps/mobile/features/observability/Observability.tsx",
+    "apps/mobile/features/offline/mirrorStore.ts",
+    "apps/mobile/features/offline/mirrorStoreCore.ts",
+    "apps/mobile/features/offline/mirrorStoreLayered.ts",
+    "apps/mobile/features/offline/phoneDatabase.ts",
+    "apps/mobile/features/offline/mirrorHeld.ts",
+    "apps/mobile/features/offline/mirrorIndex.ts",
+    "apps/mobile/features/offline/mirrorLists.ts",
+    "apps/mobile/features/offline/mirrorTree.ts",
+    "apps/mobile/features/offline/mirrorSearch.ts",
+    "apps/mobile/__tests__/offlineMirror*.ts",
+    "apps/mobile/native-deps.json",
+    "apps/mobile/package.json",
+    "packages/offline-store/**",
+    ".github/change-filters.yml",
+    "pnpm-lock.yaml"
+  ],
+  "later": [
+    "The desktop app on the same package, in place of its own statements in Rust. Not part of this run.",
+    "The App Store build with the database in it. Dev2 approves a release themselves.",
+    "Choosing what to shorten next, from what the recorder says once it is live."
+  ],
+  "steps": [
+    {
+      "id": "stalls",
+      "title": "The app records what held it up",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/observability/timing/queue.ts",
+        "apps/mobile/features/observability/Observability.tsx",
+        "apps/mobile/features/offline/mirrorHeld.ts",
+        "apps/mobile/features/offline/mirrorLists.ts",
+        "apps/mobile/__tests__/phone/stalls.test.ts"
+      ],
+      "do": "Write features/observability/timing/stalls.ts with STALL_PARTS, STALL_MS, `during(part, work)` and `watchStalls()` as stalls.test.ts uses them. watchStalls ticks every 250 ms. A tick that comes 250 ms or more late is noted with `noteTiming` as kind \"wait\", name `held-<part>`, where part is the longest piece of `during` work of 50 ms or more since the last tick, or \"other\". Call watchStalls from Observability.tsx on a phone only, in an effect that stops it. Then put `during` around the work that runs in one go on the phone: reading and writing the whole list (\"list-read\", \"list-write\": mirrorHeld.ts, mirrorIndex.ts and the two synchronous File calls in mirrorStore.ts), the kept lists of properties (\"titles-read\", \"titles-write\": the JSON.parse and JSON.stringify in mirrorLists.ts), building the file tree (\"tree\": mirrorTree.ts), one batch of device search (\"search\": mirrorSearch.ts) and writing one note's file (\"note-write\": mirrorStore.ts). `during` takes only synchronous work: never pass it a promise. Nothing about the note goes in a name.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/stalls.test.ts",
+        "grep -q watchStalls apps/mobile/features/observability/Observability.tsx",
+        "grep -rqE 'during\\(\\s*\"list-read\"' apps/mobile/features/offline",
+        "grep -rqE 'during\\(\\s*\"list-write\"' apps/mobile/features/offline",
+        "grep -rqE 'during\\(\\s*\"titles-read\"' apps/mobile/features/offline",
+        "grep -rqE 'during\\(\\s*\"titles-write\"' apps/mobile/features/offline",
+        "grep -rqE 'during\\(\\s*\"tree\"' apps/mobile/features/offline",
+        "grep -rqE 'during\\(\\s*\"search\"' apps/mobile/features/offline",
+        "grep -rqE 'during\\(\\s*\"note-write\"' apps/mobile/features/offline",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineMirror",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Names outside the fixed list: the gateway drops them without saying so. A note's path or words must never reach a timing."
+    },
+    {
+      "id": "open-first",
+      "title": "Opening a note doesn't wait for a download to be filed",
+      "needs": [
+        "stalls"
+      ],
+      "read": [
+        "apps/mobile/features/offline/mirrorStoreCore.ts",
+        "apps/mobile/features/offline/mirrorHeld.ts",
+        "apps/mobile/features/offline/mirrorStore.ts",
+        "apps/mobile/features/offline/mirrorStore.web.ts",
+        "apps/mobile/__tests__/phone/mirrorQueue.test.ts",
+        "apps/mobile/__tests__/offlineMirrorHeld.test.ts"
+      ],
+      "do": "Two changes in mirrorStoreCore.ts. First, `guardMirror` runs its work from a list instead of one chain of promises: still one at a time and in order, except that `readBody` may pass writes and removals of OTHER bodies that are waiting ahead of it. It never passes work on its own body, a read, or anything that touches more than one body (the list, a forgotten workspace, a sign-out). Second, a RawMirrorStore may say `alone: true`: only one page uses it, so `revision` is offered even without `applyIndex`, and mirrorHeld.ts keeps the parsed list between reads. The phone's file store says `alone: true`. The browser's doesn't.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/mirrorQueue.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineMirror",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A read passing a write of its own note shows old words. A read passing a sign-out shows a stranger's. The epoch is checked when the work runs, not when it is asked for."
+    },
+    {
+      "id": "database-store",
+      "title": "The copy, kept in a database, in one package for phone and desktop",
+      "needs": [
+        "open-first"
+      ],
+      "read": [
+        "apps/mobile/features/offline/mirrorStoreCore.ts",
+        "apps/mobile/features/offline/mirrorHeld.ts",
+        "packages/collaboration/package.json",
+        "apps/desktop-tauri/crates/offline-store/src/notes.rs",
+        "apps/mobile/__tests__/phone/sqliteDb.ts",
+        "apps/mobile/__tests__/phone/mirrorSqlite.test.ts"
+      ],
+      "do": "Make packages/offline-store (`@context/offline-store`), plain JavaScript with types, laid out like packages/collaboration and importing nothing. The phone uses it now and the desktop app will later, so it must not know which it runs on. It exports three things. `SqlDriver`, all a platform gives: one method, `run(steps)`, where a step is [statement, parameters]; it runs them in order as one transaction, all or none, and answers each one's rows; a single step runs outside a transaction. `STATEMENTS`, a frozen list of every statement the package can send, one statement each: a desktop page will only be allowed to ask for these by name. `openSqlNotes(driver)`, which answers the calls of a RawMirrorStore, applyIndex and readNote included. Three tables: `list` (scope, ws, meta), `row` (scope, ws, path, json) and `body` (scope, ws, slot, path, text). A change to the list writes only the rows that changed: send the rows as one JSON value and let `json_each` split them. Every value is a parameter, never part of a statement. At the start, each on its own, `PRAGMA journal_mode = WAL` and `PRAGMA secure_delete = ON`; after `clearAll`, `PRAGMA wal_checkpoint(TRUNCATE)`. `readNote` answers only when the list says it has the body, and the body's path and version match the list's row. An owner may read team rows after their own; a team reader never reads the owner's. Add the package to apps/mobile/package.json as workspace:*, run `pnpm install`, and add `packages/offline-store/**` to the mobile list in .github/change-filters.yml, and nothing else there.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/mirrorSqlite.test.ts",
+        "node scripts/check-ci-path-gates.mjs > /dev/null",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Nothing uses this yet: don't connect it in this step. Don't change the desktop app. A signed-out phone must keep no note's words in the file, free pages included."
+    },
+    {
+      "id": "move-over",
+      "title": "Notes move from files to the database without a gap",
+      "needs": [
+        "database-store"
+      ],
+      "read": [
+        "apps/mobile/features/offline/mirrorStoreCore.ts",
+        "packages/offline-store/src/index.js",
+        "apps/mobile/__tests__/phone/mirrorLayered.test.ts"
+      ],
+      "do": "Write features/offline/mirrorStoreLayered.ts: `layeredStore(next, old)`, where `next` is the database and `old` is the files. Reads try next, then old. The list is copied over the first time it is asked for. A write goes to next, then the old file goes. Removing, forgetting a workspace and signing out always do both, even when one fails, and then report the failure. `carry(limit)` moves at most that many bodies, never over a newer one in next, removes each file only after its row is written, and answers how many are left. While files remain, `readNote` throws when next doesn't have the note, so mirrorReads.ts asks the longer way; once all have moved it answers null. Add `carry` to RawMirrorStore and MirrorStore; guardMirror passes it on only while the session it was asked in lasts, and answers null after.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/mirrorLayered.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineMirror",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Stopped at any line, every note must still be readable from one of the two places."
+    },
+    {
+      "id": "connect",
+      "title": "The phone uses its database where the app has one",
+      "needs": [
+        "move-over"
+      ],
+      "read": [
+        "apps/mobile/features/offline/mirrorStore.ts",
+        "apps/mobile/features/offline/mirrorStoreLayered.ts",
+        "apps/mobile/native-deps.json",
+        "apps/mobile/app.config.js",
+        "apps/mobile/__tests__/phone/phoneDatabase.test.ts"
+      ],
+      "do": "Add Expo's ready-made database package and nothing else: `pnpm --dir apps/mobile add expo-sqlite@~16.0.10`. This is the only native piece in all of this work, and every table and statement stays in packages/offline-store. Write no native code, add no config plugin and no permission, and leave runtimeVersion alone. List expo-sqlite under `gated` in native-deps.json, because the app in the App Store doesn't have it. Write features/offline/phoneDatabase.ts: `openPhoneDatabase()` answers a SqlDriver over expo-sqlite, or null. It asks `requireOptionalNativeModule(\"ExpoSQLite\")` first and loads both packages with `require` inside the function, so an older app never touches them. Its `run` does one call at a time and uses `withTransactionAsync`, on the one connection: the exclusive kind opens a second connection, where `secure_delete` isn't set, and deleted words would stay in the file. In mirrorStore.ts, `openMirrorStore` uses the layered store when there is a database and the files when there isn't, and moves 8 bodies every 50 ms in the background until none are left. An error while moving waits a few seconds and tries again, five times at most in one opening. If the module is there but the database won't open, delete that database file and try once more before falling back to files, so a later sign-out can't leave an old copy behind; add a test of your own for that in apps/mobile/__tests__/offlineMirrorDatabase.test.ts. No switch: the app uses the database whenever it has one. Wrap the synchronous parts in `during`, as in the first step.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/phoneDatabase.test.ts __tests__/phone/mirrorQueue.test.ts __tests__/offlineMirrorDatabase.test.ts",
+        "test -f apps/mobile/__tests__/offlineMirrorDatabase.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineMirror",
+        "node phone/types.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/accessChangeSync.test.ts __tests__/accountBoundary.test.ts __tests__/accountConnection.test.ts __tests__/agentMail/outbox.test.ts __tests__/airplaneMode.test.ts __tests__/browserCopy.test.ts __tests__/consoleDepartedContexts.test.ts __tests__/contextHygiene.test.ts __tests__/deviceNamespaces.test.ts __tests__/downloadPillRender.test.ts __tests__/durableOfflineDraft.test.ts __tests__/fileTreeMetadata.test.ts __tests__/filedByAccount.test.ts __tests__/filedByAccountPage.test.ts __tests__/filedByAccountWaysOut.test.ts __tests__/joinedInSettings.test.ts __tests__/keptTypingByAccount.test.ts __tests__/lastAccountUnread.test.ts __tests__/meetingsController/typingAndSnapshot.test.ts __tests__/nodeFeedSync.test.ts __tests__/offlineDownloadChoice.test.ts __tests__/offlineDrainAll.test.ts __tests__/offlineFileOpsConsole.test.ts __tests__/offlineForget.test.ts __tests__/offlineMakeRoom.test.ts __tests__/offlineNativeCopy.test.ts __tests__/offlineNewNoteNameTaken.test.ts __tests__/offlineOtherSide.test.ts __tests__/offlineRemembered.test.ts __tests__/offlineStartByAccount.test.ts __tests__/offlineStartCleanUpOwed.test.ts __tests__/offlineStore.test.ts __tests__/offlineTabCopies.test.ts __tests__/oldDraftOnReopen.test.ts __tests__/serverTreeChanges.test.ts __tests__/serverTreeSync.test.ts __tests__/signOutEpoch.test.ts __tests__/signOutHygiene.test.ts __tests__/signOutWithWork.test.ts __tests__/unsentTypingReopen.test.ts"
+      ],
+      "breaks": "The same JavaScript runs in the App Store app that has no database. Loading expo-sqlite there would stop the app at launch."
+    }
+  ]
+}

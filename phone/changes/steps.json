@@ -1,0 +1,73 @@
+{
+  "thread": "changes",
+  "goal": "A status or an owner changed on a plane is kept, sent later, and never written over somebody else's change.",
+  "owns": [
+    "apps/mobile/features/offline/changes/**",
+    "apps/mobile/features/offline/keys.ts"
+  ],
+  "later": [
+    "Connecting this to the lists, so a change without signal is accepted (after the Convex thread's new save path is live).",
+    "The screen that shows both values and asks. Dev2 sees pictures of it first.",
+    "The same for apps built on the SDK."
+  ],
+  "steps": [
+    {
+      "id": "rules",
+      "title": "What a waiting change is",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/console/files/listBlock/model.ts",
+        "apps/mobile/features/offline/outbox.ts",
+        "apps/mobile/__tests__/phone/propertyChanges.test.ts"
+      ],
+      "do": "Write features/offline/changes/propertyChanges.ts, pure functions only: the types FieldValue and PropertyChange ({id, noteId, path, key, was, value, at, theirs?}), `sameValue`, `withChange`, `settle` and `overlaid`, as the test uses them. A field of a note has one entry, which remembers what the field said before the first change; changed back, it is gone. `settle(change, now)` says \"done\" when the note already says this, \"write\" when it still says what it said before, and \"ask\" otherwise. `overlaid` draws what waits over the notes that were read, by note ID, and hands back the very same array when nothing waits.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/propertyChanges.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Matching a note by its path: notes move. Null is \"not set\", and differs from an empty word."
+    },
+    {
+      "id": "keep",
+      "title": "Waiting changes outlive the app being closed",
+      "needs": [
+        "rules"
+      ],
+      "read": [
+        "apps/mobile/features/offline/keys.ts",
+        "apps/mobile/features/offline/memory.ts",
+        "apps/mobile/features/offline/outbox.ts",
+        "apps/mobile/features/offline/forget.ts",
+        "apps/mobile/__tests__/phone/changeStore.test.ts"
+      ],
+      "do": "Add the kind `change` to keys.ts, without a scope, one record for each workspace, and marked as a person's own typing, so it goes only with a sign-out or its workspace. Write changes/changeStore.ts: `changeStore(kv, workspaceId)` with list, add and settle, as the test uses them. Alterations run one after another for each store and key, across every changeStore on it. A store that can't be read is an error and is never written over. A damaged entry is left out and the others stay. `settle(seen, next)` changes an entry only if it is still the one that was seen. Don't edit forget.ts: read how it goes by kind.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/changeStore.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offline",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Losing a change that was made while another was being sent."
+    },
+    {
+      "id": "send",
+      "title": "Waiting changes are sent when there is signal",
+      "needs": [
+        "keep"
+      ],
+      "read": [
+        "packages/sdk/operations.js",
+        "packages/sdk/operations.d.ts",
+        "apps/mobile/features/offline/changes/propertyChanges.ts",
+        "apps/mobile/features/offline/changes/changeStore.ts",
+        "apps/mobile/__tests__/phone/sendChanges.test.ts"
+      ],
+      "do": "Write changes/sendChanges.ts: `sendChanges(store, io)`. For each note: read it by its ID, decide each waiting field with `settle`, apply those to write with the SDK's propertyEdit to the whole text, and save once with the version that was read. A conflict reads and decides again, three times at most, then leaves it for next time. \"ask\" keeps the change, notes the other value as `theirs` and doesn't send it again. A note that is gone, read only or sealed keeps its changes and says why. No signal stops everything and the rest waits. It answers {saved, left, stopped}. Connect it to nothing: the save path is being replaced by another thread, and a later step joins them.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/phone/sendChanges.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/phone/changeStore.test.ts __tests__/phone/propertyChanges.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Writing over what somebody else said, or writing to another note that now has the old path."
+    }
+  ]
+}
