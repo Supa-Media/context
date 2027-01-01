@@ -95,7 +95,7 @@ async function fixture() {
     actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared",
     grantId: "grant_plain", actorClientId: "fixture_reader",
   };
-  const pending = await openedFromObject(session, env, control);
+  const pending = await openedFromObject(session, env);
   assert.equal(pending.reason, "none_kept");
   const kept = await pending.keep({
     binding: {

@@ -34,11 +34,9 @@ row.
 
 **Changes reach the site by the real name too.** An operation through the
 barrier that changes anything outside `website/` asks where the folder is and
-counts paths under it (`routeChangeAt.ts`, `nestedSiteRoot`), and every keyed
-note version landing under it marks the site stale (`markNestedSiteWrite`,
-called by `noteIdsKeyed.recordKeyed` and `adoptKeyed`), so an AI client's or a
-live session's edit that narrows a page leaves the site at the rebuild two
-seconds on. A scan names the listed folder where it is, so a queued move
+counts paths under it (`routeChangeAt.ts`, `nestedSiteRoot`). A save that
+never passes the barrier (an AI client's, a live session's) is the workspace
+object's alone, and the regular sweep of sites picks it up. A scan names the listed folder where it is, so a queued move
 inside a nested site still stops a Publish rather than hide a page.
 
 **What still holds.**

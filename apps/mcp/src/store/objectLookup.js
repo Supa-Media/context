@@ -18,9 +18,8 @@
  *
  * Whether the object is behind (a change committed in the control plane and not yet pushed, such as a share just
  * taken back): the object says so itself. A writer that may narrow leaves a mark there before it commits, and an
- * answer given while one is still open says `behind: true` (`workspaceStore/marks.js`); the binding's `notesBehind`,
- * read once when the store was built, says so too. The control plane is no longer asked beside every object call
- * (2026-11-02): every narrowing writer, background jobs included, opens its mark first, and the production report of
+ * answer given while one is still open says `behind: true` (`workspaceStore/marks.js`). The control plane is never
+ * asked (2026-11-02, and since 2027-01-01 not through the binding or a socket's opening either): every narrowing writer, background jobs included, opens its mark first, and the production report of
  * writes that did not (`workspaceObjectMarks.report`) was empty before this went.
  */
 
@@ -84,10 +83,9 @@ function texHomeTaken(texHome, { audience, chatHome, workspaceId }) {
 
 /**
  * Whether this session's row questions may go to its object, and how: `null` where they may not (no object, notes not
- * at home there, an unknown scope, a chat whose names are not known, or a change the object has not taken yet, which
- * the binding's `notesBehind` says), else the reader as the object judges it and the per-call behind check.
+ * at home there, an unknown scope, or a chat whose names are not known), else the reader as the object judges it and the per-call behind check.
  *
- * @param {{client: object|null, home?: string|null, behind?: boolean, scope: string, names: Iterable<string>, chatNames?: string[]|null, workspaceId?: string, userId?: string|null, log?: (event: string, fields: object) => void}} options
+ * @param {{client: object|null, home?: string|null, scope: string, names: Iterable<string>, chatNames?: string[]|null, workspaceId?: string, userId?: string|null, log?: (event: string, fields: object) => void}} options
  */
 export function judgedOf({ scope, names, chatNames = null, userId = null, setupRead = false, seatRun = false }) {
   const groups = [...(names ?? [])];
@@ -108,18 +106,11 @@ export function judgedOf({ scope, names, chatNames = null, userId = null, setupR
   };
 }
 
-export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, seatRun = false, log = () => {} }) {
+export function objectReader({ client, home, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, seatRun = false, log = () => {} }) {
   const groups = [...(names ?? [])];
   const audience = audienceOf(groups);
   if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team")) return null;
   if (audience === "chat" && !Array.isArray(chatNames)) return null;
-  // A change the object has not taken yet (the binding's `notesBehind`): a share just taken back by a mutation that
-  // could not wait for the push must not be served from the object's older rows, so the whole request asks the
-  // control plane, which already has it.
-  if (behind === true) {
-    log("workspace_object_behind", { workspaceId });
-    return null;
-  }
   // `userId`: who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
   const judged = judgedOf({ scope, names, chatNames, userId, setupRead, seatRun });
   // Behind by the object's own word: a writer that may narrow opened a mark there before it committed, and the
@@ -305,7 +296,7 @@ export function objectSecondAsk(options) {
  * The `lookup` and `resolve` hooks for `withIdLayout`, object first. `hooks` are the control plane's.
  *
  * @param {{lookup: (paths: string[]) => Promise<object>, resolve?: (ids: string[]) => Promise<object>}} hooks
- * @param {{client: object|null, home?: string|null, behind?: boolean, scope: string, names: Iterable<string>, chatNames?: string[]|null, userId?: string|null, log?: (event: string, fields: object) => void}} options
+ * @param {{client: object|null, home?: string|null, scope: string, names: Iterable<string>, chatNames?: string[]|null, userId?: string|null, log?: (event: string, fields: object) => void}} options
  */
 export function objectFirstHooks(hooks, options) {
   const reader = objectReader(options);
@@ -472,8 +463,8 @@ export function objectFirstGrep(options) {
   const reader = objectReader(options);
   if (split !== null && typeof split.grep === "function") {
     // Routed to SearchStore: the gateway never falls back to reading notes one by one, and every failure is busy.
-    // An object that refuses this reader (behind, or its home is not the object) fails closed busy rather than
-    // falling back note-by-note during the behind window (design.md R3/2.6).
+    // An object that refuses this reader (its home is not the object) fails closed busy rather than
+    // falling back note-by-note (design.md R3/2.6).
     if (reader === null) return busy;
     return async (request) => {
       const started = Date.now();

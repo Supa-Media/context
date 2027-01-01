@@ -146,7 +146,6 @@ test("a guest, a chat, a bucket-home workspace or one behind asks the control pl
   assert.equal(objectFirstNames(options({ client: c, scope: "public" })), null);
   assert.equal(objectFirstNames(options({ client: c, home: "bucket" })), null);
   assert.equal(objectFirstNames(options({ client: c, home: "dual" })), null);
-  assert.equal(objectFirstNames(options({ client: c, behind: true })), null);
   assert.equal(objectFirstNames(options({ client: null })), null);
 });
 

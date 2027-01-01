@@ -11,16 +11,13 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
-import { texHomesFor } from "./lib/noteIds/texHome";
+import { chatHomesOf } from "./lib/noteIds/texHome";
 
 export const chatsOfHomes = internalQuery({
   args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
   returns: v.array(v.string()),
   handler: async (ctx, { workspaceId, paths }) => {
-    const homes = await texHomesFor(ctx, workspaceId, paths);
-    const keys = new Set<string>();
-    for (const owner of homes.values()) if (owner.startsWith("chat:")) keys.add(owner.slice("chat:".length));
-    return [...keys];
+    return [...new Set((await chatHomesOf(ctx, workspaceId, paths)).values())];
   },
 });
 

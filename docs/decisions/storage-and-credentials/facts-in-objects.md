@@ -35,9 +35,8 @@ asks the object first for `props` (`orient`'s folder descriptions,
 `links` (a move's rewrite candidates) and `neighbors` (`related_notes`),
 through `objectFirstFacts` (`apps/mcp/src/store/objectLookup.js`): the same
 gate as the object's row lookups, so a session reads the object only where the
-notes live there, its scope and audience are ones the object judges, and the
-object is not behind the control plane (the binding's `notesBehind`, and the
-behind check asked beside every call). Every path in an answer has passed the
+notes live there and its scope and audience are ones the object judges; an
+object waiting for a change says so itself. Every path in an answer has passed the
 object's `canSee` over its own rows and rules for that reader; a hidden note
 is never named, and a hidden seed answers what a missing one does. Anything
 the object does not serve (another ask, a failure, behind, not caught up) is

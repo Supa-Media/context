@@ -164,12 +164,12 @@ test("a request into the personal workspace opens its store with no second trip 
   const session = await resolveSession(w.token, null, w.controlPlane);
   assert.equal(session.workspaceId, PWID);
   w.ns.ops.length = 0;
-  const first = await openedFromObject(session, w.env, w.controlPlane);
+  const first = await openedFromObject(session, w.env);
   assert.notEqual(first.opened, null, first.reason);
   assert.deepEqual(first.opened.privacy, RULES);
   assert.deepEqual(w.ns.ops, [], "the store's open was asked again");
   // Taken once: a second open in the same request asks the object.
-  await openedFromObject(session, w.env, w.controlPlane);
+  await openedFromObject(session, w.env);
   assert.deepEqual(w.ns.ops, ["ws.open"]);
 });
 

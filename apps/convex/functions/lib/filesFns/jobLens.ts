@@ -7,7 +7,7 @@
  * and since 2026-10-21 those are the plain names, while a workspace not yet
  * renamed still has `0-inbox` (owner: "need to get rid of the 1- 2-
  * prefixes"). A keyed write is carried by its row lookup already
- * (`noteIdsKeyed.keyedPathOf`); an unkeyed one was not, and the name-twin
+ * (`folderJobs.canonicalJobPath`); an unkeyed one was not, and the name-twin
  * guard refused it ("0-inbox is already this workspace's Inbox folder"), so
  * the memory, the meeting or the forwarded mail was lost. A listing was
  * carried nowhere, keyed or not. This lens carries both, before anything else

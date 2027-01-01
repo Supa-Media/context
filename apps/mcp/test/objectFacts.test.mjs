@@ -233,7 +233,6 @@ test("the gateway asks the object first for props, links and neighbors, and pass
 test("no object reading where the notes do not live there, the binding says behind, or a chat has no names", () => {
   const client = { facts: async () => ({ served: true }) };
   assert.equal(objectFirstFacts(READING(client, { home: HOMES.DUAL })), null);
-  assert.equal(objectFirstFacts(READING(client, { behind: true })), null);
   assert.equal(objectFirstFacts(READING(null)), null);
   assert.equal(objectFirstFacts(READING(client, { names: [READS_AS_CHAT] })), null);
   assert.notEqual(objectFirstFacts(READING(client, { names: [READS_AS_CHAT], chatNames: ["+15550000000"] })), null);

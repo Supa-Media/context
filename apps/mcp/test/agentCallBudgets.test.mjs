@@ -118,7 +118,7 @@ async function fixture(extraAreas, flags = []) {
     workspaceId, workspaceSlug: "fixture", scopes: ["context:read", "context:write"], accessToken: "fixture",
     actorUserId: "user_fixture", scope: "team", role: "editor", grantedGroups: [], workspaceKind: "shared", flags,
   };
-  const pending = await openedFromObject(session, env, control);
+  const pending = await openedFromObject(session, env);
   assert.equal(pending.reason, "none_kept");
   const kept = await pending.keep({
     binding: {

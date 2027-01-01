@@ -226,8 +226,6 @@ async function serveMailNotes(request, store, session, laps) {
   if (asked.read !== undefined) return receipts(asked.read, store, session);
 
   const reader = objectReader(store?.objectReading ?? {});
-  // A binding behind on a change is one that will catch up in seconds: asked again, never "not gathered here".
-  if (reader === null && store?.objectReading?.behind === true) return json({ error: "unavailable" }, 503);
   if (reader === null || typeof reader.client.facts !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
 

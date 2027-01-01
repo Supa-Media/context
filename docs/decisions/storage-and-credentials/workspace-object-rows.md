@@ -13,16 +13,16 @@ member and guest rules, and sends rows, removals and rules in one `ws.apply`, so
 the old rules. The object keeps a row only from a newer clock and rules only from a newer access version; an entry
 leaves the outbox only after the object took it. Actions that move, hide or narrow (app file operations, the
 gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). A public mutation the
-app calls directly cannot wait, so the gap is closed on the read side: while any entry
-waits, every binding the gateway opens carries `notesBehind`, and that request's lookups go to the control plane,
-which already has the change. A share taken back is never served from the object's older rows
-(`__tests__/workspaceObjectPush.test.ts`, "a share taken back by the app's own mutation…").
+app calls directly cannot wait. Until 2027-01-01 the gateway closed that gap by asking the control plane whether an
+entry was waiting (`notesBehind`) and sending the request there. Every change to who sees a note is now made in the
+object first, or opens a mark there before it commits (an old guest chat's folder), so the gateway reads the object
+whatever still waits in Convex.
 
 A gateway request's own write (a save's `setAccess`, a keyed note's `wrote`/`adopt`/`removed`, a group turn) waits
 only 2.5 s and does not run the push inline (`GATEWAY_SETTLE`), and the gateway gives that bookkeeping 15 s
 (`CONTROL_PLANE_WRITE_TIMEOUT_MS`). With the full ten-second wait under the gateway's 8-second lookup timeout, a
 workspace whose push stopped landing refused every note save as "control plane unavailable: timed out" although each
-change had committed (2026-11-02). Not waiting longer is safe because the read side already covers the gap above. A
+change had committed (2026-11-02). Not waiting longer is safe because the mark stays open until the change lands. A
 failing push records its reason as a short code (`workspaceObjectPushFailures`), read with the outbox's depth from
 the `Workspace object marks` workflow (`__tests__/workspaceObjectGatewaySettle.test.ts`,
 `__tests__/workspaceObjectFirst.test.ts`).
@@ -69,7 +69,7 @@ before the round that carries an unmarked entry and closes it with those rows, s
 saying behind instead of serving the old rows (`lib/rowWatch/drain.ts` `coverUnmarked`). That cover starts after the
 commit, not before it, which is why the report, not the cover, decided when the behind check went.
 
-The last two names the report gave (2026-11-02): a new note's path (`noteIdsKeyed.adoptKeyed`) and a legacy guest
+The last two names the report gave (2026-11-02): a new note's path (`adoptKeyed`, gone since 2027-01-01) and a legacy guest
 chat's turn (`textGroups.applyGroupTurn`). A new note brings a gone row back (its `goneAt` cleared, nothing else that
 places or judges it named) and may remove a bare tombstone folder (gone, no `access`) to take its name; a gone row is
 seen by nobody and a folder is gone only while nothing live is under it, so the row watch no longer counts either as
@@ -96,9 +96,9 @@ question and the write, and a second list of what narrows to keep true. Tests: `
 **The per-read behind check is gone (2026-11-02).** With the report empty after the background writers moved, the
 gateway stopped asking Convex `/gateway/objects/behind` beside every object lookup, resolve, manifest and facts call:
 the object's own `behind: true` (an open mark, or a push it knows is coming) is the whole answer, and only that sends
-the read to the control plane (`store/objectLookup.js` `settledBehind`). Two once-per-connection checks stay: opening a
-store from the object's kept binding (`store/objectBinding.js`, for a binding changed but not yet pushed) and the live
-tree socket (`live/treeRoute.js`). Putting the per-read check back costs a Convex round trip on every object read;
+the read to the control plane (`store/objectLookup.js` `settledBehind`). The two checks left
+then, once per store opened and once per live socket, went on 2027-01-01; a tree or mail socket opened while a mark is
+open is refused by the object itself. Putting the per-read check back costs a Convex round trip on every object read;
 `apps/mcp/test/objectLookup.test.mjs` proves an object that is not behind is the whole answer.
 
 **What a simplification would cost.** Closing a mark before its push lands, or letting a write go on when the object

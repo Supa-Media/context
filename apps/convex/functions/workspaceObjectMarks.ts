@@ -98,6 +98,8 @@ export const report = internalQuery({
     outbox: v.object({ entries: v.number(), workspaces: v.number(), oldestAgeMs: v.number() }),
     /** Pushes failing now, newest first: a short code, how many times, and how long ago the last was. */
     failing: v.array(v.object({ reason: v.string(), count: v.number(), agoMs: v.number() })),
+    /** Group chats still holding something from guest mode (retired 2026-10-31), the last writers of access rows here. */
+    legacyChats: v.object({ group: v.number(), folder: v.number(), folderNames: v.number(), left: v.number() }),
   }),
   handler: async (ctx, { since }) => {
     const rows = await ctx.db
@@ -116,6 +118,13 @@ export const report = internalQuery({
     const now = Date.now();
     const waiting = await ctx.db.query("workspaceObjectOutbox").take(5_000);
     const failures = await ctx.db.query("workspaceObjectPushFailures").take(200);
+    const legacyChats = { group: 0, folder: 0, folderNames: 0, left: 0 };
+    for await (const chat of ctx.db.query("textGroups")) {
+      if (chat.guestGroupId !== undefined) legacyChats.group += 1;
+      if (chat.guestFolder !== undefined) legacyChats.folder += 1;
+      if ((chat.guestFolderUsers ?? []).length > 0) legacyChats.folderNames += 1;
+      if ((chat.guestLeft?.users ?? []).length > 0) legacyChats.left += 1;
+    }
     return {
       unmarked: rows.length,
       bySource: [...by].map(([source, held]) => ({ source, writes: held.writes, workspaces: held.workspaces.size, last: held.last })).sort((a, b) => b.writes - a.writes),
@@ -129,6 +138,7 @@ export const report = internalQuery({
       failing: failures
         .map((failure) => ({ reason: failure.reason, count: failure.count, agoMs: now - failure.at }))
         .sort((a, b) => a.agoMs - b.agoMs),
+      legacyChats,
     };
   },
 });

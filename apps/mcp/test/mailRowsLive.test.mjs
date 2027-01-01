@@ -249,9 +249,10 @@ test("where mail is not served live the page is told so, on opening and when it 
   const late = w.open("ada", { watch: false });
   assert.deepEqual(late.sent, [{ t: "not_served" }]);
   assert.equal(late.closed.code, MAIL_CLOSE_NOT_SERVED);
-  // An object behind on a tree change may still show a share that was just taken back.
+  // A change still on its way may take back a share these rows still show.
   w.store.rows.setHome("object");
-  assert.deepEqual(w.open("ada", { watch: false, behind: true }).sent, [{ t: "not_served" }]);
+  w.store.marks = { behind: () => true };
+  assert.deepEqual(w.open("ada", { watch: false }).sent, [{ t: "not_served" }]);
 });
 
 test("with the switch off no socket is served, no table is made and nothing is waited for", () => {
@@ -312,14 +313,14 @@ const session = ({ names = ["design"], scopes = ["context:read"], clientId = "co
   expiresAt: Date.now() + 60 * 60_000,
 });
 
-function routeWorld(resolved, { behind = async () => false } = {}) {
+function routeWorld(resolved) {
   const forwarded = [];
   const env = {
     GATEWAY_SECRET: "s".repeat(32),
     LIVE_TICKET: ticketNamespace(),
     WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: (id) => ({ fetch: async (request) => (forwarded.push({ name: id.name, request }), { status: 101, headers: new Headers(), webSocket: "client" }) }) },
   };
-  const deps = { controlPlane: { resolveSession: async () => resolved, objectBehind: behind }, upgraded: (headers, webSocket) => ({ status: 101, headers, webSocket }) };
+  const deps = { controlPlane: { resolveSession: async () => resolved }, upgraded: (headers, webSocket) => ({ status: 101, headers, webSocket }) };
   const ask = async (headers = {}, { socket = MAIL_SOCKET_PATH } = {}) =>
     await handleMailSocket(
       new Request("https://gateway/presence/mail", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": await ticketProtocols(env, { token: TOKEN, socket, protocol: MAIL_PROTOCOL }), ...headers } }),
@@ -357,14 +358,6 @@ test("the route refuses no session, a grant that cannot read, a guest, a chat, a
   assert.equal((await routeWorld(session()).ask({}, { socket: "/presence/tree" })).status, 401);
   const plain = await handleMailSocket(new Request("https://gateway/presence/mail"), routeWorld(session()).env, { slug: null, pathToken: null, origin: null });
   assert.equal(plain.status, 426);
-});
-
-test("an object behind on a change is told so, and a failure to ask counts as behind", async () => {
-  for (const behind of [async () => true, async () => { throw new Error("away"); }]) {
-    const w = routeWorld(session(), { behind });
-    await w.ask();
-    assert.equal(JSON.parse(w.forwarded[0].request.headers.get(MAIL_READER_HEADER)).behind, true);
-  }
 });
 
 test("a pin is told only to the person who pinned, on every device of theirs, and says no more than that", () => {

@@ -26,7 +26,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
-import { markNestedSiteWrite } from "../functions/lib/websites/routeChangeAt";
 import { realSitePath, siteNameOf } from "../functions/lib/websites/siteRoot";
 import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, type Fixture } from "./website.helpers";
@@ -207,14 +206,5 @@ describe("a website nested in another folder", () => {
     expect(published?.map((row) => row.path)).toEqual(["website/about.md"]);
     const visible = await visibleSiteNotes(ctx, f.workspaceId, ["website/about.md", "website/held.md"], { scope: "private", names: new Set() });
     expect(visible).toEqual(["website/about.md", "website/held.md"]);
-  }, 30_000);
-
-  test("a note version landing under the real folder marks the site stale, whoever wrote it", async () => {
-    // What `noteIdsKeyed.recordKeyed` and `adoptKeyed` call for every keyed write: an AI client's, a live session's.
-    const f = await nested();
-    await f.t.run((ctx) => markNestedSiteWrite(ctx, f.workspaceId, "Work/plans.md"));
-    expect(await stale(f)).toBe(false);
-    await f.t.run((ctx) => markNestedSiteWrite(ctx, f.workspaceId, `${ROOT}/about.md`));
-    expect(await stale(f)).toBe(true);
   }, 30_000);
 });

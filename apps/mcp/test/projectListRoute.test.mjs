@@ -239,8 +239,8 @@ test("one person's token never lists another person's projects", { skip }, async
   assert.deepEqual(paths((await ask(w, bob)).body), ["areas/bobs.md"]);
 });
 
-test("a workspace whose notes are not in its object yet, or an object behind, hands the List back to its own folder", async () => {
-  for (const [home, behind] of [["bucket", false], ["dual", false], [null, false], ["object", true]]) {
+test("a workspace whose notes are not in its object yet hands the List back to its own folder", async () => {
+  for (const home of ["bucket", "dual", null]) {
     let asked = 0;
     const client = {
       facts: async () => {
@@ -249,14 +249,23 @@ test("a workspace whose notes are not in its object yet, or an object behind, ha
       },
     };
     const store = {
-      objectReading: { client, home, behind, scope: "team", names: [], workspaceId: "w1" },
+      objectReading: { client, home, scope: "team", names: [], workspaceId: "w1" },
       get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null),
     };
     const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
     const response = await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], `${home} ${behind}`);
-    if (home !== "object") assert.equal(asked, 0, String(home));
+    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], String(home));
+    assert.equal(asked, 0, String(home));
   }
+});
+
+test("an object whose change is still on its way hands the List back rather than an older one", async () => {
+  const store = {
+    objectReading: { client: { facts: async () => ({ served: true, projects: [], props: [], behind: true }) }, home: "object", scope: "team", names: [], workspaceId: "w1" },
+    get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null),
+  };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  assert.equal((await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() })).status, 409);
 });
 
 test("the gateway judges the reader itself: a project its rules hold back is never answered, nor its facts asked", async () => {

@@ -17,7 +17,6 @@
  * - no change that may narrow is still coming: the object's own marks (`workspaceStore/marks.js`), which `ws.open`
  *   waits for and answers as `behind`, as every other object read does since 2026-11-02 (`store/objectLookup.js`).
  *   The control plane is not asked per request (2026-11-03, Dev's "every read and write under 0.1 s");
- *   `OBJECT_BEHIND_FROM_CONTROL_PLANE=on` asks it beside the object again;
  * - the sealed binding opens with this gateway's secret, for this workspace, was read under `FRESH_MS` ago (or under
  *   `SERVE_STALE_MS` on the bucket's own key, refreshed behind the response), and names this workspace; and it carries
  *   a data key exactly when the object says the workspace is keyed.
@@ -69,7 +68,7 @@ function secretOf(env) {
 }
 
 /** Whether this request may be served from the object at all; a reason when it may not. */
-function ineligible(session, env, controlPlane) {
+function ineligible(session, env) {
   if (env?.BINDING_FROM_OBJECT === "off") return "switched_off";
   // Tex's setup read (`session.js` `sessionForSetup`): its own question of the pin's object, judged there by the setup's
   // narrowed rules and not by membership (`workspaceStore/setupRules.js`). `SETUP_FROM_OBJECT=off` asks the control plane.
@@ -91,7 +90,6 @@ function ineligible(session, env, controlPlane) {
   if (audience !== "member" && env?.GUEST_FROM_OBJECT === "off") return "not_member_audience";
   if (audience === "chat" && !Array.isArray(session.chatNames)) return "chat_names_unknown";
   if (secretOf(env) === null) return "no_secret";
-  if (askBehind(env) && typeof controlPlane?.objectBehind !== "function") return "no_behind_check";
   return null;
 }
 
@@ -115,11 +113,6 @@ export function failureOf(error) {
 
 const ENCRYPTION_KNOWN = new Set(["none", "keyed"]);
 
-/** Whether the control plane is asked whether the object is behind, beside `ws.open` (the switch back). */
-function askBehind(env) {
-  return env?.OBJECT_BEHIND_FROM_CONTROL_PLANE === "on";
-}
-
 /** A data key as the control plane answers one: the current generation and every generation's key. */
 function isDataKey(key) {
   if (!key || typeof key !== "object" || typeof key.current !== "string" || !key.keys || typeof key.keys !== "object") return false;
@@ -134,7 +127,7 @@ function isDataKey(key) {
 function keepable(answer, workspaceId, encryption) {
   const binding = answer?.binding;
   if (!binding || typeof binding !== "object" || binding.status !== "active" || binding.workspaceId !== workspaceId) return false;
-  if (binding.notesHome !== "object" || binding.notesBehind === true) return false;
+  if (binding.notesHome !== "object") return false;
   if (answer.rotation !== null) return false;
   if (answer.managedEncryption !== null && answer.managedEncryption?.mode !== "encrypted") return false;
   if (encryption === "keyed") return isDataKey(answer.encryptionKey);
@@ -147,16 +140,14 @@ function keepable(answer, workspaceId, encryption) {
  *
  * @param {{workspaceId: string, actorUserId?: string, scope?: string, grantedGroups?: string[], setupRead?: boolean, texChatId?: string}} session
  * @param {object} env
- * @param {{objectBehind: (workspaceId: string) => Promise<boolean>}} controlPlane
  * @param {{now?: () => number, client?: ReturnType<typeof workspaceClient>}} [deps]
  */
-export async function openedFromObject(session, env, controlPlane, { now = Date.now, client = null } = {}) {
-  const why = ineligible(session, env, controlPlane);
+export async function openedFromObject(session, env, { now = Date.now, client = null } = {}) {
+  const why = ineligible(session, env);
   if (why !== null) return fail(why);
   const object = client ?? workspaceClient(env, session.workspaceId, session.workspaceSlug);
   if (object === null) return fail("no_object");
   let held;
-  let behind;
   const setupRead = session.setupRead === true;
   const audience = setupRead ? "member" : audienceOf(session.grantedGroups);
   // Answered beside the session already, for this workspace and this person (`openedHere.js`): no second trip. Only a
@@ -169,12 +160,8 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   const room = setupRead || audience !== "member" ? null : roomAsked(session);
   const asked = setupRead ? { setupRead: true } : audience === "member" ? { ...(readBeside ? { readPath } : {}), ...(room === null ? {} : { room }) } : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
   try {
-    // One object call, which waits for an open mark and says `behind` while one is still out; the control plane's
-    // own behind question beside it only where switched back on.
-    [held, behind] = await Promise.all([
-      opened ?? object.open(session.actorUserId, asked),
-      askBehind(env) ? controlPlane.objectBehind(session.workspaceId).catch(() => true) : false,
-    ]);
+    // One object call, which waits for an open mark and says `behind` while one is still out.
+    held = await (opened ?? object.open(session.actorUserId, asked));
   } catch (error) {
     return fail("object_unavailable", { failure: failureOf(error) });
   }
@@ -195,7 +182,7 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
     return fail("reader_refused");
   }
   if (!held.rules || typeof held.rules !== "object") return fail("no_rules");
-  if (behind !== false || held.behind === true) return fail("behind");
+  if (held.behind === true) return fail("behind");
   if (room !== null) {
     // An object that runs older code (a Mac's) answers no room, and the session keeps what it brought.
     if (held.room !== undefined && !takeRoom(session, held.room)) return fail("room_changed");

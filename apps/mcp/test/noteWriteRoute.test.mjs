@@ -108,9 +108,6 @@ test("a workspace whose notes are not in its object yet is handed to the control
     assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], home);
     assert.equal(asked, false, home);
   }
-  // Behind its own wait, too: an older answer is never served.
-  const behind = { objectReading: { client: {}, home: "object", behind: true }, get: async () => assert.fail("read while behind") };
-  assert.equal((await handleNoteWrite(saveRequest({ workspaceId: PWID, path: "areas/plan.md", text: "# Plan\n" }), behind, APP)).status, 409);
 });
 
 test("a session without write access is refused before anything is read", async () => {

@@ -116,8 +116,6 @@ test("fail closed on a partial manifest or changed authority and check both laye
   assert.equal((await ask()).error, "folder_too_large");
   client.rows.manifest = async () => ({ served: true, entries, behind: true });
   assert.equal((await ask()).error, "note_query_unavailable");
-  store.objectReading.behind = true;
-  assert.equal((await ask()).error, "note_query_unavailable");
   assert.equal((await runNoteQuery({}, "team", folder, {}, privacy)).error, "note_query_unavailable");
 });
 

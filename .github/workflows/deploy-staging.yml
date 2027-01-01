@@ -232,7 +232,8 @@ jobs:
           cache: pnpm
       # Only this Worker and what it imports, as production's deploy jobs do: a
       # full install is ~20s of Expo this job never loads.
-      - run: pnpm install --filter "${{ matrix.worker.package }}..." --frozen-lockfile
+      # The gateway's packages too: the email worker's suite runs the workspace object's own code.
+      - run: pnpm install --filter "${{ matrix.worker.package }}..." --filter "@context/mcp..." --frozen-lockfile
       - name: Test ${{ matrix.worker.package }}
         # The gateway's unit suite runs unsharded here (PR CI splits it over three
         # runners) and took 339s on 2026-11-19, so run.mjs's 7-minute stuck guard

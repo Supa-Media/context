@@ -87,6 +87,13 @@ function answerFor(workspaceId) {
   };
 }
 
+/** A mark left open in the object: a change is coming, and has not landed once the object's wait is over (not really waited here). */
+function changeComing(w, t) {
+  w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`)).store.marks.open("mark-behind-01");
+  const real = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (run, _ms, ...args) => real(run, 0, ...args));
+}
+
 /**
  * A workspace on its object with `user_a` a member and no binding kept yet. The control plane answers as
  * `/gateway/binding` does with the flag on (`mode: "object"`: no rules, `privacyFrom: "object"` when asked) or off
@@ -107,7 +114,6 @@ async function world({ mode }) {
   const built = [];
   const controlPlane = {
     mode,
-    objectBehind: async () => false,
     getStorageBinding: async (_token, _workspace, _rotation, options) => {
       // What the gateway asked beyond the token: `null` for a plain ask.
       asks.push(options ?? null);
@@ -172,7 +178,7 @@ test("ATTACK: a reader the object holds no rules for is never told the object ju
   const w = await world({ mode: "lie" });
   // A member the object does not know: the object answers no rules for them, so the control plane decides.
   const stranger = { ...w.session, actorUserId: "user_b" };
-  const first = await openedFromObject(stranger, w.env, w.controlPlane);
+  const first = await openedFromObject(stranger, w.env);
   assert.equal(first.reason, "not_a_member");
   assert.equal(first.rules, undefined, "a miss before the reader's rules carries none");
   // The control plane answered `privacyFrom: "object"` anyway: refused, retryable, never a store built on null rules
@@ -182,7 +188,7 @@ test("ATTACK: a reader the object holds no rules for is never told the object ju
   assert.deepEqual(w.built, []);
 });
 
-test("ATTACK: a stopped copy with no object rules held is refused, never built on null rules", { skip }, async () => {
+test("ATTACK: a stopped copy with no object rules held is refused, never built on null rules", { skip }, async (t) => {
   // The copy has stopped and the object holds no rules for this reader (behind): the control plane answers without
   // privacy, and the store refuses rather than reading `held.notes` from null.
   const w = await world({ mode: "object" });
@@ -190,17 +196,15 @@ test("ATTACK: a stopped copy with no object rules held is refused, never built o
     w.asks.push(options ?? null);
     return answerFor(w.workspaceId);
   };
-  w.controlPlane.objectBehind = async () => true;
-  w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
+  changeComing(w, t);
   await assert.rejects(openStore(w), (error) => error?.name === "StorageUnavailable" && /privacy rules not held/.test(error.message));
   assert.deepEqual(w.built, [], "no store is built on missing rules");
 });
 
-test("ATTACK: a change still coming (behind) carries no rules, and the control plane renders them", { skip }, async () => {
+test("ATTACK: a change still coming (behind) carries no rules, and the control plane renders them", { skip }, async (t) => {
   const w = await world({ mode: "object" });
-  w.controlPlane.objectBehind = async () => true;
-  w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
-  const first = await openedFromObject(w.session, w.env, w.controlPlane);
+  changeComing(w, t);
+  const first = await openedFromObject(w.session, w.env);
   assert.equal(first.reason, "behind");
   assert.equal(first.rules, undefined);
   await openStore(w);
@@ -300,7 +304,7 @@ for (const reason of Object.keys(MISSES)) {
     test(`a ${reason} miss for a ${audience} builds the store on the object's rules for that reader`, { skip }, async () => {
       const w = await missWorld(reason);
       const session = as(w.session);
-      const first = await openedFromObject(session, w.env, w.controlPlane);
+      const first = await openedFromObject(session, w.env);
       assert.equal(first.reason, reason);
       assert.ok(first.rules && typeof first.rules === "object", "the miss carries the object's rules");
       const store = await openStore(w, session);
@@ -313,7 +317,7 @@ for (const reason of Object.keys(MISSES)) {
   }
 }
 
-test("ATTACK: with the copy stopped, a reader the object holds no rules for is refused for every audience", { skip }, async () => {
+test("ATTACK: with the copy stopped, a reader the object holds no rules for is refused for every audience", { skip }, async (t) => {
   // The control plane renders nothing once the copy has stopped: no privacy, and `privacyFrom` only when asked.
   const cases = [
     ["member, not a member", (s) => ({ ...s, actorUserId: "user_b" }), "not_a_member", false],
@@ -332,11 +336,10 @@ test("ATTACK: with the copy stopped, a reader the object holds no rules for is r
       return options?.privacyFromObject === true ? { ...answerFor(w.workspaceId), privacyFrom: "object" } : answerFor(w.workspaceId);
     };
     if (reason === "behind") {
-      w.controlPlane.objectBehind = async () => true;
-      w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
+      changeComing(w, t);
     }
     const session = as(w.session);
-    const first = await openedFromObject(session, w.env, w.controlPlane);
+    const first = await openedFromObject(session, w.env);
     assert.equal(first.reason, reason, label);
     assert.equal(first.rules, undefined, label);
     await assert.rejects(openStore(w, session), (error) => error?.name === "StorageUnavailable", label);

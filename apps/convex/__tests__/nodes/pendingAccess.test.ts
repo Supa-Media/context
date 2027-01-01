@@ -2,7 +2,7 @@
  * Access asked for on a path with no row yet, in rows mode (`lib/nodes/pendingAccess.ts`):
  * the row is born with it, the path is closed while it waits, and a wait that runs past an
  * hour is dropped. Driven through the real seams: `setAccessRow` (what the gateway's
- * `setAccess` and the console call) and `noteIdsKeyed.adoptKeyed` (what a keyed write
+ * `setAccess` and the console call) and `testKeyed.adoptKeyed` (what a keyed write
  * brings), so the row is born the way a note's row is.
  *
  * What is proved:
@@ -60,7 +60,7 @@ async function askFor(f: Fixture, path: string, base: "private" | "team", kind: 
 
 /** The note's row is adopted at its id key: the keyed write the store seam makes. */
 async function adopt(f: Fixture, path: string, noteId: string) {
-  return await f.t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, {
+  return await f.t.mutation(internal.functions.testKeyed.adoptKeyed, {
     workspaceId: f.ws,
     path,
     noteId,

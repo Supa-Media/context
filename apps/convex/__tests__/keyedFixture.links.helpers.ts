@@ -158,7 +158,7 @@ export async function etagAt(f: KeyedLinks, path: string): Promise<string> {
 /**
  * Somebody else's edit, landing between a read and a later operation. The
  * bytes go to the note's key, and the tree hears of it the way the gateway
- * reports a keyed write (`noteIdsKeyed.recordKeyed`): a row is only ever
+ * reports a keyed write (`testKeyed.recordKeyed`): a row is only ever
  * changed by that seam, never by a listing of the path objects.
  */
 export async function editedElsewhere(f: KeyedLinks, path: string, body: string): Promise<string> {
@@ -166,7 +166,7 @@ export async function editedElsewhere(f: KeyedLinks, path: string, body: string)
   if (key === null) throw new Error(`no note at ${path}`);
   f.store.seed(key, body);
   const object = f.store.objects.get(key)!;
-  await f.t.mutation(internal.functions.noteIdsKeyed.recordKeyed, {
+  await f.t.mutation(internal.functions.testKeyed.recordKeyed, {
     workspaceId: f.ws,
     path,
     key,

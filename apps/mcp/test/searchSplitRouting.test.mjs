@@ -510,14 +510,9 @@ test("routed word applies the gateway canSee/apart filter and does not route whe
   assert.equal(out.matchCountIsFloor, true);
   assert.equal(calls, 1);
 
-  // Behind: the object path would refuse, so word search does not route (old path is answered instead).
   calls = 0;
-  const behind = { searchSplit: { word: fakeWord }, objectReading: { home: HOMES.OBJECT, behind: true } };
-  assert.equal(await objectSearchAnswer(behind, "team", rules.rules, rules.overrides, "needle", "", { set() {} }), null);
-  assert.equal(calls, 0);
-
   // Non-object home: the split ops cannot serve, so routing stays off and the old path is used.
-  const bucket = { searchSplit: { word: fakeWord }, objectReading: { home: HOMES.BUCKET, behind: false } };
+  const bucket = { searchSplit: { word: fakeWord }, objectReading: { home: HOMES.BUCKET } };
   assert.equal(await objectSearchAnswer(bucket, "team", rules.rules, rules.overrides, "needle", "", { set() {} }), null);
   assert.equal(calls, 0);
 });
@@ -609,13 +604,14 @@ test("routed grep fails closed busy when visible encrypted notes exceed the auth
 
 test("rollback or routing fails closed busy for grep when the object refuses the reader (behind/home)", async () => {
   const client = { grep: async () => ({ served: true, notes: [], indexed: true }) };
+  const behind = { grep: async () => ({ served: true, notes: [], indexed: true, behind: true }) };
   const rules = parsedRules(GUEST_RULES);
   const store = withPrivacyAuthority(withServedTree({ async list() { return { objects: [], truncated: false }; }, async get() { return null; } }), { rules: GUEST_RULES });
   const cases = [
-    objectFirstGrep({ client, home: HOMES.OBJECT, behind: true, scope: "team", names: [], workspaceId: "ws-1", routing: true }),
-    objectFirstGrep({ client, home: HOMES.OBJECT, behind: true, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
+    objectFirstGrep({ client: behind, home: HOMES.OBJECT, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
+    objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
     objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", routing: true }),
-    objectFirstGrep({ client, home: HOMES.OBJECT, behind: true, scope: "team", names: [], workspaceId: "ws-1", split: { grep: async () => ({ served: true, notes: [], indexed: true }) } }),
+    objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", split: client }),
   ];
   for (const objectGrep of cases) {
     assert.equal(typeof objectGrep, "function");

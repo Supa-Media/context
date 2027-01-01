@@ -5,7 +5,7 @@ import { searchRollbackOn, searchServeConfigured } from "./searchSplitFlags.js";
 // the activity dot. A late alarm and the ordinary repair can safely overlap.
 export async function scheduleSearch(store, workspaceId) {
   const reading = store.objectReading;
-  if (reading?.workspaceId !== workspaceId || reading.home !== "object" || reading.behind !== false ||
+  if (reading?.workspaceId !== workspaceId || reading.home !== "object" ||
       store.meaningOn !== true || store.searchRollback || !store.searchSplit?.freshen) return false;
   let timer;
   try {

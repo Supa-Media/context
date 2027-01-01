@@ -10,6 +10,7 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { listFolderFromRows, folderPathOf } from "../src/workspaceStore/listing.js";
+import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { treeSockets, readerOf, TREE_READER_HEADER } from "../src/workspaceStore/treeSockets.js";
 import { treeRows } from "../src/workspaceStore/treeRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
@@ -251,16 +252,15 @@ test("a workspace not read from its object says not_served, and one switched bac
   assert.equal(socket.closed.code, TREE_CLOSE_NOT_SERVED);
 });
 
-test("a reader marked behind is answered not_served, so the app reads the Convex tree that has the change", { skip }, async () => {
-  // While a change the control plane committed waits in the outbox, the object's rows are older: a share just
-  // taken back would still be listed. The route asks `objectBehind` and marks the reader; the object then answers
-  // as it does for a workspace it does not serve. Sabotage: drop the `reader.behind` test in `accept`.
+test("a socket opened while a change is on its way is answered not_served, so nobody lists the rows from before it", { skip }, async () => {
   const w = socketWorld();
-  const socket = w.open({ ...reader("team"), behind: true }).server;
-  assert.deepEqual(socket.sent, [{ t: "not_served" }]);
-  assert.equal(socket.closed.code, TREE_CLOSE_NOT_SERVED);
-  assert.equal(readerOf(JSON.stringify({ scope: "team", groups: [], deadline: 1, behind: true }))?.behind, true);
-  assert.equal(readerOf(JSON.stringify({ scope: "team", groups: [], deadline: 1 }))?.behind, false);
+  w.store.marks = workspaceMarks(w.sql, { now: w.now });
+  w.store.marks.open("mark-coming-01");
+  const early = w.open(reader("team")).server;
+  assert.deepEqual(early.sent, [{ t: "not_served" }]);
+  assert.equal(early.closed.code, TREE_CLOSE_NOT_SERVED);
+  w.store.marks.close(["mark-coming-01"]);
+  assert.equal(w.open(reader("team")).server.closed, null);
 });
 
 test("a reader the gateway did not write is refused, and a bad frame closes the socket", { skip }, async () => {
@@ -377,10 +377,6 @@ const session = (role = "member", grantedNames = []) => ({
 });
 
 function routeWorld(resolved) {
-  let behind = () => false;
-  const setBehind = (value) => {
-    behind = () => value;
-  };
   const forwarded = [];
   const env = {
     GATEWAY_SECRET: "s".repeat(32),
@@ -395,7 +391,7 @@ function routeWorld(resolved) {
       }),
     },
   };
-  const deps = { controlPlane: { resolveSession: async () => resolved, objectBehind: async () => behind() }, upgraded: (headers, webSocket) => ({ status: 101, headers, webSocket }) };
+  const deps = { controlPlane: { resolveSession: async () => resolved }, upgraded: (headers, webSocket) => ({ status: 101, headers, webSocket }) };
   // Each ask opens on a fresh one-use ticket, as the app does (`src/live/ticket.js`).
   const ask = async (headers = {}) =>
     handleTree(
@@ -406,22 +402,8 @@ function routeWorld(resolved) {
       { slug: null, pathToken: null, origin: null },
       deps,
     );
-  return { env, ask, forwarded, setBehind };
+  return { env, ask, forwarded };
 }
-
-test("the tree route asks whether the object is behind, and says so in the reader it writes", async () => {
-  // `/presence/tree` never opens a binding (that would decrypt a storage credential for one boolean), so the
-  // freshness question is `POST /gateway/objects/behind`: one indexed read, the gateway secret only. Anything but
-  // a clear false counts as behind, so a refusal or a timeout sends the reader to Convex rather than to older rows.
-  const serving = routeWorld(session("member", ["design"]));
-  assert.equal((await serving.ask()).status, 101);
-  assert.equal(JSON.parse(serving.forwarded[0].request.headers.get(TREE_READER_HEADER)).behind, undefined);
-
-  const stale = routeWorld(session("member", ["design"]));
-  stale.setBehind(true);
-  assert.equal((await stale.ask()).status, 101);
-  assert.equal(JSON.parse(stale.forwarded[0].request.headers.get(TREE_READER_HEADER)).behind, true);
-});
 
 test("the tree route opens the grant's workspace with a reader it wrote itself, never the client's", async () => {
   const { ask, forwarded } = routeWorld(session("member", ["design"]));

@@ -78,17 +78,7 @@ describe("a group chat's address", () => {
     expect(body.ingestion.policy.allowAnySender).toBe(true);
     const ticket = await w.t.run(async (ctx) => (await ctx.db.query("ingestionTickets").collect())[0]!);
     expect(ticket.workspaceId).toBe(w.pinned);
-    expect(ticket.targetFolder).toBe(`tex/groups/${words}/email/`);
     expect(ticket.chatId).toBe(chat._id);
-
-    // Spent for its credential, the ticket's id routes take its email folder and nothing else in the home.
-    expect((await ingestPost(w.t, "/gateway/ingest/binding", { ticket: body.ingestion.ticket })).status).toBe(200);
-    const inside = await ingestPost(w.t, "/gateway/ingest/note-ids/lookup", { ticket: body.ingestion.ticket, paths: [`tex/groups/${words}/email/abc.md`] });
-    expect(JSON.parse(await inside.text())).not.toEqual({ served: false });
-    for (const path of [`tex/groups/${words}/about.md`, `tex/groups/${words}/routines/daily/x.md`, "index.md"]) {
-      const outside = await ingestPost(w.t, "/gateway/ingest/note-ids/lookup", { ticket: body.ingestion.ticket, paths: [path] });
-      expect(JSON.parse(await outside.text())).toEqual({ served: false });
-    }
   });
 
   test("an unknown group, a chat with no home, and an unknown username are one answer", async () => {
@@ -140,20 +130,5 @@ describe("a group chat's address", () => {
     const looks = await w.t.run(async (ctx) => claimChatLooks(ctx, ["run-3"], armed!.nextLookAt! + 1));
     expect(looks).toHaveLength(1);
     expect(looks[0]).toMatchObject({ runId: "run-3", chat: chat.groupKey, path: "(check-in)", phones: [ADA] });
-  });
-
-  test("a capture's note is adopted in the home's email folder, where the home's rule reaches it", async () => {
-    const { w, words } = await chatWithHome();
-    const body = JSON.parse((await resolve(w.t, `group-${words}`)).text) as { ingestion: { ticket: string } };
-    await ingestPost(w.t, "/gateway/ingest/binding", { ticket: body.ingestion.ticket });
-    const path = `tex/groups/${words}/email/0123456789abcdef01234567.md`;
-    const note = "0190c0de-0000-7000-8000-00000000c001";
-    const adopted = await ingestPost(w.t, "/gateway/ingest/note-ids/adopt", { ticket: body.ingestion.ticket, path, noteId: note, key: `notes/${note}.md`, etag: "e1", size: 10, at: 1_000 });
-    expect(JSON.parse(await adopted.text())).toEqual({ ok: true, adopted: true, taken: null });
-    const row = await w.t.run(async (ctx) => await nodeAt(ctx.db, w.pinned, path));
-    expect(row?.noteId).toBe(note);
-    // Its nearest setting is the home's, which names only the chat's people.
-    const home = await w.t.run(async (ctx) => await nodeAt(ctx.db, w.pinned, `tex/groups/${words}`));
-    expect(home?.kind).toBe("folder");
   });
 });

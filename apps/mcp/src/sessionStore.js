@@ -74,7 +74,7 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
   const started = Date.now();
   let fromObject = { opened: null, reason: "object_failed" };
   try {
-    fromObject = await openedFromObject(session, env, controlPlane);
+    fromObject = await openedFromObject(session, env);
   } catch {
     // Anything unexpected asks the control plane, as before.
   }
@@ -329,7 +329,6 @@ async function openSessionStore(session, env, controlPlane) {
   const objectReading = {
     client: workspaceClient(env, session.workspaceId),
     home: binding.notesHome ?? null,
-    behind: binding.notesBehind === true,
     scope: session.scope,
     names: session.grantedGroups,
     chatNames: session.chatNames ?? null,

@@ -9,7 +9,6 @@ import { TexObjectRefused } from "../../../packages/shared/src/texContract/texSt
 
 const env = { GATEWAY_SECRET: "gateway-secret-for-tests-only-0123456789" };
 const session = { workspaceId: "ws_one", actorUserId: "user_a", scope: "team", grantedGroups: [] };
-const controlPlane = { objectBehind: async () => false };
 const throwing = (error) => ({ open: async () => { throw error; } });
 
 test("each way the object's call fails is named by one fixed word", () => {
@@ -26,15 +25,15 @@ test("each way the object's call fails is named by one fixed word", () => {
 });
 
 test("a failed open asks the control plane and says why, and an empty answer is told apart", async () => {
-  const overloaded = await openedFromObject(session, env, controlPlane, { client: throwing(Object.assign(new Error("Durable Object is overloaded."), { overloaded: true })) });
+  const overloaded = await openedFromObject(session, env, { client: throwing(Object.assign(new Error("Durable Object is overloaded."), { overloaded: true })) });
   assert.equal(overloaded.opened, null);
   assert.equal(overloaded.reason, "object_unavailable");
   assert.equal(overloaded.failure, "overloaded");
-  const refused = await openedFromObject(session, env, controlPlane, { client: throwing(new TexObjectRefused("a call names its workspace")) });
+  const refused = await openedFromObject(session, env, { client: throwing(new TexObjectRefused("a call names its workspace")) });
   assert.deepEqual([refused.reason, refused.failure], ["object_unavailable", "refused"]);
-  const empty = await openedFromObject(session, env, controlPlane, { client: { open: async () => null } });
+  const empty = await openedFromObject(session, env, { client: { open: async () => null } });
   assert.deepEqual([empty.reason, empty.failure], ["object_unavailable", "empty_answer"]);
   // A miss for any other reason carries no failure word.
-  const notHome = await openedFromObject(session, env, controlPlane, { client: { open: async () => ({ home: "bucket" }) } });
+  const notHome = await openedFromObject(session, env, { client: { open: async () => ({ home: "bucket" }) } });
   assert.deepEqual([notHome.reason, notHome.failure], ["notes_not_in_object", undefined]);
 });

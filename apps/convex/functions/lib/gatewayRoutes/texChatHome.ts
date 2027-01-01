@@ -3,7 +3,7 @@
  * home is in the workspace this token reads (`texChatLanding.chatHomedIn`), so the gateway may open that chat's
  * Durable Object for a note whose row it reached there (`apps/mcp/src/store/texRouting.js`, `homeChat`).
  *
- * The token is read as `/gateway/note-ids/lookup` reads it: the workspace is the grant's own, never taken from the
+ * The workspace is the grant's own, never taken from the
  * body. Every refusal is `{ home: false }`, the same bytes for a chat that does not exist as for a workspace that is
  * not the caller's. Which notes under the home the reader sees is still each row's own access; this answers only
  * which object holds them.

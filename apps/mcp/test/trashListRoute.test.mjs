@@ -432,9 +432,6 @@ test("the handler: a session without read access is refused before anything is a
 });
 
 test("the handler: an object behind on a change, or an answer it did not serve, hands the list to the control plane", async () => {
-  const behind = handlerStore([], { behind: true });
-  assert.equal((await handleTrashList(request({}), behind.store, TEAM)).status, 409);
-  assert.equal(behind.asked.list, 0);
   const settled = handlerStore([], { answer: { served: true, items: [], more: false, behind: true } });
   assert.equal((await handleTrashList(request({}), settled.store, TEAM)).status, 409);
   const unserved = handlerStore([], { answer: { served: false } });

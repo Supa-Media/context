@@ -417,7 +417,7 @@ test("POST /files/copy refuses a body key it does not take with 400, and copies 
 });
 
 test("a workspace not served by its object answers 409 not_object without touching the store", async () => {
-  for (const options of [{ home: "bucket" }, { home: "dual" }, { home: "object", behind: true }]) {
+  for (const options of [{ home: "bucket" }, { home: "dual" }]) {
     const store = routeStore({ "projects/a.md": "a\n" }, options);
     const reads = [];
     const get = store.get;

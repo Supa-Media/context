@@ -206,9 +206,6 @@ describe("the gateway's HTTP routes", () => {
     "/gateway/ingest/resolve": "gatewayIngestResolve",
     "/gateway/ingest/binding": "gatewayIngestBinding",
     "/gateway/ingest/record": "gatewayIngestRecord",
-    "/gateway/ingest/note-ids/lookup": "gatewayIngestNoteIdsLookup",
-    "/gateway/ingest/note-ids/wrote": "gatewayIngestNoteIdsWrote",
-    "/gateway/ingest/note-ids/adopt": "gatewayIngestNoteIdsAdopt",
   };
 
   function httpModule(): AnalyzedModule {

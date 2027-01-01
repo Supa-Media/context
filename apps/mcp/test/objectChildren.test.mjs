@@ -194,7 +194,7 @@ test("the gateway asks the object as the reader, and takes nothing it did not se
   for (const answer of [{ served: true, folders: { a: ["a/x.md"] }, behind: true }, new Error("down")]) {
     await assert.rejects(objectFirstChildren(reading(childrenClient(answer).client))(["a"]), WorkspaceBusy);
   }
-  for (const extra of [{ home: "bucket" }, { behind: true }, { client: null }]) {
+  for (const extra of [{ home: "bucket" }, { client: null }]) {
     assert.equal(objectFirstChildren(reading(childrenClient({ served: true, folders: {} }).client, extra)), null);
   }
 });

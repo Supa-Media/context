@@ -81,7 +81,6 @@
     "apps/convex/functions/nodeChaos.ts": 1,
     "apps/convex/functions/nodesPrivacy.ts": 1,
     "apps/convex/functions/nodesPurge.ts": 6,
-    "apps/convex/functions/noteIds.ts": 1,
     "apps/convex/functions/noteMail.ts": 5,
     "apps/convex/functions/phoneCheck.ts": 1,
     "apps/convex/functions/places.ts": 5,

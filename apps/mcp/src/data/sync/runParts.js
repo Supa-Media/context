@@ -17,7 +17,6 @@ import { isEncryptedNote } from "../../encryption/format.js";
 import { openedFromObject } from "../../store/objectBinding.js";
 import { storeForOpenedBinding } from "../../sessionStore.js";
 import { recordChange } from "../../activity/record.js";
-import { createControlPlane } from "../../controlPlane.js";
 
 /** The data sync's own client id on its audit entries: not a person, not an AI client. */
 export const DATA_SYNC_CLIENT_ID = "context_data_sync";
@@ -91,8 +90,7 @@ export async function sheetRowAt(client, reader, path, remedy) {
 /** The workspace's bucket, opened from its object for the armer. Or `{result}`. */
 export async function openStoreFor(deps, workspaceId, armedBy) {
   try {
-    const controlPlane = deps.controlPlane ?? { objectBehind: (id) => createControlPlane(deps.env).objectBehind(id) };
-    const opened = await openedFromObject({ workspaceId, actorUserId: armedBy, scope: "team", grantedGroups: [] }, deps.env, controlPlane);
+    const opened = await openedFromObject({ workspaceId, actorUserId: armedBy, scope: "team", grantedGroups: [] }, deps.env);
     if (opened.opened === null) return { result: failed(`Context couldn't open this workspace's storage just now; ${LATER}.`) };
     return { store: (deps.openStore ?? storeForOpenedBinding)(opened.opened, workspaceId, deps.env) };
   } catch {

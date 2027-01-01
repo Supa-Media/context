@@ -340,9 +340,6 @@ test("an object behind on a change hands the page to the control plane", async (
   store.objectReading.client.rows.manifest = async () => ({ behind: true });
   const response = await handleFolderNotes(request({ folder: "areas" }), store, TEAM);
   assert.equal(response.status, 409);
-  const behind = handlerStore([]);
-  behind.store.objectReading.behind = true;
-  assert.equal((await handleFolderNotes(request({ folder: "areas" }), behind.store, TEAM)).status, 409);
 });
 
 test("a session without read access is refused before anything is asked", async () => {

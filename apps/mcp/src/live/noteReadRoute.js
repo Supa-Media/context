@@ -95,11 +95,11 @@ async function readAnyNote({ store, session, privacy, path, peek }) {
 
 /**
  * The view a read inside the workspace's object goes through (the id layer's `oneRead`, which looks a name up once),
- * or `null` where this request's store cannot answer one: not object home, behind, or no such view.
+ * or `null` where this request's store cannot answer one: not object home, or no such view.
  */
 export function objectReadView(store) {
   const reading = store?.objectReading ?? null;
-  if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return null;
+  if (reading === null || reading.client === null || reading.home !== "object") return null;
   const view = typeof store.oneRead === "function" ? store.oneRead(store) : store;
   return typeof view.readInObject === "function" && typeof view.noteAt === "function" ? view : null;
 }

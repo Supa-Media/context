@@ -75,9 +75,9 @@ describe("background writers tell the object first", () => {
     const { t, workspaceId } = await inObject();
     const note = (n: string) => `0190a000-0000-7000-8000-00000000000${n}`;
     const adopt = (path: string, noteId: string, at: number) =>
-      t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: `k-${noteId}`, at });
+      t.mutation(internal.functions.testKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: `k-${noteId}`, at });
     const remove = (path: string, noteId: string, at: number) =>
-      t.mutation(internal.functions.noteIdsKeyed.removeKeyed, { workspaceId, path, key: idKeyFor(noteId, path), at });
+      t.mutation(internal.functions.testKeyed.removeKeyed, { workspaceId, path, key: idKeyFor(noteId, path), at });
     // Two notes removed: each leaves a gone file row, and its emptied folders retired.
     expect(await adopt("drafts/one/x.md", note("a"), 100)).toEqual({ adopted: true });
     expect(await adopt("old/inner/y.md", note("b"), 100)).toEqual({ adopted: true });
@@ -109,7 +109,7 @@ describe("background writers tell the object first", () => {
       for (const row of await ctx.db.query("workspaceObjectUnmarked").collect()) await ctx.db.delete(row._id);
     });
     const noteId = "0190a000-0000-7000-8000-00000000000f";
-    expect(await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: "k-f", at: 100 })).toEqual({ adopted: true });
+    expect(await t.mutation(internal.functions.testKeyed.adoptKeyed, { workspaceId, path, noteId, key: idKeyFor(noteId, path), etag: "k-f", at: 100 })).toEqual({ adopted: true });
     const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", path)).first());
     expect(row?.access).toEqual({ base: "private" });
     expect(await unmarked(t)).toEqual([]);

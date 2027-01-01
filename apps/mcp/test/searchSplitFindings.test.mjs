@@ -530,12 +530,11 @@ test("the activity stamp carries only an acknowledged alarm for this workspace, 
   const { createReportingMethods } = await import("../src/controlPlane/reporting.js");
   const posts = [];
   const control = createReportingMethods({ post: async (url, body) => posts.push([url, body]) });
-  const reading = { workspaceId: "ws-1", home: "object", behind: false };
+  const reading = { workspaceId: "ws-1", home: "object" };
   for (const [changes, scheduled] of [
     [{}, true],
     [{ searchRollback: true }, false],
     [{ meaningOn: false }, false],
-    [{ objectReading: { ...reading, behind: true } }, false],
     [{ objectReading: { ...reading, workspaceId: "elsewhere" } }, false],
     [{ searchSplit: { freshen: async () => ({ scheduled: "true" }) } }, false],
     [{ searchSplit: { freshen: async () => { throw new Error("refused"); } } }, false],

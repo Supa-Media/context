@@ -34,8 +34,8 @@ identifying it as a special system thing, using the original names".
   `canonicalJobPath`). `0-inbox/memories/a.md` is `Capture/memories/a.md` once
   the Inbox is called Capture. Only the first segment is read, and a root
   folder that really has the name always wins. It is applied where a path
-  becomes a row in a keyed workspace, the id layer's lookup, adopt, record and
-  remove (`functions/noteIdsKeyed.ts`), so every writer that names a built-in
+  becomes a row, the id layer's lookup, adopt and record
+  (`apps/mcp/src/store/objectIdHooks.js`), so every writer that names a built-in
   folder by its default name (email, Google, meetings, memories, sessions,
   conflict copies) and every AI client that guesses `0-inbox/` keeps landing
   in the real folder without each being changed. A team-scope reader asking

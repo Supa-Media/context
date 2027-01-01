@@ -86,7 +86,7 @@ function answerFor(workspaceId, extra = {}) {
 }
 
 /** A workspace whose object holds its notes and decides access, with `user_a` a member. */
-async function world({ workspaceId = "ws_one", behind = false } = {}) {
+async function world({ workspaceId = "ws_one" } = {}) {
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET };
   const client = workspaceClient(env, workspaceId);
@@ -96,15 +96,10 @@ async function world({ workspaceId = "ws_one", behind = false } = {}) {
   const object = ns.get(ns.idFromName(`workspace:${workspaceId}`));
   object.store.members.put("members", [MEMBER]);
   object.store.members.setHome("object");
-  const calls = { binding: 0, behind: 0 };
+  const calls = { binding: 0 };
   const controlPlane = {
-    behind,
     /** What the control plane's answer carries beyond the plain one: a data key, managed encryption. */
     extra: {},
-    objectBehind: async () => {
-      calls.behind += 1;
-      return controlPlane.behind;
-    },
     getStorageBinding: async () => {
       calls.binding += 1;
       return answerFor(workspaceId, controlPlane.extra);
@@ -116,7 +111,7 @@ async function world({ workspaceId = "ws_one", behind = false } = {}) {
 
 /** What `sessionStore.js` does: the object first, else the control plane, then kept. */
 async function open(w, session = w.session, now = Date.now) {
-  const first = await openedFromObject(session, w.env, w.controlPlane, { now });
+  const first = await openedFromObject(session, w.env, { now });
   if (first.opened !== null) return { source: "object", opened: first.opened, reason: first.reason, refresh: first.refresh };
   const opened = await w.controlPlane.getStorageBinding();
   const kept = typeof first.keep === "function" ? await first.keep(opened) : null;
@@ -245,7 +240,7 @@ test("ATTACK: a chat with no known names, Tex's setup read off its pin and a ses
     [{ ...w.session, scope: "public" }, "no_scope"],
   ];
   for (const [session, reason] of cases) {
-    const answer = await openedFromObject(session, w.env, w.controlPlane);
+    const answer = await openedFromObject(session, w.env);
     assert.equal(answer.opened, null);
     assert.equal(answer.reason, reason);
     assert.equal(answer.keep, undefined, `nothing kept for ${reason}`);
@@ -257,28 +252,11 @@ test("a change still coming (an open mark in the object) sends the request to th
   await open(w);
   const served = await open(w);
   assert.equal(served.source, "object");
-  assert.equal(w.calls.behind, 0, "the control plane is not asked whether the object is behind");
   // A writer that may narrow opened a mark and its push never came: the object answers behind after its wait.
   w.object.store.marks.open("mark-behind-01");
   const next = await open(w);
   assert.equal(next.source, "control_plane");
   assert.equal(next.reason, "behind");
-  assert.equal(w.calls.behind, 0);
-});
-
-test("switched back on, the control plane's behind question is asked beside the object again", { skip }, async () => {
-  const w = await world();
-  w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
-  await open(w);
-  assert.equal((await open(w)).source, "object");
-  w.controlPlane.behind = true;
-  const next = await open(w);
-  assert.equal(next.reason, "behind");
-  w.controlPlane.objectBehind = async () => {
-    throw new Error("down");
-  };
-  assert.equal((await open(w)).reason, "behind", "a behind question that fails reads as behind");
-  assert.ok(w.calls.behind >= 1);
 });
 
 const DATA_KEY = { current: "g2", keys: { g1: "data-key-one", g2: "data-key-two" } };
@@ -381,7 +359,7 @@ test("ATTACK: a temporary credential is never served past FRESH_MS, and the cont
 
 test("a clear while the control plane was being asked: the answer read before it is not kept", { skip }, async () => {
   const w = await world();
-  const first = await openedFromObject(w.session, w.env, w.controlPlane);
+  const first = await openedFromObject(w.session, w.env);
   assert.equal(first.reason, "none_kept");
   // The control plane changed the binding and its push cleared the object's copy after the epoch was read.
   await w.client.binding.clear();
@@ -400,18 +378,17 @@ test("a clear drops the kept binding, and the next request asks the control plan
   assert.equal(w.calls.binding, 2);
 });
 
-test("an answer carrying a key the object does not expect, a rotation, managed encryption moving, or a behind mark is never kept", { skip }, async () => {
+test("an answer carrying a key the object does not expect, a rotation or managed encryption moving is never kept", { skip }, async () => {
   for (const extra of [
     { encryptionKey: { current: "g1", keys: { g1: "k" } } },
     { rotation: { fromGeneration: "g1", toGeneration: "g2" } },
     { managedEncryption: { mode: "migrating" } },
     { managedEncryption: { mode: "decrypting" } },
-    { binding: { ...answerFor("ws_one").binding, notesBehind: true } },
     { binding: { ...answerFor("ws_one").binding, notesHome: "dual" } },
     { binding: { ...answerFor("ws_one").binding, workspaceId: "ws_two" } },
   ]) {
     const w = await world();
-    const first = await openedFromObject(w.session, w.env, w.controlPlane);
+    const first = await openedFromObject(w.session, w.env);
     const kept = await first.keep({ ...answerFor("ws_one"), ...extra });
     assert.deepEqual(kept, { kept: false, reason: "not_keepable" }, JSON.stringify(extra));
     assert.equal(w.object.store.binding.get().sealed, null);
@@ -421,7 +398,7 @@ test("an answer carrying a key the object does not expect, a rotation, managed e
 test("switched off, the object is never asked", { skip }, async () => {
   const w = await world();
   await open(w);
-  const answer = await openedFromObject(w.session, { ...w.env, BINDING_FROM_OBJECT: "off" }, w.controlPlane);
+  const answer = await openedFromObject(w.session, { ...w.env, BINDING_FROM_OBJECT: "off" });
   assert.equal(answer.reason, "switched_off");
 });
 
@@ -457,7 +434,7 @@ test("ATTACK: the control plane's door refuses ws.open and ws.binding.put, and l
 test("an open served from the object says how it answered: how long it waited for a mark's push", { skip }, async () => {
   const w = await world();
   await open(w);
-  const served = await openedFromObject(w.session, w.env, w.controlPlane);
+  const served = await openedFromObject(w.session, w.env);
   assert.equal(served.source, "object");
   assert.equal(served.wake.cold, false, "the test object is not a woken instance");
   assert.equal(typeof served.wake.waitedMs, "number");
@@ -472,13 +449,13 @@ test("a guest's and a chat's binding comes from the object with their own rules,
   const w = await world();
   await w.client.rules.put(GUEST_RULES, "guest");
   await open(w);
-  const guest = await openedFromObject({ ...w.session, grantedGroups: [READS_AS_GUEST] }, w.env, w.controlPlane);
+  const guest = await openedFromObject({ ...w.session, grantedGroups: [READS_AS_GUEST] }, w.env);
   assert.equal(guest.source, "object");
   assert.deepEqual(guest.opened.privacy.folders, GUEST_RULES.folders);
-  const chat = await openedFromObject({ ...w.session, grantedGroups: [READS_AS_CHAT, "#crew-home"], chatNames: ["#crew-home"] }, w.env, w.controlPlane);
+  const chat = await openedFromObject({ ...w.session, grantedGroups: [READS_AS_CHAT, "#crew-home"], chatNames: ["#crew-home"] }, w.env);
   assert.equal(chat.source, "object");
   assert.deepEqual(chat.opened.privacy.folders, [{ prefix: "", visibility: "private" }, { prefix: "open", visibility: "private" }, { prefix: "crew", visibility: "team" }]);
-  const turn = await openedFromObject({ ...w.session, texChatId: "a".repeat(64) }, w.env, w.controlPlane);
+  const turn = await openedFromObject({ ...w.session, texChatId: "a".repeat(64) }, w.env);
   assert.equal(turn.source, "object");
   assert.deepEqual(turn.opened.privacy, RULES);
   assert.equal(w.calls.binding, 1, "only the first request asked the control plane");
@@ -488,15 +465,15 @@ test("ATTACK: a guest is never served where the object holds no guest rules, and
   const w = await world();
   await open(w);
   const guest = { ...w.session, grantedGroups: [READS_AS_GUEST] };
-  const refused = await openedFromObject(guest, w.env, w.controlPlane);
+  const refused = await openedFromObject(guest, w.env);
   assert.equal(refused.opened, null);
   assert.equal(refused.reason, "reader_refused");
   const raw = await w.client.open("user_a", { audience: "guest" });
   assert.equal(raw.rules, null);
   assert.equal(raw.binding, null, "no rules, no binding");
   await w.client.rules.put(GUEST_RULES, "guest");
-  assert.equal((await openedFromObject(guest, w.env, w.controlPlane)).source, "object");
-  assert.equal((await openedFromObject(guest, { ...w.env, GUEST_FROM_OBJECT: "off" }, w.controlPlane)).reason, "not_member_audience");
+  assert.equal((await openedFromObject(guest, w.env)).source, "object");
+  assert.equal((await openedFromObject(guest, { ...w.env, GUEST_FROM_OBJECT: "off" })).reason, "not_member_audience");
   // Where the control plane still decides access, nobody is served, guests included.
   w.object.store.members.setHome("convex");
   assert.equal((await w.client.open("user_a", { audience: "guest" })).binding, null);

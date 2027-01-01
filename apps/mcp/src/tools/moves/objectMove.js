@@ -1,6 +1,6 @@
 /**
  * An AI client's `move_note`, `move_folder` and `archive_note` made in the workspace's object (`ws.write.move`,
- * `workspaceStore/moveWrites.js`) for a workspace whose notes live there (home `object`, not behind): one object
+ * `workspaceStore/moveWrites.js`) for a workspace whose notes live there (home `object`): one object
  * transaction, with Convex mirrored behind it and never asked on the way
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Moves and renames in the object").
  *
@@ -183,7 +183,7 @@ export function objectServesMoves(store) {
 function objectFor(store) {
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || typeof reading.client?.write?.move !== "function") return null;
-  if (reading.home !== "object" || reading.behind === true || reading.canWrite !== true) return null;
+  if (reading.home !== "object" || reading.canWrite !== true) return null;
   return reading;
 }
 

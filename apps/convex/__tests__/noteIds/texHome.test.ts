@@ -27,12 +27,12 @@ async function world(kind: "personal" | "shared") {
 }
 
 const adopt = (t: T, ws: Id<"workspaces">, path: string, key: string) =>
-  t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId: ws, path, noteId: NOTE, key, etag: "e", at: 1 });
+  t.mutation(internal.functions.testKeyed.adoptKeyed, { workspaceId: ws, path, noteId: NOTE, key, etag: "e", at: 1 });
 
 describe("where a new note is kept", () => {
   test("in a personal workspace, a path in the Tex folder with no note is kept in the person's object", async () => {
     const { t, ws } = await world("personal");
-    const found = await t.query(internal.functions.noteIdsKeyed.notesFor, {
+    const found = await t.query(internal.functions.testKeyed.notesFor, {
       workspaceId: ws,
       paths: ["tex/attention.md", "tex/routines/morning.md", "projects/new.md", "texas.md"],
     });
@@ -44,7 +44,7 @@ describe("where a new note is kept", () => {
 
   test("a shared workspace keeps every note in its bucket", async () => {
     const { t, ws } = await world("shared");
-    const found = await t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId: ws, paths: ["tex/attention.md"] });
+    const found = await t.query(internal.functions.testKeyed.notesFor, { workspaceId: ws, paths: ["tex/attention.md"] });
     expect(found.texHomes).toEqual([]);
   });
 
@@ -52,7 +52,7 @@ describe("where a new note is kept", () => {
     const { t, ws } = await world("personal");
     const key = `tex/person:${ws}/${idKeyFor(NOTE, "tex/attention.md")}`;
     expect(await adopt(t, ws, "tex/attention.md", key)).toEqual({ adopted: true });
-    const found = await t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId: ws, paths: ["tex/attention.md"] });
+    const found = await t.query(internal.functions.testKeyed.notesFor, { workspaceId: ws, paths: ["tex/attention.md"] });
     expect(found.notes[0]).toMatchObject({ state: "keyed", key, noteId: NOTE });
     expect(found.texHomes).toEqual([]);
   });
@@ -89,11 +89,11 @@ describe("a group chat's home in the pinned workspace", () => {
   }
 
   const adoptIn = (w: PinnedWorld, path: string, key: string) =>
-    w.t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId: w.pinned, path, noteId: NOTE, key, etag: "e", at: 1 });
+    w.t.mutation(internal.functions.testKeyed.adoptKeyed, { workspaceId: w.pinned, path, noteId: NOTE, key, etag: "e", at: 1 });
 
   test("a note under a chat's home is kept in that chat's object, and the tree says so on lookup", async () => {
     const w = await chatWorld();
-    const found = await w.t.query(internal.functions.noteIdsKeyed.notesFor, {
+    const found = await w.t.query(internal.functions.testKeyed.notesFor, {
       workspaceId: w.pinned,
       paths: [HOME_NOTE, `tex/groups/${WORDS}`, "tex/groups/no-such-chat-here/x.md"],
     });
@@ -106,7 +106,7 @@ describe("a group chat's home in the pinned workspace", () => {
     expect(await adoptIn(w, HOME_NOTE, `tex/chat:${OTHER}/${idKeyFor(NOTE, HOME_NOTE)}`)).toEqual({ adopted: false, taken: null });
     expect(await adoptIn(w, HOME_NOTE, `tex/person:${w.pinned}/${idKeyFor(NOTE, HOME_NOTE)}`)).toEqual({ adopted: false, taken: null });
     expect(await adoptIn(w, HOME_NOTE, key)).toEqual({ adopted: true });
-    const found = await w.t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId: w.pinned, paths: [HOME_NOTE] });
+    const found = await w.t.query(internal.functions.testKeyed.notesFor, { workspaceId: w.pinned, paths: [HOME_NOTE] });
     expect(found.notes[0]).toMatchObject({ state: "keyed", key, noteId: NOTE });
   });
 
@@ -115,7 +115,7 @@ describe("a group chat's home in the pinned workspace", () => {
     await w.t.run(async (ctx) => {
       await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1, homeWords: WORDS });
     });
-    const found = await w.t.query(internal.functions.noteIdsKeyed.notesFor, {
+    const found = await w.t.query(internal.functions.testKeyed.notesFor, {
       workspaceId: w.pinned,
       paths: [HOME_NOTE, "tex/groups/no-such-chat-here/x.md"],
     });
@@ -127,9 +127,9 @@ describe("a group chat's home in the pinned workspace", () => {
     const w = await chatWorld();
     const owner = await createUser(w.t, "studio-owner@example.invalid");
     const studio = await createWorkspace(w.t, owner, "studio", { kind: "shared" });
-    const found = await w.t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId: studio, paths: [HOME_NOTE] });
+    const found = await w.t.query(internal.functions.testKeyed.notesFor, { workspaceId: studio, paths: [HOME_NOTE] });
     expect(found.texHomes).toEqual([]);
-    const refused = await w.t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, {
+    const refused = await w.t.mutation(internal.functions.testKeyed.adoptKeyed, {
       workspaceId: studio,
       path: HOME_NOTE,
       noteId: NOTE,

@@ -95,10 +95,6 @@ test("an object behind on a change, or one that does not serve the page, is unav
     const { store } = handlerStore(page);
     assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 503, JSON.stringify(page));
   }
-  const behind = handlerStore(served([]));
-  behind.store.objectReading.behind = true;
-  assert.equal((await handleTreeManifest(request({}), behind.store, TEAM)).status, 503);
-  assert.equal(behind.asked.length, 0);
 });
 
 test("an object that fails, or rules the gateway cannot read, answer unavailable rather than an empty tree", async () => {
@@ -240,9 +236,6 @@ test("one folder on the app tree transport uses the authenticated reader, never 
   const stale = await handleTreeManifest(request({ folder: "" }), root.store, TEAM);
   assert.equal(stale.status, 403);
   assert.doesNotMatch(await stale.text(), /secret/);
-  store.objectReading.behind = true;
-  assert.equal((await ask()).status, 503);
-  store.objectReading.behind = false;
   store.objectReading.seatRun = true;
   assert.equal((await ask()).status, 403);
   assert.equal(asked.length, 2);
@@ -329,13 +322,10 @@ test("a privacy disagreement or incomplete page gives no paths and no cursor", a
   }
 });
 
-test("note names are unavailable, never handed to another reader, for a workspace not on its object or behind", async () => {
+test("note names are unavailable, never handed to another reader, for a workspace not on its object", async () => {
   for (const home of ["bucket", "dual", null, "object"]) {
-    for (const behind of [false, true]) {
-      const { store } = handlerStore(served([]), { home });
-      store.objectReading.behind = behind;
-      const response = await handleTreeManifest(request({ paths: "notes" }), store, TEAM);
-      assert.equal(response.status, home === "object" && !behind ? 200 : 503, `${home} ${behind}`);
-    }
+    const { store } = handlerStore(served([]), { home });
+    const response = await handleTreeManifest(request({ paths: "notes" }), store, TEAM);
+    assert.equal(response.status, home === "object" ? 200 : 503, String(home));
   }
 });

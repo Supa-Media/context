@@ -70,21 +70,6 @@ export async function recordRouteChangeAtHandler(
   });
 }
 
-/**
- * A note's new version landed at `path` (`noteIdsKeyed.ts`): when the path is
- * under the website's folder nested somewhere else, the site is marked stale,
- * so a page whose front matter now narrows it leaves the site at the rebuild
- * two seconds on, whoever wrote it — the console, an AI client, or a live
- * editing session. Under `website/` itself the writers already report it by
- * name. One indexed read for any other note.
- */
-export async function markNestedSiteWrite(ctx: MutationCtx, workspaceId: Id<"workspaces">, path: string): Promise<void> {
-  if (namesWebsite(path)) return;
-  const root = await siteRoot(ctx.db, workspaceId);
-  if (root === DEFAULT_WEBSITE_ROOT || siteNameOf(root, path) === null) return;
-  await recordRouteChangeHandler(ctx, { workspaceId });
-}
-
 /** A queued move was drawn, turned round or finished: its names changed for everyone at once. */
 export async function markWebsiteMoved(
   ctx: MutationCtx,

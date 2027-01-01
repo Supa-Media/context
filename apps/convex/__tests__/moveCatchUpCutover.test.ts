@@ -220,7 +220,7 @@ const BESIDE = "projects/plan (saved during the move).md";
 
 /** The workspace keyed, as every production workspace is, with one note's row at its id key. */
 async function keyedWithPlan(t: ReturnType<typeof setupTest>, workspaceId: Id<"workspaces">) {
-  const adopted = await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, {
+  const adopted = await t.mutation(internal.functions.testKeyed.adoptKeyed, {
     workspaceId,
     path: PLAN_PATH,
     noteId: PLAN_ID,
@@ -232,7 +232,7 @@ async function keyedWithPlan(t: ReturnType<typeof setupTest>, workspaceId: Id<"w
 }
 
 async function liveRow(t: ReturnType<typeof setupTest>, workspaceId: Id<"workspaces">, path: string) {
-  const found = await t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId, paths: [path] });
+  const found = await t.query(internal.functions.testKeyed.notesFor, { workspaceId, paths: [path] });
   return found.notes[0] ?? null;
 }
 

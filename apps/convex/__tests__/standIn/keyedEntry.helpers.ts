@@ -12,7 +12,7 @@
  */
 
 import { v, type Infer } from "convex/values";
-import type { Doc } from "../../../_generated/dataModel";
+import type { Doc } from "../../_generated/dataModel";
 
 export const noteEntryValidator = v.union(
   v.object({

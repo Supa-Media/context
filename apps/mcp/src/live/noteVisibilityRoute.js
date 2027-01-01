@@ -111,7 +111,7 @@ export async function handleNoteVisibility(request, store, session) {
   if (pathRefused(asked)) return json({ error: "path_invalid" }, 400);
 
   const reading = store?.objectReading ?? null;
-  const write = reading?.home === "object" && reading.behind !== true ? reading.client?.write : null;
+  const write = reading?.home === "object" ? reading.client?.write : null;
   if (typeof write?.sharing !== "function") return json({ error: "unavailable" }, 503);
 
   const actor = { role: session.role, userId: session.actorUserId, clientId: session.actorClientId };

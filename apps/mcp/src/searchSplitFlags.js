@@ -51,11 +51,11 @@ export function searchStoreServing(env) {
 
 /**
  * Whether a request's store may route word or meaning search to SearchStore: only where the notes live in their
- * object and the binding is not behind (objectReader would refuse the object path). A store without session
+ * object (objectReader would refuse the object path elsewhere). A store without session
  * metadata (unit tests, a direct caller) has no such refusal and may route.
  */
 export function searchRouteAllowed(store) {
   const reading = store?.objectReading;
   if (reading === undefined || reading === null) return true;
-  return reading.home === "object" && reading.behind !== true;
+  return reading.home === "object";
 }

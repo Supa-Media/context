@@ -44,15 +44,14 @@ for (const persona of ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
 }
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let noteCount = 0;
-/** Where a fixture's row is when the console says it does not exist: booleans and the notes home only (deploy key). */
+/** Where a fixture's notes live when the console says one does not exist (deploy key). */
 function describeMiss(slug, workspaceId, path) {
   const run = (name, args) => {
     const result = spawnSync(process.execPath, ['node_modules/convex/bin/main.js', 'run', name, JSON.stringify(args)], { encoding: 'utf8', env: { ...process.env, CONVEX_DEPLOYMENT: '' } });
     try { return JSON.parse(result.stdout); } catch { return null; }
   };
   const home = run('functions/workspaceObjectsRows:notesOf', { workspaceId });
-  const rows = run('functions/noteIdsKeyed:notesFor', { workspaceId, paths: [path] });
-  console.log(`${slug}/${path}: sharing missed; home ${home?.home ?? '?'}, keyed ${rows?.keyed ?? '?'}, control-plane row ${rows ? rows.notes.some((note) => note.path === path) : '?'}`);
+  console.log(`${slug}/${path}: sharing missed; home ${home?.home ?? '?'}`);
 }
 for (const { slug, workspaceId, owner } of workspaces) {
   const client = clients[owner];

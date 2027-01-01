@@ -31,7 +31,6 @@ These are questions the object can't yet settle on its own. They aren't failures
 - a built-in folder's default name (`inbox/…`) and a new note's Tex home (`workspaceStore/lookupMiss.js`);
 - a row the object doesn't plainly hold (an ambiguous id, a key that isn't a note's);
 - a check-in's `changedSince` listing (Convex's change index);
-- the binding's `notesBehind` (an outbox entry still waiting), which sends the whole session to Convex's rows;
 - a keyed write's `wrote` or a new note's `adopt` that the object defers or fails;
 - the control plane's own tree reads through the door.
 
