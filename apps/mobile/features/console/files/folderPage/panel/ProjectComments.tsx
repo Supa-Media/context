@@ -16,7 +16,7 @@ import { layout, pointerType, space, touchType } from "../../../../design/tokens
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { focusFromKeyboard } from "../../../../design/focusModality";
 import { densityFor } from "../../../../app/frame";
-import type { MailNoteIO } from "../../../appDoors/mail/comments";
+import type { MailNoteIO } from "../../../appDoors/mail/mailThread";
 import { personName } from "../../../appDoors/mail/comments";
 import { CommentBox, CommentMessage, MentionPicks } from "../../../appDoors/mail/comments";
 import { askLine, mayResolve, NO_ONE_TAGGED, untagged } from "../../comments/askState";
