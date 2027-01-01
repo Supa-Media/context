@@ -8,7 +8,7 @@
  * that need attention. The rows are `./searchIndexes`; a row's detail and
  * buttons are `./IndexRows`.
  *
- * Three cards since every reader moved to the Convex tree (the owner approved
+ * Two cards since every reader moved to the Convex tree (the owner approved
  * the board, 2026-10-13): the file tree card is the tree's facts. The card
  * carries the switch that pauses the facts fill (`nodesMigration.setPaused`).
  * Copying, Check all and a row's Repair and Check went with the copy of the
@@ -31,7 +31,6 @@ import { IndexRows, type IndexActions } from "./IndexRows";
 import { messageFor } from "./SecretDialogs";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { whenLabel } from "./agent";
-import { fastRestartedLine } from "./meaningIndexes";
 import {
   INDEXES,
   countParts,
@@ -62,7 +61,6 @@ export function useIndexesAttention(): number | null {
 export function IndexesView() {
   const styles = useThemedStyles(makeStyles);
   const report = useQuery(api.functions.meaningAdmin.meaningIndexReport, {});
-  const restartFast = useMutation(api.functions.meaningAdmin.restartFastSearch);
   const migration = useQuery(api.functions.nodesMigration.report, {});
   const setMigrationPaused = useMutation(api.functions.nodesMigration.setPaused);
   const reseal = useMutation(api.functions.managedEncryption.resealWorkspace);
@@ -101,10 +99,6 @@ export function IndexesView() {
 
   const actions: IndexActions = {
     busy,
-    restartFast: (workspaceId) =>
-      void act(`fast:${workspaceId}`, async () =>
-        fastRestartedLine((await restartFast({ workspaceId: workspaceId as Id<"workspaces"> })).outcome),
-      ),
     reseal: (workspaceId) =>
       void act(`reseal:${workspaceId}`, async () => {
         await reseal({ workspaceId: workspaceId as Id<"workspaces"> });

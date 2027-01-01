@@ -1,6 +1,6 @@
 /**
  * Search's "Indexes" view: the artifact's `P.search` indexes branch and `P.search.props` (an index's
- * side panel), over the real per-workspace indexes joined by `searchIndexes.ts`. The three columns
+ * side panel), over the real per-workspace indexes joined by `searchIndexes.ts`. The two columns
  * use the artifact's state words (Ready, Indexing, Retrying, Failed, Can't read, Paused, Off by owner).
  */
 import type { FunctionReturnType } from "convex/server";
@@ -24,7 +24,6 @@ export type MigrationReport = FunctionReturnType<
 
 const COLUMNS: Array<[IndexKey, string]> = [
   ["files", "File tree"],
-  ["fast", "Fast search"],
   ["meaning", "Search by meaning"],
 ];
 const BAD = /Failed|Retrying|Can't|Paused/;
@@ -82,7 +81,6 @@ const panelTone = (s: string) =>
 export type RowStates = Record<IndexKey, string>;
 export const statesOf = (row: WorkspaceIndexes): RowStates => ({
   files: stateWord(row.files),
-  fast: stateWord(row.fast),
   meaning: stateWord(row.meaning),
 });
 const needsAttention = (s: RowStates) =>
@@ -124,7 +122,7 @@ export function indexesHtml(
     S.f.idx === "all"
       ? rows
       : rows.filter((row) => needsAttention(statesOf(row)));
-  const kpis = `<div class="kpis">${kpi("File tree", val(cnt("files", "Ready") + " ready"), loading ? "" : cnt("files", "Paused") + " paused")}${kpi("Fast search", val(cnt("fast", "Ready") + " ready"), loading ? "" : `${cnt("fast", "Retrying")} retrying · ${cnt("fast", "Can't read")} can't read`)}${kpi("Search by meaning", val(cnt("meaning", "Ready") + " ready"), loading ? "" : failed + " failed")}</div>`;
+  const kpis = `<div class="kpis">${kpi("File tree", val(cnt("files", "Ready") + " ready"), loading ? "" : cnt("files", "Paused") + " paused")}${kpi("Search by meaning", val(cnt("meaning", "Ready") + " ready"), loading ? "" : failed + " failed")}</div>`;
   const table = show
     .map((row) => {
       const s = statesOf(row);
@@ -136,7 +134,7 @@ export function indexesHtml(
     .join("");
   const body = loading
     ? waitBox()
-    : `<div class="tbl"><table><tr><th>Workspace</th><th>File tree</th><th>Fast search</th><th>By meaning</th><th class="hp">Changed</th></tr>${table || '<tr><td colspan="5" class="empty">Every index is healthy</td></tr>'}</table></div>`;
+    : `<div class="tbl"><table><tr><th>Workspace</th><th>File tree</th><th>By meaning</th><th class="hp">Changed</th></tr>${table || '<tr><td colspan="4" class="empty">Every index is healthy</td></tr>'}</table></div>`;
   const meta = loading ? "" : plural(show.length, "workspace", "workspaces");
   const acts =
     seg(
@@ -158,22 +156,13 @@ export function indexProps(row: WorkspaceIndexes): string {
     key: IndexKey;
     name: string;
     cell: IndexCell;
-    i?: number;
     btn?: string;
   }> = [
     {
       key: "files",
       name: "File tree",
       cell: row.files,
-      i: 1,
       btn: s.files === "Paused" ? "Resume facts" : "Pause facts",
-    },
-    {
-      key: "fast",
-      name: "Fast search",
-      cell: row.fast,
-      i: 2,
-      btn: "Restart fast search",
     },
     {
       key: "meaning",
@@ -181,7 +170,7 @@ export function indexProps(row: WorkspaceIndexes): string {
       cell: row.meaning,
     },
   ];
-  const parts = items.map(({ key, name, cell, i, btn }) => {
+  const parts = items.map(({ key, name, cell, btn }) => {
     const state = s[key];
     if (state === "Off by owner") {
       return `<div class="ppb"><div class="row"><b style="flex:1">${name}</b>${pill(state)}</div><div class="sub">Turned off by the workspace owner</div></div>`;
@@ -196,10 +185,9 @@ export function indexProps(row: WorkspaceIndexes): string {
       btn !== undefined &&
       !row.archived &&
       state !== "Ready" &&
-      cell.health !== "none" &&
-      (key === "files" || cell.health !== "off");
+      cell.health !== "none";
     const button = canAct
-      ? `<button class="ghost" style="align-self:flex-start" data-act="restart" data-id="${esc(rowKey(row))}" data-i="${i}">${btn}</button>`
+      ? `<button class="ghost" style="align-self:flex-start" data-act="restart" data-id="${esc(rowKey(row))}">${btn}</button>`
       : "";
     return `<div class="ppb"><div class="row"><b style="flex:1">${name}</b>${pill(state, panelTone(state))}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}${button}</div>`;
   });

@@ -103,8 +103,8 @@ export async function meaningIdsFor(key) {
  * has a title (its file name, `extractFields`'s fallback), so it yields one.
  */
 export function meaningPassages(path, content) {
-  // An encrypted note is its title and nothing else, exactly as fast search
-  // projects it (`d1/backfill.js`): no plaintext reaches an index we hold, and
+  // An encrypted note is its title and nothing else, exactly as the word
+  // index keeps it: no plaintext reaches an index we hold, and
   // no ciphertext either, which would embed as noise.
   const fields = extractFields(path, indexableText(typeof content === "string" ? content : ""));
   const title = typeof fields.title === "string" ? fields.title.trim() : "";

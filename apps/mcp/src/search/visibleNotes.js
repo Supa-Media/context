@@ -5,9 +5,9 @@ import { BUDGET_EXHAUSTED } from "./budget.js";
 import { canSee } from "../privacy/engine.js";
 import { createSearchBudget } from "./maintain.js";
 import { createSearchTrace, logSearchTrace, reportSearchTiming } from "./trace.js";
-import { DEFERRED_SYNC_FLOOR, FAST_SEARCH_FLOOR } from "./pacing.js";
-import { fastSearchAnswer, scanVisibleNotes } from "./scan.js";
-import { objectSearchAnswer } from "./objectSearch.js";
+import { DEFERRED_SYNC_FLOOR } from "./pacing.js";
+import { scanVisibleNotes } from "./scan.js";
+import { answersFromObject, objectSearchAnswer } from "./objectSearch.js";
 import { wordSearchAsked } from "./wordsFirst.js";
 import { maintainIndexAfter } from "./maintenance.js";
 import { SEARCH_SUBREQUEST_BUDGET, searchIndexedNotes } from "./visible.js";
@@ -28,55 +28,28 @@ import { SEARCH_SUBREQUEST_BUDGET, searchIndexedNotes } from "./visible.js";
  */
 export async function searchVisibleNotes(store, scope, rules, overrides, query, prefix, { apart = null, wordStats = false, contentWords = true } = {}) {
   const seen = { started: false };
-  let found;
   try {
-    found = await searchWithinBudget(store, scope, rules, overrides, query, prefix, seen, apart, wordStats, contentWords);
+    return await searchWithinBudget(store, scope, rules, overrides, query, prefix, seen, apart, wordStats, contentWords);
   } catch (error) {
+    // A search that ran out of budget still answers, with nothing and the "still catching up" floor: an error here
+    // took the whole answer with it, meaning matches included, and a texted question with it (@seyi, 2026-10-08).
     if (!error?.[BUDGET_EXHAUSTED] || !seen.started) throw error;
     if (typeof store.setExtraOperationCharge === "function") store.setExtraOperationCharge(null);
-    found = await rescueFromProjection(store, scope, rules, overrides, query, prefix, { apart });
+    return stillCatchingUp({ matchCountIsFloor: false });
   }
-  /*
-   * Nothing found over an index that says it is behind, while the projection
-   * is still filling: what it has copied so far is asked, and the answer keeps
-   * its "still catching up" floor, so a partial answer is never read as the
-   * whole context. @seyi's projection held 9,129 notes mid-backfill while every
-   * search answered nothing (2026-10-08).
-   */
-  if (found.busy === true) return found;
-  if (found.hits.length === 0 && !found.projectionOnly && (found.indexIncomplete || found.degraded) && seen.started && store.searchIndex?.state !== "ready") {
-    const partial = await rescueFromProjection(store, scope, rules, overrides, query, prefix, { filling: true, apart });
-    if (partial.hits.length > 0) return { ...partial, indexIncomplete: true, matchCountIsFloor: true };
-  }
-  return found;
 }
 
-/**
- * A search that ran out of budget still answers: from the projection when it
- * is ready, else with nothing and the "still catching up" floor, never as an
- * error. An error here took the whole answer with it, meaning matches
- * included, and a texted question with it (@seyi, 2026-10-08).
- */
-async function rescueFromProjection(store, scope, rules, overrides, query, prefix, { filling = false, apart = null } = {}) {
-  const fast = await fastSearchAnswer(
-    store,
-    scope,
-    rules,
-    overrides,
-    query,
-    prefix,
-    createSearchBudget(FAST_SEARCH_FLOOR),
-    createSearchTrace(),
-    { filling, apart }
-  );
+/** An answer that found nothing because nothing could be asked: never "no notes". */
+function stillCatchingUp(extra = {}) {
   return {
-    hits: fast?.hits ?? [],
-    matchCount: fast?.matchCount ?? 0,
-    matchCountIsFloor: Boolean(fast?.matchCountIsFloor),
-    indexIncomplete: !fast,
+    hits: [],
+    matchCount: 0,
+    matchCountIsFloor: true,
+    indexIncomplete: true,
     reducedRecall: false,
     reducedRecallNotes: [],
     degraded: false,
+    ...extra,
   };
 }
 
@@ -121,20 +94,11 @@ async function searchWithinBudget(store, scope, rules, overrides, query, prefix,
       throw error;
     });
   }
-  /*
-   * A context with a search database answers from it and nothing else: no
-   * shard index read out of the bucket and no literal scan, whether the
-   * database is ready, still filling, or failed to answer (decided by the
-   * owner, 2026-10-13: only opening or editing a note reads storage). One
-   * still filling answers from what it has copied; one that cannot answer
-   * says the index is catching up, never "no notes". The bucket's own index
-   * below is for a gateway with no search database (self-hosted, or one not
-   * provisioned yet).
-   */
-  // The workspace's object first, where it holds the notes and has caught up its own word index
-  // (`objectSearch.js`): one call to the object instead of the search database's round trip.
+  // A workspace whose object holds its notes is answered by it and nothing else: no index read out of a bucket and no
+  // literal scan (decided by the owner, 2026-10-13: only opening or editing a note reads storage). One that cannot
+  // answer says search is catching up, never "no notes". The bucket's own index below is for a store with no object.
   let fromObject = null;
-  if (store.objectSearch || store.searchSplit) {
+  if (answersFromObject(store)) {
     const objectSpan = trace.span("object");
     // Marked in flight, so the meaning warm-up waits for it rather than holding the object first (`wordsFirst.js`).
     fromObject = await wordSearchAsked(store, objectSearchAnswer(store, scope, rules, overrides, query, prefix, trace, { apart, wordStats, contentWords }));
@@ -146,17 +110,7 @@ async function searchWithinBudget(store, scope, rules, overrides, query, prefix,
       trace.set("fast", false);
       trace.set("busy", true);
       logSearchTrace(trace);
-      return {
-        hits: [],
-        matchCount: 0,
-        matchCountIsFloor: true,
-        indexIncomplete: true,
-        reducedRecall: false,
-        reducedRecallNotes: [],
-        degraded: false,
-        busy: true,
-        error: fromObject.error,
-      };
+      return stillCatchingUp({ busy: true, error: fromObject.error });
     }
     trace.set("indexed", true);
     trace.set("fast", true);
@@ -178,44 +132,13 @@ async function searchWithinBudget(store, scope, rules, overrides, query, prefix,
       ...(fromObject.wordStats ? { wordStats: fromObject.wordStats } : {}),
     };
   }
-  if (store.searchIndex) {
-    const fastSpan = trace.span("fast");
-    const ready = store.searchIndex.state === "ready";
-    // A budget too small for the fast path's floor gets the floor, as the
-    // rescue above does: there is no other search left for it to starve.
-    const asking = budget.remaining < FAST_SEARCH_FLOOR ? createSearchBudget(FAST_SEARCH_FLOOR) : budget;
-    const fast = await fastSearchAnswer(store, scope, rules, overrides, query, prefix, asking, trace, { filling: !ready, apart, contentWords });
-    fastSpan();
-    const answered = ready && fast !== null;
-    trace.set("indexed", fast !== null);
+  if (answersFromObject(store)) {
+    trace.set("indexed", false);
     trace.set("fast", true);
-    trace.set("hits", fast?.hits.length ?? 0);
-    trace.set("matches", fast?.matchCount ?? 0);
-    trace.set("matchesIsFloor", !answered || Boolean(fast.matchCountIsFloor));
-    trace.set("spent", budget.spent);
-    // Nothing behind the answer either: no index pass, no manifest read. Writes
-    // keep the database current and Convex's sweeps repair it (decided by the
-    // owner, 2026-10-17). A pass here was hundreds of calls behind every search.
     trace.set("maintain", "none");
     logSearchTrace(trace);
-    reportSearchTiming(store, trace, "fast", fast?.hits ?? []);
-    return {
-      hits: fast?.hits ?? [],
-      matchCount: fast?.matchCount ?? 0,
-      matchCountIsFloor: !answered || Boolean(fast.matchCountIsFloor),
-      /*
-       * `false` only for a ready database that answered. The control plane
-       * sets `ready` exactly when `notesPending === 0`, so its answer is as
-       * fresh as the manifest would say; anything else is still catching up.
-       */
-      indexIncomplete: !answered,
-      // The D1 projection has no shard byte cap for a mailbox to cross, so
-      // shedding is a fact about the R2 shard index alone (`search.md`).
-      reducedRecall: false,
-      reducedRecallNotes: [],
-      degraded: false,
-      projectionOnly: true,
-    };
+    reportSearchTiming(store, trace, "fast", []);
+    return stillCatchingUp({ projectionOnly: true });
   }
 
   const answered = trace.span("answer");

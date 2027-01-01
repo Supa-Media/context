@@ -3,7 +3,7 @@
  *
  * ## One index per workspace, over HTTP
  *
- * The same shape as fast search's database, for the same reasons
+ * The same shape as the old search database, for the same reasons
  * (`../d1/client.js`): indexes are created at runtime, one per workspace, so
  * there is no binding to declare, and one index per workspace means deleting a
  * workspace's meaning search is deleting one index rather than finding its

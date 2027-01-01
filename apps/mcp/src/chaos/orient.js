@@ -21,7 +21,7 @@ export const CHAOS_RULES =
 /**
  * The orient section, or null where the Convex tree does not serve this call
  * or its facts cannot answer: the search database's score table that answered
- * before was retired in phase 7 (`tree/retired.js`).
+ * before was retired in phase 7.
  *
  * @param {object} store
  * @param {string} scope the connection's scope; anything but `private` reads the team numbers

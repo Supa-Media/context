@@ -109,7 +109,7 @@ test/routineSignal.test.mjs
 test/routines.test.mjs
 test/routinesTexRoot.test.mjs
 test/scopeInfoWorkspaces.test.mjs
-test/searchFollow.test.mjs
+test/searchChangeOf.test.mjs
 test/searchLinkMatch.test.mjs
 test/siteFlags.test.mjs
 test/smallDataHooks.test.mjs
@@ -127,7 +127,7 @@ test/toolTitles.test.mjs
 test/treeFacts.test.mjs
 test/treeHeadAccess.test.mjs
 test/treeLinks.test.mjs
-test/treeRecord.test.mjs
+test/treeTouchOf.test.mjs
 test/treeReferenceInventory.test.mjs
 test/treeServed.test.mjs
 test/treeTouchReporting.test.mjs
@@ -182,7 +182,6 @@ test/keyedMoveAcross.test.mjs
 test/keyedNoteMove.test.mjs
 test/keyedWorkspaceRefusals.test.mjs
 test/managedDecryption.test.mjs
-test/meaningSnippetsFromDatabase.test.mjs
 test/moveWithoutConditionalDelete.test.mjs
 test/searchEverywhere.test.mjs
 test/searchEverywhereBoost.test.mjs

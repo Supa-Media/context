@@ -3,8 +3,7 @@
  *
  * Which state a context is in, what each state says, which control is offered,
  * and how the two à-la-carte entitlements are drawn. Pure so the rules can be
- * driven from a test directly — the same split `features/console/search/
- * fastSearch.ts` uses for the card beside it.
+ * driven from a test directly.
  *
  * ## The one rule this file exists to hold
  *

@@ -1,7 +1,7 @@
 /**
  * The two search indexes a request's store may carry, attached in one place.
  *
- * `store.searchIndex` is fast search's D1 projection; `store.meaningIndex` is
+ * `store.searchIndex` is an old search database, read once for its history; `store.meaningIndex` is
  * search by meaning's Vectorize index (with the Workers AI binding beside it).
  * Both descriptors come off `/gateway/binding` as siblings of the binding and
  * both carry a token, so both are **non-enumerable**: a store is spread,

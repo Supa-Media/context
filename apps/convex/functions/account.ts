@@ -19,8 +19,7 @@
  *    every provider, ingestion policy and tickets, invitations, grants, the
  *    audit trail, every membership, the slug's row in `names`, and the
  *    workspace row itself — plus, released rather than deleted, the
- *    fast-search index, because after this there is nobody left to press
- *    "turn it off" on a database still holding a projection of the notes. Freeing the slug is the point, not a nicety: the
+ *    fast-search index, whose database may still hold a copy of the notes. Freeing the slug is the point, not a nicety: the
  *    shared namespace has no other release path, and a deleted account must
  *    not squat a name forever — the person may well re-onboard under it.
  *  - **Somebody else also owns it, or I am not an owner at all** → the context
@@ -254,10 +253,8 @@ export async function deleteAccountFor(ctx: MutationCtx, userId: Id<"users">): P
  *    reads that row *by workspaceId* to delete the remote database and then
  *    removes it itself, and a cascade that deleted the row first would leave
  *    the customer's note text in our infrastructure with nothing left
- *    pointing at it. So this does exactly what `fastSearch.ts`'s `disable`
- *    does — mark the row `releasing`, schedule the release — because after
- *    this transaction there is no owner left who could ever press that
- *    switch.
+ *    pointing at it. So this marks the row `releasing` and
+ *    schedules the release.
  *  - **`oauthAuthorizations`** — swept for the *deleting user's own* approvals
  *    by `deleteAccount` above (by `userId`, not `workspaceId`, since the table
  *    has no workspace index). An authorization approved by a co-owner or
@@ -498,15 +495,12 @@ export async function deleteWorkspaceCascade(
   // strand the customer's note text in our infrastructure permanently, which
   // is the opposite of what a teardown is for.
   //
-  // So this is `fastSearch.ts`'s own `disable`, minus the person: mark the
-  // row `optedIn: false` / `releasing` — which serves nothing from that
-  // moment, `fastSearchOptedIn` reads `optedIn` — and schedule
+  // So this marks the row `optedIn: false` / `releasing` and schedules
   // `releaseIndex`, which deletes the remote database and then removes the
   // row itself via `forgetIndex`. Scheduled, not called, for the same reason
   // the two revokes above are: that action decrypts the platform's D1 token.
   //
-  // Nobody is left to press the switch after this transaction, which is why
-  // the cascade has to press it. If the release fails (the token is
+  // If the release fails (the token is
   // unconfigured, Cloudflare is down) the row stays `releasing` and no cron
   // retries it today — a known residual, but a strictly smaller one than a
   // `ready` row nobody will ever look at again: the row is exactly the handle

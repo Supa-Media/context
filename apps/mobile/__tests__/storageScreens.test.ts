@@ -240,7 +240,6 @@ function consoleData(storage: Partial<ConsoleStorage>): ConsoleData {
     advanced: {
       audit: { events: [], loading: false, failure: null },
     },
-    fastSearch: { status: { state: "off", canChange: false }, loading: false },
     /*
       The settings pane renders Plugins, and its view is a union with no
       tolerable absent member — `undefined` there is not "no plugins", it is a

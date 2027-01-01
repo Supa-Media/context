@@ -395,7 +395,6 @@ export function useLiveConsoleData(
     members,
     activity,
     agents,
-    fastSearch,
     meaningSearch,
     plugins,
     contextPlugins,
@@ -488,7 +487,6 @@ export function useLiveConsoleData(
     whatsNew: true,
     sharedInbox: true,
     routines: true,
-    fastSearch,
     meaningSearch,
     mirrors,
     // A query that threw is not "still loading". Leaving the console spinning

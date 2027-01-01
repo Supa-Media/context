@@ -1,5 +1,10 @@
 # Search — gateway search and projection
 
+> **The search databases are gone (2027-01-01).** Every workspace's own object answers its searches and keeps its own
+> index, so nothing fills, asks or repairs a D1 search database, and no switch, progress figure or Restart is left.
+> What is below is history, except the console searching through the gateway's search and a search reading no note. What holds now:
+> [No second search index](./object-word-index.md#no-second-search-index-2027-01-01).
+
 ### The console searches through the gateway's search, not a copy of it
 
 The console's palette filtered the folders somebody had happened to expand, and

@@ -1,14 +1,9 @@
 /**
- * The gateway's wire to one context's search database.
+ * The gateway's wire to one workspace's old search database.
  *
- * ## Why the gateway holds this at all
- *
- * The control plane provisions the database and deletes it; it never reads a
- * note. **The gateway is the only component in the system that opens a
- * customer's bucket**, so it is the only one that can copy notes into a
- * projection of them — see `d1/project.js`'s header for the second half of
- * that argument, which is that everything deciding *content* belongs beside
- * the search it serves.
+ * No search asks these databases any more: a workspace's own object answers.
+ * What is left in one is its replay history, copied out once
+ * (`history/fromOldDatabase.js`); the control plane deletes the database.
  *
  * ## The token is radioactive
  *
@@ -38,37 +33,12 @@
  * shifts by one writes one note's body into another note's row.
  *
  * The cost is real and is paid on the budget rather than hidden: a note costs
- * one request per statement, and `projectPass` bounds how many notes a pass
- * projects. A slow backfill is the failure this trades for, and a slow
- * backfill converges.
+ * one request per statement, unless a batch is taken (`runAll`).
  */
 
-/**
- * ## Why this is HTTP and not a native D1 binding
- *
- * A Worker's D1 bindings are declared in `wrangler.toml` and resolved at
- * deploy time. There is no runtime call that opens a database by id, and
- * `env.SOMETHING.prepare()` needs a name that existed when the Worker was
- * published.
- *
- * Fast search creates **one database per opted-in workspace, at runtime**, so
- * there is no binding to have. Binding them would mean a redeploy per customer
- * who flips the switch, and then a ceiling: bindings are capped per Worker, in
- * the low thousands, which is a number of customers rather than a number of
- * anything technical. Neither is a thing to build.
- *
- * So the cost is real and is paid: every query is an HTTPS request out of the
- * Worker rather than the same-colo RPC a binding gives. It is the floor for
- * this architecture, not an interim step, and what has been done about it is
- * to make the fast path issue **one round trip** instead of three — the tiers
- * go out together (`serve.js`) and the manifest moved behind the response
- * (`fastSearchAnswer`).
- *
- * The alternative that would remove it is one database for every tenant with
- * a `workspaceId` column, and that is refused by `docs/decisions/search.md`
- * for a reason no amount of latency outweighs: FTS5 computes corpus
- * statistics over a whole table, so one shared table would rank every
- * customer's search against every other customer's vocabulary.
+/*
+ * HTTP and not a native D1 binding: a Worker's bindings are declared at deploy
+ * time, and these databases were created one per workspace, at runtime.
  */
 
 /** The provider's API root. The only host this module ever addresses. */
@@ -199,11 +169,9 @@ function classify(status, detail = {}) {
 /**
  * The `searchIndex` sibling of a storage binding, validated.
  *
- * **Absent means fast search is off for this workspace, which is the normal
- * case and not an error** — `docs/decisions/search.md`: "off is a working
- * state, not a degraded one". So this returns `null` for anything it cannot
- * fully validate, and every caller treats `null` as "serve from R2 and do no
- * projection". A half-formed descriptor is the same as no descriptor: reaching
+ * **Absent means this workspace has no old search database, which is the normal
+ * case and not an error.** So this returns `null` for anything it cannot
+ * fully validate, and every caller treats `null` as "nothing to copy". A half-formed descriptor is the same as no descriptor: reaching
  * a database with two of its three coordinates is not a thing to attempt.
  *
  * `state` is the control plane's word, and a state this build does not know is

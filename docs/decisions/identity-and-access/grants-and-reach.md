@@ -225,8 +225,7 @@ the database and then removes the row through `forgetIndex`. Scheduled, not
 called, for the same reason the two revokes are: that action opens the
 platform's D1 token. **The residual, stated rather than papered over:** if the
 release fails (token unconfigured, Cloudflare down) the row stays `releasing`
-and nothing retries it today — `sweepStalledBackfills` only picks up
-`backfilling` rows. That is strictly better than the `ready` row it replaces,
+and nothing retries it today. That is strictly better than the `ready` row it replaces,
 because the row is the handle a retry needs and it is now marked as owing one,
 but a `releasing` sweep is the honest next step.
 

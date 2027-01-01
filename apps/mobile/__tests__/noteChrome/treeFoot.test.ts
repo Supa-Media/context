@@ -31,15 +31,13 @@ import { dataWith, ENTRY, mountConsole } from "./fixtures";
  *    (`contextMenu.ts`'s `settings` row, held by `contextStrip.test.ts`);
  *  - **the five verbs** — new note, search and the tab count are keys on the
  *    bottom row, which is where a thumb already is;
- *  - **the muted line** — `storage · index · counts`, which had **no other
- *    route on a phone to any of the three**, is the foot of the context root
+ *  - **the muted line** — `storage · counts`, which had **no other
+ *    route on a phone to either**, is the foot of the context root
  *    page. That is the one this block is the proof for, because it is the one
  *    that would have been lost without anybody noticing: nothing else on a
  *    phone says which bucket this context is bound to.
  *
- * `indexProgressSurfaces.test.ts` owns the index figure's own rules — the
- * owner-only gate, the stalled and finished and failed wordings. What is here
- * is that the *line* exists, in the right place, with all three facts on it.
+ * What is here is that the *line* exists, in the right place, with both facts on it.
  *
  * ## Sabotage record
  *
@@ -77,7 +75,7 @@ describe("the tree's foot became the context root page's foot", () => {
 
     // The page is really the context's: Folders, with the workspace's name under it.
     expect(app.find("phone-home")!.textContent).toContain("@nora");
-    // A bucket that answered and an index nobody has reported on are not news
+    // A bucket that answered is not news
     // (`footNeedsSaying`): Settings › Storage names the bucket.
     expect(app.find("context-foot")).toBeNull();
   });
@@ -93,8 +91,8 @@ describe("the tree's foot became the context root page's foot", () => {
   });
 
   test("a pointer layout draws no context foot", () => {
-    // It says all three of these already — the bucket and the tier are the top
-    // bar's chips, the index figure is the status strip's segment, and the
+    // It says these already — the bucket and the tier are the top
+    // bar's chips, and the
     // counts are the tree's own foot. A second copy under the listing would be
     // the same facts twice on the one density that never lost them.
     const app = mountConsole(

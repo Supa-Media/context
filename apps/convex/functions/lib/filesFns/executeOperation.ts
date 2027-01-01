@@ -10,16 +10,12 @@ import { type ActivityActor, readActivity, recordActivity } from "../activity";
 import type { Clearance } from "../clearance";
 import {
   type FileStore,
-  type ProjectionClient,
   clearVaultBatch,
   createFolder,
   removeNewFolder,
   importVaultFiles,
   listFolder,
-  indexChangedNotes,
-  maintainSearchIndex,
   workspaceGraph,
-  projectSearchIndex,
   readFile,
   readFiles,
   readImage,
@@ -46,7 +42,7 @@ import {
   migrateStorageLayout as migrateStorageLayoutOp,
   readStorageLayoutState as readStorageLayoutStateOp,
 } from "../../../../mcp/src/storageLayout.js";
-import { type FileOperation, IDLE_PROJECTION, type OperationResult } from "./operationTypes";
+import type { FileOperation, OperationResult } from "./operationTypes";
 import {
   deleteWebsiteRelease,
   deleteWebsiteReleasePages,
@@ -80,20 +76,9 @@ export async function executeOperation(
   operation: FileOperation,
   now: number = Date.now(),
   /**
-   * This context's search database, for a `projectIndex` pass and for a
-   * `search` to read.
-   *
-   * Passed in rather than built here for the same reason the store is: the
-   * credential it is made from belongs to the barrier above, and this function
-   * exists so that every operation is drivable from a test with no credential,
-   * no workspace and no session. `null` for every other operation, and for a
-   * projection whose row said there was nothing to do.
-   */
-  projection: ProjectionClient | null = null,
-  /**
    * Who is doing this, for `activity.md`.
    *
-   * Optional, and absent for every scheduled pass — a projection link, an
+   * Optional, and absent for every scheduled pass — an
    * index sweep, a sync job. Those write nothing to the activity file anyway:
    * the actions they perform are not in the substance table, and an entry with
    * nobody's name on it would be the feed reporting the product to itself.
@@ -127,7 +112,7 @@ export async function executeOperation(
    * happens next.
    */
   onFormNotify?: (material: FormNotifyMaterial & { responseId: string }) => void,
-  /** Diagnostic identifier for scheduled search projection logs only. */
+  /** Diagnostic identifier for error logs only. */
   workspaceId?: string,
 ): Promise<OperationResult> {
   /**
@@ -243,42 +228,8 @@ export async function executeOperation(
         return { kind: "workspaceGraph", ...(await workspaceGraph(store, clearance, { compact: operation.compact === true })) };
       case "visiblePaths":
         return { kind: "visiblePaths", paths: await visiblePathsOf(store, clearance, operation.paths) };
-      case "projectIndex": {
-        // Scope-blind, exactly like `maintainIndex` below: the tier a note is
-        // copied at comes from `privacy.md` per note, never from whoever
-        // scheduled the pass. A projection built per caller would be one
-        // database per membership.
-        if (projection === null) return IDLE_PROJECTION;
-        const pass = await projectSearchIndex(store, projection, { workspaceId });
-        return {
-          kind: "indexProjected",
-          projected: pass.projected,
-          deleted: pass.deleted,
-          notesIndexed: pass.notesIndexed,
-          notesPending: pass.notesPending,
-          ready: pass.ready,
-          moved: pass.moved,
-          report: pass.report,
-          failure: pass.failure ?? undefined,
-          failureDetail: pass.failureDetail ?? null,
-        };
-      }
-      case "pruneIndex": case "folderNotes": case "chaosScore": case "nodesSmallData": case "readTrashed": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
-        return IDLE_PROJECTION;
-      case "maintainIndex": {
-        // Scope-blind on purpose: an index describes the bucket, and building
-        // it per caller would mean one index per membership. What is scoped is
-        // every path, snippet and count that leaves a *search* — `isVisible`
-        // in `searchNotes`, never here.
-        const pass = await maintainSearchIndex(store);
-        return { kind: "indexMaintained", ...pass };
-      }
-      case "indexNotes": {
-        // Scope-blind, like `maintainIndex` above, and for the same reason.
-        // And the search database, where it is `ready` (`fileOps/search.ts`).
-        const pass = await indexChangedNotes(store, operation, projection);
-        return { kind: "indexMaintained", ...pass };
-      }
+      case "folderNotes": case "chaosScore": case "nodesSmallData": case "readTrashed": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
+        throw new Error(`${operation.kind} is run by the barrier, not here.`);
       case "write": {
         const written = await writeFile(store, {
           path: operation.path,

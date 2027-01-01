@@ -262,7 +262,6 @@ function consoleData(storage: Partial<import("../features/console/types").Consol
     advanced: {
       audit: { events: [], loading: false, failure: null },
     },
-    fastSearch: { status: { state: "off", canChange: false }, loading: false },
     plugins: { state: "idle" },
     contextPlugins: { state: "loading" },
     pluginInstalls: { state: "loading", read: async () => {} },

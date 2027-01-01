@@ -131,7 +131,7 @@ describe("a move", () => {
 });
 
 describe("a change of access", () => {
-  test("a visibility change is told, and its activity line and search tier follow; one nobody asked for is not", async () => {
+  test("a visibility change is told, and its activity line follows; one nobody asked for is not", async () => {
     const w = await world();
     const change = (audit?: object) => ({ seq: 1, op: "access", objectAt: 5, record: { path: "a.md", ...(audit === undefined ? {} : { audit }) } });
     await post(w, [change()]);
@@ -142,7 +142,6 @@ describe("a change of access", () => {
     expect(await audits(w)).toEqual([{ workspaceId: w.ws, actorUserId: w.owner, action: "visibility.note", paths: ["a.md"], details: { visibility: "team", exception: true } }]);
     const args = (await jobs(w)).map((job) => job.args);
     expect(args).toEqual([
-      { workspaceId: w.ws, scope: "private", operation: { kind: "indexNotes", written: [], gone: [], retiered: ["a.md"] } },
       { workspaceId: w.ws, scope: "private", actorName: "@audit-owner", operation: { kind: "visibilityLine", action: "visibility.note", path: "a.md", to: "private", teamVisible: true } },
     ]);
   });
@@ -168,7 +167,7 @@ describe("a change of access", () => {
     ]);
     expect(JSON.stringify(await audits(w))).not.toContain("example.com");
     const queued = await jobs(w);
-    expect(queued.flatMap((job) => (job.args as { operation?: { kind: string } }).operation?.kind ?? [])).toEqual(["indexNotes", "indexNotes"]);
+    expect(queued.flatMap((job) => (job.args as { operation?: { kind: string } }).operation?.kind ?? [])).toEqual([]);
     // Who the address is goes back to the object, which can't say; the list that only changed its base asks nothing.
     expect(await w.t.run(async (ctx) => (await ctx.db.query("accessObjectOutbox").collect()).map(({ workspaceId, tables }) => [workspaceId, tables]))).toEqual([[w.ws, ["grantFacts"]]]);
   });

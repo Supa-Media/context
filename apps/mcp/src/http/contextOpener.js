@@ -195,12 +195,7 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     // The connection's own listing, wherever orient was addressed.
     targetStore.offeredTools = store.offeredTools;
     targetStore.explicitToolContract = store.explicitToolContract;
-    // Against the context that was routed to, never the connection's own.
-    // `targetStore.searchIndex` came from that context's own binding, so the
-    // projection and the figure describing it name one workspace.
-    targetStore.reportSearchIndexProgress = (progress) =>
-      controlPlane.reportSearchIndexProgress({ ...progress, workspaceId: target.workspaceId });
-    // Likewise against the context that was routed to. A form answered in
+    // Against the context that was routed to, never the connection's own. A form answered in
     // somebody else's context tells *their* owner, and a notification filed
     // against the caller's own workspace would resolve `notify: owner` to the
     // wrong person entirely.

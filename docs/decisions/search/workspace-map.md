@@ -1,5 +1,8 @@
 # Search — the workspace map's graph
 
+> The map no longer reads the shards at all (2027-01-01): the workspace's object holds every note's links, and
+> `files.workspaceGraph` draws from them.
+
 ### The map's graph is read per shard at request time, and stored nowhere
 
 > **Superseded in part (decided by the owner, 2026-10-08):** once a context's

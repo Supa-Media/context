@@ -10,7 +10,7 @@
  *
  * The search database's `tree_links` and `tree_link_sources` tables that held
  * these first were retired in phase 7 of
- * `docs/decisions/app-and-console/convex-tree.md` (`tree/retired.js`).
+ * `docs/decisions/app-and-console/convex-tree.md`.
  */
 
 import { linkTargetOf, parseLinks } from "../links.js";

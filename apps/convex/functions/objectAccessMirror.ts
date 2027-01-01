@@ -59,11 +59,6 @@ export const access = internalMutation({
     await flushAccessWrites(ctx, unknown.map(({ kind, id }): AccessWrite => ({ table: "nodeAccess", id: "", op: "insert", doc: { workspaceId, granteeKind: kind, granteeId: id } })), { writeBehind: false });
     // A narrowing the published site reaches withholds its menu until its index is rebuilt.
     const nested = (await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], unsafe: true })) === "elsewhere";
-    await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private",
-      operation: { kind: "indexNotes", written: [], gone: [], retiered: [path] },
-    });
     if (action === "access.list") {
       if (added.length + removed.length === 0) return nested;
       const tokens = async (list: typeof added) => (await Promise.all(list.map(auditToken))).join(",");

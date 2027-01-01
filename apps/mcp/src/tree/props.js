@@ -14,7 +14,7 @@
  *
  * The Convex control plane keeps these now (its tree's facts); the search
  * database's `tree_props` table that held them first was retired in phase 7
- * of `docs/decisions/app-and-console/convex-tree.md` (`tree/retired.js`).
+ * of `docs/decisions/app-and-console/convex-tree.md`.
  *
  * An encrypted note keeps no props: its front matter is inside the
  * ciphertext, and a List leaves it out as it always has.

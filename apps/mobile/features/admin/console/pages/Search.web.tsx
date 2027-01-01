@@ -6,7 +6,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { seg } from "../kit";
 import { FDEF, S, go, render, setF, toast } from "../state";
 import type { ConsolePage } from "../types";
@@ -31,7 +30,6 @@ function useSearchData() {
   );
   const meaning = useQuery(api.functions.meaningAdmin.meaningIndexReport, {});
   const migration = useQuery(api.functions.nodesMigration.report, {});
-  const restartFast = useMutation(api.functions.meaningAdmin.restartFastSearch);
   const setPaused = useMutation(api.functions.nodesMigration.setPaused);
   // A new object each render would make the shell redraw forever; these only change when the data does.
   return useMemo(
@@ -39,10 +37,9 @@ function useSearchData() {
       report,
       meaning,
       migration,
-      restartFast,
       setPaused,
     }),
-    [report, meaning, migration, restartFast, setPaused],
+    [report, meaning, migration, setPaused],
   );
 }
 
@@ -104,17 +101,14 @@ export const searchPage: ConsolePage = {
     from(e) {
       setF("from", e.dataset.v ?? "all");
     },
-    // Pause or resume the facts (the file tree's whole-copy switch), or restart fast search for one workspace.
+    // Pause or resume the facts (the file tree's whole-copy switch).
     async restart(e, data) {
       const d = data as Maybe;
       const row = findRow(d, e.dataset.id);
       if (!d || !row) return;
       const label = (e.textContent ?? "").trim();
-      const workspaceId = row.workspaceId as Id<"workspaces">;
       try {
-        if (e.dataset.i === "1")
-          await d.setPaused({ paused: !(d.migration?.paused ?? false) });
-        else await d.restartFast({ workspaceId });
+        await d.setPaused({ paused: !(d.migration?.paused ?? false) });
         toast(`${label} for @${row.slug ?? row.workspaceId}`);
       } catch (err) {
         toast(errorWords(err));

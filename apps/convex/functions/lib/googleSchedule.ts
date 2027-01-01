@@ -49,8 +49,7 @@ export const DEFAULT_SYNC_INTERVAL_MINUTES = MIN_SYNC_INTERVAL_MINUTES;
 /**
  * How long a claimed pass may be silent before another may start.
  *
- * The same fifteen minutes, and the same argument, as
- * `fastSearch.sweepStalledBackfills`: a pass that is still running must never
+ * Fifteen minutes: a pass that is still running must never
  * be overtaken by a second one, and the only evidence a mutation has of a
  * running action is that something wrote to the row recently. `syncStartedAt`
  * is that heartbeat — set when the pass is claimed, cleared when it reports.

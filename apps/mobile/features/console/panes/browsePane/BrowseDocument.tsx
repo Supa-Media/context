@@ -238,32 +238,27 @@ export function BrowseDocument({
   const atContextRoot = compact && (selected === null ? landing !== null : selected.path === "");
 
   /**
-   * `R2 · notes-bucket · 62% indexed · 12 notes, 8 folders`, for the context's own
+   * `R2 · notes-bucket · 12 notes, 8 folders`, for the context's own
    * page.
    *
    * **This line lost its home and is being given one.** It was the file tree's
    * footer, and it was on a phone *because* a phone has no status strip — at
    * `compact` the frame draws a bottom toolbar and no status bar
-   * (`features/app/frame.ts`), so without it the only way to learn how far a
-   * backfill had got was to open settings, which is the state that made a stuck
-   * backfill and a working one look identical for hours. A phone has no file
+   * (`features/app/frame.ts`), so without it the only way to learn which bucket
+   * this was is to open settings. A phone has no file
    * tree at all now, so the line went with the tree and the phone lost the
    * feature outright; nothing about the reason it existed changed.
    *
    * The foot of the context root page is where it lands, and `FolderView`'s
    * header carries the argument for why the root page and not every folder
-   * page. Composed by `contextFootLine` so the words are still decided in one
-   * place — `describeIndexProgress` is the owner-only gate as well as the
-   * phrasing, and a second composition here is how a member ends up shown a
-   * figure the server withheld.
+   * page. Composed by `contextFootLine` so the words are decided in one place.
    *
-   * Compact only. A pointer layout says all three of these in the status strip
+   * Compact only. A pointer layout says these in the status strip
    * and the top bar's chip already.
    */
   const contextFoot = atContextRoot
     ? contextFootLine({
         storage: current?.hosting === "local" ? undefined : data.storage,
-        fastSearch: data.fastSearch.status,
         listings: files.listings,
         // The phone's whole share of this feature: it has no file tree, so the
         // line at the foot of the context's own page is the only place a

@@ -1,7 +1,6 @@
 /**
  * What the barrier schedules, and records, once an operation has landed: the
- * next pass of a maintenance run, and the storage-layout state the console
- * reads.
+ * storage-layout state the console reads, and the next pass of a migration.
  *
  * Split out of `fileOperationBarrier.ts` for size, and moved verbatim. It is
  * called after the operation's result is known and before the barrier returns
@@ -27,27 +26,6 @@ export async function afterMaintenance(
   },
   result: OperationResult,
 ): Promise<void> {
-  // A maintenance pass that got somewhere and is not finished schedules the
-  // next one. Here rather than in a job of its own because a second internal
-  // action that opens a bucket credential is a second credential barrier,
-  // and `CREDENTIAL_BARRIERS` holding one entry with a long warning attached
-  // is the point of it — see CLAUDE.md, "Credential barriers are enumerated,
-  // never inferred". Scheduling from inside the barrier propagates no taint.
-  if (
-    args.operation.kind === "maintainIndex" &&
-    result.kind === "indexMaintained" &&
-    result.changed &&
-    !result.complete
-  ) {
-    const passes = Math.floor(args.operation.passes ?? 0);
-    if (passes > 0) {
-      await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
-        workspaceId: args.workspaceId,
-        scope: args.scope,
-        operation: { kind: "maintainIndex", passes: passes - 1 },
-      });
-    }
-  }
   if (args.operation.kind === "migrateStorage" && result.kind === "storageMigrated") {
     /*
       WHAT THE BUCKET SAID, WRITTEN DOWN WHERE A QUERY CAN REACH IT.

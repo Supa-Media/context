@@ -272,6 +272,8 @@ is precisely the state that made a stuck backfill and a working one look
 identical for hours. Two of those three facts had no other route on that
 density at all.
 
+(The index figure went with the search databases, 2027-01-01.)
+
 **It is the foot of the context root page now**, composed by
 `features/console/files/contextFoot.ts` and drawn by `FolderView`. Four things
 about that are decisions rather than placement:
@@ -346,8 +348,7 @@ under the floor, and the row's width budget in `tokens.ts` and `AppFrame` was
 written against the mark rather than the target. Both are corrected there.
 
 What a simplification of any of this costs, and the tests that fail:
-`indexProgressSurfaces.test.ts` carries the sabotage table for the figure
-itself, `noteChrome.test.ts` follows each of the four things the tree's footer
+`noteChrome.test.ts` follows each of the four things the tree's footer
 carried to where it went, `storageUnknown.test.ts` holds the three-valued
 binding on this new surface — a guard that measured **zero** failures until
 those three cases were written for it — and `consoleChrome.test.ts` holds the

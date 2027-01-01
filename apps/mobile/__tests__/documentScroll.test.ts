@@ -131,7 +131,6 @@ function consoleWith(files: Partial<FileBrowser>): ConsoleData {
     selectedContextId: "w1",
     selectContext: () => {},
     storage: { status: "connected" },
-    fastSearch: { status: null, loading: false },
     failure: null,
     members: { rows: [], invitations: [] },
     files: {

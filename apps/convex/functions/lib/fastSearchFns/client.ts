@@ -1,11 +1,6 @@
 /**
- * A client for one context's fast-search database (D1), for the credential
- * barrier's projection pass and search (`filesFns/fileOperationBarrier.ts`).
- *
- * Until phase 7 of `docs/decisions/app-and-console/convex-tree.md` this lived
- * beside the D1 copy of the file tree, which also read it; the tree, its
- * links, its front matter and the chaos history are the Convex tree's now,
- * and the database holds search alone.
+ * A client for one workspace's old search database (D1), for deleting what a Mac's texts left in it
+ * (`functions/messagesExport.ts`).
  */
 
 import { internal } from "../../../_generated/api";
@@ -16,19 +11,23 @@ import type { ActionCtx } from "../../../_generated/server";
 // header.
 import { createD1Client } from "../../../../mcp/src/search/d1/client.js";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../d1";
-import type { ProjectionClient } from "../fileOps";
+
+/** What is asked of an old database: statements run in order, with bound values. */
+export interface OldDatabaseClient {
+  runAll(statements: readonly { sql: string; params?: readonly unknown[] }[]): Promise<unknown>;
+}
 
 /**
  * A client for this context's search database, given a target the caller has
  * already accepted. `null` for a deployment with no Cloudflare credential.
  * Ours, not a customer's: `appSecrets` holds this deployment's own
- * integration credentials. Both or neither secret, as `provisionIndex` reads
+ * integration credentials. Both or neither secret, as `releaseIndex` reads
  * them.
  */
 export async function searchDatabaseClient(
   ctx: ActionCtx,
   target: { databaseId: string; state: string },
-): Promise<ProjectionClient | null> {
+): Promise<OldDatabaseClient | null> {
   const apiToken = await ctx.runAction(internal.functions.admin.readIntegrationSecret, {
     name: D1_TOKEN_SECRET,
   });
@@ -50,5 +49,5 @@ export async function searchDatabaseClient(
     accountId,
     apiToken,
     state: target.state,
-  }) as ProjectionClient;
+  }) as OldDatabaseClient;
 }

@@ -3,8 +3,7 @@
  *
  * The Convex control plane keeps these as its tree's link facts, parsed by
  * `linkRowsOf`, and a move asks it which notes to read (`tree/facts.js`). The
- * search database's link table that kept them first was retired in phase 7
- * (`tree/retired.js`). What is asked:
+ * search database's link table that kept them first was retired in phase 7. What is asked:
  *
  *  1. Does a note's text become the rows a rewrite would act on — paths
  *     resolved against its folder, bare names kept as names, code ignored?

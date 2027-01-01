@@ -15,7 +15,7 @@
  * could learn those notes exist, which `privacy.md` exists to prevent.
  *
  * The search database's per-folder `tree_chaos` table and its daily history
- * that counted this first were retired in phase 7 (`tree/retired.js`); the
+ * that counted this first were retired in phase 7; the
  * history is the control plane's now.
  */
 

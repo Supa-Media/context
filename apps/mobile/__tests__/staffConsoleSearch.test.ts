@@ -43,7 +43,6 @@ function meaningRow(over: Record<string, unknown>) {
     notesIndexed: 412,
     notesPending: 0,
     priorities: null,
-    fastSearch: { status: "ready", notesIndexed: 412, notesPending: 0, priorities: null },
     updatedAt: at,
     archived: false,
     ...over,
@@ -62,7 +61,6 @@ const meaning = {
       errorCause: "http_429",
       notesIndexed: 340,
       notesPending: 864,
-      fastSearch: { status: "failed", notesIndexed: null, notesPending: null, priorities: null },
     }),
     meaningRow({ slug: "band-notes", enabled: false }),
   ],
@@ -133,7 +131,7 @@ function report(q: Quality): Report {
 
 /** A `useData` result as the shell hands it over (the page reads it as `unknown`). */
 function data(over: Record<string, unknown> = {}) {
-  return { report: report(quality), meaning, migration, restartFast: jest.fn(), setPaused: jest.fn(), ...over };
+  return { report: report(quality), meaning, migration, setPaused: jest.fn(), ...over };
 }
 
 const html = (d: unknown) => searchPage.render!(d);
@@ -264,11 +262,10 @@ describe("Search: indexes", () => {
     expect(h).not.toContain("<img src=x>");
   });
 
-  it("draws the side panel for one index, with a restart button for a failed fast search only", () => {
+  it("draws the side panel for one index, and offers no button for a failed index", () => {
     const panel = searchPage.props!(data(), "studio-ops");
     expect(panel).toContain("<h3 tabindex=\"-1\">@studio-ops</h3>");
-    expect(panel).toContain('data-act="restart" data-id="studio-ops" data-i="2">Restart fast search');
-    expect(panel).not.toContain("Restart meaning");
+    expect(panel).not.toMatch(/Restart|Fast search/);
     expect(panel).toContain("Cloudflare rate limited us (http_429)");
     const healthy = searchPage.props!(data(), "maya");
     expect(healthy).not.toContain("data-act=\"restart\"");
@@ -284,29 +281,22 @@ describe("Search: indexes", () => {
 });
 
 describe("Search: acts", () => {
-  it("restarts fast search for the workspace the row names", async () => {
-    const d = data();
-    await searchPage.acts!.restart!(el({ id: "studio-ops", i: "2" }, "Restart fast search"), d);
-    expect((d as { restartFast: jest.Mock }).restartFast).toHaveBeenCalledWith({ workspaceId: "ws_studio-ops" });
-    expect(toastState.text).toBe("Restart fast search for @studio-ops");
-  });
-
   it("pauses the facts when they run, and resumes them when paused", async () => {
     const d = data();
-    await searchPage.acts!.restart!(el({ id: "studio-ops", i: "1" }, "Pause facts"), d);
+    await searchPage.acts!.restart!(el({ id: "studio-ops" }, "Pause facts"), d);
     expect((d as { setPaused: jest.Mock }).setPaused).toHaveBeenLastCalledWith({ paused: true });
     expect(toastState.text).toBe("Pause facts for @studio-ops");
     const paused = data({ migration: { ...migration, paused: true } });
-    await searchPage.acts!.restart!(el({ id: "studio-ops", i: "1" }, "Resume facts"), paused);
+    await searchPage.acts!.restart!(el({ id: "studio-ops" }, "Resume facts"), paused);
     expect((paused as { setPaused: jest.Mock }).setPaused).toHaveBeenLastCalledWith({ paused: false });
   });
 
-  it("toasts the error's message when a restart throws", async () => {
+  it("toasts the error's message when a pause throws", async () => {
     const d = data();
-    (d as { restartFast: jest.Mock }).restartFast.mockImplementation(async () => {
+    (d as { setPaused: jest.Mock }).setPaused.mockImplementation(async () => {
       throw new Error("The index is busy");
     });
-    await searchPage.acts!.restart!(el({ id: "studio-ops", i: "2" }, "Restart fast search"), d);
+    await searchPage.acts!.restart!(el({ id: "studio-ops" }, "Pause facts"), d);
     expect(toastState.text).toBe("The index is busy");
   });
 

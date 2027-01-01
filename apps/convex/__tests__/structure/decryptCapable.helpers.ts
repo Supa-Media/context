@@ -217,22 +217,11 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // decrypt, several names in one call, so the binding answer reads both D1 secrets with one action and one
       // query. Its one caller is `controlPlane.openStorageBinding`, which already reached `readIntegrationSecret`.
       "functions.admin.readIntegrationSecrets",
-      // THE PROVISIONER, AND ITS UNDERTAKER.
-      //
-      // Both open `SEARCH_D1_API_TOKEN` — a credential of *ours*, not a
-      // customer's — to create and delete one context's search database.
-      // internalActions, reached only by a schedule edge from
-      // `fastSearch.enable` / `.disable`, which is the same shape
-      // `verifyStorageBinding` has and rests on the same decision: scheduling
-      // is not calling, so the public mutations that start them are not
-      // themselves paths to the token.
-      //
-      // They are in this list at all because of a hole this branch found and
-      // closed: their credential read sits in a module-level helper written
-      // *after* a non-function export, which the analyzer used to attribute to
-      // that constant's block and then drop for not being a node. Both were
-      // invisible here and are not any more. See `unattributed` in `analyze`.
-      "functions.fastSearchProvision.provisionIndex",
+      // THE UNDERTAKER of an old search database. It opens `SEARCH_D1_API_TOKEN` — a credential of *ours*, not a
+      // customer's — to delete one. An internalAction, reached only by a schedule edge from `fastSearch.releaseForStorage`
+      // and the workspace teardown: scheduling is not calling, so the public mutations that start it are not themselves
+      // paths to the token. Its credential read sits in a module-level helper written *after* a non-function export,
+      // which the analyzer once dropped. See `unattributed` in `analyze`.
       "functions.fastSearchProvision.releaseIndex",
       // The meaning index's two, same credential and shape (schedule edges from `meaningSearch.enable` / `.disable`),
       // and Delete the backup's eraser, which empties the texts rows through it, scheduled only by owner-only `deleteBackup`.

@@ -1,6 +1,6 @@
 /**
- * The Search tab's Indexes view (`./IndexesView`) as data: three
- * per-workspace indexes (the file tree, fast search and search by meaning)
+ * The Search tab's Indexes view (`./IndexesView`) as data: two
+ * per-workspace indexes (the file tree and search by meaning)
  * joined into one row per workspace, each reduced to a health the eye can scan.
  *
  * Asked for by the owner, 2026-10-08 ("the search page literally has a bunch
@@ -41,7 +41,7 @@ export type IndexCell = {
   tiers: Priorities;
 };
 
-export type IndexKey = "files" | "fast" | "meaning";
+export type IndexKey = "files" | "meaning";
 
 export const INDEXES: readonly { key: IndexKey; label: string; what: string }[] = [
   {
@@ -49,7 +49,6 @@ export const INDEXES: readonly { key: IndexKey; label: string; what: string }[] 
     label: "File tree",
     what: "What the sidebar, folder pages, Home and AI clients list notes from. Keeps itself current; Check compares it with the bucket. Rules from Convex makes the privacy rules held there decide who sees what, with each privacy.md written from them.",
   },
-  { key: "fast", label: "Fast search", what: "Word search, in the app and for AI clients." },
   { key: "meaning", label: "Search by meaning", what: "Finds notes on the same topic in different words." },
 ];
 
@@ -58,7 +57,6 @@ export type WorkspaceIndexes = {
   slug: string | null;
   /** The file tree column: its facts behind Lists, Boards, the map and the chaos score. */
   files: IndexCell;
-  fast: IndexCell;
   meaning: IndexCell;
   /** Only archived accounts hold it: nothing runs on it, and it never needs attention. */
   archived: boolean;
@@ -162,28 +160,6 @@ export function waitingOnUnreadable(cell: IndexCell, unreadable: Unreadable | nu
   return { ...cell, health: "stuck", label: "Waiting", problem: `Waiting on ${format(left)} ${left === 1 ? "note" : "notes"} that can't be read. See File tree.` };
 }
 
-export function fastCell(fast: MeaningIndexRow["fastSearch"] | null): IndexCell {
-  if (fast === null) return NONE;
-  const { figure, progress } = progressOf(fast.notesIndexed, fast.notesPending);
-  const base = { figure, progress, problem: null, tiers: fast.priorities };
-  switch (fast.status) {
-    case "ready":
-      return progress ? { ...base, health: "working", label: "Catching up" } : { ...base, health: "ok", label: "Ready" };
-    case "backfilling":
-      return { ...base, health: "working", label: "Indexing" };
-    case "provisioning":
-      return { ...base, health: "working", label: "Setting up" };
-    case "failed":
-      return { ...base, health: "stuck", label: "Failed" };
-    case "releasing":
-      return { ...base, health: "off", label: "Deleting" };
-    case "off":
-      return { ...base, health: "off", label: "Off" };
-    default:
-      return { ...base, health: "working", label: fast.status };
-  }
-}
-
 export function meaningCell(row: MeaningIndexRow | null): IndexCell {
   if (row === null) return NONE;
   const { figure, progress } = progressOf(row.notesIndexed, row.notesPending);
@@ -206,9 +182,9 @@ export function meaningCell(row: MeaningIndexRow | null): IndexCell {
 
 const RANK: Record<IndexHealth, number> = { stuck: 0, working: 1, ok: 2, off: 3, none: 3 };
 
-/** The worst of a row's three, which decides its order and whether it needs attention. */
+/** The worse of a row's two, which decides its order and whether it needs attention. */
 export function worstHealth(row: Pick<WorkspaceIndexes, IndexKey>): IndexHealth {
-  return [row.files.health, row.fast.health, row.meaning.health].reduce((worst, each) =>
+  return [row.files.health, row.meaning.health].reduce((worst, each) =>
     RANK[each] < RANK[worst] ? each : worst,
   );
 }
@@ -241,7 +217,6 @@ export function joinIndexes(
       workspaceId,
       slug: entry.slug,
       files: archived ? ARCHIVED : factsCell(copy, paused),
-      fast: archived ? ARCHIVED : waitingOnUnreadable(fastCell(entry.meaning?.fastSearch ?? null), unreadable),
       meaning: archived ? ARCHIVED : waitingOnUnreadable(meaningCell(entry.meaning), unreadable),
       archived,
       changedAt: entry.meaning?.updatedAt ?? null,
@@ -266,7 +241,6 @@ export function healthCounts(rows: readonly WorkspaceIndexes[], key: IndexKey): 
 export function countParts(key: IndexKey, counts: Record<IndexHealth, number>): { health: IndexHealth; text: string }[] {
   const words: Record<IndexKey, Record<"ok" | "working" | "stuck" | "off", string>> = {
     files: { ok: "ready", working: "reading", stuck: "can't read", off: "paused or archived" },
-    fast: { ok: "ready", working: "indexing", stuck: "failed", off: "off or archived" },
     meaning: { ok: "ready", working: "indexing", stuck: "failed", off: "off or archived" },
   };
   return (["ok", "working", "stuck", "off"] as const)

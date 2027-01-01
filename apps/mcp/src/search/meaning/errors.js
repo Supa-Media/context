@@ -1,7 +1,7 @@
 /**
  * The failures of search by meaning, and the whole set of them.
  *
- * The same six codes as fast search (`../d1/client.js`), so a person reading a
+ * The same six codes as the old search database (`../d1/client.js`), so a person reading a
  * `meaningIndexes` row next to a `searchIndexes` row reads one vocabulary.
  * A provider's text can name the account, the index, or quote a note that was
  * being embedded, so none of it is ever carried: an error holds our code and a

@@ -112,10 +112,6 @@ export {
   storeCustomEmoji,
 } from "./fileOps/emoji";
 export type { CustomEmoji } from "./fileOps/emoji";
-export { maintainSearchIndex, indexChangedNotes } from "./fileOps/search";
 export { workspaceGraph } from "./fileOps/graph";
 export type { WorkspaceGraphResult } from "./fileOps/graph";
 export type { SearchHit } from "./fileOps/searchHit";
-export type { ProjectionClient } from "./fileOps/search";
-export { projectSearchIndex } from "./fileOps/projection";
-export type { ProjectionPass } from "./fileOps/projection";

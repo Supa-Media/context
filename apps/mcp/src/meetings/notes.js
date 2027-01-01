@@ -22,8 +22,8 @@ import { takenInTree } from "../tree/names.js";
 import { TreeUnavailable } from "../tree/served.js";
 import { forwardPath, readForwarding } from "../forwarding.js";
 import { searchIndexedNotes } from "../search/visible.js";
-import { answerFromProjection } from "../search/d1/serve.js";
-import { createD1Client } from "../search/d1/client.js";
+import { answersFromObject, objectSearchAnswer } from "../search/objectSearch.js";
+import { createSearchTrace } from "../search/trace.js";
 
 /**
  * Where a completed session's note actually is, resolved fresh rather than
@@ -86,17 +86,9 @@ export async function resolveMeetingNotePath(store, session, tier) {
 
   let found;
   try {
-    // A context with a search database keeps no index in its bucket, so the
-    // title is asked of the database (2026-10-17).
-    found = store.searchIndex
-      ? await answerFromProjection(createD1Client(store.searchIndex), {
-          query: title,
-          tier,
-          isVisible: (key) => isVisible(key) && key.endsWith(".md") && !isPlumbing(key),
-          limit: MEETING_RESOLVE_CANDIDATES,
-          budget: createSearchBudget(MEETING_RESOLVE_SEARCH_BUDGET),
-          missIsAnswer: true,
-        })
+    // A workspace whose object answers its searches keeps no index in a bucket.
+    found = answersFromObject(store)
+      ? await objectSearchAnswer(store, tier, rules, overrides, title, undefined, createSearchTrace())
       : await searchIndexedNotes(store, {
           isVisible,
           isIndexable: (key) => key.endsWith(".md") && !isPlumbing(key),
@@ -109,9 +101,12 @@ export async function resolveMeetingNotePath(store, session, tier) {
   } catch {
     return notePath;
   }
-  if (!found || (!store.searchIndex && !found.indexed) || !found.hits) return notePath;
+  if (!found || (!answersFromObject(store) && !found.indexed) || !found.hits) return notePath;
 
-  const candidates = found.hits.map((hit) => hit.key);
+  const candidates = found.hits
+    .map((hit) => hit.key)
+    .filter((key) => key.endsWith(".md") && !isPlumbing(key))
+    .slice(0, MEETING_RESOLVE_CANDIDATES);
   const facts = await factProps(store, candidates);
   if (facts === null) return notePath;
   for (const key of candidates) {

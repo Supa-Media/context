@@ -6,8 +6,8 @@ import { useQueryWhileSignedIn } from "../useQueryWhileSignedIn";
 
 /**
  * Search by meaning's status and the owner's switch, for the Settings card.
- * `set` is absent unless the server said `canChange`, the rule `useFastSearch`
- * follows: nobody is offered a press whose only outcome is a refusal.
+ * `set` is absent unless the server said `canChange`:
+ * nobody is offered a press whose only outcome is a refusal.
  */
 export interface MeaningSearchView {
   status: MeaningSearchStatus | undefined;

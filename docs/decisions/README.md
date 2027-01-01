@@ -456,6 +456,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A note's passages are filed under its note id, and a move only re-points them
 - Fast search renames a moved note's rows, and reads it only for a new name
 - A workspace object keeps its own word index
+- [No second search index](./search/object-word-index.md#no-second-search-index-2027-01-01) (2027-01-01)
 - A workspace object keeps its own meaning index
 - The finished list is read once more, by path, title and opening
 - A language model can pick the leader, off on main
