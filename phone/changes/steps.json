@@ -6,10 +6,20 @@
     "apps/mobile/features/offline/keys.ts",
     "apps/mobile/features/offline/signOut.ts",
     "apps/mobile/features/offline/useFolderLists.ts",
-    "apps/mobile/__tests__/offlineChanges*"
+    "apps/mobile/__tests__/offlineChanges*",
+    "apps/mobile/features/console/files/FolderRow.tsx",
+    "apps/mobile/features/console/files/FolderView.tsx",
+    "apps/mobile/features/console/files/NestedRows.tsx",
+    "apps/mobile/features/console/files/pendingMarks.ts",
+    "apps/mobile/features/console/files/SyncSheet.tsx",
+    "apps/mobile/features/console/files/status.ts",
+    "apps/mobile/features/console/files/fileBrowser/usePendingOps.ts",
+    "apps/mobile/features/console/files/fileBrowser/useFileBrowserValue.ts",
+    "apps/mobile/features/console/files/folderPage/BoardCard.tsx",
+    "apps/mobile/features/console/files/folderPage/rowExtras.tsx",
+    "apps/mobile/features/offline/copy.ts"
   ],
   "later": [
-    "Wiring the question, the waiting sign and the header's count into the lists' own rows: after the app migration's Screens part has merged, because it moves those files.",
     "Editing a folder's status list, a description or a new note without signal.",
     "The same for apps built on the SDK."
   ],
@@ -174,6 +184,37 @@
         "node phone/types.mjs"
       ],
       "breaks": "Telling the person \"saved\" for a pick that is in neither the queue nor the note."
+    },
+    {
+      "id": "show",
+      "title": "The lists say what waits, and ask",
+      "needs": [
+        "second"
+      ],
+      "read": [
+        "phone/changes/pictures/all-phone-light.png",
+        "phone/changes/pictures/5-desktop-light.png",
+        "apps/mobile/features/console/files/pendingMarks.ts",
+        "apps/mobile/features/console/files/fileBrowser/usePendingOps.ts",
+        "apps/mobile/features/console/files/fileBrowser/useFileBrowserValue.ts",
+        "apps/mobile/features/console/files/SyncSheet.tsx",
+        "apps/mobile/features/console/files/FolderRow.tsx",
+        "apps/mobile/features/console/files/FolderView.tsx",
+        "apps/mobile/features/console/files/NestedRows.tsx",
+        "apps/mobile/features/console/files/folderPage/BoardCard.tsx",
+        "apps/mobile/features/console/files/folderPage/rowExtras.tsx",
+        "apps/mobile/features/offline/copy.ts",
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/WaitingSign.tsx"
+      ],
+      "do": "The screens' files have stopped moving, so these are now yours. The app already has the header's words (\"2 notes need you\", \"3 notes waiting to sync\"), a mark for each row and a sheet that lists them, all for whole notes. Waiting fields join those; build no second pill, mark or sheet. (1) One hook in offline/changes/, `useWaitingChanges(workspaceId)`, answers this workspace's waiting changes and is told when they change, by the same telling the lists get. Every caller for a workspace shares one read of the store. Where the device keeps no changes, a browser included, it answers the same empty list for ever and reads nothing. (2) The header and the sheet: waiting fields are counted with the whole notes, by note and not by field, and a note in both queues is one. `theirs` and `refused` count as needing the person, the rest as waiting. The sheet lists such a note under its title, and pressing one that asks opens the question, not the note. Where the sheet or the pill says why, its words must be true of a field too: nobody's words were written over, and nothing tells the person to open the note. (3) The rows: FolderRow and BoardCard draw WaitingSign on a line of its own under the title, as the pictures do, for the note the row stands for. A project's row stands for its folder's front note. The sign takes the place of the small sync dot for that row; a row with nothing waiting is drawn exactly as today, with no new element, and no list reads the store once for each row. Two fields of one note: the one that asks comes first, then the refused, then the waiting. (4) The question: pressing \"Choose\" opens ConflictDialog once, hosted above the list, so a row that scrolls away or redraws doesn't close it. `say` and `mark` give a status and an owner the same words, colours and faces as the list around them. Answered, the next question of the same note opens only when the person presses again. \"Dismiss\" lets go of a refused change. Tests in the new file apps/mobile/__tests__/offlineChangesShown.test.tsx, and a .test.ts beside it if Jest needs one: the row, the card, the count with a note in both queues, the sheet, the question from a row and from the sheet, a project's row, and a browser with no new element and no read. FolderRow.tsx and FolderView.tsx are long: put new parts in offline/changes/.",
+      "prove": [
+        "ls apps/mobile/__tests__/offlineChangesShown.test.*",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Ff]older(Row|View|Page|Board)|[Ss]yncSheet|[Pp]endingMarks|[Ss]yncMark|offlineCopy|[Ss]tatus)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A count that says two for one note, or a list that reads the store for every row."
     }
   ]
 }
