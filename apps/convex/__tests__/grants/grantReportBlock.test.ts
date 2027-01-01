@@ -1,8 +1,8 @@
 /**
  * Report and block on a note shared with you by name (a grant), from @shared.
  *
- *  1. **A report of a grant is never resolved**: only the workspace's object knows who it names, and a report is a
- *     mutation, which cannot ask it. It carries ids only: never the path, the title or the body.
+ *  1. **A grant no object vouches for is never resolved**, whatever Convex's old rows say. One it does vouch for is
+ *     `sharedTitles.test.ts`. The report carries ids only: never the path, the title or the body.
  *  2. **A report is never an oracle.** A grant the caller holds, one they do not, a note id from another workspace and
  *     a made-up id all get the same receipt.
  *  3. **Blocking the person who granted it takes their grant away from the blocker**: it refuses to open, with the one
@@ -13,7 +13,7 @@
  * Sabotage (run by hand, each must fail a test here):
  *  - keep a row if any grant on it is blocked (`&&` for `||` in the per-row fold): "a note someone else also granted
  *    stays open" fails;
- *  - answer a grant target `resolved: true`: "a grant the caller holds is not resolved either" fails.
+ *  - answer a grant target `resolved: true`: "a grant only Convex's old rows hold" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -67,7 +67,7 @@ function reportGrant(w: World, who: Id<"users">, workspaceId: string, noteId: st
 }
 
 describe("a grant is reported by its note id", () => {
-  test("a grant the caller holds is not resolved either: only the object knows it, and nobody is blocked", async () => {
+  test("a grant only Convex's old rows hold is not resolved, and nobody is blocked", async () => {
     const w = await reportingWorld();
     await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
     await reportGrant(w, w.kola, w.ws, await noteIdOf(w, PLAN), true);

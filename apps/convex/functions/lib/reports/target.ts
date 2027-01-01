@@ -8,8 +8,9 @@
  *
  *  - a share: `shareStillStands`, the one predicate every share channel uses;
  *  - a grant (a note or folder shared with the caller by name, from a
- *    workspace they are not in): never. Only the workspace's object holds who
- *    it names, and this runs in a mutation, which cannot ask it;
+ *    workspace they are not in): only as the workspace objects just said the
+ *    caller holds it (`reports.ts` `grantReported`), since this runs in a
+ *    mutation, which cannot ask them;
  *  - an invitation: `invitationForCaller`, the one `acceptInvitation` uses;
  *  - a workspace note: the caller's own membership;
  *  - a public page: a share link through `shareStillStands`, or a website by
@@ -52,11 +53,15 @@ export const reportTargetValidator = v.union(
 );
 export type ReportTarget = Infer<typeof reportTargetValidator>;
 
+/** A grant the reporter holds, as the workspace objects answered, and who gave it when that is known. */
+export const heldGrantValidator = v.object({ workspaceId: v.id("workspaces"), noteId: v.string(), sharedBy: v.optional(v.id("users")) });
+export type HeldGrant = Infer<typeof heldGrantValidator>;
+
 export interface ResolvedTarget {
   resolved: boolean;
   /** What is forwarded with a report: ids only. */
   ids: Record<string, string>;
-  /** Who put it in front of the caller, for "and block them"; share and invitation only. */
+  /** Who put it in front of the caller, for "and block them"; share, grant and invitation only. */
   personId: Id<"users"> | null;
 }
 
@@ -71,6 +76,7 @@ export async function resolveReportTarget(
   ctx: QueryCtx,
   userId: Id<"users">,
   target: ReportTarget,
+  held?: HeldGrant,
 ): Promise<ResolvedTarget> {
   const now = Date.now();
   switch (target.kind) {
@@ -88,7 +94,12 @@ export async function resolveReportTarget(
       };
     }
     case "grant":
-      return UNRESOLVED;
+      if (held === undefined) return UNRESOLVED;
+      return {
+        resolved: true,
+        ids: { workspaceId: held.workspaceId, noteId: held.noteId, ...(held.sharedBy === undefined ? {} : { personId: held.sharedBy }) },
+        personId: held.sharedBy ?? null,
+      };
     case "invitation": {
       if (target.token.length > MAX_TOKEN) return UNRESOLVED;
       const invitation = await invitationForCaller(ctx, target.token, userId, now);

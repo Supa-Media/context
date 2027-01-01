@@ -23,9 +23,13 @@ import { sharerName, titleFromProps } from "./lib/shares/inboxTitle";
 import { grantedItemValidator, type GrantedItem } from "./lib/shares/grantedInbox";
 import { besideShares, grantsInObjects } from "./lib/shares/objectGrants";
 import { isPlumbing } from "./lib/privacy";
+import { inChatHomes } from "./lib/nodes/sealedChats";
 import { handleForUser } from "./lib/identities";
 import { personalWorkspace } from "./lib/googleSync/mailCopy";
 import { listSharedWithMeReturns, sharedWithUser } from "./lib/shares/recipients";
+
+/** Paths no share opens, whoever it names: plumbing, and a group chat's sealed home. */
+const neverOpens = (path: string) => isPlumbing(path) || inChatHomes(path);
 
 /** A shared note to title: the path its share lists it at, and its id. */
 const askValidator = v.object({ workspaceId: v.id("workspaces"), path: v.string(), noteId: v.string() });
@@ -69,7 +73,7 @@ export const titleAsks = internalQuery({
     if (about !== undefined) return { about: await aboutIds(ctx, about) };
     const shares = await sharedWithUser(ctx, userId, Date.now());
     const asks = shares.flatMap(({ item, share }): TitleAsk[] =>
-      share.entryKind === "folder" || share.entryNoteId === undefined || isPlumbing(item.entryPath) ? [] : [{ workspaceId: item.workspaceId, path: item.entryPath, noteId: share.entryNoteId }],
+      share.entryKind === "folder" || share.entryNoteId === undefined || neverOpens(item.entryPath) ? [] : [{ workspaceId: item.workspaceId, path: item.entryPath, noteId: share.entryNoteId }],
     );
     return { items: shares.map(({ item }) => item), asks, personal: (await personalWorkspace(ctx, userId))?._id ?? null };
   },
@@ -83,7 +87,7 @@ async function titlesIn(ctx: ActionCtx, workspaceId: Id<"workspaces">, asks: rea
   // A note that moved since it was shared: where it is now.
   const moved = asks.filter(({ path, noteId }) => here.get(path)?.noteId !== noteId);
   const paths = await Promise.all(moved.map(({ noteId }) => objectPathOf(ctx, workspaceId, noteId, "file").catch(() => null)));
-  const there = moved.length === 0 ? null : await objectPropsAt(rows, paths.filter((path): path is string => path !== null && !isPlumbing(path)));
+  const there = moved.length === 0 ? null : await objectPropsAt(rows, paths.filter((path): path is string => path !== null && !neverOpens(path)));
   const byId = new Map([...here.values(), ...(there?.values() ?? [])].map((note) => [note.noteId, note.props]));
   return asks.flatMap(({ path, noteId }) => {
     const title = titleFromProps(byId.get(noteId) ?? undefined);

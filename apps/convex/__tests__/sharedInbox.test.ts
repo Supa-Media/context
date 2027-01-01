@@ -20,7 +20,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 
@@ -96,6 +96,25 @@ describe("what @shared lists", () => {
     const stranger = await createUser(t, "stranger@example.invalid");
     await share(t, ana, anaOwn, "1-projects/beneath-the-chaos.md");
     expect(await asUser(t, stranger).query(api.functions.shares.listSharedWithMe, {})).toEqual([]);
+  });
+});
+
+describe("what a person's own object is told of their shares", () => {
+  test("a note by its id, a folder by its id or the share's own, and a note with no id yet not at all", async () => {
+    const t = setupTest();
+    const { ana, lk, anaOwn } = await scenario(t);
+    for (const path of ["1-projects/named.md", "1-projects/unnamed.md", "1-projects/trip.md"]) await share(t, ana, anaOwn, path);
+    const folder = await t.run(async (ctx) => {
+      const rows = await ctx.db.query("noteShares").collect();
+      const at = (path: string) => rows.find((row) => row.entryPath === path)!._id;
+      await ctx.db.patch(at("1-projects/named.md"), { entryNoteId: "note-id" });
+      await ctx.db.patch(at("1-projects/unnamed.md"), { entryNoteId: undefined });
+      await ctx.db.patch(at("1-projects/trip.md"), { entryPath: "1-projects/trip", entryKind: "folder", entryNoteId: undefined });
+      return at("1-projects/trip.md");
+    });
+    const { sharedToMe } = await t.query(internal.functions.accessObjectsExpected.person, { userId: lk, now: Date.now() });
+    expect(sharedToMe.rows).toHaveLength(2);
+    expect(sharedToMe.rows).toEqual(expect.arrayContaining([expect.objectContaining({ noteId: "note-id", via: "share" }), expect.objectContaining({ folder })]));
   });
 });
 

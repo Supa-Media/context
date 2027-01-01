@@ -99,10 +99,11 @@ appears in their @shared as a grant, with no share token. Each such row now
 has the same Report (or block) control a named share has.
 
 - **A grant is reported by its workspace and stable note id**, never a path:
-  `{ kind: "grant", workspaceId, noteId }`. *Since access moved to the workspace
-  objects (2026-12-26) such a report reaches the team unresolved and blocks
-  nobody:* only the object knows whose grant it is, and a report is a mutation,
-  which cannot ask it. Resolving it again needs the report to ask the object.
+  `{ kind: "grant", workspaceId, noteId }`. It resolves only when the
+  reporter's own Shared with me holds it, as the workspace objects answer it
+  (`grantsInObjects`), so a grant the list would not show does not resolve, and
+  the receipt is the same either way. The person blocked is who the object says
+  gave it; a grant that records nobody offers the report without the block.
 - **A block reaches grants as a fourth reader.** The object's grant view
   (`workspaceStore/grantView.js`) drops the names
   a caller holds in a workspace only through grants written by people they

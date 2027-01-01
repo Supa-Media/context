@@ -5,7 +5,8 @@
  * Every value here is obviously fake. This repository is public.
  *
  * Sabotage (temporary local edits, reverted): `titlesIn` keeping a title by its path alone → "a note that later took a
- * shared note's path" fails.
+ * shared note's path" fails; `neverOpens` as `isPlumbing` → "a group chat's sealed home" fails; `grantReported`
+ * answering what was named → "reported by ids" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -50,6 +51,8 @@ vi.mock("../functions/lib/rowWatch/objectDoor", async (importOriginal) => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   door.answers.clear();
   door.calls = [];
   objects.props.clear();
@@ -111,6 +114,20 @@ describe("Shared with me's titles from the workspace object", () => {
     const titles = await asUser(t, lk).action(api.functions.sharedTitles.now, {});
     expect(JSON.stringify(titles)).not.toContain("Pay review");
     expect(JSON.stringify(await asUser(t, lk).action(api.functions.sharedTitles.now, { list: true }))).not.toContain("Pay review");
+  });
+
+  test("a shared note in a group chat's sealed home is never titled, by its listed path or the one it moved to", async () => {
+    const t = setupTest();
+    const { lk, anaOwn } = await world(t);
+    objects.props.set(anaOwn, new Map([["tex/groups/playbook.md", heading("Sealed words")], ["1-projects/plan.md", null]]));
+    objects.places.set("id:1-projects/plan.md", "tex/groups/playbook.md");
+    objects.ids.set("tex/groups/playbook.md", "id:1-projects/plan.md");
+    objects.ids.set("1-projects/plan.md", "another");
+    expect(await asUser(t, lk).action(api.functions.sharedTitles.now, {})).toEqual([]);
+    await t.run(async (ctx) => {
+      for (const share of await ctx.db.query("noteShares").collect()) await ctx.db.patch(share._id, { entryPath: "tex/groups/playbook.md", entryNoteId: "id:1-projects/plan.md" });
+    });
+    expect(await asUser(t, lk).action(api.functions.sharedTitles.now, {})).toEqual([]);
   });
 
   test("an object that does not answer leaves the list's own titles: nothing is answered", async () => {
@@ -211,6 +228,25 @@ describe("Shared with me's grants from the workspace objects", () => {
     // By the note's id too, when the share still lists the path it had.
     const held = (items ?? []).map((item) => ({ ...item, kind: "grant", noteId: "abc123", entryPath: "1-projects/new.md" })) as never;
     expect(besideShares(held, [], [{ workspaceId: anaOwn, noteId: "abc123" }])).toEqual([]);
+  });
+
+  test("a grant the objects say the reader holds is reported by ids and its giver blocked; any other is not", async () => {
+    const { t, lk, ana, anaOwn, club } = await shared();
+    vi.stubEnv("FEEDBACK_SENTRY_DSN", "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42");
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: Uint8Array }) => { sent.push(new TextDecoder().decode(new Uint8Array(init.body))); return new Response("{}", { status: 200 }); });
+    const report = (workspaceId: string, noteId: string, n: number) => asUser(t, lk).action(api.functions.reports.submitReport, { clientReportId: n.toString(16).padStart(24, "0"), target: { kind: "grant", workspaceId, noteId }, reason: "harassment", alsoBlock: true });
+    const blocks = () => t.run(async (ctx) => (await ctx.db.query("userBlocks").collect()).map((row) => row.blockedId));
+    // Not listed for the reader, another workspace's, and no workspace at all.
+    for (const [n, [workspaceId, noteId]] of [[anaOwn, "o_4"], [club, "abc123"], ["nowhere", "abc123"]].entries()) await report(workspaceId, noteId, n);
+    for (const body of sent) expect(body).toContain('"resolved":"no"');
+    expect(await blocks()).toEqual([]);
+    await report(anaOwn, "abc123", 9);
+    expect(sent[3]).toContain('"resolved":"yes"');
+    expect(sent[3]).toContain(`"personId":"${ana}"`);
+    expect(sent[3]).not.toContain("1-projects/new.md");
+    expect(sent[3]).not.toContain("Trip budget");
+    expect(await blocks()).toEqual([ana]);
   });
 
   test("somebody the reader blocked is named to the object, and a person with no workspace of their own asks none", async () => {
