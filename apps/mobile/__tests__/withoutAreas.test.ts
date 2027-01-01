@@ -13,7 +13,8 @@ import type { Position } from "../features/console/settings/organization/project
 
 jest.mock("../features/console/files/folderPage/areasHere", () => ({ AREAS: null }));
 jest.mock("../features/console/files/folderPage/areaChartHere", () => ({ AREA_CHART: null }));
-for (const gone of readdirSync(join(__dirname, "../features/console/files/folderPage/areas")).map((file) => file.replace(/\.tsx?$/, ""))) {
+const AREAS_FILES = (readdirSync(join(__dirname, "../features/console/files/folderPage/areas"), { recursive: true }) as string[]).filter((file) => /\.tsx?$/.test(file));
+for (const gone of AREAS_FILES.map((file) => file.split("\\").join("/").replace(/\.tsx?$/, ""))) {
   jest.mock(`../features/console/files/folderPage/areas/${gone}`, () => {
     throw new Error("the Areas app is not in this build");
   });
