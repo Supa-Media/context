@@ -30,10 +30,9 @@
     "at": "2027-01-01T17:07:33.030Z"
   },
   "app-7-check-in-note": {
-    "state": "open",
+    "state": "done",
     "tries": 2,
-    "failed": "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs",
-    "at": "2027-01-01T17:17:02.679Z"
+    "at": "2027-01-01T17:50:12.951Z"
   },
   "app-8-model": {
     "state": "done",
