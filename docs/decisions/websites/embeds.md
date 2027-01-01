@@ -46,8 +46,9 @@ port, `http` (read as https). Any other script stays out, since it would run in
 the page itself. A note shared on its own, a site with no design and a chat draw
 a link.
 
-**Known limits.** The desktop app refuses to open outside hosts in a frame, so
-there an embed is empty. A layout published before this keeps its look without
+**Known limits.** The Mac app draws the services that are drawn at once and leaves
+any other embed empty
+([why](../desktop/rust-shell.md#a-navigation-is-checked-when-it-starts-and-again-when-it-commits)). A layout published before this keeps its look without
 the embed until the next Publish. A self-hosted deployment's sites use
 our frame, which learns the embed's address and keeps nothing.
 
