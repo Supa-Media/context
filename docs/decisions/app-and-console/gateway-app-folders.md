@@ -64,7 +64,8 @@ The labels say who owns the files of other apps still in it.
 
 | Owner | Files |
 |---|---|
-| Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
+| Who a position reaches, Context's ([organization-apart](./organization-apart.md)) | `orgChart*`, `position*`, `cutOver`, `commentRoles` |
+| Organization, to move | `orgLive`, `orgOwed`, `positionNumbers` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
 | Bots | `bot*`, `darkRelay`, `serveBotCheck` |
 | Shared by Areas and Bots | `routinesWatch` |

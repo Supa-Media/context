@@ -38,7 +38,7 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   from the seats the chart row used to carry. A seat taken since a bot's last
   check-in gets it the full orient, as a republish used to
   (`orgGuide.js` `orgCheckIn`).
-- **The tables** (`workspaceStore/orgTables.js`): `ws_org_positions`, a row a
+- **The tables** (`organization/object/orgTables.js`): `ws_org_positions`, a row a
   position; `ws_org_areas`, a row an area, the seat it belongs to and its own `position:`;
   `ws_org_metrics`, a row for each metric an area lists. Triggers on the notes'
   rows and on their stored text mark them stale **in the same statement as the

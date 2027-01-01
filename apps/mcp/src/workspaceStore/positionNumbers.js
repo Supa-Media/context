@@ -5,7 +5,7 @@
  */
 
 import { positionNumber } from "../seats/positionIds.js";
-import { POSITIONS_ROOT, positionSlugOf } from "../organization/positionPaths.js";
+import { POSITIONS_ROOT, positionSlugOf } from "../seats/positionPaths.js";
 import { atomicCounters } from "./atomicCounters.js";
 import { notePropertiesOf } from "./noteProperties.js";
 

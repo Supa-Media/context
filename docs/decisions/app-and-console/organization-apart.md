@@ -8,13 +8,13 @@ this date approvals and Organization imported each other.
 **The rule.** Context keeps who a position reaches: mail, asks and approvals
 sent to one, the decision grants, the policies, and the rules on who may act for
 whom. Organization says which positions there are and who holds them. Context
-asks it by name. Approvals do so now; "What is left" below is not there yet.
+asks it by name.
 
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
-| `seats/` | Context | A position's id and names, the tree over them, assistants' powers, a person's one assistant, and `positionsHere.js`, which asks for the chart |
+| `seats/` | Context | A position's id and names, position numbers, the tree over them, assistants' powers, a person's one assistant, and `positionsHere.js`, which asks for the chart |
 | `approvals/` | Context | Votes, routes, the decision grants and who may publish them, and where policies live |
-| `organization/` | Organization | The position notes as a chart, numbers, memory, and the simulator |
+| `organization/` | Organization | The position notes as a chart, memory, and the simulator |
 
 - **The chart is a part of Organization's** (`organization/parts.js`, registered
   in `apps/bindings/parts.js`). Two apps that both offer one are refused, so a
@@ -31,13 +31,17 @@ asks it by name. Approvals do so now; "What is left" below is not there yet.
 - **The simulator stays Organization's** and replays the rules approvals decide
   by. Those four imports are the only ones left between the two folders.
 
-What is left: inside the workspace object, mail, asks and bots still import
-Organization's chart files, and so do `orient`, the note tools and
-`apps/hostStages.js`. Approvals reach those files through the workspace object,
-so a build without the folder itself doesn't work until they are moved too.
+The gateway reaches Organization by name or through `apps/bindings/`.
+Only `tools/notes/positionMemorySave.js` still imports `organization/positionMemory.js`
+directly because it decides who may read a position’s records. Organization
+cannot yet be removed or turned off.
 
 Held by `apps/mcp/test/organizationApart.test.mjs`,
-`authorityNoOrganization.test.mjs` and `assistantAdmin.test.mjs`.
+`authorityNoOrganization.test.mjs`, `assistantAdmin.test.mjs`,
+`chartApartDelegate.test.mjs`, `chartApartMail.test.mjs`,
+`chartApartOneApp.test.mjs`, `chartApartOwed.test.mjs`,
+`chartApartReads.test.mjs`, `chartApartRuns.test.mjs` and
+`chartApartUnreadable.test.mjs`.
 
 Reversing it makes approvals, which every app needs, fail to build without the
 org chart.

@@ -4,9 +4,8 @@
  * A removal leaves a timestamped tombstone so late upserts cannot restore a deleted row.
  */
 
-import { forgetCardsLeft } from "./actorLinks.js";
+import { chartApp } from "../apps/chart.js";
 import { botCardRowsReplaced } from "./botCards.js";
-import { orgRowsReplaced } from "./orgTables.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
 import { lookedUp } from "./askedOnce.js";
@@ -492,9 +491,8 @@ export function workspaceRows(sql) {
         sql.exec("UPDATE ws_rows SET ord = iif(?, ?, ord), sort = iif(?, ?, sort), role = iif(?, ?, role), arranged = ? WHERE id = ?", marks & ARRANGED.order, ord, marks & ARRANGED.sort, sort, marks & ARRANGED.role, role, marks, id);
       }
       sql.exec("DELETE FROM ws_stage");
-      // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
-      forgetCardsLeft(sql);
-      orgRowsReplaced(sql);
+      // The swap moved rows without moving them: which card last left a path (`organization/object/actorLinks.js`) is no longer known.
+      chartApp()?.rowsReplaced(sql);
       botCardRowsReplaced(sql);
       return { staged: page.length, swapped: true, rows: staged.length };
     },

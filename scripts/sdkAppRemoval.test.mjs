@@ -217,7 +217,8 @@ test("taking one app out of the gateway leaves the others registered", () => {
   const of = app => files.filter(file => registration(file, app)).map(file => file.slice(BINDINGS.length + 1, -3));
   assert.deepEqual(of("areas"), ["actions", "catalog", "notes", "parts", "routines"]);
   assert.ok(of("projects").length >= 12 && !of("projects").includes("parts"));
-  assert.deepEqual(files.filter(file => !Object.keys(ADAPTERS).some(app => registration(file, app))), [], "each registers an app this knows");
+  // Organization supplies the org chart and can't be taken out yet, so it is no app of `APPS` (SUPA-541).
+  assert.deepEqual(files.filter(file => ![...Object.keys(ADAPTERS), "organization"].some(app => registration(file, app))), [], "each registers an app this knows");
   // Without one of them, what the others registered in the same file is still there.
   const left = (app, file) => bindingWithout(sources.get(`${BINDINGS}/${file}.js`), app);
   for (const [app, kept] of [["areas", ["projectTools,", "meetingTools,"]], ["projects", ["meetingTools,", "manifest: areasApp"]]]) {
@@ -267,7 +268,9 @@ test("the gateway builds without an optional app, except for the listed files", 
     assert.deepEqual(bundled.filter(file => file.startsWith(`packages/${app}/`) || (ADAPTERS[app] && file.startsWith(ADAPTERS[app]))), []);
     if (ADAPTERS[app]) {
       assert.deepEqual([...broken], [], `the gateway's build with ${app} and its adapter gone`);
-      assert.ok(bundled.includes("apps/mcp/src/apps/noApps.js"));
+      // The plain version is read only where the app was alone in a file; without Areas none is, for Organization is in `routines.js`.
+      const emptied = [...sources.keys()].some(file => registration(file, app) && bindingWithout(sources.get(file), app) === 'export * from "../noApps.js";\n');
+      assert.equal(bundled.includes("apps/mcp/src/apps/noApps.js"), emptied);
       continue;
     }
     // The app really was missing, for as long as the gateway needs it.

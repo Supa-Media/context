@@ -16,7 +16,7 @@
  * a read that finds the mark does so first, so nobody is answered from an older chart. That is what the snapshot removed
  * on 2026-12-20 did not do: it was written only by some savers, and kept a position with the bot that had left it.
  */
-import { hasTable } from "./hasTable.js";
+import { hasTable } from "../../workspaceStore/hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 

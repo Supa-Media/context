@@ -136,7 +136,7 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/seats/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
+# A position's `actor:` may be a link to its bot's card (SUPA-321, src/organization/object/actorLinks.js): "on", or anything else
 # for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
 # Links follow a note that moves, from each object's log of moves (SUPA-378, src/workspaceStore/moveLog.js): "on", else off.

@@ -1,4 +1,4 @@
-// SUPA-281: a position note saved without pos: gets the next permanent number (organization/positionNumbering.js).
+// SUPA-281: a position note saved without pos: gets the next permanent number (seats/positionNumbering.js).
 //
 // Sabotage record: returning the writer's text when pos: is missing failed "a position saved with no pos: is numbered";
 // skipping the stored-number restore failed "a rewrite that drops the number gets it back" and "changes the number";
@@ -6,7 +6,7 @@
 // dropping the flag check failed "off unless CONTEXT_POSITION_NUMBERS".
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { positionNumberForWrite, positionNumbersOn, isPositionAbout, stampPositionNumberAfterSave } from "../src/organization/positionNumbering.js";
+import { positionNumberForWrite, positionNumbersOn, isPositionAbout, stampPositionNumberAfterSave } from "../src/seats/positionNumbering.js";
 
 const ON = { CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_NUMBERS: "on" };
 const store = ({ n = 12, held = [], env = ON } = {}) => ({

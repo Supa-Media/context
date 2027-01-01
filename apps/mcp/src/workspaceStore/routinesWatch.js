@@ -10,7 +10,6 @@ import { appsOff } from "./appsOff.js";
 import { botWork } from "./botWork.js";
 import { cutOverOf } from "./cutOver.js";
 import { seatActorAt } from "./orgChart.js";
-import { positionRoutineSource } from "./positionRoutines.js";
 import { routineClock } from "./routineClock.js";
 
 const { DEFAULT_ROUTINE_ZONE, weekOf } = areaRoutines;
@@ -36,7 +35,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
   const cutOver = (handle, bots) => cutOverOf(sql, orgCore(), handle, bots, now());
   const work = botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, arm, now });
   const switches = appsOff(sql, { now });
-  const sources = [positionRoutineSource({ actorAt: (path) => seatActorAt(sql, path), work }), ...routineSources.map(({ app, source }) => ({ ...source({ areasRoot, work }), app, isOn: () => switches.isOn(app), onSince: () => switches.onSince(app) }))];
+  const given = { areasRoot, work, seatActorAt: (path) => seatActorAt(sql, path) };
+  const sources = routineSources.map(({ app, source }) => ({ ...source(given), ...(app === undefined ? {} : { app, isOn: () => switches.isOn(app), onSince: () => switches.onSince(app) }) }));
   const clock = routineClock(sql, { rows, objects, facts, tell, work, sources, arm, defer, now });
 
   return {

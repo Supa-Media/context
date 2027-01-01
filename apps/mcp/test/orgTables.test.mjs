@@ -1,4 +1,4 @@
-// The org chart's tables (`src/workspaceStore/orgTables.js`; Dev2, 2026-12-26: "lets have the table, but make sure that
+// The org chart's tables (`src/organization/object/orgTables.js`; Dev2, 2026-12-26: "lets have the table, but make sure that
 // editing the note also edits the table atomically"). Over the real workspace object. Every check compares the tables
 // with the chart worked out from the notes by an object that never kept any. Fake values only.
 //
@@ -16,7 +16,7 @@ import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { orgAreasAsk, orgChart, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
 import { orgChartFacts } from "../src/workspaceStore/orgChartFacts.js";
-import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
+import { seatsFromTables } from "../src/organization/object/orgTables.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { noteProperties } from "../src/lists/properties.js";
 import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
@@ -254,13 +254,13 @@ test("tables made before `names` get it, and their areas read whole", async () =
   assert.deepEqual(orgAreasAsk(fresh, () => true).areas.map(({ area, position }) => [area, position]), [["infra", "cto"], ["infra/ci", "pos-3"], ["unheld", null]]);
 });
 
-// SUPA-476: the positions, areas and area metrics tables checked against the notes (`src/workspaceStore/orgRowsCheck.js`).
+// SUPA-476: the positions, areas and area metrics tables checked against the notes (`src/organization/object/orgRowsCheck.js`).
 // Sabotage, confirmed (applied, run, named case failing, reverted): `Object.is(norm(...))` made always true in
 // `compareOrgRows` → "a changed column is counted" fails; `due.set` dropped → "one check per interval" fails.
 test("the tables are compared with the notes: a changed, a missing and a metric row are counted by column, never named", async () => {
   const { checkOrgRows } = await import("../src/workspaceStore/orgChart.js");
-  const { orgParityOf } = await import("../src/workspaceStore/orgRowsCheck.js");
-  const { ORG_CHECK_EVERY_MS } = await import("../src/workspaceStore/orgRowsCheck.js");
+  const { orgParityOf } = await import("../src/organization/object/orgRowsCheck.js");
+  const { ORG_CHECK_EVERY_MS } = await import("../src/organization/object/orgRowsCheck.js");
   const w = await world();
   same(w, "before the check");
   const lines = [];
@@ -291,7 +291,7 @@ test("the tables are compared with the notes: a changed, a missing and a metric 
 
 test("a check is skipped while the tables are behind the notes, and never throws into a read", async () => {
   const { checkOrgRows } = await import("../src/workspaceStore/orgChart.js");
-  const { orgParityOf } = await import("../src/workspaceStore/orgRowsCheck.js");
+  const { orgParityOf } = await import("../src/organization/object/orgRowsCheck.js");
   const w = await world();
   same(w, "built");
   w.plain.exec("UPDATE ws_org_state SET stale = 1 WHERE id = 1");
