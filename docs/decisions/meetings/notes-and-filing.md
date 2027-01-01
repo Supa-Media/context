@@ -33,7 +33,7 @@ one client with a grant sends through the shell.
 than tidy: the Convex writer *composes* the note, and it cannot hold a session
 from an earlier step because `pendingSteps` skips `session` once the metadata is
 acknowledged — so a retry after a restart reaches finalize with nothing behind
-it. The HTTP gateway reads `session.id` and ignores the rest.
+it. The desktop writer reads only its id, its end and its length.
 
 **Idempotency is bought twice over, because a second writer loses it first.**
 The gateway claims a path into the session record before writing; there is no

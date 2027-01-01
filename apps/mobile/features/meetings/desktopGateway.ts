@@ -326,7 +326,7 @@ function messageOf(error: unknown): string {
 /**
  * The writer this app should use, given whether it is inside a shell.
  *
- * The one line in the feature that knows there are now three
+ * The one line in the feature that knows there are two
  * (`useMeetingsSetup` calls it, and nothing else does): a browser and a phone
  * keep the writer they had, and a page inside a shell that offers `meetings`
  * hands the meeting to the machine.

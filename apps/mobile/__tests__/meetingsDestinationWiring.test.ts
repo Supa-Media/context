@@ -66,10 +66,10 @@ function sessionNamed(id: string) {
  *     → `the finalize request is where the folder is said` fails.
  *
  *  6. `createDesktopGateway` writes with `context: null`, so nothing is addressed.
- *     → 3 fail: `a shared context's meeting is not written into the person's
- *     own workspace`, ``Only you` never resolves to a shared one`, and `a
- *     slug this client cannot address is refused rather than sent to the
- *     default` — the last because a refusal that never happens sends.
+ *     → 4 fail: `a shared context's meeting is not written into the person's
+ *     own workspace`, `...and every call about it goes there, not only the
+ *     finalize`, ``Only you` never resolves to a shared workspace`, and `the
+ *     finalize request is where the folder is said`.
  *  7. `ROUTABLE_SLUG` widened to `/^.*$/`.
  *     → 1 fails: `a slug this client cannot address is refused rather than sent
  *     to the default`. Worth the row on its own: with the prefix still applied,

@@ -317,7 +317,7 @@ export function labelledTurns(segments, attendees, options = {}) {
 
 /**
  * `mm:ss`, or `h:mm:ss` once a meeting runs past the hour. Used by the note
- * renderer and by the enhancement prompt, so it lives with the transcript.
+ * renderer, so it lives with the transcript.
  *
  * @param {number} ms
  * @returns {string}
