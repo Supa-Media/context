@@ -3,7 +3,9 @@
  * (SUPA-542, `docs/decisions/app-and-console/gateway-app-folders.md`). The object runs whatever is registered in
  * `bindings/object.js` and names no app itself, so taking an app out of that list takes out its work here.
  *
- * An app registers `{id, jobs, start}`:
+ * An app registers `{id, jobs, emits, listens, start}`:
+ *  - `emits` and `listens`, if present, come from its manifest. Only senders get
+ *    `host.events.emit(type, {about, data, key})`. The note IDs are kept with the save. The key prevents repeats.
  *  - `jobs`: `{<kind>: {failed, gap?, onMove?, wake(hooks), run(hooks)}}`, each a kind of the object's one list of due
  *    times (`workspaceStore/dueTimes.js`). `failed` is the event logged when a run throws; `onMove` asks it for its next
  *    time again whenever rows moved. Both are handed what the app's own `start` returned.
@@ -12,6 +14,8 @@
  *    `noted(key, change)`, inside the write that stored `key`: only mark what to do, never read or write a note there;
  *    `saved({noteId, path}, change)`, after every other watcher, once a note's text changed;
  *    `treeChanged(change)`, once rows moved, landed or went;
+ *    `heard({id, type, created, about, data})`, from the alarm for a signal it listens for. Use the ID to recognize
+ *    a retry and check who may open each note before showing it;
  *    `rowsChanged({sheet, noteId, path, rebuilt, added, changed, removed})`, once a save changed the rows of a CSV file
  *    the app declared (`workspaceStore/sheetIndex.js`). `rebuilt` rows were read for the first time or again: announce
  *    nothing about them;
@@ -37,10 +41,13 @@
  */
 
 import { appHost } from "./objectHost.js";
+import { objectSignals } from "./objectSignals.js";
 
-/** @param {ReadonlyArray<{id: string, jobs?: Record<string, any>, start: (host: any) => any}>} apps */
+/** @param {ReadonlyArray<{id: string, jobs?: Record<string, any>, emits?: readonly any[], listens?: readonly any[], start: (host: any) => any}>} apps */
 export function objectApps(apps, log = (line) => console.log(JSON.stringify(line))) {
   const jobs = apps.flatMap((app) => Object.entries(app.jobs ?? {}).map(([kind, job]) => ({ app: app.id, kind, ...job })));
+  const active = apps.some(({ emits, listens }) => emits?.length || listens?.length);
+  let signals = null;
   let started = [];
   /** What an app's `start` returned, or null before the object started it. */
   const of = (id) => started.find((app) => app.id === id)?.hooks ?? null;
@@ -73,14 +80,24 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
         if (Object.hasOwn(found, kind)) throw new TypeError(`Two jobs named ${kind}`);
         found[kind] = { ...(gap === undefined ? {} : { gap }), wake: () => (of(app) === null ? null : wake(of(app))) };
       }
+      if (active) {
+        if (Object.hasOwn(found, "signals")) throw new TypeError("Two jobs named signals");
+        found.signals = { wake: () => signals?.wake() ?? null };
+      }
       return found;
     },
     /** Runs each app's job through `runIfDue(kind, failed, work)`, in the order they are declared. */
     async run(runIfDue) {
       for (const { app, kind, failed, run } of jobs) await runIfDue(kind, failed, () => run(of(app)));
+      if (active) await runIfDue("signals", "app_signals_failed", () => signals?.run());
     },
     start(store, given) {
-      started = apps.map(({ id, start }) => ({ id, hooks: start(appHost(id, store, given)) }));
+      if (active) signals = objectSignals(store, given, apps, of, log);
+      started = apps.map(({ id, emits, start }) => {
+        const host = appHost(id, store, emits?.length ? { ...given, events: signals.events(id, emits) } : given);
+        return { id, hooks: start(host) };
+      });
+      signals?.started();
     },
     of,
     /** The jobs asked again when rows moved. */
