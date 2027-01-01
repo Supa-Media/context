@@ -88,6 +88,16 @@ test("a filed meeting's row opens its note, and one with no note yet opens the m
   expect(opened([(await draw(LIST, again, "computer")).box])[0]).toBe(meetingHref("mtg_2222222222222222222"));
 });
 
+test("a saved meeting that still owes something opens the page that says what, and one that owes nothing its note", async () => {
+  expect(opened([(await pressed({}, device([filed({}, { folderRejected: true })]), [])).box])).toEqual([meetingHref(ID)]);
+  expect(opened([(await pressed({}, device([filed()]), [])).box])).toEqual([noteHref("harbor", NOTE)]);
+});
+
+test.each(["computer", "phone"] as const)("a paused meeting says so beside its clock where there is room, on a %s", async (width) => {
+  const { box } = await draw(named("a meeting"), { name: "paused", device: device([record({ state: "paused" })]), says: [] }, width);
+  expect(box.querySelector('[data-testid="meeting-paused"]')?.textContent).toBe(width === "computer" ? "Paused" : undefined);
+});
+
 test("a meeting coming up is joined from its button, its row and the rest of today's", async () => {
   const joined: string[] = [];
   const today = ["a", "b", "c", "d"].map((id, at) => planned(id, `Meeting ${id}`, 10 + at));

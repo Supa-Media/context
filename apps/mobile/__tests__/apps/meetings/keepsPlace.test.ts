@@ -21,7 +21,6 @@ import { act, createElement, useRef, useState } from "react";
 import { View } from "react-native";
 import { createRoot } from "react-dom/client";
 
-
 import { PauseButton } from "../../../../../packages/meetings/screens/PauseButton";
 import { NotesPad } from "../../../../../packages/meetings/screens/NotesPad";
 import { handPlaceBack, handPlaceTo, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "../../../features/meetings/page/keepsPlace";
@@ -29,7 +28,12 @@ import { handPlaceBack, handPlaceTo, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlac
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const turn: { to: (paused: boolean) => void } = { to: () => {} };
-const app = { actions: { pause: async () => turn.to(true), resume: async () => turn.to(false) } } as never;
+/** The press is answered after the key lost the keyboard, as it does while a page redraws round it. */
+const answered = async (paused: boolean) => {
+  (document.activeElement as HTMLElement | null)?.blur();
+  turn.to(paused);
+};
+const app = { actions: { pause: () => answered(true), resume: () => answered(false) } } as never;
 
 const undo: (() => void)[] = [];
 afterEach(() => undo.splice(0).forEach((each) => each()));
