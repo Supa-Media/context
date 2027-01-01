@@ -210,6 +210,21 @@ module.exports = ({ config }) => {
       "./plugins/with-context-messages",
       "./plugins/with-context-alerts",
       [
+        "expo-share-intent",
+        {
+          iosActivationRules: {
+            NSExtensionActivationSupportsText: true,
+            NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+            NSExtensionActivationSupportsWebPageWithMaxCount: 1,
+            NSExtensionActivationSupportsImageWithMaxCount: 20,
+            NSExtensionActivationSupportsFileWithMaxCount: 20,
+            NSExtensionActivationSupportsMovieWithMaxCount: 5,
+          },
+          iosShareExtensionName: "ContextShare",
+          iosAppGroupIdentifier: process.env.APP_ENV === "staging" ? "group.lc.context.staging" : "group.lc.context.mobile",
+        },
+      ],
+      [
         "@use-voltra/ios-client",
         {
           groupIdentifier: process.env.APP_ENV === "staging" ? "group.lc.context.staging" : "group.lc.context.mobile",
