@@ -57,6 +57,7 @@
   "gated": [
     "@sentry/react-native",
     "context-activity-kit",
-    "expo-contacts"
+    "expo-contacts",
+    "expo-sqlite"
   ]
 }
