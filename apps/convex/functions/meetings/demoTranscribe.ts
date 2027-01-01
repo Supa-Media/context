@@ -167,6 +167,7 @@ export const transcribeDemoChunk = action({
 
     // A caller hash per visitor, so the Worker's own per-caller limit treats
     // each tab as a caller rather than every visitor as one.
-    return await transcribeAtWorker(chunk, `demo:${visitorId}`);
+    const { segments, refusedSegments } = await transcribeAtWorker(chunk, `demo:${visitorId}`);
+    return { segments, refusedSegments };
   },
 });

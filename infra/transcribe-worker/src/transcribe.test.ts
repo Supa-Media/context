@@ -82,7 +82,7 @@ describe("reading a transcribe request", () => {
     expect(readTranscribeRequest(good)).toEqual({
       ok: true,
       audioBase64: good.audioBase64,
-      durationMs: null,
+      durationMs: null, usualLanguage: null,
     });
   });
 
