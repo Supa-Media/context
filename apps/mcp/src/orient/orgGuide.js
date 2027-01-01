@@ -20,9 +20,9 @@ import { disabledToolNames } from "../plugins/enablement.js";
  */
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { boundBotsOf } from "../mail/boundBot.js";
-import { ACTING_POWERS, assistantsWithPower } from "../organization/assistantPowers.js";
+import { ACTING_POWERS, assistantsWithPower } from "../seats/assistantPowers.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../organization/positionPaths.js";
-import { POLICIES_ROOT, preferNewPolicies } from "../organization/policyPaths.js";
+import { POLICIES_ROOT, preferNewPolicies } from "../approvals/policyPaths.js";
 import { readPublishedChart } from "../organization/publishedChart.js";
 import { factProps } from "../tree/facts.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
@@ -31,7 +31,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const { mailJoinName } = areaBots;
 
-/** The folder an org's policies live in, read for the mail policy and the list of policies (`organization/policyPaths.js`). */
+/** The folder an org's policies live in, read for the mail policy and the list of policies (`approvals/policyPaths.js`). */
 export { POLICIES_ROOT };
 /** Policy notes named in the section; the rest are counted. */
 const POLICIES_SHOWN = 12;
@@ -49,7 +49,7 @@ const SEAT_NOTES_SHOWN = 3;
 const SEAT_MEMORY_CHARS = 1500;
 const SEAT_MANDATE_CHARS = 500;
 
-/** What each assistant power lets its holder do, in a line (`organization/assistantPowers.js`). */
+/** What each assistant power lets its holder do, in a line (`seats/assistantPowers.js`). */
 export const POWER_MEANINGS = Object.freeze({
   mail: "their position mail comes to you; answer and act on it for them",
   obligations: "answer and close the asks and review requests they owe",

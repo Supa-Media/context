@@ -1,7 +1,7 @@
 import { guidanceQuote } from "./decisionGuidance.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { HOMES } from "../workspaceStore/api.js";
-import { policyPaths, policyRelOf } from "../organization/policyPaths.js";
+import { policyPaths, policyRelOf } from "./policyPaths.js";
 
 const SLUG = /^[a-z][a-z0-9_-]*$/;
 const NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;

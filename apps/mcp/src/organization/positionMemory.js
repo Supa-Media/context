@@ -25,8 +25,8 @@
  *
  * Every function here is pure; `tools/notes/positionMemorySave.js` reads the chart and the bound bots for them.
  */
-import { ACTING_POWERS, actingLabel, assistantsWithPower } from "./assistantPowers.js";
-import { positionByIdOrAlias } from "./positionIds.js";
+import { ACTING_POWERS, actingLabel, assistantsWithPower } from "../seats/assistantPowers.js";
+import { positionByIdOrAlias } from "../seats/positionIds.js";
 import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
 
 export { POSITIONS_ROOT };

@@ -14,7 +14,7 @@
  */
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { DEFAULT_MODEL, askModel, modelConfig } from "../../models/client.js";
-import { policyPaths } from "../../organization/policyPaths.js";
+import { policyPaths } from "../../approvals/policyPaths.js";
 import { recipientSeat } from "../../mail/mailReach.js";
 import { CREED } from "../v2/creed.js";
 import { parseRead } from "./comment.js";

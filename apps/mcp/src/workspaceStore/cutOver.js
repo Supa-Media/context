@@ -1,7 +1,7 @@
-// The workspace object's side of retiring delegate lines (`organization/assistantSeat.js`): the person's seat from the
+// The workspace object's side of retiring delegate lines (`seats/assistantSeat.js`): the person's seat from the
 // org chart, read from the position notes on each lookup (`orgChart.js`), so a saved note moves it at once.
 import folders from "../../../../packages/shared/src/botFolders.cjs";
-import { cutOverSeat, mailAssistants } from "../organization/assistantSeat.js";
+import { cutOverSeat, mailAssistants } from "../seats/assistantSeat.js";
 import { orgChart } from "./orgChart.js";
 
 const { cardOwner } = folders;

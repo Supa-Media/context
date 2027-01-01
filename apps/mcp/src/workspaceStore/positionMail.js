@@ -3,10 +3,10 @@
 import mail from "../../../../packages/shared/src/mail.cjs";
 import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { orgChart } from "./orgChart.js";
-import { assistantWithPower } from "../organization/assistantPowers.js";
+import { assistantWithPower } from "../seats/assistantPowers.js";
 import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { leftForPerson } from "./asks/looks.js";
-import { orgCoreOn } from "../organization/orgCore.js";
+import { orgCoreOn } from "../seats/orgCore.js";
 import { TEX, TEX_MAIL_DUE_MS, texInboxIn, wakeTexInbox } from "./texInbox.js";
 import { awaitOpening } from "./unopenedApprovals.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
