@@ -546,7 +546,7 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
 test("pnpm check lints the changed files main's lint reads, and all of them when the lint setup changed", () => {
   const app = "apps/mobile/eslint.native-deps.js";
   const own = "apps/mobile/app/_layout.tsx";
-  const screen = "packages/projects/screens/rebuilt.tsx";
+  const screen = "packages/projects/screens/views.tsx";
   const others = ["scripts/precheck.mjs", "docs/x.md", "apps/mcp/src/index.js", "apps/mobile/gone.ts", "apps/mobile/app.json"];
   assert.deepEqual(lintTargets(REPO, [own, screen, ...others]), [own, screen]);
   assert.deepEqual(lintTargets(REPO, others), []);

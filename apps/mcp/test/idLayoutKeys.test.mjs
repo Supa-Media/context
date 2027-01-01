@@ -19,6 +19,7 @@ import { test } from "node:test";
 import { NoteNameTaken, NotKeyed, isKeyedWorkspace, withIdLayout } from "../src/store/idLayout.js";
 import { idKeyFor, isNoteId } from "../src/store/noteIdKeys.js";
 import { storeForSession } from "../src/sessionStore.js";
+import { narrowNote } from "../src/controlPlane/noteIds.js";
 import { createControlPlane } from "../src/controlPlane/index.js";
 import { isIdKey } from "../src/privacy/engine.js";
 import { probeWithLegacyFallback } from "../src/notes/storage.js";
@@ -419,38 +420,6 @@ const BINDING = {
   capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: false },
 };
 
-test("a session in the keys layout creates notes at id keys, beneath the note cap", async () => {
-  const bucketFake = bucket();
-  const adopted = [];
-  const controlPlane = {
-    getStorageBinding: async () => ({ binding: BINDING,idLayout: "keys" }),
-    noteIdLookup: async () => ({ copies: {}, keyed: true, notes: {} }),
-    noteIdWrote: async () => ({ recorded: true }),
-    noteIdAdopt: async (token, workspaceId, note) => {
-      adopted.push([token, workspaceId, note.path]);
-      return { adopted: true, taken: null };
-    },
-    noteIdRemoved: async () => ({ removed: true }),
-  };
-  const session = { workspaceId: "w1", accessToken: "tok" };
-  const built = await storeForSession(session, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucketFake }, controlPlane);
-  await built.put("1-projects/new.md", "HELLO", { onlyIf: { absent: true } });
-  assert.deepEqual(adopted, [["tok", "w1", "1-projects/new.md"]]);
-  assert.ok([...bucketFake.objects.keys()].every((key) => isIdKey(key)));
-});
-
-test("a session in the keys layout with a control plane that cannot adopt is refused, never served paths", async () => {
-  const controlPlane = {
-    getStorageBinding: async () => ({ binding: BINDING,idLayout: "keys" }),
-    noteIdLookup: async () => ({ copies: {} }),
-    noteIdWrote: async () => ({ recorded: true }),
-  };
-  await assert.rejects(
-    storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, controlPlane),
-    /adopts notes/,
-  );
-});
-
 /* ------------------------------- client -------------------------------- */
 
 function recorder(answer) {
@@ -469,52 +438,18 @@ test("getStorageBinding reads the keys layout", async () => {
   assert.equal((await cp.getStorageBinding("tok", "w1")).idLayout, "keys");
 });
 
-test("noteIdLookup keeps only well-formed note entries, and says whether the workspace is keyed", async () => {
-  const { fetchImpl } = recorder({
-    copies: {},
-    keyed: true,
-    notes: {
-      "a.md": { state: "keyed", key: KEY, etag: "k1", noteId: "0192f1a2-3b4c-7d5e-8f60-000000000001", size: 3, legacyEtag: "p1" },
-      "b.md": { state: "keyed", key: "1-projects/b.md", etag: "k2" },
-      "c.md": { state: "keyed", key: KEY, etag: "" },
-      "d.md": { state: "path", key: OTHER_KEY, etag: "p", keyEtag: "k", fresh: true },
-      "e.md": { state: "gone" },
-      f: { state: "folder" },
-      "g.md": { state: "unheard of" },
-    },
-  });
-  const answer = await createControlPlane(ENV, { fetchImpl }).noteIdLookup("tok", "w1", ["a.md"]);
-  assert.equal(answer.keyed, true);
-  assert.deepEqual(answer.notes, {
-    "a.md": { state: "keyed", key: KEY, etag: "k1", noteId: "0192f1a2-3b4c-7d5e-8f60-000000000001", size: 3, legacyEtag: "p1" },
-    "d.md": { state: "path" },
-    "e.md": { state: "gone" },
-    f: { state: "folder" },
-  });
-});
-
-test("noteIdAdopt and noteIdRemoved post the note with the session's proofs", async () => {
-  const adopting = recorder({ ok: true, adopted: false, taken: { state: "keyed", key: OTHER_KEY, etag: "k" } });
-  const cp = createControlPlane(ENV, { fetchImpl: adopting.fetchImpl });
-  const note = { path: "a.md", noteId: "0192f1a2-3b4c-7d5e-8f60-000000000001", key: KEY, etag: "k1", size: 2, at: 5 };
-  assert.deepEqual(await cp.noteIdAdopt("tok", "w1", note), {
-    adopted: false,
-    taken: { state: "keyed", key: OTHER_KEY, etag: "k" },
-  });
-  assert.equal(adopting.calls[0].url, "https://cp.example/gateway/note-ids/adopt");
-  assert.deepEqual(adopting.calls[0].body, { workspaceId: "w1", ...note, accessToken: "tok", expectedWorkspaceId: "w1" });
-
-  const removing = recorder({ ok: true, removed: true });
-  const removal = createControlPlane(ENV, { fetchImpl: removing.fetchImpl });
-  assert.deepEqual(await removal.noteIdRemoved("tok", "w1", { path: "a.md", key: KEY, at: 6 }), { removed: true });
-  assert.deepEqual(removing.calls[0].body, {
-    workspaceId: "w1",
-    path: "a.md",
-    key: KEY,
-    at: 6,
-    accessToken: "tok",
-    expectedWorkspaceId: "w1",
-  });
+test("narrowNote keeps only a well-formed note entry", () => {
+  const noteId = "0192f1a2-3b4c-7d5e-8f60-000000000001";
+  const kept = { state: "keyed", key: KEY, etag: "k1", noteId, size: 3, legacyEtag: "p1" };
+  for (const [entry, narrowed] of [
+    [kept, kept],
+    [{ state: "keyed", key: "1-projects/b.md", etag: "k2" }, null],
+    [{ state: "keyed", key: KEY, etag: "" }, null],
+    [{ state: "path", key: OTHER_KEY, etag: "p", keyEtag: "k", fresh: true }, { state: "path" }],
+    [{ state: "gone" }, { state: "gone" }],
+    [{ state: "folder" }, { state: "folder" }],
+    [{ state: "unheard of" }, null],
+  ]) assert.deepEqual(narrowNote(entry), narrowed);
 });
 
 /*
@@ -522,31 +457,16 @@ test("noteIdAdopt and noteIdRemoved post the note with the session's proofs", as
  * all. Its path objects are frozen copies, so a store without the layer would
  * read them as the note.
  *
- * Sabotage: drop the refusal in `sessionStore.js` -> the second case is served
- * a store with no layer; drop `keyedWorkspace` -> the first case fails.
+ * Sabotage: drop the refusal in `sessionStore.js` -> a case is served a store with no layer. A session whose notes are
+ * in its object is served the layer (`objectBinding.test.mjs`).
  */
-test("a keyed session is served the id layer, and its store says it is keyed", async () => {
-  const controlPlane = {
-    getStorageBinding: async () => ({ binding: BINDING,idLayout: "keys", keyed: true }),
-    noteIdLookup: async () => ({ copies: {}, keyed: true, notes: {} }),
-    noteIdWrote: async () => ({ recorded: true }),
-    noteIdAdopt: async () => ({ adopted: true, taken: null }),
-    noteIdRemoved: async () => ({ removed: true }),
-  };
-  const built = await storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, controlPlane);
-  assert.equal(await isKeyedWorkspace(built), true);
-});
-
-test("a keyed session without the id layer is refused, never served its frozen paths", async () => {
-  const controlPlane = {
-    getStorageBinding: async () => ({ binding: BINDING,keyed: true }),
-    noteIdLookup: async () => ({ copies: {} }),
-    noteIdWrote: async () => ({ recorded: true }),
-  };
-  await assert.rejects(
-    storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, controlPlane),
-    /id layer/,
-  );
+test("a keyed session whose notes are not in its object is refused, never served its frozen paths", async () => {
+  for (const said of [{ keyed: true }, { idLayout: "keys" }, { idLayout: "keys", keyed: true }]) {
+    await assert.rejects(
+      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: BINDING, ...said }) }),
+      /id layer/,
+    );
+  }
 });
 
 /* ----------------------------- keyed workspace ----------------------------- */
@@ -567,14 +487,6 @@ test("a store with no id layer is not keyed, and a failed lookup refuses rather 
     },
   });
   await assert.rejects(isKeyedWorkspace(layered), /control plane down/);
-});
-
-test("a lookup answer with no note entries is malformed: there is no copies-only control plane to read", async () => {
-  const fetchImpl = async () => new Response(JSON.stringify({ copies: {}, keyed: true }), {
-    headers: { "content-type": "application/json" },
-  });
-  const cp = createControlPlane(ENV, { fetchImpl });
-  await assert.rejects(cp.noteIdLookup("tok", "w1", ["a.md"]), /malformed note id entries/);
 });
 
 test("reads ask the read lookup when one is given; writes and the note id still ask the full lookup", async () => {

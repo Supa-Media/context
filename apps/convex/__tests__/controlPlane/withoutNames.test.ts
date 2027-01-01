@@ -1,9 +1,9 @@
 /**
- * `contextsForGrant` with `withoutNames` (`lib/controlPlane/liveGrants.ts` `ContextsOptions`): note mail compares a
+ * `placesForGrant` with `withoutNames` (`lib/controlPlane/liveGrants.ts` `ContextsOptions`): note mail compares a
  * row's id and its marks and never its `grantedNames`, so its reach checks skip reading them. Each name read walks
  * the person's groups, name identifiers and the workspace's row access, and the pin's are read for every client.
  *
- * The claims, for every kind of grant `contextsForGrant` builds rows for (an AI client's personal grant with a joined
+ * The claims, for every kind of grant `placesForGrant` builds rows for (an AI client's personal grant with a joined
  * shared workspace and the pin, a person who holds names by a group, a name identifier and a row grant, a pin reader,
  * a Context background client, a Texts group grant with and without a chat home in the pin, and a home-only grant):
  * the same rows in the same order with every field the same, less `grantedNames`; and no name is read at all.
@@ -19,7 +19,7 @@ import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { hashToken } from "../../functions/lib/crypto";
-import { contextsForGrant, placesForGrant, resolveLiveGrant, type LiveGrant } from "../../functions/lib/controlPlane/liveGrants";
+import { placesForGrant, resolveLiveGrant, type LiveGrant } from "../../functions/lib/controlPlane/liveGrants";
 import * as grantedNames from "../../functions/lib/grantedNames";
 import * as pinnedReaders from "../../functions/lib/pinnedReaders";
 import { setAccessRow } from "../standIn/setAccessRow.helpers";
@@ -116,6 +116,10 @@ async function world() {
 }
 
 /** Every grant to compare: real tokens resolved live, and a Texts group grant on a shared workspace, with and without a home. */
+/** Every workspace a grant reaches: its own, then the rest as they were made. */
+const everyPlace = async (ctx: QueryCtx, live: LiveGrant, options: { withoutNames?: true } = {}) =>
+  await placesForGrant(ctx, live, [String(live.grant.workspaceId), ...(await ctx.db.query("workspaces").collect()).map((row) => String(row._id))], options);
+
 async function grants(w: Awaited<ReturnType<typeof world>>): Promise<Array<[string, (ctx: QueryCtx) => Promise<LiveGrant>]>> {
   const byToken = (accessToken: string) => async (ctx: QueryCtx) => (await resolveLiveGrant(ctx, await hashToken(accessToken)))!;
   const chat = await w.t.run(async (ctx) => (await ctx.db.query("textGroups").collect())[0]!);
@@ -146,7 +150,7 @@ test("the same rows in the same order, less grantedNames, and each on its own, f
   for (const [who, liveOf] of await grants(w)) {
     const { full, bare } = await w.t.run(async (ctx) => {
       const live = await liveOf(ctx);
-      return { full: await contextsForGrant(ctx, live), bare: await contextsForGrant(ctx, live, { withoutNames: true }) };
+      return { full: await everyPlace(ctx, live), bare: await everyPlace(ctx, live, { withoutNames: true }) };
     });
     expect(full.length, who).toBeGreaterThan(0);
     expect(bare, who).toEqual(stripped(full));
@@ -172,7 +176,7 @@ test("the same rows in the same order, less grantedNames, and each on its own, f
   // The rows this proves anything about carry names without the option: Mel's in her workspaces, the pin reader's, the chat's.
   expect(namedRows).toBeGreaterThanOrEqual(5);
   expect(outside).toBeGreaterThan(0);
-  const mel = await w.t.run(async (ctx) => await contextsForGrant(ctx, (await resolveLiveGrant(ctx, await hashToken(MEL_TOKEN)))!));
+  const mel = await w.t.run(async (ctx) => await everyPlace(ctx, (await resolveLiveGrant(ctx, await hashToken(MEL_TOKEN)))!));
   expect(mel.map((row) => row.workspaceId)).toEqual([w.melOwn, w.pinned, w.ember]);
   expect(mel.find((row) => row.workspaceId === w.pinned)?.grantedNames).toEqual(expect.arrayContaining(["pin-leads"]));
   expect(mel.find((row) => row.workspaceId === w.ember)?.grantedNames).toEqual(expect.arrayContaining(["ember-leads"]));
@@ -184,9 +188,9 @@ test("reads no names with the option, and the same names as before without it", 
     const live = await w.t.run(async (ctx) => await liveOf(ctx));
     vi.mocked(grantedNames.grantedNamesFor).mockClear();
     vi.mocked(pinnedReaders.pinReaderNames).mockClear();
-    await w.t.run(async (ctx) => void (await contextsForGrant(ctx, live, { withoutNames: true })));
+    await w.t.run(async (ctx) => void (await everyPlace(ctx, live, { withoutNames: true })));
     expect(counted(), who).toBe(0);
-    await w.t.run(async (ctx) => void (await contextsForGrant(ctx, live)));
+    await w.t.run(async (ctx) => void (await everyPlace(ctx, live)));
     const expected: Record<string, number> = {
       // Mel's own, the pin and ember-co each read once; the pin is a membership, so no pin reader names.
       "an AI client of a person who holds names": 3,

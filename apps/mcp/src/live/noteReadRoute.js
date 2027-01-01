@@ -28,6 +28,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { countPersonOpen } from "../search/opens.js";
 import { countPersonMailRead } from "../mail/reads.js";
 import { personalNameFor } from "../context/identity.js";
+import { jobHome } from "./jobHome.js";
 import { readStoredNote, storedView } from "./storedNoteRead.js";
 import { isSheetPath } from "../../../../packages/shared/src/fileKinds.cjs";
 
@@ -70,7 +71,12 @@ export async function handleNoteRead(request, store, session, { onRead = () => {
   if (!path || isPlumbing(path)) return json({ error: "invalid_path" }, 400);
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const read = await readAnyNote({ store, session, privacy, path, peek });
+  let read = await readAnyNote({ store, session, privacy, path, peek });
+  if (read.outcome === "missing") {
+    const home = await jobHome(store, path);
+    if (home === null) return json({ error: "unavailable" }, 503);
+    if (home !== path) read = await readAnyNote({ store, session, privacy, path: home, peek });
+  }
   if (read.outcome === "missing") return json({ error: "not_found" }, 404);
   if (read.outcome === "too_large") return json({ error: "too_large" }, 413);
   if (read.outcome !== "read") return json({ error: "unavailable" }, 503);

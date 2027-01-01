@@ -3,8 +3,7 @@
  */
 
 /**
- * What a meeting's rebuilt page does when it is typed in and pressed. That it looks like the page it replaces is
- * `rebuilt.test.ts`'s.
+ * What a meeting's page does when it is typed in and pressed. `everyState.test.ts` has what each state says.
  *
  * SABOTAGE, each applied, run and reverted: going to a note that still owes something, leaving before a discard is done,
  * and handing the pad its words again each fail their own.

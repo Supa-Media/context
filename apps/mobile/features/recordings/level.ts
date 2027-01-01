@@ -90,7 +90,7 @@ export function useAudioLevel(
         answer — and until this branch existed, nothing did: `null` meant the
         meter drew its static silhouette for the whole of every meeting on
         every phone. The owner read that as a microphone that could not hear
-        him, which is what `Waveform`'s header calls "the flat bar that reads
+        him, which is what `SoundMeter`'s header calls "the flat bar that reads
         as a dead microphone", and the sentence under it — *"a meter that
         responds to sound is a capability claim"* — is only bearable when
         something is measuring. Now something is.
@@ -146,7 +146,7 @@ export const METER_FLOOR_DB = -55;
  *
  * `null` in is `null` out, and that is load-bearing rather than defensive:
  * `metering` is absent from a recorder that was not asked for it and from one
- * that is not running, and `Waveform` draws *a different thing* for "nothing
+ * that is not running, and `SoundMeter` draws *a different thing* for "nothing
  * can tell you" than for "listening, and the room is quiet". Mapping an absent
  * reading to 0 would collapse the two and reintroduce the bug this whole seam
  * exists to close.
@@ -169,7 +169,7 @@ export function meterLevel(db: number | null | undefined): number | null {
  * for the reasons this file's own header gives: a level moves ten times a
  * second, and everything that reaches the controller rebuilds the app's whole
  * meetings snapshot — six hundred times a minute, for a number nothing else
- * reads. A module channel keeps the cost at `LiveWaveform` and leaves the
+ * reads. A module channel keeps the cost at `SoundMeter` and leaves the
  * recorder interface as the four implementations can honestly fill it.
  *
  * One publisher at a time, which is what a device is. A meeting that ends

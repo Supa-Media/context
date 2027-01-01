@@ -7,7 +7,7 @@
  *   node packages/sandbox/src/agent-sign-in.mjs open "<line>"   # writes the storage state
  *   node packages/sandbox/src/mail-shape-seed.mjs [--state FILE] [--at 2026-12-23T01:00:00Z] [--notes 1200] [--messages 33000]
  *
- * Run again with the same `--at` it writes only what is missing. It saves through `files:writeNote`, the way the app
+ * Run again with the same `--at` it writes only what is missing. It saves through the preview's gateway, the way the app
  * does, and only to a `pr<N>` preview: the sign-in's own checks refuse any other address, and so does this.
  */
 import { readFileSync } from "node:fs";
@@ -66,14 +66,15 @@ async function main(args) {
   const session = sessionOf(JSON.parse(readFileSync(flag("--state", join(tmpdir(), "context-agent-sign-in-state.json")), "utf8")));
   const now = Date.parse(flag("--at", new Date().toISOString()));
   if (!Number.isFinite(now)) throw new Error("--at is a time, such as 2026-12-23T01:00:00Z.");
-  const [{ ConvexHttpClient }, { makeFunctionReference: ref }] = await Promise.all([import("convex/browser"), import("convex/server")]);
+  const [{ ConvexHttpClient }, { makeFunctionReference: ref }, { gatewayNoteWriter }] = await Promise.all([import("convex/browser"), import("convex/server"), import("../../../scripts/gateway-read-note.mjs")]);
   const client = new ConvexHttpClient(session.convexUrl, { logger: false });
   client.setAuth(session.token);
   const workspace = (await client.query(ref("functions/workspaces:listMyWorkspaces"), {})).find((each) => each.slug === SLUG);
   if (workspace?.role !== "owner") throw new Error(`Sign in as ${SLUG}'s owner, alpha.`);
   const reader = { owner: "alpha", handle: "@alpha", now };
   const mail = mailNotes({ ...reader, notes: Number(flag("--notes", 1200)), messages: Number(flag("--messages", 33_000)) });
-  const write = (path, text) => client.action(ref("functions/files:writeNote"), { workspaceId: workspace.workspaceId, path, text });
+  const save = gatewayNoteWriter(session.origin.replace("//context-router-", "//context-mcp-"));
+  const write = (path, text) => save(client, { workspaceId: workspace.workspaceId, path, text });
   // Every fourth bot keeps the default face, as some do in a real workspace.
   const faces = Object.fromEntries(await Promise.all(BOTS.filter((_, n) => n % 4 !== 3).map(async ({ id }) => {
     const { leaf } = await client.action(ref("functions/files:storeNoteImage"), { workspaceId: workspace.workspaceId, bytes: new Uint8Array(facePng(id)).buffer, contentType: "image/png" });

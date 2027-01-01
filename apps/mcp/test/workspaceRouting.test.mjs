@@ -280,6 +280,24 @@ function objectHomeWithDefer(defer) {
   return { bucket, object, routed };
 }
 
+test("object: one document's saved versions are listed and deleted by the version a read gives, sealed backup or not", { skip }, async () => {
+  const { bucket, object, routed } = setup("object", 1);
+  for (const revision of ["r-held", "r-old"]) await routed.put(revisionKey(revision), `words ${revision}`, { onlyIf: { absent: true } });
+  // The backup's copy is sealed, so its version is not the object's; and the older one has left the object.
+  await bucket.put(revisionKey("r-held"), "sealed bytes");
+  await object.delete(revisionKey("r-old"));
+  const prefix = revisionKey("r-held").slice(0, -"r-held.json".length);
+  const listed = (await routed.list({ prefix })).objects;
+  assert.equal(listed.length, 2);
+  for (const { key, etag } of listed) {
+    assert.equal(etag, (await routed.head(key)).etag, key);
+    assert.equal(await routed.delete(key, { onlyIf: { etagMatches: "an-older-version" } }), null);
+    assert.notEqual(await routed.delete(key, { onlyIf: { etagMatches: etag } }), null);
+    assert.equal(await bucket.get(key), null, "no copy of the words is left");
+    assert.equal(await object.get(key), null);
+  }
+});
+
 test("defer that declines (false): put() does not resolve until the bucket's backup write has finished", { skip }, async () => {
   const { bucket, routed } = objectHomeWithDefer((work) => { offered.push(work); return false; });
   const offered = [];
@@ -370,6 +388,19 @@ test("object: a version the bucket lacks is copied there by the next saves, a fe
   for (const revision of lost) assert.equal(await (await bucket.get(revisionKey(revision))).text(), `v ${revision}`, "every version reaches the bucket, exactly");
   await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
   assert.equal((await object.list({ prefix: `.context/collaboration/v1/revisions/${DOC}/` })).objects.length, 0, "then pruned from the object");
+});
+
+test("object: a version being copied to the bucket while its document is purged is not left there", { skip }, async () => {
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  await object.put(revisionKey("r-lost"), "the words");
+  const put = bucket.put.bind(bucket);
+  bucket.put = async (key, ...rest) => {
+    // The purge comes between the copy's read and its landing.
+    if (key === revisionKey("r-lost")) for (const gone of [stateKey, key]) await object.delete(gone);
+    return await put(key, ...rest);
+  };
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.equal(await bucket.get(revisionKey("r-lost")), null);
 });
 
 // A document saved once and never again kept its older versions in the object for good, since only its own save pruned

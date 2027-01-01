@@ -25,6 +25,7 @@
  *     minted by anybody but the owner.
  */
 
+import { ask, resolveShare } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -46,6 +47,7 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -769,7 +771,7 @@ describe("resolveShare does not answer for an unlisted link", () => {
     expect(read.text).toContain("# Chapter transition");
 
     expect(
-      await asUser(f.t, f.lk).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(f.t, f.lk), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -777,10 +779,7 @@ describe("resolveShare does not answer for an unlisted link", () => {
     const f = await fixture();
     const token = await unlisted(f);
 
-    const resolved = await asUser(f.t, f.member).query(
-      api.functions.shares.resolveShare,
-      { token },
-    );
+    const resolved = await ask(asUser(f.t, f.member), resolveShare, { token });
     expect(resolved?.workspaceId).toBe(f.workspaceId);
   });
 });
@@ -917,7 +916,7 @@ describe("an unlisted link over an encrypted note", () => {
 async function writeNote(f: Fixture, path: string, text: string): Promise<void> {
   const current = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path })
     .catch(() => null);
-  await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+  await saveNote(asUser(f.t, f.owner), {
     workspaceId: f.workspaceId,
     path,
     text,

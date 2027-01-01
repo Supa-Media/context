@@ -48,6 +48,7 @@ export function formToolDefinitions() {
                   description:
                     "Lowercase letters, digits and underscores. It becomes the column heading, and cannot be id, by, at or votes.",
                 },
+                ask: { type: "string", description: "The question as people read it, where the name alone isn't one." },
                 type: {
                   type: "string",
                   enum: ["line", "text", "select", "number", "date", "checkbox"],

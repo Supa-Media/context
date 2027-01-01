@@ -1,20 +1,11 @@
 /**
- * Whose rows judge an outsider's grant (`functions/lib/grants/fromObject.ts`, SUPA-93 step 2): for
- * an object-home workspace, the granted read, save and listing take the object's
- * answer (`ws.grants.view`) instead of Convex's copy. Proves: not on its object, the object is never asked and
- * Convex answers; on it, a grant the object refuses is refused though Convex's copy still names it (the read
- * action too); the object's view is what the grant is (path, names, edit, a folder's visible children); an object that
- * declines refuses it, and Convex's rows are never read; the
- * reader's confirmed addresses and blocks travel to the object; a locator that could name nothing asks nobody; and an
- * object that cannot be reached fails the read rather than answering from the copy.
- *
- * Sabotage, each confirmed to fail here: `grantJudgeOf` ignoring the home (the not-on-its-object test fails), `resolveGrant`
- * falling back to Convex on `view: null` (both "took back" tests fail), and falling back to Convex on `served: false`
- * (the stopped-copy test fails).
+ * An outsider's grant as the workspace's object judges it (`functions/lib/grants/fromObject.ts`): a grant it refuses is
+ * refused, the read action too; its view is what the grant is (path, names, edit, a folder's visible children); one
+ * that declines refuses; the reader's confirmed addresses and blocks travel to it; a locator that could name nothing
+ * asks nobody; and an object that cannot be reached fails the read.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { getFunctionName } from "convex/server";
 import type { ActionCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
 import { resolveGrant } from "../../functions/lib/grants/fromObject";
@@ -45,19 +36,15 @@ function stubObject(w: World) {
   });
 }
 
-/** An action's context over the test deployment, recording which Convex queries it ran. */
+/** An action's context over the test deployment. */
 function actionCtx(w: World) {
   type Call = (ref: unknown, args: unknown) => Promise<unknown>;
-  const queries: string[] = [];
   const ctx = {
-    runQuery: (ref: unknown, args: unknown) => {
-      queries.push(getFunctionName(ref as never));
-      return (w.t.query as unknown as Call)(ref, args);
-    },
+    runQuery: (ref: unknown, args: unknown) => (w.t.query as unknown as Call)(ref, args),
     runMutation: (ref: unknown, args: unknown) => (w.t.mutation as unknown as Call)(ref, args),
     runAction: (ref: unknown, args: unknown) => (w.t.action as unknown as Call)(ref, args),
   } as unknown as ActionCtx;
-  return { ctx, queries };
+  return { ctx };
 }
 
 /** Kola is granted the plan by account in acme, and Convex's copy names him there. */
@@ -69,7 +56,7 @@ async function granted() {
   return { w, noteId };
 }
 
-const CONVEX_SAYS = (noteId: string) => ({ path: PLAN, kind: "file", names: [`@#${noteId}`], canEdit: false, visible: null });
+const GRANT = (noteId: string) => ({ path: PLAN, kind: "file", names: [`@#${noteId}`], canEdit: false, visible: new Set() });
 
 beforeEach(() => {
   answer = { served: false };
@@ -80,16 +67,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("not on its object: Convex judges", () => {
-  test("the object is never asked", async () => {
-    const { w, noteId } = await granted();
-    answer = { served: true, view: null };
-    const { ctx } = actionCtx(w);
-    expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId })).toEqual(CONVEX_SAYS(noteId));
-    expect(asked).toEqual([]);
-  });
-});
-
 describe("for an object-home workspace: the object judges", () => {
   async function onObject() {
     const g = await granted();
@@ -97,13 +74,12 @@ describe("for an object-home workspace: the object judges", () => {
     return g;
   }
 
-  test("a grant the object took back is refused, though Convex's copy still names it; Convex's grant is not read", async () => {
+  test("a grant the object took back is refused, though Convex's copy still names it", async () => {
     const { w, noteId } = await onObject();
     answer = { served: true, view: null };
-    const { ctx, queries } = actionCtx(w);
+    const { ctx } = actionCtx(w);
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId })).toBeNull();
     expect(asked).toEqual([{ op: "ws.grants.view", body: expect.objectContaining({ userId: w.kola, noteId }) }]);
-    expect(queries).not.toContain("functions/shares:authorizeGrantRead");
   });
 
   test("the read itself refuses it as every other refusal", async () => {
@@ -121,7 +97,7 @@ describe("for an object-home workspace: the object judges", () => {
       kind: "file",
       names: [`@#${noteId}`, `@#${noteId}!edit`],
       canEdit: true,
-      visible: null,
+      visible: new Set(),
     });
     // The path went to the object as Convex reads it: normalized.
     expect(asked[0].body).toMatchObject({ path: PLAN });
@@ -148,33 +124,30 @@ describe("for an object-home workspace: the object judges", () => {
 
   test("a locator that could name nothing asks nobody", async () => {
     const { w, noteId } = await onObject();
-    const { ctx, queries } = actionCtx(w);
+    const { ctx } = actionCtx(w);
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId: "NOT AN ID" })).toBeNull();
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, path: "../x.md" })).toBeNull();
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId, path: PLAN })).toBeNull();
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws })).toBeNull();
     expect(asked).toEqual([]);
-    expect(queries).not.toContain("functions/shares:authorizeGrantRead");
   });
 
-  test("an object that cannot be reached fails the read, and the copy is not asked", async () => {
+  test("an object that cannot be reached fails the read", async () => {
     const { w, noteId } = await onObject();
     answer = "unreachable";
-    const { ctx, queries } = actionCtx(w);
+    const { ctx } = actionCtx(w);
     await expect(resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId })).rejects.toThrow();
-    expect(queries).not.toContain("functions/shares:authorizeGrantRead");
   });
 });
 
 describe("the object alone", () => {
-  test("the object is asked, and its declining refuses: Convex's rows are never read", async () => {
+  test("the object is asked, and its declining refuses", async () => {
     const { w, noteId } = await granted();
     await putOnObject(w.t, w.ws);
     answer = { served: false };
-    const { ctx, queries } = actionCtx(w);
+    const { ctx } = actionCtx(w);
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId })).toBeNull();
     expect(asked).toHaveLength(1);
-    expect(queries).not.toContain("functions/shares:authorizeGrantRead");
   });
 
   test("and its view opens the grant", async () => {
@@ -182,6 +155,6 @@ describe("the object alone", () => {
     await putOnObject(w.t, w.ws);
     answer = { served: true, view: { path: PLAN, kind: "file", noteId, names: [`@#${noteId}`], mayEdit: false } };
     const { ctx } = actionCtx(w);
-    expect(await resolveGrant(ctx, w.kola as Id<"users">, { workspaceId: w.ws, noteId })).toEqual(CONVEX_SAYS(noteId));
+    expect(await resolveGrant(ctx, w.kola as Id<"users">, { workspaceId: w.ws, noteId })).toEqual(GRANT(noteId));
   });
 });

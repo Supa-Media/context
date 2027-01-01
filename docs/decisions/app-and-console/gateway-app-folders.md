@@ -9,8 +9,9 @@ to do with projects.
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
 | `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. Only the wiring: the rules are in `packages/projects`, and what runs inside the workspace object is `packages/projects/object/` |
-| `organization/` | Organization | Positions, the chart, assistants' powers, policy paths, the simulator |
-| `approvals/` | Shared | Approval policies, votes, quorum, routing and the decision record |
+| `organization/` | Organization | The position notes as a chart, numbers, memory, the simulator |
+| `approvals/` | Shared | Approval policies and where they live, votes, quorum, routing, the decision grants and record |
+| `seats/` | Shared | A position's id, the tree over positions, who may act for whom ([organization-apart](./organization-apart.md)) |
 | `asks/` | Shared | Rules about asks, and the sheet that keeps `ask_lead` answers |
 | `botRunner/` | Bots | Running a bot, and waking one when an approval clears its step |
 
@@ -42,9 +43,9 @@ to do with projects.
 - **Context's own save rules are not an app's.** Position numbers and the
   `ask_lead` sheet's check run in `apps/hostStages.js`, after the apps' stages
   and on the text they leave. They hold with every app turned off or taken out.
-- **`approvals/` and `organization/` still read each other.** An approval asks
-  the chart who owns an area, and the simulator replays approvals. That is
-  Organization's extraction to settle, after Projects passes.
+- **`approvals/` takes nothing from `organization/`** (2027-01-01). It asks for
+  the chart by name, and only the simulator, which replays approvals, reads the
+  other way ([organization-apart](./organization-apart.md)).
 
 `apps/mcp/test/appFolders.test.mjs` fails when an import breaks these lines.
 Reversing it puts one app's code back in another's folder, and removing the
@@ -63,7 +64,8 @@ The labels say who owns the files of other apps still in it.
 
 | Owner | Files |
 |---|---|
-| Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
+| Who a position reaches, Context's ([organization-apart](./organization-apart.md)) | `orgChart*`, `position*`, `cutOver`, `commentRoles` |
+| Organization, to move | `orgLive`, `orgOwed`, `positionNumbers` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
 | Bots | `bot*`, `darkRelay`, `serveBotCheck` |
 | Shared by Areas and Bots | `routinesWatch` |

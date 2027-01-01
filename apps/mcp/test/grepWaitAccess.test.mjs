@@ -1,4 +1,4 @@
-// A search that waited for its turn is answered from the rows, rules and marks held once its turn came
+// A search that waited for its turn is answered from the rows and rules held once its turn came
 // (`workspaceStore/grepHere.js` `settle`), through `ws.grep` and the gateway's `objectFirstGrep`.
 //
 // Sabotage record (temporary local edits, reverted, 2026-12-24):
@@ -14,7 +14,6 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { ACCESS_HOMES } from "../src/workspaceStore/access.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { objectFirstGrep } from "../src/store/objectLookup.js";
@@ -60,7 +59,7 @@ const row = (n, path, at = 10) => ({ id: `n${n}`, noteId: ID(n), path, kind: "fi
 /** A workspace with `count` notes in `open` and one in `deal`, and a team reader's search of it. */
 async function workspace(count) {
   const sql = durableSql();
-  const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), marks: workspaceMarks(sql) };
+  const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql) };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
   const ws = workspaceClient(env, "ws_one");
   await ws.rows.put([row(0, "deal/a.md"), ...Array.from({ length: count }, (_, i) => row(i + 1, `open/${String(i).padStart(4, "0")}.md`))]);
@@ -108,16 +107,6 @@ test("first line: rules that changed are the ones it answers by", { skip }, asyn
   const answer = await waiting;
   assert.deepEqual(inDeal(answer), []);
   assert.equal(answer.total, 3);
-});
-
-test("first line: a change still coming is not answered from here", { skip }, async () => {
-  const { store, search } = await workspace(3);
-  const free = await holdFirst(store);
-  const waiting = search();
-  await pause();
-  store.marks.open("a-change-is-coming");
-  free();
-  assert.equal(await waiting, null);
 });
 
 test("first line: a reader no longer a member is not answered from here", { skip }, async () => {
@@ -173,15 +162,6 @@ test("second line: a moved note is taken where it is now", { skip }, async () =>
   const paths = (await waiting).notes.map((note) => note.path);
   assert.ok(paths.includes("open/0001.md"));
   assert.ok(!paths.includes("open/0000.md") && !paths.includes("sealed/0000.md"));
-});
-
-test("second line: a change still coming is not answered from here", { skip }, async () => {
-  const { store, search } = await workspace(300);
-  const free = holdSecond(store);
-  const { waiting } = await inLine(() => search());
-  store.marks.open("a-change-is-coming");
-  await free();
-  assert.equal(await waiting, null);
 });
 
 test("second line: a reader no longer a member is not answered from here", { skip }, async () => {

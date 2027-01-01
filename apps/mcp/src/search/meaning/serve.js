@@ -8,24 +8,21 @@
  *
  * The index's `tier` filter keeps a team caller's top matches from filling up
  * with private notes, and that is all it does. Every match goes through the
- * caller's `isVisible` (the live `privacy.md`, `canSee`) before it is used for
+ * caller's `isVisible` (the live rules, `canSee`) before it is used for
  * anything, ranking included, so a note made private a minute ago is gone from
  * the next search rather than the next re-index. A path under plumbing, or
  * outside the caller's prefix, is dropped the same way.
  *
  * ## It never costs the word search anything
  *
- * Absent index, a model that is down, a Vectorize that refuses: the word
+ * Absent index, a model that is down, an object that does not answer: the word
  * answer comes back exactly as it would have, and the failure is one log line
  * with a closed code. The extra work is bounded: one embedding, one query, and
- * snippets for at most `MEANING_SNIPPET_READS` matches the words missed: one
- * statement to the search database where the context has one, else that many
- * note reads.
+ * snippets for at most `MEANING_SNIPPET_READS` matches the words missed.
  */
 
 import { ACTIVITY_PATH } from "../../../../../packages/shared/src/activity.cjs";
 import { isPlumbing } from "../../privacy/engine.js";
-import { createMeaningClient } from "./client.js";
 import { objectMeaningMatches, objectMeaningSnippets, objectMeaningWarm } from "./objectMeaning.js";
 import { queryEmbedderFor } from "./queryVectors.js";
 import { snippetFromText } from "./snippet.js";
@@ -33,8 +30,6 @@ import { rankMeaningMatches } from "./project.js";
 import { DEFAULT_SEARCH_SETTINGS, searchSettingsOf } from "../settings.js";
 import { DEFAULT_RANKING, rankingOf } from "../ranking.js";
 import { leftOutOfSearch } from "../priors.js";
-import { createD1Client } from "../d1/client.js";
-import { passageSnippets } from "../d1/passages.js";
 import { phase } from "../../mcp/phase.js";
 import { addEvidence, answerHits, closeMeaning, dropProbes, lowerByPath, meaningBudget, mergeLists } from "../stages.js";
 import { searchRouteAllowed } from "../../searchSplitFlags.js";
@@ -86,19 +81,9 @@ export const MEANING_SNIPPET_READS_LOOSE = DEFAULT_RANKING.looseReads;
 /** The words a person reads beside a note found only by meaning. */
 export const MEANING_ONLY_LABEL = "Same topic, different words";
 
-
-/** Whether this store's Vectorize index may be asked: one that takes writes. A filling one may: its notes are real. */
-function vectorizeAnswers(store) {
-  const state = store?.meaningIndex?.state;
-  return state === "ready" || state === "backfilling";
-}
-
 /**
- * Does this store have a meaning index worth asking? Its Vectorize index where that takes writes, or, for a workspace
- * whose notes live in its object, the object's own index (`objectMeaning.js`) wherever the owner's switch is on, with
- * the model bound to embed the query. The object's index is built from the notes it holds, so the health of the
- * control plane's Vectorize row says nothing about it: a row that failed on 2026-11-02 silenced @seyi's meaning
- * search for two days while its object's index stood ready (`apps/mcp/test/meaningFromObjectGate.test.mjs`).
+ * Does this store have a meaning index worth asking? The workspace object's own (`objectMeaning.js`), wherever the
+ * owner's switch is on, with the model bound to embed the query.
  */
 export function meaningSearchable(store) {
   return meaningGate(store) === null;
@@ -106,7 +91,6 @@ export function meaningSearchable(store) {
 
 /** Why meaning search is not asked here, as a code, or `null` when it is. */
 export function meaningGate(store) {
-  if (vectorizeAnswers(store)) return null;
   if (!store?.objectMeaning && !store?.searchSplit) return "no_object_index";
   if (store?.meaningOn !== true) return "switch_off";
   if (typeof store?.ai?.run !== "function") return "no_model";
@@ -146,7 +130,7 @@ function logMeaningSkipped(store, reason, waiting = null) {
  *
  * @param {object} store
  * @param {{query: string, scope: string, isVisible: (path: string) => boolean,
- *   prefix?: string, grantedGroups?: boolean, fetchImpl?: Function,
+ *   prefix?: string, grantedGroups?: boolean,
  *   embed?: (texts: string[]) => Promise<number[][]>, minScore?: number}} options
  *   `minScore` is the closeness under which a match is dropped: the store's
  *   setting (`../settings.js`) unless given.
@@ -154,7 +138,7 @@ function logMeaningSkipped(store, reason, waiting = null) {
  */
 export async function meaningMatches(
   store,
-  { query, scope, isVisible, prefix = "", grantedGroups = false, fetchImpl, embed, minScore },
+  { query, scope, isVisible, prefix = "", grantedGroups = false, embed, minScore },
 ) {
   const floor = typeof minScore === "number" ? minScore : searchSettingsOf(store).minScore;
   if (typeof query !== "string" || !query.trim()) return null;
@@ -168,7 +152,7 @@ export async function meaningMatches(
     // The object reads its index into memory while the model is asked, not after it answers (`objectMeaningWarm`).
     objectMeaningWarm(store);
     // Timed as `phase:meaning_embed` and `phase:meaning_query` beside the word search (`mcp/phase.js`).
-    const [vector] = await phase(store, "meaning_embed", () => (embed ?? queryEmbedderFor(store, { fetchImpl }))([query.trim()]));
+    const [vector] = await phase(store, "meaning_embed", () => (embed ?? queryEmbedderFor(store))([query.trim()]));
     // A team caller with no group grants sees team notes only, so asking the
     // index for anything else would only crowd the top of the list. One who
     // answers to a group can see some notes indexed as `private` (a group
@@ -190,12 +174,7 @@ export async function meaningMatches(
         }
         return Array.isArray(answer.matches) ? answer.matches : [];
       }
-      // The workspace's object first, where it holds the notes and has built its index; Vectorize otherwise.
-      // Vectorize only where it takes writes: an object-only store has no index there worth asking.
-      const fromObject = await objectMeaningMatches(store, vector, { tiers, prefix });
-      if (fromObject !== null) return fromObject;
-      if (store?.searchRollback === true && store.meaningBusy === true) return null;
-      return vectorizeAnswers(store) ? await createMeaningClient(store.meaningIndex, { fetchImpl }).query(vector, { tiers }) : null;
+      return await objectMeaningMatches(store, vector, { tiers, prefix });
     });
     if (raw === null) {
       if (store?.meaningBusy !== true) logMeaningSkipped(store, "object_not_built");
@@ -261,34 +240,18 @@ async function meaningSnippet(store, match, chars = 200) {
   return snippetFromText(match.path, text, match.chunk, chars);
 }
 
-/** The gateway store's search database, as `snippetsFor` asks it, or `null` when it has none. */
-function projectionOf(store) {
-  const descriptor = store?.searchIndex;
-  if (!(descriptor?.state === "ready" || descriptor?.state === "backfilling")) return null;
-  return { client: () => createD1Client(descriptor), filling: descriptor.state === "backfilling" };
-}
-
 /**
- * Snippets for the notes found only by meaning, by entry: out of the search
- * database in one statement where the context has one (`d1/passages.js`),
- * else a read of each note, all at once.
- *
- * A note the database holds no row for is dropped when the database is
- * ready, since a ready database holds every note the writes have kept; a
- * filling one has not copied everything yet, so the note is read instead. A
- * statement that failed reads them all, the way a context with no database
- * does.
+ * Snippets for the notes found only by meaning, by entry: beside the match where SearchStore read them, from the
+ * workspace's object in one call, else a read of each note, all at once.
  */
-async function snippetsFor(store, reading, chars, given) {
-  const read = async (entries) =>
-    Promise.all(entries.map(async (entry) => [entry, await meaningSnippet(store, entry.meaning, chars)]));
+async function snippetsFor(store, reading, chars) {
   // A match from SearchStore carries its snippet, read from the authorized copy at the same text etag.
-  if (!given && reading.length > 0 && reading.every((entry) => entry.meaning?.snippet && typeof entry.meaning.snippet === "object")) {
+  if (reading.length > 0 && reading.every((entry) => entry.meaning?.snippet && typeof entry.meaning.snippet === "object")) {
     return new Map(reading.map((entry) => [entry, entry.meaning.snippet]));
   }
-  // Notes held in the workspace's object: every snippet in one call to it, beside the text (the search database's
-  // one statement took about 170 ms there, and a read of each note two calls each; production, 2026-11-03).
-  if (!given && store?.objectMeaning) {
+  // Notes held in the workspace's object: every snippet in one call to it, beside the text (a
+  // read of each note is two calls each).
+  if (store?.objectMeaning) {
     const answered = await objectMeaningSnippets(store, reading.map((entry) => entry.meaning), chars);
     if (answered !== null) {
       const out = new Map();
@@ -299,25 +262,9 @@ async function snippetsFor(store, reading, chars, given) {
       return out;
     }
   }
-  const projection = given ?? (store?.objectMeaning ? null : projectionOf(store));
-  if (reading.length === 0 || !projection) return new Map(await read(reading));
-  const askable = reading;
-  let answered = null;
-  try {
-    answered = await passageSnippets(projection.client(), askable.map((entry) => entry.meaning), chars);
-  } catch {
-    answered = null;
-  }
-  if (answered === null) return new Map(await read(askable));
-  const out = new Map();
-  const unread = [];
-  for (const entry of askable) {
-    const snippet = answered.get(entry.meaning.path);
-    if (snippet) out.set(entry, snippet);
-    else if (projection.filling) unread.push(entry);
-  }
-  for (const [entry, snippet] of await read(unread)) out.set(entry, snippet);
-  return out;
+  return new Map(
+    await Promise.all(reading.map(async (entry) => [entry, await meaningSnippet(store, entry.meaning, chars)])),
+  );
 }
 
 /**
@@ -338,17 +285,13 @@ async function snippetsFor(store, reading, chars, given) {
  * @param {object} store
  * @param {{hits: any[], matchCount?: number}} found
  * @param {any} matches
- * `projection` is the search database to take snippets from, for a caller
- * that holds its own client (the console): `{client: () => client, filling}`.
- * Absent, it is the store's own (`store.searchIndex`), or none.
  *
  * `query` is the person's words, as typed. With it, the single-workspace rules apply (`mergeHits`), and a prose
  * question is not offered a code passage found only by meaning (`search/codeLike.js`). Without it, nothing changes.
  *
- * @param {{ keyField?: string, extraNotes?: number, snippetChars?: number, query?: string | null,
- *   projection?: {client: () => object, filling: boolean} }} [options]
+ * @param {{ keyField?: string, extraNotes?: number, snippetChars?: number, query?: string | null }} [options]
  */
-export async function withMeaning(store, found, matches, { keyField = "key", extraNotes, snippetChars, projection, query, prefix = "", ranking: given } = {}) {
+export async function withMeaning(store, found, matches, { keyField = "key", extraNotes, snippetChars, query, prefix = "", ranking: given } = {}) {
   const settings = searchSettingsOf(store);
   // The merge's knobs (`../ranking.js`): a search graph step hands its own; main's otherwise.
   const ranking = rankingOf(given);
@@ -357,7 +300,7 @@ export async function withMeaning(store, found, matches, { keyField = "key", ext
   const merged = mergeLists(words.hits, kept, keyField, query, ranking, Array.isArray(matches) && matches.length > 0);
   const ranked = lowerByPath(addEvidence(merged, query, ranking, keyField), ranking);
   const budgeted = meaningBudget(words, ranked, { extraNotes: typeof extraNotes === "number" ? extraNotes : settings.extraNotes, ranking });
-  const read = await readMeaningOnly(store, budgeted, typeof snippetChars === "number" ? snippetChars : settings.snippetChars, projection);
+  const read = await readMeaningOnly(store, budgeted, typeof snippetChars === "number" ? snippetChars : settings.snippetChars);
   const answer = answerHits(words, read, { keyField, query, meaning: matches ? (matches.length ? "on" : "none") : "off" });
   return store?.meaningBusy === true ? { ...answer, meaningBusy: true } : answer;
 }
@@ -366,11 +309,11 @@ export async function withMeaning(store, found, matches, { keyField = "key", ext
  * The step "Read snippets" (`snippets`): each row only meaning found gets `read`, its note's title and the passage that
  * matched, all at once; a note that could not be read (moved, deleted) gets none, and the answer drops it.
  */
-export async function readMeaningOnly(store, entries, chars, projection = undefined) {
+export async function readMeaningOnly(store, entries, chars) {
   if (!entries) return entries;
   const reading = entries.filter((entry) => !entry.word);
   if (reading.length === 0) return entries;
-  const reads = await snippetsFor(store, reading, chars, projection);
+  const reads = await snippetsFor(store, reading, chars);
   return entries.map((entry) => (reads.has(entry) ? { ...entry, read: reads.get(entry) } : entry));
 }
 

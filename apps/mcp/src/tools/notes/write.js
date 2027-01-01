@@ -30,7 +30,6 @@ import { placeSaveLine } from "./placeSaveLine.js";
 import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } from "../../pages.js";
 import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
-import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
 import { checkNoteSave, prepareNoteSave, afterSheetSave } from "../../apps/saveHooks.js";
 import { recordChange } from "../../activity/record.js";
 import { shareWrittenNote } from "../links.js";
@@ -70,7 +69,7 @@ export async function toolWriteNote(writer, scope, rules, overrides, args, optio
   } catch (error) {
     // The workspace object's own memo or delegate-seat refusal on create (`workspaceStore/memoCheck.js`,
     // `seatCheck.js`): answered in its sentence rather than escaping as a tool failure.
-    if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return toolError(String(error.message));
+    if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY" || error?.code === "READ_ONLY_ROW") return toolError(String(error.message));
     if (!(error instanceof CheckedCreateDeclined)) throw error;
   }
   return await writeNote(writer, scope, rules, overrides, args, options, { allowed: false, used: false, wrote: false });
@@ -478,7 +477,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     } catch (error) {
       if (error?.code === "WRITE_BUDGET_EXCEEDED") return toolError("write_budget_exceeded: wait a minute and refresh before editing.");
       // The object's memo or delegate-seat check (`workspaceStore/memoCheck.js`, `seatCheck.js`).
-      if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return toolError(String(error.message));
+      if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY" || error?.code === "READ_ONLY_ROW") return toolError(String(error.message));
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration
       // engine. Do not fall back to the legacy raw put after a merge failure.
@@ -618,12 +617,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     }, { as: options.as ?? null }),
   );
   await phase(store, "write_mock_maker", () => recordMockMaker(store, { path, before: storedBody, after: body, created: !existing, as: options.as ?? args?.as ?? null }));
-  await projectWrittenNoteAfterResponse(store, {
-    path,
-    content: body,
-    version: put.etag,
-    visibility: savedVisibility,
-  });
   // A Tex sign-up's untouched starter notes take the person's own facts from their about note (SUPA-205).
   if (fillsStarters(path)) await phase(store, "write_starters", () => fillTexStarters(store, body).catch(() => []));
   // And anybody who has this note open right now, so an agent's write appears
@@ -676,7 +669,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         ? `\n${attached.images
             .map(
               (image) =>
-                `image stored: ${image.name} → ${image.leaf}` +
+                `${image.pdf ? "PDF" : "image"} stored: ${image.name} → ${image.leaf}` +
                 (image.labelLost ? " (label not kept: only a ![alt](name) embed carries one, and this note names it in code)" : ""),
             )
             .join("\n")}`

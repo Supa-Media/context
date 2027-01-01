@@ -2,8 +2,8 @@
  * The seed of a per-branch preview deployment (`docs/decisions/testing/preview-environments.md`).
  *
  * Run as `convex deploy --preview-run functions/seed:preview`. It makes the persona fixtures
- * (`lib/personaSeed.ts`, the same rows the staging seed makes), a few folders in one shared workspace, and the
- * phone link the post-deploy smoke test texts from. Nothing here writes a note body: bodies live in the
+ * (`lib/personaSeed.ts`, the same rows the staging seed makes) and the
+ * phone link the post-deploy smoke test texts from. Nothing here writes a note or a folder: they live in the
  * workspace's object, so `packages/sandbox/src/seed.mjs` writes them after the deploy. Nothing here is a secret,
  * and nothing is a real phone number.
  */
@@ -12,12 +12,10 @@ import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./lib/rowWatch/mutations";
 import { isIsolatedPreview } from "./lib/previewDeployment";
 import { seedPersonaWorkspaces } from "./lib/personaSeed";
-import { insertFolder } from "./lib/nodes/standFolders";
 import { claimName, findName } from "./lib/nameClaims";
 import { seedIngestionSettings } from "./lib/ingestionStore";
-import { keyIfBornEmpty } from "./lib/noteIds/born";
 import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { AdminActor } from "./lib/admin";
 import { setSecretHandler } from "./lib/adminFns/secrets";
@@ -43,11 +41,6 @@ export const PREVIEW_PHONES = {
 /** A fictional number nobody texts from: the preview's one test user, made with it. */
 const PREVIEW_TEST_USER_PHONE = "+12125550190";
 
-/** Folders made in the shared team workspace, outermost first, so each parent exists before its child. */
-const PREVIEW_FOLDERS = ["projects", "projects/launch"] as const;
-/** The shared team workspace the folders go in. */
-const FOLDER_WORKSPACE_SLUG = "lumio";
-
 export const preview = internalMutation({
   args: {},
   returns: v.object({
@@ -60,18 +53,6 @@ export const preview = internalMutation({
     const now = Date.now();
 
     const { workspaces } = await seedPersonaWorkspaces(ctx, {});
-
-    // Folders in the shared team workspace. A folder that already exists (live, not gone) is left as it is.
-    const team = workspaces.find(w => w.slug === FOLDER_WORKSPACE_SLUG);
-    if (!team) throw new Error(`Preview seed: the ${FOLDER_WORKSPACE_SLUG} fixture is missing.`);
-    for (const path of PREVIEW_FOLDERS) {
-      const parentPath = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null;
-      const parent = parentPath === null ? null : await liveFolder(ctx, team.workspaceId, parentPath);
-      if (parentPath !== null && parent === null) throw new Error(`Preview seed: parent folder ${parentPath} is missing.`);
-      if (await liveFolder(ctx, team.workspaceId, path) === null) {
-        await insertFolder(ctx, team.workspaceId, path, parent?._id, now);
-      }
-    }
 
     // Phone links: each persona's number on its own account, as a number proven by text is linked. Each persona here
     // has a personal workspace above, which the product requires before it links a number.
@@ -103,14 +84,6 @@ export const preview = internalMutation({
   },
 });
 
-async function liveFolder(ctx: MutationCtx, workspaceId: Id<"workspaces">, path: string): Promise<Doc<"nodes"> | null> {
-  const rows = await ctx.db
-    .query("nodes")
-    .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", path))
-    .collect();
-  return rows.find((row) => row.kind === "folder" && row.goneAt === undefined) ?? null;
-}
-
 async function userByEmail(ctx: Pick<QueryCtx, "db">, persona: string): Promise<Id<"users">> {
   const user = await ctx.db.query("users").withIndex("by_email", q => q.eq("email", `${persona}@supa.media`)).unique();
   if (user === null) throw new Error(`Preview seed: ${persona}'s account is missing.`);
@@ -136,7 +109,6 @@ async function personalWorkspace(
   await claimName(ctx, slug, userId, { kind: "workspace", workspaceId });
   await ctx.db.insert("workspaceMembers", { workspaceId, userId, role: "owner", joinedAt: now });
   await seedIngestionSettings(ctx, { workspaceId, ownerUserId: userId, now });
-  await keyIfBornEmpty(ctx, workspaceId);
   return workspaceId;
 }
 

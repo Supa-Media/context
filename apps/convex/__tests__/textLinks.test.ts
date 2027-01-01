@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api } from "../_generated/api";
 import {
   addMember,
@@ -58,7 +59,7 @@ async function session(t: T, phone: string) {
 }
 
 async function resolves(t: T, accessToken: string) {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   const body = JSON.parse(await response.text()) as { session: Record<string, unknown> | null };
   return body.session;
 }
@@ -188,7 +189,7 @@ describe("what a text can reach", () => {
 
     const answer = await session(t, PHONE);
     expect(answer.status).toBe("linked");
-    expect(answer.accessToken).toMatch(/^cat_[A-Za-z0-9_-]{43}$/);
+    expect(answer.accessToken).toMatch(/^cat1\.[^.]+\.[A-Za-z0-9_-]{43}$/);
     const resolved = await resolves(t, answer.accessToken as string);
     expect(resolved?.defaultWorkspaceId).toBe(workspaceId);
 

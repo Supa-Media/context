@@ -139,7 +139,7 @@ export function noteWriteToolDefinitions() {
         "or a fact emerges that the user should never have to repeat to the next agent; prefer " +
         "improving the note that already covers the topic over adding a near-duplicate. " +
         "Folder rules are defaults; visibility is enforced by the access rules on folders and notes, never by frontmatter. New personal writes default private; new team writes default team; updates preserve existing visibility. A personal connection may explicitly publish one note as team even inside a private-default folder by passing visibility=team and confirm_team_publish=true. " +
-        "A page (a note named <name>.page.md) is saved only with the page design skill's stamp in its front matter: read the skill (orient about: \"pages\") before you write one. " +
+        "An older page note (<name>.page.md; a web page is a plain note in website/) is saved only with the page design skill's stamp in its front matter: read the skill (orient about: \"pages\") before you write one. " +
         "\n\nTHIS TOOL ALSO MAKES FORMS AND PUBLISHES NOTES, so you never need a separate tool for either. " +
         "A form is a fenced ```form block in the content; writing the note validates it and creates the answers note in the same call, and a block that does not parse is refused with the line that is wrong. The block is:\n" +
         "```form\nid: intake\nresponses: projects/intake-responses.md\nlayout: table\nsubmit: member\nedit_own: true\nvotes: off\nfields:\n  - { name: who, type: line, max: 120, required: true }\n  - { name: brief, type: text, max: 2000 }\n```\n" +
@@ -150,6 +150,7 @@ export function noteWriteToolDefinitions() {
         "data is the image's base64 (a data: URI works too); url is an https address the gateway fetches once. Either way the bytes are stored inside this workspace, the embed is rewritten to point at that copy, and the image follows the note's visibility. " +
         "To set only a Markdown note's browser and Home Screen icon, attach a square PNG as icon.png and put favicon: icon.png in its frontmatter. Keep the body, image field and workspace icon unchanged. " +
         "PNG, JPEG, GIF, WebP and HEIC, up to 5 MB each and 10 per call; SVG is refused. An image the content does not embed is added at the end. " +
+        "A PDF goes in the same list, as data or through upload, up to 11 MB: link it by its name, [the full list](<Full list.pdf>), and a website page anyone can see opens it for its visitors. " +
         "A remote image link written straight into a note stays outside the workspace: the app draws it through a proxy, but it is not exported and breaks when its host removes it, and shared links and websites never load it — attach it here instead. " +
         "A picture you have as a FILE and a shell to run commands in (too big to send as base64): pass upload: [{ name, sha256, bytes }] with the file's SHA-256 and size, and no content; you get a curl command per file that sends it once, then write the note with images: [{ name, sha256 }]." +
         "\n\nTHIS TOOL ALSO COMMENTS, the way people comment in a shared document. read_note lists a note's open comment threads; " +
@@ -507,7 +508,7 @@ export function noteWriteToolDefinitions() {
               properties: {
                 name: { type: "string", description: "The file's name, e.g. chart.png" },
                 sha256: { type: "string", description: "The file's SHA-256 in hex (sha256sum or shasum -a 256 prints it)" },
-                bytes: { type: "integer", description: "The file's size in bytes, at most 5,000,000" },
+                bytes: { type: "integer", description: "The file's size in bytes, at most 5,000,000 (a PDF, 11,534,336)" },
               },
               required: ["name", "sha256", "bytes"],
               additionalProperties: false,

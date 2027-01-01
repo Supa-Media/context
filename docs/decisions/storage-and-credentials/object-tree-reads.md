@@ -6,7 +6,7 @@ in parallel with the writers, one at a time, each proven equal to Convex's answe
 
 **Decision.** `servedNodesStore` (`apps/convex/functions/lib/nodes/manifestStore.ts`) is the one store every console
 tree read pages (the file list, the walk, note and folder paths, the map, a folder's notes, the chaos score, folder
-icons) and the gateway's `/gateway/tree/manifest` and `/gateway/tree/facts` read. For a workspace whose home is
+icons) and the gateway's `/gateway/tree/facts` read. For a workspace whose home is
 `object` it pages the object's live file rows (`ws.rows.files`, through the door, `lib/nodes/objectTreeStore.ts`) and
 judges them by the rules the object holds for the reader's audience. Callers judge with `canSee` as before; only
 where the rows and rules come from changes.
@@ -42,8 +42,7 @@ write on a read, with a control-plane `note-ids/wrote` round trip, for nothing. 
 to the accepted state.
 
 **What a simplification would cost.** Reading the object without the outbox check serves a share taken back by a
-public mutation from the object's older rules until its push lands; reading it while a mark is open does the same
-for a narrowing in flight. `apps/convex/__tests__/workspaceObjectTreeReads.test.ts` proves parity after a real push
+public mutation from the object's older rules until its push lands. `apps/convex/__tests__/workspaceObjectTreeReads.test.ts` proves parity after a real push
 for an owner and a team member, that an object-only row shows, and that each fallback holds (each confirmed by
 sabotage); `apps/convex/__tests__/workspaceObjectJobs.test.ts` runs Convex's folder-jobs logic and the object's over
 one fixture.

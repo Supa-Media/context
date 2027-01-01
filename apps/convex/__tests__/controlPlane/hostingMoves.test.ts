@@ -244,6 +244,8 @@ describe("a workspace born on its computer", () => {
     expect(await approve("cloud")).toMatchObject({ ok: false });
     await status("connected");
     expect(await room()).toMatchObject({ ready: true });
+    await home({ moveNote: "done_texts" }); // What a run said on 2027-01-01, kept on the workspaces it opened.
+    expect(await room()).toMatchObject({ ready: true });
     expect(await opens()).toBe(false);
     expect((await row()).localServerHash).toBeDefined();
     expect(await approve("cloud")).toMatchObject(moved);
@@ -308,14 +310,15 @@ describe("a workspace born on its computer", () => {
   });
 
   test("its new storage names its object as the home only once its owner asked for it", async () => {
-    vi.stubEnv(STORAGE_MOVER_ORIGIN_ENV_VAR, "https://gateway.invalid");
     const { t, workspaceId, room, bind, jobs } = await born();
+    vi.stubEnv(STORAGE_MOVER_ORIGIN_ENV_VAR, "https://gateway.invalid");
     expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(false);
     await room({ start: true });
+    const before = await jobs("workspaceObjectsMove");
     await bind();
     const home = await t.run((ctx) => ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique());
     expect(home?.home).toBe("object");
-    expect(await jobs("workspaceObjectsMove")).toBe(1);
+    expect(await jobs("workspaceObjectsMove")).toBe(before + 1);
   });
 
   test("storage nobody asked to have made is refused, and any found there stays shut even to the jobs", async () => {

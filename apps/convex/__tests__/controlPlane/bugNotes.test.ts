@@ -61,7 +61,7 @@ import {
 } from "../fixtures.helpers";
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { everyAccountNames } from "../../functions/lib/workspaceObjects/rowNames";
 import { setList, setTier } from "../rowAccess.helpers";
 import { factsFrom, forgetFactStores } from "../factsStandIn.helpers";
@@ -134,10 +134,6 @@ async function movePinned(t: TestConvex) {
 /** Production's shape: the access rows judge, as in `shareFollowsNoteId.test.ts`. */
 async function judgedByRows(t: TestConvex, workspaceId: Id<"workspaces">) {
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db
       .query("nodePrivacy")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

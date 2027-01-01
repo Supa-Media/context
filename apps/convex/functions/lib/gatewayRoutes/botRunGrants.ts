@@ -11,15 +11,14 @@
  *
  * A malformed body is a 400. The plaintext token is made here and returned once; only its hash reaches the database.
  *
- * For a person whose connections are decided in their object, the token names that object and the grant is written
- * behind it, then handed to it (`lib/accessHandOff/objectMint.ts`), as the app's own grants are; ending one hands the
- * object the ended row the same way. A plain write for them is refused by the switch (`workspace_switched`).
+ * The token names its person's object, and the grant is written behind it, then handed to it
+ * (`lib/accessHandOff/objectMint.ts`), as the app's own grants are; ending one hands the object the ended row the same way.
  */
 
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { keepConnection, objectPair, switchedPerson } from "../accessHandOff/objectMint";
+import { keepConnection, objectPair, saidIfUnset, switchedPerson } from "../accessHandOff/objectMint";
 import { TOKEN_HASH_PATTERN, hashToken } from "../crypto";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { BOT_MAIL_NAME, MAX_ENDED_GRANTS, cleanBotName, ownerHandle } from "../botRunGrants";
@@ -48,7 +47,13 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
   const botName = rawName === null ? null : cleanBotName(rawName);
   if (run === null || botName === null) return badRequest();
   const person = await switchedOwner(ctx, run.owner);
-  const accessToken = person === null ? `cat_${randomOpaqueToken(32)}` : objectPair(person.personal).accessToken;
+  // A handle that is nobody's gets nothing; a person whose object isn't there yet is asked again.
+  if (person === "nobody") return json({ grant: null });
+  if (person === null) {
+    saidIfUnset();
+    return json({ error: "connection_not_kept" }, 503);
+  }
+  const { accessToken } = objectPair(person.personal);
   const args = {
     ...run,
     botName,
@@ -59,12 +64,10 @@ export async function gatewayBotRunGrantHandler(ctx: ActionCtx, body: Record<str
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
     },
   };
-  const granted = person === null
-    ? await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrant, args)
-    : await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrantBehind, args);
+  const granted = await ctx.runMutation(internal.functions.botRunGrants.mintBotRunGrantBehind, args);
   if (granted === null) return json({ grant: null });
   // The object did not take it: the row is revoked, no token is handed out, and the runner tries again next run.
-  if (person !== null && !(await kept(ctx, person, granted.grantId))) return json({ error: "connection_not_kept" }, 503);
+  if (!(await kept(ctx, person, granted.grantId))) return json({ error: "connection_not_kept" }, 503);
   return json({ grant: { accessToken, grantId: granted.grantId, expiresAt: granted.expiresAt, workspaceId: granted.workspaceId } });
 }
 
@@ -77,11 +80,12 @@ async function kept(ctx: ActionCtx, person: { userId: Id<"users">; personal: Id<
   }
 }
 
-/** The handle's person and personal workspace when their connections are decided in its object, else null. */
-async function switchedOwner(ctx: ActionCtx, owner: string): Promise<{ userId: Id<"users">; personal: Id<"workspaces"> } | null> {
+/** The handle's person and the workspace whose object holds their connections; null while they have none. */
+async function switchedOwner(ctx: ActionCtx, owner: string): Promise<{ userId: Id<"users">; personal: Id<"workspaces"> } | "nobody" | null> {
   const userId = await ctx.runQuery(internal.functions.botRunGrants.botRunOwner, { owner });
-  const personal = userId === null ? null : await switchedPerson(ctx, userId);
-  return userId === null || personal === null ? null : { userId, personal };
+  if (userId === null) return "nobody";
+  const personal = await switchedPerson(ctx, userId);
+  return personal === null ? null : { userId, personal };
 }
 
 export async function gatewayBotRunEndHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
@@ -91,7 +95,8 @@ export async function gatewayBotRunEndHandler(ctx: ActionCtx, body: Record<strin
   if (who === null || hashedAccessTokens === null) return badRequest();
   const run = { ...who, ...(hashedAccessTokens === undefined ? {} : { hashedAccessTokens }) };
   const person = await switchedOwner(ctx, run.owner);
-  if (person === null) return json({ status: (await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrant, run)).status });
+  // Somebody with no object has never been given a grant, so there is none to end.
+  if (person === "nobody" || person === null) return json({ status: person === null ? "none" : "unknown" });
   const end = await ctx.runMutation(internal.functions.botRunGrants.endBotRunGrantBehind, run);
   // The object keeps the ended row (it no longer resolves); one it does not take is revoked, which ends it too.
   for (const grantId of end.grantIds) await kept(ctx, person, grantId);

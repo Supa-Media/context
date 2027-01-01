@@ -13,7 +13,7 @@ import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import { asUser } from "../fixtures.helpers";
 import { fixture } from "./fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 
 describe("console writers and the Convex tree", { timeout: 60_000 }, () => {
   test("adding a built-in folder puts its about.md in the tree before the action answers", async () => {

@@ -16,7 +16,7 @@ import type { MutationCtx } from "../_generated/server";
 import { handleTexStoreDoor } from "../../mcp/src/texStore/door.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { serveTexStore } from "../../mcp/src/texStore/wire.js";
-import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
+import { visibleGrantedPaths } from "./standIn/outsider.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { asUser, addMember, copyTree, createUser, createWorkspace, drainScheduled, gatewayPost, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";

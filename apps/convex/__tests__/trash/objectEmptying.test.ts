@@ -15,7 +15,7 @@
 import { trashRows } from "../rowEdits.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
-import { nodePaths } from "../../functions/lib/nodes/paths";
+import { nodePaths } from "../standIn/paths.helpers";
 import { stampFolderOf, stampTimeOf } from "../../functions/lib/trash/bin";
 import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { keysOf, eraseInObject, type ObjectEraser } from "../../functions/lib/trash/objectErase";

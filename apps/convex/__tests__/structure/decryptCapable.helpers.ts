@@ -107,9 +107,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // A cron-scheduled bucket pass that returns no credential and records ids, counts and fixed labels only:
       // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures the workspace object made).
       "functions.trashEmptying.eraseWorkspace",
-      // A cron-scheduled pass that returns nothing and logs ids and counts only: once for each workspace whose first
-      // notes were laid in its bucket alone, it copies them to its object (`lib/scaffold/fillTexts.ts`, temporary).
-      "functions.workspaceObjectsMove.advance",
       // THE FILE EDITOR'S CREDENTIAL BARRIER. Builds one S3Store for one
       // file operation and hands it to lib/fileOps.ts, which never sees the
       // credential. internalAction, and the only member of
@@ -213,37 +210,11 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // as a *public* function and be caught by the next test rather than
       // this one.
       "functions.admin.readIntegrationSecret",
-      // Its batch sibling (Convex overage cut, 2026-12-02): the same internalAction shape, the same rows and the same
-      // decrypt, several names in one call, so the binding answer reads both D1 secrets with one action and one
-      // query. Its one caller is `controlPlane.openStorageBinding`, which already reached `readIntegrationSecret`.
-      "functions.admin.readIntegrationSecrets",
-      // THE PROVISIONER, AND ITS UNDERTAKER.
-      //
-      // Both open `SEARCH_D1_API_TOKEN` — a credential of *ours*, not a
-      // customer's — to create and delete one context's search database.
-      // internalActions, reached only by a schedule edge from
-      // `fastSearch.enable` / `.disable`, which is the same shape
-      // `verifyStorageBinding` has and rests on the same decision: scheduling
-      // is not calling, so the public mutations that start them are not
-      // themselves paths to the token.
-      //
-      // They are in this list at all because of a hole this branch found and
-      // closed: their credential read sits in a module-level helper written
-      // *after* a non-function export, which the analyzer used to attribute to
-      // that constant's block and then drop for not being a node. Both were
-      // invisible here and are not any more. See `unattributed` in `analyze`.
-      "functions.fastSearchProvision.provisionIndex",
-      "functions.fastSearchProvision.releaseIndex",
-      // The meaning index's two, same credential and shape (schedule edges from `meaningSearch.enable` / `.disable`),
-      // and Delete the backup's eraser, which empties the texts rows through it, scheduled only by owner-only `deleteBackup`.
-      "functions.meaningProvision.releaseMeaningIndex",
-      "functions.messagesExport.eraseBackupPage",
       // THE PAYMENT KEY, WHICH IS ALSO OURS AND NOT A CUSTOMER'S.
       //
       // Both open `STRIPE_SECRET_KEY` to mint a hosted Checkout or customer
       // portal URL. internalActions, reached only by a schedule edge from
-      // `billing.startCheckout` / `.startPortal` — the same shape as the two
-      // above and resting on the same decision, and the reason those two
+      // `billing.startCheckout` / `.startPortal` — the reason those two
       // mutations return a row id rather than a URL.
       //
       // What bounds them: the key never leaves this file. What is written back
@@ -282,7 +253,7 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // register, read and delete a hostname there. internalActions, reached
       // only by schedule edges from `customDomains.connect` / `.checkNow` /
       // `.remove`, the sweep, and the workspace-deletion cascade, which is
-      // the shape the D1 and Stripe entries above have and rests on the same
+      // the shape the Stripe entries above have and rests on the same
       // decision. Nothing they write back is Cloudflare's text or the token:
       // a provider id, three booleans and one of our own problem codes, and
       // `__tests__/customDomains/lifecycle.test.ts` asserts the token is in

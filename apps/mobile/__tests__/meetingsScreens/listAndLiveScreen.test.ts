@@ -10,6 +10,9 @@ import { publishPreview } from "../../features/recordings/preview";
 /*                                   mocks                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Every workspace the person is in, already answered: none of these meetings is written in another one. */
+jest.mock("../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
+jest.mock("../../features/meetings/usePastMeetings", () => ({ usePastMeetings: () => [] }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -273,7 +276,7 @@ describe("the list says what it knows and no more", () => {
 describe("the live screen is a notepad with a recorder attached", () => {
   test("a transcript arriving leaves the typed notes exactly where they were", async () => {
     /*
-      The same guarantee `meetingsTyping.test.ts` proves about the control, this
+      The same guarantee `apps/meetings/typing.test.ts` proves about the control, this
       time through the whole real path: the real controller, the real screen, a
       real segment from a recorder.
     */
@@ -651,19 +654,15 @@ describe("the live screen is a notepad with a recorder attached", () => {
       *"Why are there two different equalizers, and the one that's supposed to
       it doesn't even move?"*
 
-      Because the pause button drew a `Waveform` — the same five-bar mark the
+      Because the pause button drew a `SoundMeter` — the same five-bar mark the
       live meter beside it is drawn from — so the bar carried two equalizers and
-      only one of them was ever going to move. `Waveform`'s own header states
+      only one of them was ever going to move. `SoundMeter`'s own header states
       the rule this broke: "a meter that responds to sound is a capability
       claim". A mark shaped like a meter makes that claim whether or not
       anything behind it is measuring.
 
-      Counted rather than eyeballed, and counted on the thing that differs: a
-      waveform is five bars, the pause mark is two, and a play triangle is a
-      single leaf. Putting a `Waveform` back on the button is the regression
-      this fails on, and it is the only assertion available — both marks are
-      `View`s, both are the right colour, and a screenshot of either at rest
-      looks deliberate.
+      Counted rather than eyeballed: the meter is on the bar once, and the key
+      draws a mark of fewer than five strokes beside its word.
     */
     await configure();
     let id = "";
@@ -690,6 +689,8 @@ describe("the live screen is a notepad with a recorder attached", () => {
     const mounted = mount(
       createElement(OnPage, { meetingId: "mtg_aaaaaaaaaaaaaaaaaaaa" }),
     );
+    // Other tabs of this browser are asked first.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
     expect(has(mounted.container, "meeting-missing")).toBe(true);
     mounted.unmount();
   });

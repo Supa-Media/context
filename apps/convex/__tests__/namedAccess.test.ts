@@ -53,7 +53,7 @@ import {
 } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { grantedNamesFor } from "../functions/lib/grantedNames";
-import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
+import { refreshSnapshot } from "./standIn/accessBackfill.helpers";
 import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import {
@@ -68,10 +68,11 @@ import {
   errorCode,
   setupTest,
 } from "./fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { listFolderAs } from "./listing.helpers";
 import { answerRowNamesFrom } from "./rowNames.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 vi.mock("../functions/lib/workspaceObjects/rowNames", async () => ({ rowNamesFromObject: (await import("./rowNames.helpers")).rowNamesFromRows }));
 
@@ -335,7 +336,7 @@ describe("a member outside the named set reaches nothing", () => {
   test("an editor outside the named set cannot write into it", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
     const refused = await captureError(() =>
-      asUser(f.t, f.editorOutside).action(api.functions.files.writeNote, {
+      saveNote(asUser(f.t, f.editorOutside), {
         workspaceId: f.workspaceId,
         path: "2-areas/sneaky.md",
         text: "# Sneaky\n",
@@ -348,7 +349,7 @@ describe("a member outside the named set reaches nothing", () => {
   test("an editor inside it can once it is shared to edit, and not while it is shared to view", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
     const write = { workspaceId: f.workspaceId, path: "2-areas/allowed.md", text: "# Allowed\n" };
-    const refused = await captureError(() => asUser(f.t, f.editorInside).action(api.functions.files.writeNote, write));
+    const refused = await captureError(() => saveNote(asUser(f.t, f.editorInside), write));
     expect(errorCode(refused)).toBe("VIEW_ONLY");
     const [{ groupId }] = await grantsAt(f, "2-areas");
     const shared = await f.t.run(async (ctx) =>
@@ -362,7 +363,7 @@ describe("a member outside the named set reaches nothing", () => {
       }),
     );
     expect(shared.ok).toBe(true);
-    await asUser(f.t, f.editorInside).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.editorInside), {
       workspaceId: f.workspaceId,
       path: "2-areas/allowed.md",
       text: "# Allowed\n",

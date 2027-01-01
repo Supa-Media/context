@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { objectMoved } from "../rowEdits.helpers";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { canonicalJobPath, folderJobsOf, roleForNewFolder } from "../../functions/lib/nodes/folderJobs";
+import { canonicalJobPath, folderJobsOf, roleForNewFolder } from "../standIn/folderJobs.helpers";
 import { followedPath } from "../../functions/lib/nodes/settingsFollow";
 import { start } from "./moveFixture.helpers";
 import { NOTE_ID, keyedFixture, liveAt, rowOf } from "./keyedFixture.helpers";

@@ -1,7 +1,7 @@
 /**
  * The workspace object's listing for the agent tools (`apps/mcp/src/workspaceStore/manifest.js`) gives exactly the
- * keys, versions and note ids the Convex tree's `/gateway/tree/manifest` gives (`syncManifest` over the tree's rows,
- * `gatewayManifest.ts`), for every reader and folder in one fixture, so moving `list_notes`, `orient`'s map and the
+ * keys, versions and note ids the Convex tree's listing gave (`syncManifest` over the tree's rows,
+ * retired 2027-01-01), for every reader and folder in one fixture, so moving `list_notes`, `orient`'s map and the
  * other listings to the object changes nothing anybody is shown. The object's port is not trusted to be the same:
  * this is the test that says so.
  */

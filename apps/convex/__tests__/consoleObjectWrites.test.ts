@@ -16,6 +16,7 @@ import { keyAtPath } from "./files/keyedNotes.helpers";
 import { asUser } from "./fixtures.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { holdsAll, objectHomeWorkspace } from "./objectHomeWorkspace.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,7 +68,7 @@ describe("the app's note writes in a workspace read from its object", { timeout:
   test("a new note's text is in the object, with the bucket's backup copy beside it", async () => {
     const f = await objectHomeWorkspace();
     await holdsAll(f);
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/daniel-2.md",
       text: "# daniel-2\n\n",
@@ -83,12 +84,12 @@ describe("the app's note writes in a workspace read from its object", { timeout:
   test("a save over a note reaches the object too", async () => {
     const f = await objectHomeWorkspace();
     await holdsAll(f);
-    const opened = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    const opened = await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/scratch.md",
       text: "# scratch\n",
     });
-    const saved = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    const saved = await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/scratch.md",
       text: "# scratch\n\nTyped in the app.\n",

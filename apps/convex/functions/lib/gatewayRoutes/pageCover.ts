@@ -12,10 +12,11 @@
  */
 
 import { internal } from "../../../_generated/api";
+import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
-import { writableWorkspace } from "../nodes/gatewayNames";
-import { GATEWAY_PATH_LENGTH } from "../nodes/gatewayManifest";
+import { GATEWAY_PATH_LENGTH } from "../nodes/gatewayClearance";
 import { objectRowAt } from "../nodes/objectFacts";
 import { coverLeaf, newestCoverLeaf } from "../shares/coverPicture";
 
@@ -24,6 +25,7 @@ export const MAX_COVER_BYTES = 2_000_000;
 /** The request: the picture as base64, and the rest. */
 export const MAX_COVER_REQUEST_BYTES = 2_800_000;
 
+const SCOPE_WRITE = "context:write";
 const NOT_RECORDED = { recorded: false } as const;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -41,6 +43,18 @@ export function coverBytes(value: unknown): Uint8Array | null {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   if (bytes.length <= PNG_MAGIC.length || PNG_MAGIC.some((byte, i) => bytes[i] !== byte)) return null;
   return bytes;
+}
+
+/** The workspace this token may write, chosen from its grant's own set, or null. */
+async function writableWorkspace(ctx: ActionCtx, accessToken: string, expected: string): Promise<Id<"workspaces"> | null> {
+  const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
+    hashedAccessToken: await hashToken(accessToken),
+    places: [expected],
+  });
+  if (session === null || !session.scopes.includes(SCOPE_WRITE)) return null;
+  const entry = session.workspaces.find((workspace) => workspace.workspaceId === expected);
+  if (entry === undefined || (entry.role !== "owner" && entry.role !== "editor")) return null;
+  return entry.workspaceId as Id<"workspaces">;
 }
 
 export async function gatewayPageCoverHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {

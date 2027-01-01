@@ -249,10 +249,6 @@ test("where mail is not served live the page is told so, on opening and when it 
   const late = w.open("ada", { watch: false });
   assert.deepEqual(late.sent, [{ t: "not_served" }]);
   assert.equal(late.closed.code, MAIL_CLOSE_NOT_SERVED);
-  // A change still on its way may take back a share these rows still show.
-  w.store.rows.setHome("object");
-  w.store.marks = { behind: () => true };
-  assert.deepEqual(w.open("ada", { watch: false }).sent, [{ t: "not_served" }]);
 });
 
 test("with the switch off no socket is served, no table is made and nothing is waited for", () => {

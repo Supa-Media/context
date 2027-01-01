@@ -19,9 +19,9 @@
 
 import { withoutOwnFolder } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
+import { readOnlyRow } from "../../store/readOnlyRows.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { recordForwarding } from "../../forwarding.js";
-import { followChangeAfterResponse } from "../../search/writeProjection.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceMoves } from "../../moves/keyedCollaboration.js";
 import { remapIcons } from "../../../../../packages/shared/src/folderIcons.cjs";
@@ -94,11 +94,22 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
   const every = [...carried, ...pairs, ...twins];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      ...(twins.length === 0 ? [] : [followChangeAfterResponse(store, { moved: twins.map((twin) => [twin.from, twin.to]) })]),
       recordForwarding(store, every.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
       remapIcons(store, every),
     ]);
   }));
+}
+
+/**
+ * The refusal for a move of, or into, what this reader holds only to view (a group chat's, `store/readOnlyRows.js`), or
+ * null. The object judges a move by the person's own access, which may be wider than the chat's.
+ */
+export function viewOnlyRefusal(store, moves) {
+  for (const { from, to } of moves) {
+    const held = store.readOnlyWithin?.(from) === true ? from : typeof to === "string" && store.readOnlyAt?.(to) === true ? to : null;
+    if (held !== null) return toolError(readOnlyRow(held).message);
+  }
+  return null;
 }
 
 /**
@@ -116,6 +127,8 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
 export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode, wholeFolder = false }) {
   const reading = objectFor(store);
   if (reading === null || typeof reading.client.write.moveMany !== "function") return null;
+  const viewOnly = viewOnlyRefusal(store, items.map((item) => ({ from: item.source, to: item.destination })));
+  if (viewOnly !== null) return viewOnly;
   let answer;
   try {
     answer = await phase(store, "move_many", () =>
@@ -245,6 +258,8 @@ async function behind(store, work) {
 export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode, wholeFolder = false }) {
   const reading = objectFor(store);
   if (reading === null) return null;
+  const viewOnly = viewOnlyRefusal(store, [{ from: source, to: destination }]);
+  if (viewOnly !== null) return viewOnly;
   let answer;
   // A Worker's clock moves only across I/O, so the time read here is that of the last I/O, and the gateway's own work
   // since (judging, rules, the body) would count as the trip's. One timer tick moves the clock to now: that work is

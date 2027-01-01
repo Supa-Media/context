@@ -52,7 +52,7 @@ jest.mock("../features/tex/history/HistoryFileView", () => ({
   HistoryFileView: () => require("react").createElement("div", { "data-testid": "history-file" }, "history"),
 }));
 
-jest.mock("../features/console/settings/organization/OrganizationFolder", () => ({
+jest.mock("../features/console/organization/settings/OrganizationFolder", () => ({
   OrganizationFolder: () => require("react").createElement("div", { "data-testid": "last-chart-row" }, "Last position"),
 }));
 
@@ -131,7 +131,6 @@ function consoleWith(files: Partial<FileBrowser>): ConsoleData {
     selectedContextId: "w1",
     selectContext: () => {},
     storage: { status: "connected" },
-    fastSearch: { status: null, loading: false },
     failure: null,
     members: { rows: [], invitations: [] },
     files: {

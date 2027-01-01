@@ -16,6 +16,14 @@ export function trashHref(slug: string): string {
   return `${browseHref(slug)}?trash=1`;
 }
 
+/**
+ * Whether this workspace has a Trash page. One kept on a computer has none: the page lists the cloud's trash, which
+ * is empty for it, and what was deleted there is in the `trash` folder its owner already sees in the tree.
+ */
+export function hasTrashPage({ demo, visiting, hosting }: { demo: boolean; visiting: boolean; hosting?: "local" }): boolean {
+  return !demo && !visiting && hosting !== "local";
+}
+
 /** The Trash page's address, as the console's pieces use it. */
 export interface TrashRoute {
   open: boolean;

@@ -17,6 +17,8 @@ then `Votes` when votes are named. The rules above carry over, said the sheet's 
   were. A field the form drops stays as a column of its own; a field it gains is added at the end. A sheet that does
   not read back whole (two columns with one name, a row wider than the header, an unclosed quote) is refused rather
   than rewritten, which is the "inert, never half-working" rule.
+- **Nobody's answer rewrites another cell.** A cell whose answer didn't change is written back as it was typed, and a form
+  field spelled as one of the sheet's columns but for its case is refused: adding it would make a sheet nobody can add to.
 - **The round trip closes under hostile text, and a download is not a formula.** Values are stored as typed. A value
   a spreadsheet would run once the file is opened there (`=`, `@`, a tab or carriage return, or `+`/`-` followed by
   anything but a number, so a phone number stays as typed) is stored behind one `'`, and a value that already starts

@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useAction, type ReactAction } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { ReadNotes } from "../files/useReadNotes";
@@ -15,6 +15,7 @@ import { useSendWaitingMail } from "./useSendWaitingMail";
 import { changesThroughGateway, treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
 import { throughReach, type ReadAddress } from "../files/pinnedReach";
 import { useReach } from "../files/useReach";
+import type { WriteNote } from "../files/useWriteNote";
 import { noGateway, useReadNote } from "../files/useReadNote";
 import { useEntryMoves } from "../files/useEntryMoves";
 import { queuedOpSender, storedNoteReader, queuedWriteSender, linkedReader } from "../files/queuedWrite";
@@ -36,7 +37,7 @@ export function useOfflineUpkeep({
   selectedContextId,
   liveWorkspaces,
 }: {
-  writeNoteAction: ReactAction<typeof api.functions.files.writeNote>;
+  writeNoteAction: WriteNote;
   readNotesAction: ReadNotes;
   selectedContextId: Id<"workspaces"> | null;
   liveWorkspaces: WorkspaceSummary[] | undefined;

@@ -151,11 +151,6 @@ function dataWith(
     storage,
     endpoint: "https://mcp.example",
     files,
-    // Required on `ConsoleData`, and read by the context root page's foot for
-    // how much of this context is indexed. `null` is "not answered yet", so no
-    // figure is drawn — `indexProgressSurfaces` is where that is the subject
-    // rather than a fixture detail.
-    fastSearch: { status: null, loading: false },
     members: { rows: [] },
     // The state this bug lived in: the workspace list has landed, and the
     // binding for the selected context has not.
@@ -231,7 +226,7 @@ describe("the pill's label answers for both absences and neither is a claim", ()
  */
 describe("the context foot is held to the same rule", () => {
   const line = (storage: ConsoleStorage | null | undefined) =>
-    contextFootLine({ storage, fastSearch: null, listings: {} });
+    contextFootLine({ storage, listings: {} });
 
   test("a binding still in flight puts nothing about storage on the line", () => {
     expect(line(undefined)).toContain("Nothing read yet");

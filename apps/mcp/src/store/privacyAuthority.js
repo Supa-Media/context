@@ -23,7 +23,7 @@ import {
 } from "../privacy/engine.js";
 import { ROW_TOKEN_PATTERN } from "../privacy/rowAccess.js";
 import { StorageUnavailable } from "./factory.js";
-import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
+import { readOnlyAt, readOnlyRow, readOnlyWithin } from "./readOnlyRows.js";
 
 /**
  * @typedef {{prefix: string, visibility: string}} FolderRule
@@ -210,6 +210,8 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   });
   // A row held only to view (a guest chat's, `readOnlyRows.js`) is read and never changed, whichever tool asks.
   Object.defineProperty(wrapped, "readOnlyAt", { enumerable: false, value: (path) => readOnlyAt(held, path) });
+  // The same for a move, which the workspace object makes without asking this store (`tools/moves/objectMove.js`).
+  Object.defineProperty(wrapped, "readOnlyWithin", { enumerable: false, value: (path) => readOnlyWithin(held, path) });
   // What is private in a bot's own folder is its run's to read and save, never to remove, nor its history (`engine.js` `ownFolderName`).
   const keptAt = (path) => {
     if (typeof path !== "string" || !inOwnFolder(path, names)) return false;

@@ -1,7 +1,7 @@
 /**
  * A removed member's grants, where the workspace's notes live in its object (`functions/accessMirrorGrants.ts`):
- * the access mirror leaves them to the object's `ws.write.dropGrantee` and opens no row outbox entry, and every answer
- * but an `ok` that dropped some takes them out in Convex instead. Elsewhere the mirror takes them out itself, as before.
+ * the access mirror leaves them to the object's `ws.write.dropGrantee`, asked again until it answers `ok`. What the
+ * object drops is `apps/mcp/test/accessDrop.test.mjs`.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -31,16 +31,10 @@ async function world(home: "object" | "bucket") {
   await addMember(t, shared, member, "editor", owner);
   await t.run(async (ctx) => {
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: shared, home, since: 0, access: "object" });
-    const nodeId = await ctx.db.insert("nodes", { workspaceId: shared, path: "1-projects", name: "1-projects", kind: "folder", observedAt: 1 });
-    await ctx.db.insert("nodeAccess", { workspaceId: shared, nodeId, granteeKind: "user", granteeUserId: member, role: "edit", at: 1, source: "owner" });
   });
   return { t, owner, shared, member };
 }
 
-const grants = (t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"users">) =>
-  t.run(async (ctx) =>
-    await ctx.db.query("nodeAccess").withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("granteeUserId", userId)).collect(),
-  );
 const scheduled = (t: TestConvex) => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((job) => job.name));
 const remove = (shared: Id<"workspaces">, member: Id<"users">, by: Id<"users">) => ({
   workspaceId: shared,
@@ -75,16 +69,14 @@ describe("a removed member's grants where the notes live in the object", () => {
   test("the mirror leaves them to the object, and schedules the drop", async () => {
     const { t, owner, shared, member } = await world("object");
     expect(await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner))).toEqual({ applied: true });
-    expect(await grants(t, shared, member)).toHaveLength(1);
     expect((await scheduled(t)).some((name) => name.includes("accessMirrorGrants"))).toBe(true);
   });
 
-  test("the object's ok is the drop: Convex takes nothing out itself", async () => {
+  test("the object's ok is the drop", async () => {
     const { t, owner, shared, member } = await world("object");
     const { client, calls } = dropper({ ok: true, version: 5, dropped: 1 });
     expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, client)).toBe("object");
     expect(calls).toEqual([{ kind: "user", id: member, actor: { role: "owner", userId: owner } }]);
-    expect(await grants(t, shared, member)).toHaveLength(1);
   });
 
   test("an editor who removed them is named as the actor, never the person leaving", async () => {
@@ -94,26 +86,9 @@ describe("a removed member's grants where the notes live in the object", () => {
     expect(calls).toEqual([{ kind: "user", id: member, actor: { role: "editor", userId: owner } }]);
   });
 
-  for (const [why, answer] of [
-    ["NOT_READY", { ok: false, code: "NOT_READY" }],
-    ["a refusal", { ok: false, code: "FORBIDDEN" }],
-    ["an ok that dropped none", { ok: true, version: 5, dropped: 0 }],
-    ["an ok that does not say how many", { ok: true, version: 5 }],
-    ["an unreachable object", new Error("down")],
-  ] as const) {
-    test(`${why} takes them out in Convex`, async () => {
-      const { t, owner, shared, member } = await world("object");
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      const { client } = dropper(answer);
-      expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, client)).toBe("convex");
-      expect(await grants(t, shared, member)).toEqual([]);
-    });
-  }
-
-  test("no client for the object takes them out in Convex", async () => {
+  test("with no object here, there is nothing to take out", async () => {
     const { t, owner, shared, member } = await world("object");
-    expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, null)).toBe("convex");
-    expect(await grants(t, shared, member)).toEqual([]);
+    expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, null)).toBe("none");
   });
 });
 
@@ -144,10 +119,8 @@ describe("changes to one person's grants, sent in the order they were made", () 
     const send = async () => {
       const ops: string[] = [];
       const done = await flushMirror(o.store as never, async (_workspace: string, changes: { seq: number; op: string }[]) => {
-        const held = await grants(t, shared, member);
         const answer = await t.action(async (ctx) => (await gatewayRowsMirrorHandler(ctx, { workspaceId: shared, changes })).json());
         expect(answer).toEqual({ applied: [], skipped: changes.map(({ seq }) => ({ seq, reason: "stopped" })) });
-        expect(await grants(t, shared, member)).toEqual(held);
         ops.push(...changes.map((change) => change.op));
         return answer;
       }, () => {});
@@ -157,27 +130,23 @@ describe("changes to one person's grants, sent in the order they were made", () 
     return { t, owner, shared, member, answers, ask, leave, send };
   }
 
-  test("a drop with no answer is asked again, and Convex holds what the last one says", async () => {
+  test("a drop with no answer is asked again", async () => {
     const { t, shared, member, ask, send } = await leaving();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await ask({}, dropper(new Error("down")).client)).toBe("convex");
-    expect(await grants(t, shared, member)).toEqual([]);
+    expect(await ask({}, dropper(new Error("down")).client)).toBe("later");
     const [next] = await again(t);
     expect(next).toMatchObject({ userId: member, tries: 1 });
-    expect(await ask(next)).toBe("convex");
-    expect(await send()).toEqual(["dropGrantee"]);
-    expect(await grants(t, shared, member)).toEqual([]);
+    expect(await ask(next)).toBe("later");
+    expect(await send()).toEqual([]);
     // It is not ready to drop them itself yet, so it is asked once more.
     expect(await again(t)).toHaveLength(2);
   });
 
-  test("Convex holds what the last one says", async () => {
+  test("an object not ready to drop them is asked until it is", async () => {
     const { t, shared, member, answers, leave, send } = await leaving();
-    expect(await leave()).toBe("convex");
+    expect(await leave()).toBe("later");
     expect(answers).toEqual([{ ok: false, code: "NOT_READY" }]);
-    expect(await grants(t, shared, member)).toEqual([]);
-    expect(await send()).toEqual(["dropGrantee"]);
-    expect(await grants(t, shared, member)).toEqual([]);
+    expect(await send()).toEqual([]);
     // Convex sends it no access of its own, so it is asked until it can drop them itself.
     expect(await again(t)).toMatchObject([{ userId: member, tries: 1 }]);
   });
@@ -211,7 +180,7 @@ describe("a drop is asked again until the object has answered", () => {
     expect(await again(t)).toEqual([]);
   });
 
-  test("it gives up after the last wait, says so, and books the error with the grants out", async () => {
+  test("it gives up after the last wait, says so, and books the error", async () => {
     const { t, shared, member, args } = await leaver();
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     await dropInObject(runner(t), { ...args, tries: MAX_TRIES - 1 }, dropper(new Error("down")).client);
@@ -219,7 +188,6 @@ describe("a drop is asked again until the object has answered", () => {
     expect(await booked(t, "fallback")).toHaveLength(1);
     await dropInObject(runner(t), { ...args, tries: MAX_TRIES }, dropper(new Error("down")).client);
     expect(said.mock.calls.flat().join()).toContain("drop_grantee_gave_up");
-    expect(await grants(t, shared, member)).toEqual([]);
     const last = (await again(t)).slice(1);
     expect(last).toEqual([{ ...args, tries: MAX_TRIES + 1 }]);
     expect(await booked(t, "fallback")).toHaveLength(1);
@@ -239,7 +207,6 @@ describe("a drop is asked again until the object has answered", () => {
   test("somebody who is a member again keeps their grants", async () => {
     const { t, shared, member, args } = await leaver();
     expect(await t.action(internal.functions.accessMirrorGrants.drop, { ...args, tries: 1 })).toBe("member");
-    expect(await grants(t, shared, member)).toHaveLength(1);
   });
 
   test("whoever took them off is named with the role that let them, though no longer a member", async () => {
@@ -263,16 +230,14 @@ describe("a drop is asked again until the object has answered", () => {
   });
 
   for (const [how, kind] of [["waiting", "pending"], ["running", "inProgress"]] as const) {
-    test(`a removal decided in the object, its first try still ${how}: Convex's own are out at the look back, beside one try`, async () => {
+    test(`a removal decided in the object, its first try still ${how}: the look back books no second try`, async () => {
       const { t, owner, shared, member } = await leaver();
       await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner));
       const [drop] = await booked(t, "drop");
       const [look] = await booked(t, "fallback");
       if (kind === "inProgress") await t.run(async (ctx) => await ctx.db.patch(drop._id as never, { state: { kind } } as never));
       expect((await booked(t, "drop"))[0].state.kind).toBe(kind);
-      expect(await grants(t, shared, member)).toHaveLength(1);
       await t.mutation(internal.functions.accessMirrorGrants.fallback, look.args[0] as never);
-      expect(await grants(t, shared, member)).toEqual([]);
       expect(await booked(t, "drop")).toHaveLength(1);
       const looks = await booked(t, "fallback");
       expect(looks).toHaveLength(2);
@@ -295,13 +260,12 @@ describe("each try is booked with a look back at it", () => {
     return { t, owner, shared, member, look, back };
   };
 
-  test("one try and one look back, and Convex's own grants are out at once", async () => {
+  test("one try and one look back", async () => {
     const { t, shared, member, look } = await booking();
     const drops = await booked(t, "drop");
     expect(drops).toHaveLength(1);
     expect(look.args[0]).toMatchObject({ userId: member, job: drops[0]._id, again: { actorRole: "owner", tries: 1 } });
     expect(look.scheduledTime).toBeGreaterThan(drops[0].scheduledTime);
-    expect(await grants(t, shared, member)).toEqual([]);
   });
 
   test("a try that never finished is made again, with its own look back", async () => {
@@ -326,7 +290,7 @@ describe("each try is booked with a look back at it", () => {
 
   test("a try that finished is left alone", async () => {
     const { t, back } = await booking();
-    // No gateway is set up here, so the try ends in Convex's own cleanup and asks for nothing more.
+    // No gateway is set up here, so the try ends there and asks for nothing more.
     vi.advanceTimersByTime(1);
     await t.finishInProgressScheduledFunctions();
     expect((await booked(t, "drop"))[0].state.kind).toBe("success");
@@ -337,12 +301,7 @@ describe("each try is booked with a look back at it", () => {
   test("somebody who is a member again keeps their grants, and nothing more is booked", async () => {
     const { t, owner, shared, member, back } = await booking();
     await addMember(t, shared, member, "member", owner);
-    await t.run(async (ctx) => {
-      const node = await ctx.db.query("nodes").first();
-      await ctx.db.insert("nodeAccess", { workspaceId: shared, nodeId: node!._id, granteeKind: "user", granteeUserId: member, role: "view", at: 2, source: "owner" });
-    });
     await back();
-    expect(await grants(t, shared, member)).toHaveLength(1);
     expect(await booked(t, "drop")).toHaveLength(1);
   });
 
@@ -365,7 +324,6 @@ describe("a person's grants, taken out in one place", () => {
       return w;
     };
     const out = async (t: TestConvex, shared: Id<"workspaces">, member: Id<"users">, by: object) => {
-      expect(await grants(t, shared, member)).toEqual([]);
       const drops = await booked(t, "drop");
       expect(drops).toHaveLength(asked);
       expect(await booked(t, "fallback")).toHaveLength(asked);
@@ -396,11 +354,10 @@ describe("a person's grants, taken out in one place", () => {
   }
 });
 
-describe("a removed member's grants where the notes are in the bucket", () => {
-  test("the mirror takes them out itself, with nothing scheduled for the object", async () => {
+describe("a removed member's grants where there are no notes yet", () => {
+  test("nothing is scheduled: no row there names them", async () => {
     const { t, owner, shared, member } = await world("bucket");
     expect(await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner))).toEqual({ applied: true });
-    expect(await grants(t, shared, member)).toEqual([]);
     expect((await scheduled(t)).some((name) => name.includes("accessMirrorGrants"))).toBe(false);
   });
 });

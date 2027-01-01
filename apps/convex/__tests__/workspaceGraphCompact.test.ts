@@ -1,7 +1,6 @@
 /**
  * `workspaceGraph` with `compact: true` — every note the caller may see, for
- * a map that draws all of them (decided by the owner, 2026-10-08), read with
- * several shard fetches in flight rather than one at a time.
+ * a map that draws all of them (decided by the owner, 2026-10-08).
  *
  * What is asserted, and why:
  *
@@ -10,18 +9,15 @@
  *  - **A hidden note still moves nothing**, through the compact answer too.
  *  - **There is no 5,000 floor**, and a workspace bigger than one Convex
  *    array (8,192 items) travels in chunks under it.
- *  - **Shards are fetched in waves**, never more than the search walk's own
- *    concurrency at once, and a shard holding nothing the caller may see is
- *    still never fetched.
  */
 
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
-import { type FileStore, maintainSearchIndex } from "../functions/lib/fileOps";
+import type { FileStore } from "../functions/lib/fileOps";
 import { GRAPH_CHUNK, workspaceGraph } from "../functions/lib/fileOps/graph";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { SHARD_READ_CONCURRENCY } from "../../mcp/src/search/shards.js";
+import { withLinkTable } from "./linkTable.helpers";
 import { renderPrivacyManifest, setFolderVisibility, setVisibility } from "./seededRules.helpers";
 
 type Bucket = MemoryStore & FileStore;
@@ -43,12 +39,7 @@ async function shareProjects(store: FileStore, withHidden: boolean): Promise<voi
   if (withHidden) await setVisibility(store, { path: "1-projects/pay.md", visibility: "private", clearance: owner });
 }
 
-async function indexed(store: FileStore): Promise<void> {
-  for (let pass = 0; pass < 400; pass += 1) {
-    if ((await maintainSearchIndex(store)).complete) return;
-  }
-  throw new Error("the index never converged");
-}
+const indexed = withLinkTable<Bucket>;
 
 function many(count: number): Bucket {
   const store = memoryStore() as Bucket;
@@ -109,38 +100,5 @@ describe("workspaceGraph, compact", () => {
     for (const chunk of [...graph.pathChunks!, ...graph.linkChunks!]) expect(chunk.length).toBeLessThanOrEqual(8_192);
     // Every link resolved, as pairs into the full list.
     expect(decoded(graph).links).toHaveLength(count * 2);
-  }, 120_000);
-
-  test("shards are fetched in waves, and a shard with nothing visible is never fetched", async () => {
-    const store = many(2_400);
-    await indexed(store);
-    const realGet = store.get.bind(store);
-    let inFlight = 0;
-    let most = 0;
-    const shardGets: string[] = [];
-    store.get = (async (key: string) => {
-      if (!key.includes("/shard-")) return await realGet(key);
-      shardGets.push(key);
-      inFlight += 1;
-      most = Math.max(most, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      try {
-        return await realGet(key);
-      } finally {
-        inFlight -= 1;
-      }
-    }) as typeof store.get;
-
-    const owner = await workspaceGraph(store, clearanceOf("private"), { compact: true });
-    expect(owner.noteCount).toBe(2_400);
-    expect(shardGets.length).toBeGreaterThan(SHARD_READ_CONCURRENCY);
-    expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThanOrEqual(SHARD_READ_CONCURRENCY);
-
-    // Nothing is shared: a team caller sees no note, so reads no shard.
-    shardGets.length = 0;
-    const team = await workspaceGraph(store, clearanceOf("team"), { compact: true });
-    expect(team.noteCount).toBe(0);
-    expect(shardGets).toEqual([]);
   }, 120_000);
 });

@@ -21,19 +21,18 @@ const mockWrite = jest.fn<(args: { path: string; text: string; expectedEtag?: st
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 // Stable functions, as Convex's own hooks return: a new one per render would re-run every effect.
 const mockCloudflare = async () => ({ configured: false, workersAi: [], gateway: [], billedUsd: 0 });
-// `useWriteNote` mints a console grant and reads the save flag; without the flag (an empty answer) it saves through
-// `files.writeNote`, the action this file stands in.
 jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => {
     throw new Error("No fixture gateway session");
   },
 }));
+// The app's one save (`useWriteNote`), through the gateway.
+jest.mock("../features/console/files/useWriteNote", () => ({ useWriteNote: () => mockWrite }));
 jest.mock("convex/react", () => ({
   useQuery: () => undefined,
   useConvex: () => ({ query: async () => [] }),
   useAction: (ref: unknown) => {
     const name = String((ref as { _name?: string })?._name ?? ref);
-    if (name.includes("writeNote")) return mockWrite;
     if (name.includes("readNote")) return mockRead;
     return mockCloudflare;
   },
@@ -51,7 +50,7 @@ jest.mock("@context/convex/_generated/api", () => {
   return {
     api: {
       functions: {
-        files: { readNote: named("files.readNote"), writeNote: named("files.writeNote") },
+        files: { readNote: named("files.readNote") },
         admin: { aiCostsReport: named("admin.aiCostsReport"), aiCostsCloudflare: named("admin.aiCostsCloudflare"), aiCostsAccount: named("admin.aiCostsAccount") },
       },
     },

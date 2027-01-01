@@ -369,10 +369,10 @@ member cannot tell an ungranted note from one that does not exist.
 
 What a "simplification" would cost: reading the grant from the rendered rules
 loses a team-base row's list, and a write that trusts the path text lets a
-`..` walk into another folder's notes. `__tests__/files/memberEditWrite.test.ts`
-fails if the grant is ignored, a form block is allowed, or a non-canonical path
-is not refused; `__tests__/files/memberWriteCoverage.test.ts` fails if any other
-console write takes the member path.
+`..` walk into another folder's notes. Since 2027-01-01 the save is the gateway's
+(`apps/mcp/src/privacy/noteEdit.js`), which holds the same rule;
+`apps/mcp/test/namedNoteEdits.test.mjs` fails if the grant is ignored or a form is
+allowed.
 
 ## Email grants match a member's confirmed addresses
 
@@ -412,7 +412,8 @@ address that account holds (`granteeKind: "email"`, counted only when
 `ownedConfirmedEmailsOf` gives it to that account alone). Such a person reads
 what was granted to them, read-only, and nothing else.
 
-- **Found, then re-derived.** `nodeAccess` is found through two global indexes
+- **Found, then re-derived** (until the person's object took this over; the indexes went 2027-01-01).
+  `nodeAccess` was found through two global indexes
   (`by_grantee_user`, `by_grantee_email`), bounded at 200. Each candidate is
   judged again from its workspace's live rows: the names come from
   `accessNamesFor` over `accessRowsOf`, the node must be live, and `canSee` at
@@ -447,8 +448,8 @@ departed member's account grants in place turns "removed" into a read the owner
 did not keep. `outsiderRead.test.ts` ("the candidate row is never trusted on its
 own", and "a note the members can see is not opened to an outsider by a folder
 grant") fails on the first two. "every refusal is the one answer" pins the
-byte-identical refusal, and `outsiderRemoval.test.ts` ("removeMember deletes the
-user's grants in that workspace and audits the change") fails on the third.
+byte-identical refusal, and `accessMirrorGrants.test.ts` with the gateway's
+`accessDrop.test.mjs` fail on the third.
 
 Open, and not decided here: an email grant on a removed member's address still
 reaches them as an outsider. Removing it too would be a second decision with its
@@ -460,11 +461,11 @@ asked), so this slice leaves it and says so.
 
 *Built on 2026-10-17.* An outsider whose grant on the row that governs a note is
 `edit` saves that note's body through `shares.writeGrantedNote`, and does
-nothing else with it. It is the member rule (`memberWrite.ts`, above) on the
+nothing else with it. It is the member rule (above) on the
 outsider's own view of the rows.
 
-- **Decided by the governing row, under the guest rendering.** `guestCanEdit`
-  (`lib/grants/outsider.ts`) asks that the path open to the outsider
+- **Decided by the governing row, under the guest rendering.** The workspace's
+  object (`workspaceStore/grantView.js`, `mayEdit`) asks that the path open to the outsider
   (`guestCanSee`), that it be canonical, and that the row `governingRowOf`
   finds for it names them with `edit`. A note's own list replaces its folder's,
   so a folder edit grant does not reach a note whose list gives them view. A
@@ -472,7 +473,7 @@ outsider's own view of the rows.
 - **A body write over a version they read.** `expectedEtag` is required (a
   write with none would create a note), a form block is refused with
   `GRANT_FORM_REFUSED` (its responses are a creation), and the path written is
-  the one `authorizeGrant` resolved, never the one typed. It goes through
+  the one the object resolved, never the one typed. It goes through
   `runFileOperation` at `team` scope with the outsider's names, the barrier a
   member's edit grant writes through. A conflict passes through as the editor's
   `CONFLICT`; every other refusal is `SHARE_UNAVAILABLE`. The save is audited in

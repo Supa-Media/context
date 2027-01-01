@@ -35,6 +35,27 @@ searched the context you are standing in; the page defaults to every context you
 can reach, because that is the question the page is for. Narrowing back to one
 is a chip away and lands in the URL when you do it.
 
+### A letter typed in ⌘K is drawn before anything is ranked for it
+
+⌘K ranks the names the console has loaded, and since the whole tree is read at
+once that is every note in the workspace. At 42,000 names, scoring each one in
+full held the browser for 0.4 to 1.4 seconds a letter, so the field itself stopped
+showing what was typed (Dev, 2027-01-01). Two rules keep that from returning:
+
+- **The field never waits for the list.** `Palette` ranks for a deferred copy of
+  the words, so the letter is on screen first whatever the workspace's size.
+  Enter pressed in between waits for the rows and opens the match for the words
+  typed, never the row still drawn (`paletteRender/enterWaits.test.ts`).
+- **Only the rows that can be drawn are scored in full.** `paletteRank.ts` passes
+  over a name when its band and the most its letters could score are below a full
+  list already found. The order is the one scoring every name gives, and
+  `paletteRankSpeed.test.ts` holds both the order and the cost.
+
+An open palette keeps its folded names and each folder's rows in weak maps of its
+own, dropped when it closes, so a folder a bot writes to remakes its own rows and
+not the workspace's. Neither map can answer with a note that has gone, which is
+what the rule against a kept index in `palette.ts` protects.
+
 ### The search page's state is its URL, and that is a trade taken on purpose
 
 `/console/search?q=review%20cycle&in=seyi,lk`. The route holds no state of its

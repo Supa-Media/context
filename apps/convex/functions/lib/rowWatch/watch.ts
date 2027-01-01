@@ -43,8 +43,14 @@ export type RowWatch = {
   accessWrites: AccessWrite[];
 };
 
+/**
+ * The access tables a write is noticed in. Not `nodeAccess`: a list changes in the workspace's object, which says so
+ * (`../../objectAccessMirror.ts`), and the old rows here are only ever deleted.
+ */
+const WATCHED = ACCESS_TABLES.filter((table) => table !== "nodeAccess");
+
 function accessTableOf(db: MutationCtx["db"], id: string): AccessSource | null {
-  for (const table of ACCESS_TABLES) {
+  for (const table of WATCHED) {
     if (db.normalizeId(table, id) !== null) return table;
   }
   return null;
@@ -117,7 +123,7 @@ export function watchDb(db: MutationCtx["db"]): RowWatch {
       const id = await (db.insert as (table: string, value: unknown) => Promise<GenericId<string>>)(table, value);
       if ((BINDING_TABLES as readonly string[]).includes(table)) recordBinding(bindings, value, null);
       if (table === OWNER_ZONE_TABLE) await recordOwnerZone(db, bindings, value);
-      if ((ACCESS_TABLES as readonly string[]).includes(table)) noteAccess(table as AccessSource, String(id), value, "insert");
+      if ((WATCHED as readonly string[]).includes(table)) noteAccess(table as AccessSource, String(id), value, "insert");
       return id;
     },
     async patch(...args: unknown[]) {

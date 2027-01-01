@@ -406,6 +406,26 @@ test("tombstone retains history, restore keeps identity, and a recreated path ge
   await assert.rejects(() => commitUpdate(store, "gone.md", { documentId: before.documentId, update: before.update }), /generation|document/i);
 });
 
+test("a saved version that changes copies, or comes back, while its document is purged is gone all the same", async () => {
+  const store = new MemoryStore();
+  store.seed("sealed.md", "secret\n");
+  const base = await readDocument(store, "sealed.md");
+  const prefix = `.context/collaboration/v1/revisions/${base.documentId}/`;
+  const state = `.context/collaboration/v1/documents/${base.documentId}.json`;
+  const remove = store.delete.bind(store);
+  let met = false;
+  store.delete = async (key, options) => {
+    // The listed copy is gone and another, with a version of its own, answers in its place.
+    if (key.startsWith(prefix) && !met) { met = true; store.change(key, "secret, kept elsewhere\n"); }
+    // A backup of an old version lands just before the state goes.
+    if (key === state) store.seed(`${prefix}r-late.json`, "secret, late\n");
+    return await remove(key, options);
+  };
+  await sealDocument(store, "sealed.md", { expectedEtag: base.etag, text: encryptedEnvelope() });
+  assert.equal(met, true);
+  assert.deepEqual((await store.list({ prefix: ".context/collaboration/v1/" })).objects.map(({ key }) => key).filter((key) => key.startsWith(prefix) || key === state), []);
+});
+
 test("permanent tombstone purges retained collaboration content but leaves a content-free fence", async () => {
   const store = new MemoryStore();
   store.seed("purge.md", "purge me\n");

@@ -43,9 +43,9 @@ Reading one, with no call of its own anywhere:
 - **Gateway, and Tex through its door**: `flagOn(session, id)` (`apps/mcp/src/flags.js`). Every
   session carries its acting person's set as `session.flags`. Their person
   object, which already answers every request's session, keeps the set
-  (`workspaceStore/personFlags.js`) and `sessionFor` adds it; a person their
-  object does not answer for yet gets it from `/gateway/session`, in the same
-  read (`controlPlane.resolveGatewaySession`). Durable Objects never read
+  (`workspaceStore/personFlags.js`) and `sessionFor` adds it. A
+  person is on their object from the moment their workspace is made, and their
+  set is pushed right after. Durable Objects never read
   flags themselves: the gateway passes the answer with the call that needs it.
 - **The set reaches the object** (`apps/convex/functions/flagObjects.ts`): each
   change staff make is pushed at once to the people it touches (one person, a

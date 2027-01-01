@@ -15,7 +15,6 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
@@ -58,7 +57,7 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
-        const store = { sql, objects: texObjects(sql), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql) };
+        const store = { sql, objects: texObjects(sql), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql) };
         objects.set(id.name, {
           store,
           fetch: (request) => {
@@ -80,8 +79,6 @@ const USER = "uAlice";
 function answerFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
-    searchIndex: null,
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,

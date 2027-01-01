@@ -33,9 +33,9 @@ import {
 } from "../../../../packages/shared/src/storageLayout.cjs";
 import { SESSION_WINDOW_MS, entryFor } from "../../../../packages/shared/src/activity.cjs";
 import { readDayRecords } from "../live/readLog.js";
-import { timestampSlug } from "../notes/paths.js";
 import {
   HISTORY_STATE,
+  auditBoundary,
   ensureStatements,
   insertStatements,
   lineRow,
@@ -73,11 +73,6 @@ export function auditKeyTime(key, prefix = AUDIT_PREFIX) {
   const slug = String(key).slice(prefix.length, prefix.length + 24);
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(slug);
   return match ? Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4]}.${match[5]}Z`) : NaN;
-}
-
-/** A boundary that sorts before every audit key at or after `ms`, and after every one before it. */
-export function auditBoundary(ms) {
-  return `${AUDIT_PREFIX}${timestampSlug(new Date(ms))}`;
 }
 
 /**

@@ -17,9 +17,12 @@
  * each of `reachPeople` per request, so a wider snapshot would still be cut back there.
  */
 
+import { sessionSaid } from "./tokenSession.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
-import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace } from "./fixtures.helpers";
+import { chatRow } from "../functions/lib/accessHandOff/chatRows";
+import { hashToken } from "../functions/lib/crypto";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
 import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 
@@ -57,7 +60,7 @@ async function texter(t: T, name: string, phone: string) {
 
 type Session = { defaultWorkspaceId: string; workspaces: Array<{ workspaceId: string; slug?: string }> };
 async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Session | null }).session;
 }
 
@@ -91,7 +94,7 @@ describe("a Lab test chat in a developer's own group chat", () => {
     const w = await world();
     const before = w.chat;
     const { body } = await lab(w.t, NORA_AI, w.chat.groupKey);
-    expect(body).toMatchObject({ status: "ok", slug: "context-lc", handle: "nora", accessToken: expect.stringMatching(/^cat_/) });
+    expect(body).toMatchObject({ status: "ok", slug: "context-lc", handle: "nora", accessToken: expect.stringMatching(/^cat1\./) });
     expect((body!.people as Array<{ handle: string }>).map((p) => p.handle).sort()).toEqual(["nora", "wren"]);
     expect(JSON.stringify(body)).not.toContain(WREN);
     const session = await resolves(w.t, body!.accessToken as string);
@@ -155,13 +158,16 @@ describe("a Lab test chat in a developer's own group chat", () => {
   });
 });
 
-// The Lab word on `/gateway/session` (`lib/stagingChat.ts` `labChatHomeFor`, Dev 2026-12-14): staging's Tex door admits a
+// The Lab word on a chat's connection (`accessHandOff/chatRows.ts`, `lib/stagingChat.ts` `labChatHomeFor`, Dev 2026-12-14): staging's Tex door admits a
 // Lab group grant only with it. Sabotage (2026-12-14): `labChatHomeFor` not checking `texGroup.lab` fails "a real turn's
 // grant carries no Lab word"; not checking the developer list fails "…nor does anyone's while no developer is named".
 describe("the Lab word on a resolved session", () => {
-  type Word = { texLabChat?: { workspaceId: string; chatHome: string } };
-  const wordOf = async (t: T, accessToken: string) =>
-    ((await (await gatewayPost(t, "/gateway/session", { accessToken })).json()) as { session: Word | null }).session?.texLabChat;
+  const wordOf = async (t: T, accessToken: string) => {
+    const tokenHash = await hashToken(accessToken);
+    const row = (await t.run(async (ctx) => await chatRow(ctx, tokenHash, Date.now() + 60_000))) as { chat: { labChat?: unknown } } | null;
+    expect(row).not.toBeNull();
+    return row!.chat.labChat;
+  };
 
   test("a named developer's Lab grant carries the chat's home", async () => {
     const w = await world();

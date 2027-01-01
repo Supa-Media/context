@@ -72,8 +72,8 @@ export class FinalizeRecoveryMixin {
    * gives a stuck finalize, composing rather than duplicating it.
    *
    * **Unless nothing was captured at all, in which case `fail` is the wrong
-   * move and this method used to make it anyway.** `INTERRUPTED_RECORDING_REASON`
-   * says "the rest of this meeting was not captured — what was recorded is kept
+   * move and this method used to make it anyway.** The reason it gave
+   * said "the rest of this meeting was not captured — what was recorded is kept
    * below", which is false about a session with no transcript and no typed
    * notes: there is no "rest", and nothing is kept below. Worse, `failed` here
    * reads as a *transient* outcome — Retry is right there — when a genuinely

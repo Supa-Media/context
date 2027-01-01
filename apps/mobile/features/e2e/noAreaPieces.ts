@@ -6,6 +6,7 @@ import type { Headline } from "../console/files/data/headline";
 const nothing = (_props: any) => null;
 export const AreaMailFixture = nothing;
 export const AreaRoutinesFixture = nothing;
+export const AreasAppFixture = nothing;
 export const drawRebuiltAreas = (_on: boolean) => {};
 export const AddArea = nothing;
 export const MetricPicker = nothing;

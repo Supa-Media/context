@@ -23,7 +23,6 @@ import type { WebsiteEnableResult, WebsiteStateView } from "@context/shared";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
 import { applyStructureHandler } from "./lib/workspaces/structure";
 import { listMyWorkspacesHandler } from "./lib/workspaces/list";
-import { getWorkspaceHandler } from "./lib/workspaces/read";
 import {
   leaveWorkspaceHandler,
   listMembersHandler,
@@ -39,10 +38,7 @@ import {
   setWorkspaceIconHandler,
   workspaceIconLeafHandler,
 } from "./lib/workspaces/icon";
-import {
-  workspaceIconValidator,
-  workspaceSummary,
-} from "./lib/workspaces/validators";
+import { workspaceSummary } from "./lib/workspaces/validators";
 import {
   disableWebsiteHandler,
   enableWebsiteHandler,
@@ -232,33 +228,9 @@ export const applyStructure = mutation({
  * `ownedContexts` never counted it anyway (it is `shared`/`member`).
  */
 export const listMyWorkspaces = query({
-  args: { connectionChecks: v.optional(v.literal(true)) },
+  args: { connectionChecks: v.optional(v.literal(true)), workspaceId: v.optional(v.id("workspaces")) },
   returns: v.array(workspaceSummary),
-  handler: (ctx, args) => listMyWorkspacesHandler(ctx, args.connectionChecks),
-});
-
-/**
- * One workspace, if the caller is a member of it.
- *
- * A non-member gets `WORKSPACE_NOT_FOUND` — byte-identical to the error for an
- * id that never existed. See `lib/workspaceAuth.ts` for why that matters.
- */
-export const getWorkspace = query({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.object({
-    workspaceId: v.id("workspaces"),
-    slug: v.string(),
-    displayName: v.string(),
-    kind: v.string(),
-    hosting: v.optional(v.literal("local")),
-    structureTemplate: v.string(),
-    role: v.string(),
-    icon: v.optional(workspaceIconValidator),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-    memberCount: v.number(),
-  }),
-  handler: (ctx, args) => getWorkspaceHandler(ctx, args),
+  handler: (ctx, args) => listMyWorkspacesHandler(ctx, args.connectionChecks, args.workspaceId),
 });
 
 /**
@@ -310,8 +282,7 @@ export const listMembers = query({
  *
  * Nothing here touches `oauthGrants`, and that is the design rather than an
  * omission. Every path that turns a token into authority — the access-token
- * resolution in `functions/controlPlane.ts`, the refresh rotation beside it,
- * and `resolveGrantByRefreshToken` in `functions/grants.ts` — re-reads
+ * resolution in `functions/controlPlane.ts`, and their object's own — re-reads
  * membership on every single call, so deleting this one row cuts off every
  * client the person had connected, in the same instant, without a sweep or a
  * revocation list to get wrong. Marking the grants revoked here as well would

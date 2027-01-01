@@ -22,7 +22,7 @@ import { RowExtrasProvider, rowExtras } from "../../../features/console/files/fo
 import { folderItems, type FolderItem } from "../../../features/console/files/folderPage/model";
 import { deriveProjectStatus, parseLifecycle } from "@context/projects/screens/logic/lifecycle";
 import { formatStatusLabel, inQuick, quickCounts, QUICKS, type ProjectRow } from "@context/projects/screens/logic/projectFilters";
-import { RankedList } from "@context/projects/screens/old/RankedList";
+import { ProjectList } from "@context/projects/screens/ProjectList";
 import { projectsLook, setProjectsRedesign } from "../../../features/console/files/folderPage/projectsLook";
 import type { FolderListSource, ListNote } from "../../../features/console/files/listBlock/model";
 import type { FileEntry } from "../../../features/console/files/types";
@@ -169,7 +169,7 @@ describe("Verifying chip and formatStatusLabel", () => {
   });
 });
 
-describe("RankedList with lifecycle.csv derivation", () => {
+describe("ProjectList with lifecycle.csv derivation", () => {
   const NOW = new Date(2026, 11, 18, 12).getTime();
   const FOLDER = "projects";
 
@@ -221,7 +221,7 @@ describe("RankedList with lifecycle.csv derivation", () => {
           initialMetrics: { frame: { x: 0, y: 0, width: pageWidth, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } },
           children: createElement(RowExtrasProvider, {
             extras,
-            children: createElement(RankedList, {
+            children: createElement(ProjectList, {
               items,
               by: "priority",
               filter: { owner: [], status: [], area: [] },
@@ -229,7 +229,6 @@ describe("RankedList with lifecycle.csv derivation", () => {
               now: NOW,
               rows: entries,
               owners: undefined,
-              canWrite: false,
               write: null,
               onOpen: () => undefined,
               pageWidth,

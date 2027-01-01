@@ -14,6 +14,12 @@
 const MAX_NOTE_FILE_BYTES = 10 * 1024 * 1024;
 
 /**
+ * The most a PDF a write puts in a note may be (11 MB): linked and opened, not read for its words. Under 12 because one
+ * answer in the control plane holds 16 MB and its bytes may be counted there as base64, a third more.
+ */
+const MAX_NOTE_PDF_BYTES = 11 * 1024 * 1024;
+
+/**
  * The kinds kept: the type the app sends the bytes as, the ending they are stored under, and the endings a person's
  * file may have. Every one of them is a kind whose words a bot can read. Markdown and JSON are kept as plain text, so
  * an attached `notes.md` is never taken for a note.
@@ -91,4 +97,4 @@ function splitAttached(text) {
   return { text: files.length === 0 ? String(text ?? "") : kept.join("\n").replace(/\n{3,}/g, "\n\n").trim(), files };
 }
 
-module.exports = { MAX_NOTE_FILE_BYTES, NOTE_FILE_KINDS, noteFileKind, kindOfFileName, embedName, noteFileEmbed, attachedOn, splitAttached };
+module.exports = { MAX_NOTE_FILE_BYTES, MAX_NOTE_PDF_BYTES, NOTE_FILE_KINDS, noteFileKind, kindOfFileName, embedName, noteFileEmbed, attachedOn, splitAttached };

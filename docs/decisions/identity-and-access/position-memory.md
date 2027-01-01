@@ -35,7 +35,7 @@ organization/positions/<slug>/
   here"). The position is the folder: its `about.md` is the position note and
   its records sit beside it. A save under its `pos-N` is pointed to the slug
   folder. Records are signed with the permanent `pos-N`, so a rename moves the
-  folder and changes no record. Paths in `organization/positionPaths.js`.
+  folder and changes no record. Paths in `seats/positionPaths.js`.
 - **A position's record never goes in a bot's folder:** a save in `bots/` whose
   front matter names a `position:` is refused with where it belongs.
 - **Search:** a search aimed at a position's folder runs only for whoever acts

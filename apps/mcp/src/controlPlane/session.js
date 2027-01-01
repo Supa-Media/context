@@ -7,7 +7,7 @@ import { CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
 import { TREE_RESPONSE_BYTE_CAP } from "./tree.js";
 import { zoneOrNull } from "./timeZone.js";
 import { sha256Hex } from "./client.js";
-import { parseToken } from "../workspaceStore/access.js";
+import { sessionOfToken } from "./tokenSession.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { timedAccessStep } from "../workspaceStore/personClient.js";
 import { holdOpened } from "../store/openedHere.js";
@@ -15,7 +15,7 @@ import { stagingPersonaOf } from "../http/stagingPersona.js";
 
 /**
  * A token that names its person object (`workspaceStore/access.js`) is answered there, with its hash and nothing else,
- * and never by the control plane: the object is the one copy of that connection. No answer (no object binding, a
+ * and never by the control plane (`tokenSession.js`). No answer (no object binding, a
  * hash the object does not hold) is the same `null` every other miss is. An object that cannot be reached is a
  * `ControlPlaneError`, which `session.js` turns into the same refusal.
  */
@@ -38,8 +38,8 @@ async function sessionFromObject(env, sessionObjects, parsed, accessToken) {
 
 /**
  * The control plane's word that a person object's session is Tex's staging test account (`/gateway/staging-persona`).
- * `/gateway/session` adds it to the sessions the control plane answers; a token its person object answers never passed
- * there, so without this the staging doors refused the test account as `not_test_account` (2026-12-06). Asked only
+ * The object doesn't know it, and without it the staging doors refuse the test account as `not_test_account`
+ * (2026-12-06). Asked only
  * when `TEX_STAGING_PERSONA` names the session's person, so nobody else's request makes the call; any failure leaves the
  * word off, which closes staging and nothing else.
  */
@@ -55,37 +55,20 @@ async function withStagingPersonaWord(session, env, post) {
   }
 }
 
-/**
- * Who still signs in through the control plane, for the log: one of Context's own clients by name, `seat_run` or
- * `helper` for a token bounded to one, `bot_runner`, `app` for anybody's AI client, `none` for a token it refused. Never a person or a token.
- * It goes with `/gateway/session`, once nobody is left (SUPA-93).
- */
-export function kindOfClient(session) {
-  if (session === null || typeof session !== "object") return "none";
-  if (session.seatRun) return "seat_run";
-  if (session.helper) return "helper";
-  const client = typeof session.clientId === "string" ? session.clientId : "";
-  if (client.startsWith("context_bot_runner")) return "bot_runner"; // its id names one runner
-  return /^context_[a-z_]{1,40}$/.test(client) ? client : "app";
-}
-
 export function createSessionMethods({ post, required, env = null, sessionObjects = null }) {
   return {
     /**
      * @param {string} accessToken the bearer token exactly as presented
      * @param {{kind: "path", route: string} | {kind: "header"} | null} [transport]
-     *   how it came; only the path form is sent, with its route's coarse name.
+     *   how it came.
      * @returns {Promise<object|null>} the session, or null for no live grant.
      */
     async resolveSession(accessToken, transport = null) {
-      const parsed = parseToken(accessToken);
-      // A refresh token is never an access token, whichever door it came through.
-      if (parsed?.kind === "refresh") return null;
-      if (parsed?.format === "object") return await withStagingPersonaWord(await sessionFromObject(env, sessionObjects, parsed, accessToken), env, post);
-      const pathRoute = transport?.kind === "path" ? { transport: "path", route: transport.route } : {};
-      const session = required(await post("/gateway/session", { accessToken, ...pathRoute }), "session");
-      console.log(JSON.stringify({ event: "session_from_convex", client: kindOfClient(session) }));
-      return session;
+      return await sessionOfToken(
+        accessToken,
+        async (parsed) => await withStagingPersonaWord(await sessionFromObject(env, sessionObjects, parsed, accessToken), env, post),
+        { post, required, transport }
+      );
     },
 
     /** Re-authorize the bounded set of grants currently seated in one room. */
@@ -107,44 +90,28 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      * so the control plane can refuse a mismatch. It is not a lookup key and
      * the control plane must not treat it as one — see the contract above.
      *
-     * ## The response is TWO things, and reading one of them was the whole bug
+     * ## The extras are siblings of the binding, never inside it
      *
-     * `/gateway/binding` answers `{binding, searchIndex}` — **siblings**, and
-     * `http.ts` says so: "the storage binding, and — only where an owner asked
-     * for one and it exists — the index credential BESIDE it". That shape is
-     * deliberate: a D1 write credential is not a property of a bucket, and
-     * nesting it inside the binding would mean adding it to both provider
-     * validators and handing it to `storeForBinding`, which has no business
-     * with it.
-     *
-     * This returned `parsed.binding` alone, and `session.js` then looked for
-     * the descriptor at `binding.searchIndex` — a key the control plane has
-     * never sent. So `store.searchIndex` was `null` on every request in
-     * production, `fastSearchAnswer` returned on its first line, and fast
-     * search served **not one search** between the reader shipping and this
-     * being found. Both sides' contract comments described their own shape
-     * correctly and neither described the other's, which is exactly why no
-     * test caught it: the gateway's fixtures were written from the gateway's
-     * assumption.
+     * `/gateway/binding` answers `{binding, encryptionKey, rotation, ...}`: a note key is not a property of a
+     * bucket. Looking for one inside `binding` finds `undefined` on every request.
      *
      * So the envelope is returned whole. `binding` keeps `required`'s
      * null-vs-missing discipline — a missing key is a version skew and throws.
-     * `searchIndex` is read with `??`, because ABSENT IS THE NORMAL CASE: it is
-     * `undefined` for every context that never opted in, `JSON.stringify` drops
-     * it, and demanding it would refuse every binding in the product.
+     * The others are read with `??`, because ABSENT IS THE NORMAL CASE:
+     * demanding one would refuse every binding in the product.
      *
-     * `rotation` is a fourth sibling on the same request. `rotate_encryption_keys`
+     * `rotation` is a sibling on the same request. `rotate_encryption_keys`
      * passes `{start: true}` to mint (or continue) a workspace-key rotation, or
      * `{complete: "<generation>"}` to report a bucket-side walk finished —
      * both spend the same two proofs this call already carries rather than a
-     * separate route, exactly as `searchIndex` and `encryptionKey` do. Every
+     * separate route, exactly as `encryptionKey` does. Every
      * other caller passes nothing, and the control plane still reports whether
      * a rotation is outstanding, because starting one is optional but knowing
      * about one is not.
      *
      * @param {{start?: true, complete?: string}} [rotationRequest]
      * @param {{setupRead?: boolean}} [options] Tex reading its setup in the pin (`session.js` `sessionForSetup`)
-     * @returns {Promise<{binding: object|null, searchIndex: object|null, encryptionKey: object|null, rotation: object|null}>}
+     * @returns {Promise<{binding: object|null, encryptionKey: object|null, rotation: object|null}>}
      */
     async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false, privacyFromObject = false, movingBackFrom = null } = {}) {
       const parsed = await post("/gateway/binding", {
@@ -162,17 +129,11 @@ export function createSessionMethods({ post, required, env = null, sessionObject
           ? { completeEncryptionRotation: rotationRequest.complete }
           : {}),
         // The tree's cap, for the tree's reason: the answer carries the workspace's access rules, one line per
-        // note with its own (`nodesPrivacy.ts` heldFor), so the 256 KB every other answer is held to refused
+        // note with its own, from a control plane older than 2027-01-01, so the 256 KB every other answer is held to refused
         // every request to a workspace past a few thousand such notes (@supa, 2026-10-29: group Tex dark).
       }, { maxBytes: TREE_RESPONSE_BYTE_CAP });
-      // Four siblings on the response, not one shape with the other three
-      // nested inside it. `binding` is required; `searchIndex`, `encryptionKey`
-      // and `rotation` are absent in the ordinary case — no index opted in, no
-      // note ever encrypted, no rotation ever started — and absent again when
-      // the control plane could not open or resolve one. Reading any of them
-      // out of the binding instead of off the response is the bug that left
-      // fast search dead in production for a year, so all four are read here,
-      // beside each other, where the shape is visible.
+      // Siblings on the response, read beside each other where the shape is visible. `binding` is required; the rest
+      // are absent in the ordinary case, and absent again when the control plane could not open or resolve one.
       return bindingAnswerOf(parsed, required);
     },
 
@@ -313,11 +274,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
 export function bindingAnswerOf(parsed, required) {
   return {
     binding: required(parsed, "binding"),
-    searchIndex: parsed.searchIndex ?? null,
-    // Search by meaning's index, `searchIndex`'s terms: absent until it takes writes.
-    meaningIndex: parsed.meaningIndex ?? null,
-    // Whether the owner's switch for search by meaning is on, whatever that index's health: a workspace whose notes
-    // live in its object answers meaning from its own index (`search/meaning/serve.js` `meaningSearchable`). Only a
+    // Whether the owner's switch for search by meaning is on (`search/meaning/serve.js` `meaningSearchable`). Only a
     // literal `true` is on.
     meaningOn: parsed.meaningOn === true,
     encryptionKey: parsed.encryptionKey ?? null,

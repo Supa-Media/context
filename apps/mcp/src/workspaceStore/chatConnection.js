@@ -36,7 +36,7 @@ function readsHomeAlone(names) {
 }
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** The session a kept chat connection answers, as `/gateway/session` words one. */
+/** The session a kept chat connection answers, worded as a person's (`personRows.js` `sessionFor`). */
 export function chatSessionFor(connection, actorUserId, flags = []) {
   const { chat } = connection;
   return {

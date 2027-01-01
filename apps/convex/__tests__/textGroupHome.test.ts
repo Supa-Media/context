@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { MEL_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { ensureChatHome, HOME_FOLDERS } from "../functions/lib/textGroupHome";
 import { homeTold } from "./homeTold.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { PERSON_ONLY_TEX_PARTS, TEX_PARTS } from "@context/shared/src/folderJobInfo.cjs";
-import { renderedRules } from "../functions/nodesPrivacy";
 
 /**
  * A GROUP CHAT'S HOME: MADE FOR ITS PEOPLE, AND THE ONE PLACE ITS TURN MAY CHANGE IN THE PIN (decided by the owner,
@@ -69,7 +69,7 @@ async function turn(t: T, sender: string, participants: string[]) {
 type SessionRow = { workspaceId: string; slug?: string; role?: string; grantedNames?: string[]; setupOnly?: true; homeOnly?: true; chatHome?: string; askerOwn?: true };
 
 async function resolves(t: T, accessToken: string): Promise<{ workspaces: SessionRow[] } | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return (JSON.parse(await response.text()) as { session: { workspaces: SessionRow[] } | null }).session;
 }
 
@@ -229,14 +229,13 @@ describe("what the chat's session carries in the pin", () => {
     const answer = await turn(w.t, ADA, [ADA, BO, CY, LINE]);
     const folder = `tex/groups/${(await chatRow(w.t))!.homeWords}`;
     const setup = (await resolves(w.t, answer.accessToken as string))?.workspaces.find((entry) => entry.homeOnly === true);
-    const held = renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames }));
-    const ruleAt = (prefix: string) => held.folders.find((rule) => rule.prefix === prefix)?.visibility;
+    const held = await w.t.query(internal.functions.testRows.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames });
+    const ruleAt = (prefix: string) => held.folders.find((rule: { prefix: string }) => rule.prefix === prefix)?.visibility;
     expect(ruleAt(folder)).toBe("team");
     expect(ruleAt("tex/groups")).toBe("private");
     expect(ruleAt("areas")).toBe("private");
     // Only the home (E1): not even the guides every account reads.
     expect(ruleAt("guides")).toBe("private");
-    expect(held.readOnly?.folders ?? []).not.toContain(folder);
   });
 
   test("another chat's home is closed to it", async () => {
@@ -249,8 +248,8 @@ describe("what the chat's session carries in the pin", () => {
     });
     expect(other).toMatch(/^tex\/groups\//);
     const setup = (await resolves(w.t, answer.accessToken as string))?.workspaces.find((entry) => entry.homeOnly === true);
-    const held = renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames }));
-    expect(held.folders.find((rule) => rule.prefix === other)?.visibility).toBe("private");
+    const held = await w.t.query(internal.functions.testRows.authority, { workspaceId: w.pinned, chatNames: setup!.grantedNames });
+    expect(held.folders.find((rule: { prefix: string }) => rule.prefix === other)?.visibility).toBe("private");
   });
 
   test("an owner of the pin still can't set the home's people by hand", async () => {

@@ -63,7 +63,7 @@ Four things about that are load-bearing:
 
 There are three clamps, at three moments, and they are not redundant:
 `applyApproval` decides what may be *written* (a person, in a browser),
-`createGrant` re-clamps what the gateway *relays* (a Worker, which may be
+`createHeld` re-clamps what the gateway *relays* (a Worker, which may be
 compromised or newer than this deployment), and `effectiveScopes` decides what a
 *live request* may do (membership can change after both). `functions/lib/consentScopes.ts`
 is the control plane's copy of the vocabulary; `apps/mcp/src/session.js` keeps
@@ -209,26 +209,10 @@ this is spelled out where an operator reading the cascade will actually find
 it: the enumerated list in `deleteWorkspaceCascade`'s own doc comment in
 `apps/convex/functions/account.ts`.
 
-**`searchIndexes` is the one row a teardown must press a switch on rather than
-delete.** A row with a `databaseId` names a live, billed Cloudflare D1
-database holding a projection of that context's notes — path, title, headings,
-tags and body chunks (`apps/mcp/src/search/d1/project.js`) — and that database
-is reachable only through this row. So deleting the row is not a teardown of
-the index, it is the permanent abandonment of it: the customer's note text
-left in our infrastructure with nothing pointing at it. Leaving the row alone
-has the same ending by a slower road, because the only path that deletes the
-remote database is `fastSearch.ts`'s `disable`, and after a cascade there is
-no owner left who can press it. The cascade therefore does what `disable`
-does — mark the row `optedIn: false` / `releasing`, which serves nothing from
-that moment, and schedule `fastSearchProvision.releaseIndex`, which deletes
-the database and then removes the row through `forgetIndex`. Scheduled, not
-called, for the same reason the two revokes are: that action opens the
-platform's D1 token. **The residual, stated rather than papered over:** if the
-release fails (token unconfigured, Cloudflare down) the row stays `releasing`
-and nothing retries it today — `sweepStalledBackfills` only picks up
-`backfilling` rows. That is strictly better than the `ready` row it replaces,
-because the row is the handle a retry needs and it is now marked as owing one,
-but a `releasing` sweep is the honest next step.
+**`searchIndexes` was the one row a teardown had to release rather than
+delete**, while it named a live search database holding a copy of the notes.
+Those databases were all deleted on 2027-01-01, so the cascade deletes the row
+like any other.
 
 **What still escapes the derivation, and the second guard that catches it.**
 `connectAttemptTables` matches one field pair, so a connect attempt that
@@ -469,7 +453,7 @@ details attached, which is precisely what non-negotiable #4 refuses. So the pin
 is computed, in three narrow places, and `requireWorkspaceAccess` — the tenant
 boundary, ~90 call sites — is not touched:
 
-- `contextsForGrant` appends it to what an MCP session covers, at role `member`,
+- The person's object (`personRows.js` `sessionFor`) appends it to what an MCP session covers, at role `member`,
   last and after the cap. **The gateway needed no change at all**, which is the
   property that made this cheap: `sessionForContext` clamps it like any other
   covered context, and `openStorageBinding` picks the binding to open out of
@@ -517,7 +501,7 @@ The pin used to hand its readers the `team` tier, so every `team` note in
 and a pin reader reads as a guest: only the notes the owner opened to All
 Context users, the built-in `accounts` grant. The pin still decides *that* they
 reach the workspace and at which role; what they may read there is decided the
-way an outsider's is, carried in the names `contextsForGrant` and
+way an outsider's is, carried in the names the person's object and
 `authorizeFileAccess` hand out (`lib/pinnedReaders.ts`). Why, the migration
 that made it safe to switch, and the tests:
 [All Context users](../privacy-and-sharing/all-context-users.md).

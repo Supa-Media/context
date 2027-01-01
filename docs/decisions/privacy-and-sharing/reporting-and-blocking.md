@@ -23,12 +23,13 @@ owner-published pages with no feed and no comments.
   `null` a revoked one gets), `invitationForCaller` (their invitation leaves
   the list and cannot be accepted), and `claimInvitationEmail` (it is not
   mailed). Unblocking restores all three, because nothing was deleted.
-- **You block somebody through what they sent you.** `blockPerson` takes a
-  share or invitation token, not a user id: ids are harvestable, and a block
+- **You block somebody through what they sent you.** When `alsoBlock` is
+  set, `submitReport` identifies the sender from the share, grant or
+  invitation the caller reported. A caller could collect user ids from elsewhere, and a block
   list that named whoever an id belonged to would turn a harvested id into a
   handle and a name. The list can only ever name people who already reached
   the blocker.
-- **Report.** `submitReport` takes a target (`share`, `invitation`,
+- **Report.** `submitReport` takes a target (`share`, `grant`, `invitation`,
   `workspace_note`, `public_page`), a reason from a closed list and optional
   words (at most 1,000 characters), resolves the target for the caller through
   the existing checks, and sends it through the feedback pipeline under the
@@ -99,19 +100,20 @@ appears in their @shared as a grant, with no share token. Each such row now
 has the same Report (or block) control a named share has.
 
 - **A grant is reported by its workspace and stable note id**, never a path:
-  `{ kind: "grant", workspaceId, noteId }`. It resolves through
-  `outsiderGrantsFor`, the re-derivation @shared lists it with, so a grant the
-  list would not show does not resolve, and the receipt is the same either
-  way. The person blocked is the grant row's `grantedBy`; a row that records
-  none offers the report without the block.
-- **A block reaches grants as a fourth reader.** `guestViewOf` drops the names
+  `{ kind: "grant", workspaceId, noteId }`. It resolves only when the
+  reporter's own Shared with me holds it, as the workspace objects answer it
+  (`grantsInObjects`), so a grant the list would not show does not resolve, and
+  the receipt is the same either way. The person blocked is who the object says
+  gave it; a grant that records nobody offers the report without the block.
+- **A block reaches grants as a fourth reader.** The object's grant view
+  (`workspaceStore/grantView.js`) drops the names
   a caller holds in a workspace only through grants written by people they
   blocked, so the note leaves @shared and refuses to open with the one
   refusal every closed grant gets. A row someone the caller has not blocked
   also named them on stays open. Nothing is deleted; unblocking restores it.
 
 What a simplification would cost: reporting a grant by path forwards the
-owner's words; resolving it from any note id in the workspace makes the report
-an existence probe; and a block that leaves grants in place offers a "Report or
+owner's words; resolving it without asking whether the caller holds it makes the
+report an existence probe; and a block that leaves grants in place offers a "Report or
 block" that does not block. `__tests__/grants/grantReportBlock.test.ts` fails
 on each.

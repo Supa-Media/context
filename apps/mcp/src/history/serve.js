@@ -24,7 +24,7 @@
  *
  * ## Where the answer comes from
  *
- * From the history table (`table.js`) where the context has a database, with
+ * From the history table (`table.js`) where the workspace has its tables, with
  * `activity.md` read beside it on every ask: its lines are the newest truth
  * (the console writes the file without passing through the gateway), they
  * replace the table's copy of the same span, and a version the table has not
@@ -32,7 +32,7 @@
  * back to `history_since` a backfill pass runs first, within the search
  * budget, and an answer it could not finish says `complete: false`.
  *
- * Without a database — fast search off, a self-hosted gateway — or when it
+ * Without the tables (a deployment with no `SEARCH_STORE`) or when it
  * fails, the same answer is built from the bucket the way a replay always was:
  * the file's lines and at most eight days of reads, and `complete` says when
  * that is short of what was asked.
@@ -80,7 +80,8 @@ function empty(source = "index") {
 /** The file's lines, or `null` when it could not be read (absent is `[]`). */
 async function readFile(store) {
   try {
-    const object = await store.get(ACTIVITY_PATH);
+    // A teammate's own lookup has nothing at a private name; every line is filtered for them below (`filtersFor`).
+    const object = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
     if (!object) return { etag: null, entries: [] };
     return { etag: typeof object.etag === "string" ? object.etag : null, entries: parseActivityFile(await object.text()) };
   } catch {
@@ -285,7 +286,10 @@ export async function historyAnswer(session, store, privacy, params, env, option
 async function gather(session, store, privacy, env, { from, to, now, defer = (work) => Promise.resolve(work).catch(() => {}), maxRows }) {
   const budget = storageBudget(searchBudgetFor(env));
   budget.take(2);
-  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store)]);
+  // Without the ledger, a line can't be judged by where its note is now: only the owner, who sees both places, is
+  // answered without it.
+  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store, { known: session.scope !== "private" }).catch(() => null)]);
+  if (forwarding === null) return empty().history;
   const filters = await filtersFor(session, store, privacy, forwarding);
 
   const client = historyClientOf(store);

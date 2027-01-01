@@ -1,26 +1,27 @@
 /**
- * Shared with me's titles from the workspace object (`functions/sharedTitles.ts`): the list's own rules decide which
- * titles may be told, and the object says what each is now, read at the note's current text.
+ * Shared with me's titles from the workspace object (`functions/sharedTitles.ts`): the shares
+ * say which notes may be titled, each by its id, and the object says what each is now, read at the note's current text.
  *
  * Every value here is obviously fake. This repository is public.
  *
- * Sabotage (temporary local edits, reverted): `sharedNoteTitle` naming a note in `asks` before `titleMayShow` → "a
- * note the recipient may no longer read is never asked about" fails: the object is asked, and its heading answered.
+ * Sabotage (temporary local edits, reverted): `titlesIn` keeping a title by its path alone → "a note that later took a
+ * shared note's path" fails; `neverOpens` as `isPlumbing` → "a group chat's sealed home" fails; `grantReported`
+ * answering what was named → "reported by ids" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
-import { withObjectGrants } from "../functions/lib/shares/objectGrants";
-import { parentRows } from "./nodes/treeRows.helpers";
+import { besideShares } from "../functions/lib/shares/objectGrants";
 
 /** What each workspace object holds, by workspace and path; a workspace absent here has no object reading. */
-const objects = vi.hoisted(() => ({ props: new Map<string, Map<string, string | null>>(), asked: [] as string[], serves: true }));
+const objects = vi.hoisted(() => ({ props: new Map<string, Map<string, string | null>>(), asked: [] as string[], serves: true, ids: new Map<string, string>(), places: new Map<string, string>() }));
+const idOf = (path: string) => objects.ids.get(path) ?? `id:${path}`;
 vi.mock("../functions/lib/nodes/objectFacts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../functions/lib/nodes/objectFacts")>();
   return {
     ...real,
+    objectPathOf: async (_ctx: unknown, _workspaceId: string, noteId: string) => objects.places.get(noteId) ?? null,
     objectFactRows: async (_ctx: unknown, workspaceId: string) => {
       const held = objects.props.get(workspaceId);
       if (held === undefined) return null;
@@ -28,7 +29,7 @@ vi.mock("../functions/lib/nodes/objectFacts", async (importOriginal) => {
         objects.asked.push(...(request.paths ?? []));
         if (!objects.serves) return { served: false };
         const paths = (request.paths ?? []).filter((path) => held.has(path));
-        return { served: true, props: paths.map((path) => ({ path, version: "o", sealed: held.get(path) === null, props: held.get(path) })) };
+        return { served: true, props: paths.map((path) => ({ path, version: "o", sealed: held.get(path) === null, noteId: idOf(path), props: held.get(path) })) };
       };
     },
   };
@@ -50,9 +51,13 @@ vi.mock("../functions/lib/rowWatch/objectDoor", async (importOriginal) => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   door.answers.clear();
   door.calls = [];
   objects.props.clear();
+  objects.ids.clear();
+  objects.places.clear();
   objects.asked = [];
   objects.serves = true;
 });
@@ -68,45 +73,61 @@ async function world(t: TestConvex) {
     await asUser(t, ana).mutation(api.functions.shares.createShare, { workspaceId: anaOwn, path, recipient: "@lk" });
   }
   await t.run(async (ctx) => {
-    for (const path of ["1-projects/plan.md", "2-areas/comp/review.md"]) {
-      // The control plane's copy is stale: the object holds the newer heading.
-      await ctx.db.insert("nodes", { kind: "file", observedAt: 1, workspaceId: anaOwn, path, name: path.split("/").pop()!, props: heading("Old heading") });
-    }
-    for (const folder of ["1-projects", "2-areas"]) {
-      if ((await treeNodeAt(ctx.db, anaOwn, folder)) === null) await ctx.db.insert("nodes", { workspaceId: anaOwn, path: folder, name: folder, kind: "folder", observedAt: 1 });
-    }
-    await parentRows(ctx, anaOwn);
+    for (const share of await ctx.db.query("noteShares").collect()) await ctx.db.patch(share._id, { entryNoteId: `id:${share.entryPath}` });
   });
-  for (const [path, base] of [["1-projects", "team"], ["2-areas", "private"]] as const) {
-    const answer = await t.mutation(internal.functions.testAccess.setAccess, { workspaceId: anaOwn, path, base, kind: "folder", actor: { userId: ana, role: "owner" } });
-    if (!answer.ok) throw new Error(`setting ${path} was refused: ${answer.code}`);
-  }
   objects.props.set(anaOwn, new Map([
     ["1-projects/plan.md", heading("Launch week plan")],
-    ["2-areas/comp/review.md", heading("Pay review: LK, below band")],
+    ["2-areas/comp/review.md", heading("Pay review")],
   ]));
   return { ana, lk, anaOwn };
 }
 
 describe("Shared with me's titles from the workspace object", () => {
-  test("a title the list may tell is read from the object, at the note's current text", async () => {
+  test("each shared note's title is read from the object, at the note's current text", async () => {
     const t = setupTest();
     const { lk, anaOwn } = await world(t);
     const titles = await asUser(t, lk).action(api.functions.sharedTitles.now, {});
-    expect(titles).toEqual([{ workspaceId: anaOwn, entryPath: "1-projects/plan.md", title: "Launch week plan" }]);
+    expect(titles).toHaveLength(2);
+    expect(titles).toEqual(expect.arrayContaining([
+      { workspaceId: anaOwn, entryPath: "1-projects/plan.md", title: "Launch week plan" },
+      { workspaceId: anaOwn, entryPath: "2-areas/comp/review.md", title: "Pay review" },
+    ]));
     const combined = await asUser(t, lk).action(api.functions.sharedTitles.now, { list: true });
     expect(combined).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({
       workspaceId: anaOwn, entryPath: "1-projects/plan.md", title: "Launch week plan",
     })]) });
-    expect(JSON.stringify(combined)).not.toContain("Pay review");
   });
 
-  test("a note the recipient may no longer read is never asked about", async () => {
+  test("a note that moved since it was shared is titled where it is now, under the path its share lists", async () => {
+    const t = setupTest();
+    const { lk, anaOwn } = await world(t);
+    objects.props.set(anaOwn, new Map([["1-projects/moved.md", heading("Moved plan")]]));
+    objects.ids.set("1-projects/moved.md", "id:1-projects/plan.md");
+    objects.places.set("id:1-projects/plan.md", "1-projects/moved.md");
+    expect(await asUser(t, lk).action(api.functions.sharedTitles.now, {})).toEqual([{ workspaceId: anaOwn, entryPath: "1-projects/plan.md", title: "Moved plan" }]);
+  });
+
+  test("a note that later took a shared note's path is never titled: nobody shared it", async () => {
     const t = setupTest();
     const { lk } = await world(t);
+    objects.ids.set("2-areas/comp/review.md", "somebody-elses-note");
     const titles = await asUser(t, lk).action(api.functions.sharedTitles.now, {});
     expect(JSON.stringify(titles)).not.toContain("Pay review");
-    expect(objects.asked).not.toContain("2-areas/comp/review.md");
+    expect(JSON.stringify(await asUser(t, lk).action(api.functions.sharedTitles.now, { list: true }))).not.toContain("Pay review");
+  });
+
+  test("a shared note in a group chat's sealed home is never titled, by its listed path or the one it moved to", async () => {
+    const t = setupTest();
+    const { lk, anaOwn } = await world(t);
+    objects.props.set(anaOwn, new Map([["tex/groups/playbook.md", heading("Sealed words")], ["1-projects/plan.md", null]]));
+    objects.places.set("id:1-projects/plan.md", "tex/groups/playbook.md");
+    objects.ids.set("tex/groups/playbook.md", "id:1-projects/plan.md");
+    objects.ids.set("1-projects/plan.md", "another");
+    expect(await asUser(t, lk).action(api.functions.sharedTitles.now, {})).toEqual([]);
+    await t.run(async (ctx) => {
+      for (const share of await ctx.db.query("noteShares").collect()) await ctx.db.patch(share._id, { entryPath: "tex/groups/playbook.md", entryNoteId: "id:1-projects/plan.md" });
+    });
+    expect(await asUser(t, lk).action(api.functions.sharedTitles.now, {})).toEqual([]);
   });
 
   test("an object that does not answer leaves the list's own titles: nothing is answered", async () => {
@@ -135,8 +156,7 @@ describe("Shared with me's titles from the workspace object", () => {
 /**
  * Sabotage (temporary local edits, reverted): `besideShares` answering `found` whole → "a share wins" fails;
  * `orElse` rethrowing → "a workspace that does not answer" fails; `known` skipped (every told id asked) → "an id naming
- * no workspace" fails; the note-id filter dropped → "a file with no note id" fails; `withObjectGrants` keeping every
- * listed grant → "replaces Convex's copy" fails.
+ * no workspace" fails; the note-id filter dropped → "a file with no note id" fails.
  */
 describe("Shared with me's grants from the workspace objects", () => {
   async function shared() {
@@ -200,14 +220,33 @@ describe("Shared with me's grants from the workspace objects", () => {
     expect(await asUser(t, lk).action(api.functions.sharedTitles.now, { list: true })).toEqual({ items: [] });
   });
 
-  test("a share wins over a grant on the same note, and the object's row replaces Convex's copy of a grant", async () => {
+  test("a share wins over a grant on the same note", async () => {
     const { t, lk, ana, anaOwn } = await shared();
     await asUser(t, ana).mutation(api.functions.shares.createShare, { workspaceId: anaOwn, path: "1-projects/new.md", recipient: "@lk" });
     const { items } = (await asUser(t, lk).action(api.functions.sharedTitles.now, { list: true })) as Answer;
     expect(items?.map((item) => [item.kind, item.entryPath])).toEqual([["share", "1-projects/new.md"], ["grant", "1-projects/trip"]]);
-    const old = { kind: "grant" as const, workspaceId: anaOwn as string, noteId: "abc123", entryPath: "1-projects/old-name.md", createdAt: 1 };
-    const now = { kind: "grant" as const, workspaceId: anaOwn, noteId: "abc123", entryPath: "1-projects/new.md", createdAt: 70 };
-    expect(withObjectGrants([old], [now as never])).toEqual([now]);
+    // By the note's id too, when the share still lists the path it had.
+    const held = (items ?? []).map((item) => ({ ...item, kind: "grant", noteId: "abc123", entryPath: "1-projects/new.md" })) as never;
+    expect(besideShares(held, [], [{ workspaceId: anaOwn, noteId: "abc123" }])).toEqual([]);
+  });
+
+  test("a grant the objects say the reader holds is reported by ids and its giver blocked; any other is not", async () => {
+    const { t, lk, ana, anaOwn, club } = await shared();
+    vi.stubEnv("FEEDBACK_SENTRY_DSN", "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42");
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: Uint8Array }) => { sent.push(new TextDecoder().decode(new Uint8Array(init.body))); return new Response("{}", { status: 200 }); });
+    const report = (workspaceId: string, noteId: string, n: number) => asUser(t, lk).action(api.functions.reports.submitReport, { clientReportId: n.toString(16).padStart(24, "0"), target: { kind: "grant", workspaceId, noteId }, reason: "harassment", alsoBlock: true });
+    const blocks = () => t.run(async (ctx) => (await ctx.db.query("userBlocks").collect()).map((row) => row.blockedId));
+    // Not listed for the reader, another workspace's, and no workspace at all.
+    for (const [n, [workspaceId, noteId]] of [[anaOwn, "o_4"], [club, "abc123"], ["nowhere", "abc123"]].entries()) await report(workspaceId, noteId, n);
+    for (const body of sent) expect(body).toContain('"resolved":"no"');
+    expect(await blocks()).toEqual([]);
+    await report(anaOwn, "abc123", 9);
+    expect(sent[3]).toContain('"resolved":"yes"');
+    expect(sent[3]).toContain(`"personId":"${ana}"`);
+    expect(sent[3]).not.toContain("1-projects/new.md");
+    expect(sent[3]).not.toContain("Trip budget");
+    expect(await blocks()).toEqual([ana]);
   });
 
   test("somebody the reader blocked is named to the object, and a person with no workspace of their own asks none", async () => {

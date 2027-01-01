@@ -2,10 +2,9 @@
  * Everything the gateway's binding answer carries beside the credential, read in one query (Convex overage cut, the
  * calls PR, 2026-12-02).
  *
- * `controlPlane.openStorageBinding` used to ask six queries for these, each its own Convex function call on every
- * binding the gateway opens from the control plane: the search projection, the meaning index's write target and its
- * switch, the active key rotation, the note cap and the managed-encryption mode. They are plain reads of one
- * workspace's rows, so one query answers all six. Nothing is cached and nothing changed in what is read: each read
+ * `controlPlane.openStorageBinding` used to ask a query for each of these, its own Convex function call on every
+ * binding the gateway opens from the control plane: the switch for search by meaning, the active key rotation, the
+ * note cap and the managed-encryption mode. They are plain reads of one workspace's rows, so one query answers all. Nothing is cached and nothing changed in what is read: each read
  * keeps its own failure, answered exactly as its sibling query's failure was (`failed`), so a billing lookup still
  * never costs somebody their notes and a failed managed-encryption read is still no binding.
  */
@@ -13,7 +12,6 @@ import { v, type Validator } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { projectionTargetForWorkspaceHandler } from "./lib/fastSearchFns/internal";
 import { meaningRowFor } from "./lib/meaningFns/rows";
 import { noteCapForWorkspace } from "./lib/billing/freeManaged";
 import { gatewayModeForWorkspace } from "./lib/managedEncryptionFns/state";
@@ -35,7 +33,6 @@ const readOf = (value: Validator<any, "required", any>) => v.union(v.object({ ok
 export async function bindingSiblingsFor(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
   const meaningRow = await attempt(() => meaningRowFor(ctx, workspaceId));
   return {
-    projection: await attempt(() => projectionTargetForWorkspaceHandler(ctx, { workspaceId })),
     // As `meaningSearch.meaningOnForWorkspace`.
     meaningOn: meaningRow.ok
       ? {
@@ -64,7 +61,6 @@ export async function bindingSiblingsFor(ctx: QueryCtx, workspaceId: Id<"workspa
 export const forWorkspace = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   returns: v.object({
-    projection: readOf(v.union(v.null(), v.object({ databaseId: v.string(), state: v.union(v.literal("backfilling"), v.literal("ready")) }))),
     meaningOn: readOf(v.boolean()),
     rotation: readOf(v.union(v.null(), v.object({ fromGeneration: v.string(), toGeneration: v.string() }))),
     noteCap: readOf(v.union(v.number(), v.null())),

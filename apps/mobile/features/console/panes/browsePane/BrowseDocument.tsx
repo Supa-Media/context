@@ -53,8 +53,9 @@ import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
-import { useMailSlot } from "../../mailPage/MailSlot";
-import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
+import { useMailSlot } from "../../appDoors/mail/entries";
+import { useAreasAppSlot } from "../../files/folderPage/areasSlotHere";
+import { useOrgAppSlot } from "../../appDoors/organization/entries";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
@@ -63,7 +64,7 @@ import { useMeetingSlot } from "../../meetingPage/useMeetingSlot";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
-import { useSeatIO } from "../../files/folderPage/organization/useSeatIO";
+import { useSeatIO } from "../../appDoors/organization/seats";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
 import { notePageReturn } from "../../pageReturnMemory";
 import { useBotRunIO } from "../../files/folderPage/bots/useBotRunIO";
@@ -175,7 +176,6 @@ export function BrowseDocument({
   // The bot runner on the bots page (SUPA-208), on for everyone (Dev, 2026-12-11): the gateway's answer says whether it runs here.
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : cloudId);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
-  const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
   const pageReturnOn = useFlagOnceKnown("app.page-return-memory") === true;
   const contextId = current?.id, contextRole = current?.role, viewerName = data.viewer?.name;
   const pageReturn = useMemo(() => notePageReturn(pageReturnOn, contextId === undefined ? null : { id: contextId, role: contextRole }, viewerName), [pageReturnOn, contextId, contextRole, viewerName]);
@@ -187,7 +187,7 @@ export function BrowseDocument({
         ? undefined
         : {
             source: folderLists,
-            botsByOwner,
+            botsByOwner: data.visitor === undefined,
             botOwnerHandle: data.visitor ? undefined : people?.find(member => member.isMe)?.handle,
             workspaceId: cloudId,
             people: memberNames,
@@ -202,7 +202,7 @@ export function BrowseDocument({
             ...(botsOnTex === undefined ? {} : { botsOnTex }),
             ...(editing === undefined ? {} : { editing }), personal: current?.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
           },
-    [folderLists, data.visitor, botsByOwner, cloudId, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
+    [folderLists, data.visitor, cloudId, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.
@@ -238,32 +238,27 @@ export function BrowseDocument({
   const atContextRoot = compact && (selected === null ? landing !== null : selected.path === "");
 
   /**
-   * `R2 · notes-bucket · 62% indexed · 12 notes, 8 folders`, for the context's own
+   * `R2 · notes-bucket · 12 notes, 8 folders`, for the context's own
    * page.
    *
    * **This line lost its home and is being given one.** It was the file tree's
    * footer, and it was on a phone *because* a phone has no status strip — at
    * `compact` the frame draws a bottom toolbar and no status bar
-   * (`features/app/frame.ts`), so without it the only way to learn how far a
-   * backfill had got was to open settings, which is the state that made a stuck
-   * backfill and a working one look identical for hours. A phone has no file
+   * (`features/app/frame.ts`), so without it the only way to learn which bucket
+   * this was is to open settings. A phone has no file
    * tree at all now, so the line went with the tree and the phone lost the
    * feature outright; nothing about the reason it existed changed.
    *
    * The foot of the context root page is where it lands, and `FolderView`'s
    * header carries the argument for why the root page and not every folder
-   * page. Composed by `contextFootLine` so the words are still decided in one
-   * place — `describeIndexProgress` is the owner-only gate as well as the
-   * phrasing, and a second composition here is how a member ends up shown a
-   * figure the server withheld.
+   * page. Composed by `contextFootLine` so the words are decided in one place.
    *
-   * Compact only. A pointer layout says all three of these in the status strip
+   * Compact only. A pointer layout says these in the status strip
    * and the top bar's chip already.
    */
   const contextFoot = atContextRoot
     ? contextFootLine({
         storage: current?.hosting === "local" ? undefined : data.storage,
-        fastSearch: data.fastSearch.status,
         listings: files.listings,
         // The phone's whole share of this feature: it has no file tree, so the
         // line at the foot of the context's own page is the only place a
@@ -279,6 +274,13 @@ export function BrowseDocument({
   const orgSlot = useOrgAppSlot(compact, { ...(folderPage === undefined ? {} : { host: folderPage }), listings: folderNesting, onSelect: files.select }); // The Organization app, in this slot
   const meetingSlot = useMeetingSlot(files, current?.slug); // A meeting, or the table of them, in this slot
   const vaultPage = useVaultPage();
+  const viewingFile = selected?.kind === "file" && selected.path === files.selectedPath;
+  const covered = viewingFile || vaultPage != null || trashRoute?.open || mailSlot !== null || meetingSlot !== null || orgSlot !== null || mapRoute?.open;
+  const areasSlot = useAreasAppSlot(compact, {
+    host: data.visitor !== undefined || covered ? undefined : folderPage,
+    listings: folderNesting, selected: files.selectedPath, onSelect: files.select, submit: files.submitForm,
+    isOwner: capabilitiesForRole(current?.role).isOwner,
+  });
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).
   const homeView = useHomeView();
   // Notes draws before its folder has answered, and the workspace's own page does not.
@@ -384,7 +386,7 @@ export function BrowseDocument({
           }}
         />
       </DocumentPage>
-    ) : mailSlot !== null ? mailSlot : meetingSlot !== null ? meetingSlot : orgSlot !== null ? orgSlot : mapRoute?.open && current !== null && current !== undefined ? (
+    ) : mailSlot !== null ? mailSlot : meetingSlot !== null ? meetingSlot : orgSlot !== null ? orgSlot : areasSlot !== null ? areasSlot : mapRoute?.open && current !== null && current !== undefined ? (
       /*
         The live map (`?map=1`), where a note would be, filling the slot: the
         tree stays beside it. A note in this workspace opens as the tree opens

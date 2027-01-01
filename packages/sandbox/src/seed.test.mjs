@@ -203,11 +203,16 @@ function fakeFixtureClient(handlers) {
       if (!handler) throw new Error(`unexpected call ${name}`);
       return handler(args);
     },
-    // The gateway's read (`scripts/gateway-read-note.mjs`), which the seed's sign-in puts on its clients.
+    // The gateway's read and save (`scripts/gateway-read-note.mjs`), which the seed's sign-in puts on its clients.
     readNote: async (args) => {
       calls.push("readNote");
       if (!handlers.readNote) throw new Error("unexpected read");
       return handlers.readNote(args);
+    },
+    writeNote: async (args) => {
+      calls.push("writeNote");
+      if (!handlers.writeNote) throw new Error("unexpected save");
+      return handlers.writeNote(args);
     },
     notePaths: async (args) => handlers.notePaths(args),
     setTier: async (args) => {
@@ -232,35 +237,35 @@ test("a fixture create that hits CONFLICT is read back, so the note counts as ex
       if (reads === 1) throw convexError("FILE_NOT_FOUND");
       return note;
     },
-    "functions/files:writeNote": () => { throw convexError("CONFLICT"); },
+    "writeNote": () => { throw convexError("CONFLICT"); },
   });
   const result = await writeFixtureNote(client, { workspaceId: "ws1", path: "projects/plan.md", text: "# Plan" });
   assert.deepEqual(result, { existing: note, written: undefined });
-  assert.deepEqual(client.calls, ["readNote", "functions/files:writeNote", "readNote"]);
+  assert.deepEqual(client.calls, ["readNote", "writeNote", "readNote"]);
 });
 
 test("a fixture write that fails for another reason is rethrown", async () => {
   const client = fakeFixtureClient({
     "readNote": () => { throw convexError("FILE_NOT_FOUND"); },
-    "functions/files:writeNote": () => { throw convexError("STORAGE_UNAVAILABLE"); },
+    "writeNote": () => { throw convexError("STORAGE_UNAVAILABLE"); },
   });
   await assert.rejects(
     writeFixtureNote(client, { workspaceId: "ws1", path: "projects/plan.md", text: "# Plan" }),
     (error) => error.data.code === "STORAGE_UNAVAILABLE",
   );
-  assert.deepEqual(client.calls, ["readNote", "functions/files:writeNote"], "no reread after a non-conflict error");
+  assert.deepEqual(client.calls, ["readNote", "writeNote"], "no reread after a non-conflict error");
 });
 
 test("a CONFLICT on a write that passed an etag is a real conflict and is rethrown", async () => {
   const client = fakeFixtureClient({
     "readNote": () => ({ path: "index.md", text: "# Old front page", etag: "e-old" }),
-    "functions/files:writeNote": () => { throw convexError("CONFLICT"); },
+    "writeNote": () => { throw convexError("CONFLICT"); },
   });
   await assert.rejects(
     writeFixtureNote(client, { workspaceId: "ws1", path: "index.md", text: "# New front page staging-personas-v1" }),
     (error) => error.data.code === "CONFLICT",
   );
-  assert.deepEqual(client.calls, ["readNote", "functions/files:writeNote"], "an etag conflict is not retried by reading again");
+  assert.deepEqual(client.calls, ["readNote", "writeNote"], "an etag conflict is not retried by reading again");
 });
 
 // Tex's setup in a preview's pin (t_t3le, 2026-12-08): only ai/production/ and ai/agents/, as team notes.
@@ -289,7 +294,7 @@ test("the setup is written where missing or changed, and every note is made team
   const visibility = [];
   const client = fakeFixtureClient({
     "readNote": ({ path }) => { if (!stored[path]) throw convexError("FILE_NOT_FOUND"); return stored[path]; },
-    "functions/files:writeNote": (args) => { writes.push(args); return { path: args.path }; },
+    "writeNote": (args) => { writes.push(args); return { path: args.path }; },
     setTier: (args) => { visibility.push(args); return null; },
   });
   const result = await writeSetupNotes(client, { workspaceId: "pin", notes: SETUP.notes });

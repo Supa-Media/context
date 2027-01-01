@@ -28,9 +28,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { asUser, drainScheduled, type TestConvex } from "./fixtures.helpers";
 import { pair as pairOf, type Pair } from "./contextMove.helpers";
 import type { MemoryS3 } from "./storeStub.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));
 
@@ -135,7 +136,7 @@ describe.each([
     const p = await keyedPair(mover);
     const owner = asUser(p.t, p.mover);
     const read = await readNoteAs(owner, { workspaceId: p.from, path: NOTE });
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: p.from,
       path: NOTE,
       text: "# 1\n\nTyped in the editor.\n",

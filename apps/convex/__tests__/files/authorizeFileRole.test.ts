@@ -39,10 +39,9 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { personalNameFor, resolveFileAccess, resolveFileRole, scopeForRole } from "../../functions/lib/filesFns/access";
-import { memberMayWrite, type MemberWrite } from "../../functions/lib/filesFns/memberWrite";
 import { grantedNamesFor } from "../../functions/lib/grantedNames";
 import { identifiersForUser, resolveAddressedUser } from "../../functions/lib/identities";
-import { nodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt } from "../standIn/paths.helpers";
 import { setAccessRow, type GranteeInput } from "../standIn/setAccessRow.helpers";
 import { pinReaderNames } from "../../functions/lib/pinnedReaders";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../../functions/lib/workspaceAuth";
@@ -51,9 +50,9 @@ import { countingReader, total } from "../nodes/readCounter.helpers";
 import { migrate, pinnedWorld } from "../pinnedReaders.helpers";
 
 type Minimum = "member" | "editor" | "owner";
-type Args = { actorUserId: Id<"users">; workspaceId: Id<"workspaces">; minimum: Minimum; memberWrite?: MemberWrite };
+type Args = { actorUserId: Id<"users">; workspaceId: Id<"workspaces">; minimum: Minimum };
 
-/* ------------------------------ the code before this change, verbatim ------------------------------ */
+/* ------------------------------ the code before this change ------------------------------ */
 
 async function previousGrantedNamesFor(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<string[]> {
   const membership = await ctx.db
@@ -82,18 +81,6 @@ async function previousGrantedNamesFor(ctx: QueryCtx, workspaceId: Id<"workspace
 }
 
 async function previousResolveFileAccess(ctx: QueryCtx, args: Args) {
-  if (
-    args.minimum === "editor" &&
-    args.memberWrite !== undefined &&
-    (await memberMayWrite(ctx, args.workspaceId, args.actorUserId, args.memberWrite))
-  ) {
-    return {
-      role: "member" as const,
-      scope: scopeForRole("member"),
-      grantedNames: await previousGrantedNamesFor(ctx, args.workspaceId, args.actorUserId),
-      actorName: await personalNameFor(ctx, args.actorUserId),
-    };
-  }
   if (args.minimum === "member") {
     const pinned = await pinReaderNames(ctx, args.workspaceId, args.actorUserId);
     if (pinned !== null) {
@@ -171,7 +158,6 @@ async function world(): Promise<World> {
     await ctx.db.insert("phoneLinks", { userId: kola, phone: "+15550000001", linkedAt: now } as never);
     const group = await ctx.db.insert("workspaceGroups", { workspaceId: ws, name: "leads", createdBy: owner, createdAt: now } as never);
     await ctx.db.insert("workspaceGroupMembers", { groupId: group, workspaceId: ws, userId: kola, addedBy: owner, addedAt: now } as never);
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     return group;
   });
   await seedTreeRows(t, ws, ["1-projects/", PLAN, OPEN, "2-areas/", SHARED, MAILED, "index.md"]);
@@ -251,26 +237,6 @@ describe("authorizeFileAccess answers as before", () => {
     expect(await ask(w.dan)).toEqual({ refused: expect.objectContaining({ code: "WORKSPACE_NOT_FOUND" }) });
     expect(await ask(w.stranger)).toEqual({ refused: expect.objectContaining({ code: "WORKSPACE_NOT_FOUND" }) });
     expect(await ask(w.bob, "editor")).toEqual({ refused: expect.objectContaining({ code: "INSUFFICIENT_ROLE" }) });
-  });
-
-  test("a member writing through an edit grant answers as before, and a member without one is refused as before", async () => {
-    const w = await world();
-    for (const actorUserId of [w.kola, w.bob, w.stranger]) {
-      const args = { actorUserId, workspaceId: w.ws, minimum: "editor" as const, memberWrite: { path: PLAN, formBlocks: false } };
-      const before = await w.t.run(async (ctx) => await outcome(() => previousResolveFileAccess(ctx, args)));
-      const now = await outcome(() => w.t.query(internal.functions.files.authorizeFileAccess, args));
-      expect(now).toEqual(before);
-      const role = await w.t.run(async (ctx) => await outcome(() => resolveFileRole(ctx, args)));
-      if ("ok" in before) expect(role).toMatchObject({ ok: { role: before.ok.role, scope: before.ok.scope } });
-      else expect(role).toEqual(before);
-    }
-    const kola = await w.t.query(internal.functions.files.authorizeFileAccess, {
-      actorUserId: w.kola,
-      workspaceId: w.ws,
-      minimum: "editor",
-      memberWrite: { path: PLAN, formBlocks: false },
-    });
-    expect(kola).toMatchObject({ role: "member", scope: "team", actorName: "@kola" });
   });
 
   test("a pin reader, a real member and the owner of the pinned workspace answer as before, before and after the migration", async () => {

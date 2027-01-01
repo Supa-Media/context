@@ -253,8 +253,8 @@ export function auditDetailLine(event: ConsoleAuditEvent): string | null {
  * raw name — dots and underscores turned to spaces, never hidden — for one it
  * does not.
  *
- * The same closed-set-read-openly rule `fastSearchStateOf` and `describeScopes`
- * already follow in this console: a control plane newer than this bundle can
+ * The same closed-set-read-openly rule `describeScopes`
+ * already follows in this console: a control plane newer than this bundle can
  * record an action this build has never heard of, and the honest response is
  * to print it rather than to drop the row or crash.
  */

@@ -14,7 +14,7 @@
  *
  *  - `worked`: a share has carried sound here at least once. Until it has,
  *    pressing Record shows a short note first that says what the browser's
- *    picker will ask (`CallAudioPrimer`); after it has, Record goes straight
+ *    picker will ask (`StartMeeting`, Meetings' own); after it has, Record goes straight
  *    to the picker.
  *  - `silent`: shares in a row that came back with no sound (cancelled,
  *    switch left off, or a browser that cannot). After `STOP_ASKING_AFTER` of

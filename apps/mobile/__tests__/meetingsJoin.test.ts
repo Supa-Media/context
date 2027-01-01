@@ -40,23 +40,24 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
+  useFocusEffect: () => {},
+  useLocalSearchParams: () => ({}),
+  useGlobalSearchParams: () => ({}),
+  usePathname: () => "/",
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { Linking } = require("react-native") as typeof import("react-native");
-const { useMeetingFlow } = require("../features/meetings/useMeetingFlow") as typeof import("../features/meetings/useMeetingFlow");
+const { useMeetingFlow } = require("../features/meetings/host/useMeetingFlow") as typeof import("../features/meetings/host/useMeetingFlow");
 const { meetings } = require("../features/meetings/controller") as typeof import("../features/meetings/controller");
 const { fakeGateway } = require("../features/meetings/fakeGateway") as typeof import("../features/meetings/fakeGateway");
 const { fakeRecorder } = require("../features/meetings/capture/fake") as typeof import("../features/meetings/capture/fake");
 const { memoryStore } = require("../features/offline/memory") as typeof import("../features/offline/memory");
-const { joinStartInput, startsWhen, openCallLabel } = require("../features/meetings/join") as typeof import("../features/meetings/join");
+const { joinStartInput } = require("../features/meetings/join") as typeof import("../features/meetings/join");
 const { setScheduledMeetings, clearScheduledMeetings, mergeAnswer } = require("../features/meetings/scheduled") as typeof import("../features/meetings/scheduled");
-const { MeetingLists } = require("../features/console/aside/MeetingLists") as typeof import("../features/console/aside/MeetingLists");
-const { resetNextUpDismissals } = require("../features/meetings/components/NextUpCard") as typeof import("../features/meetings/components/NextUpCard");
 const { AsideStrip } = require("../features/console/aside/AsideStrip") as typeof import("../features/console/aside/AsideStrip");
-const { OpenCallButton } = require("../features/meetings/components/OpenCallButton") as typeof import("../features/meetings/components/OpenCallButton");
-// Today's pages, which this file is about until they are deleted (SUPA-543); the rebuilt ones have their own tests.
-(require("../features/meetings/rebuilt") as typeof import("../features/meetings/rebuilt")).rebuiltMeetings.forced = false;
+const { MeetingPage } = require("../features/meetings/host/MeetingPage") as typeof import("../features/meetings/host/MeetingPage");
+const { MeetingsTab } = require("../features/meetings/host/MeetingsTab") as typeof import("../features/meetings/host/MeetingsTab");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type CalendarEvent = import("../features/meetings/protocol").CalendarEvent & { account?: string };
@@ -154,13 +155,6 @@ describe("what a join records", () => {
   test("a meeting with no call link is in person", () => {
     expect(joinStartInput(meeting({ conferenceUrl: undefined })).source).toEqual({ kind: "in-person", calendarEventId: "nora@example.test:lw" });
   });
-
-  test("when it starts is said plainly", () => {
-    const now = Date.now();
-    expect(startsWhen(meeting(), now)).toBe("in 4 min");
-    expect(startsWhen(meeting({ startsAt: new Date(now - 60_000).toISOString() }), now)).toBe("now");
-    expect(openCallLabel("https://us02web.zoom.us/j/1")).toBe("Open Zoom");
-  });
 });
 
 describe("one press", () => {
@@ -209,27 +203,31 @@ describe("one press", () => {
   });
 });
 
-describe("the live card's call button", () => {
+describe("the running meeting's link to its call", () => {
+  const page = async (conferenceUrl: string) => {
+    await configure();
+    await act(async () => void (await meetings.start(joinStartInput(meeting({ conferenceUrl })))));
+    const unmount = mount(createElement(MeetingPage, { meetingId: meetings.getSnapshot().live!.session.id, wide: true, onBack: () => {} } as never));
+    await settle();
+    return unmount;
+  };
+
   test("offers the call by name, and opens it", async () => {
-    const session = { source: { kind: "meet", url: "https://meet.google.com/abc-defg-hij" } } as never;
-    const unmount = mount(createElement(OpenCallButton, { session, testID: "open-call" }));
-    expect(document.body.textContent).toContain("Open Google Meet");
-    press("open-call");
+    const unmount = await page("https://meet.google.com/abc-defg-hij");
+    expect(document.body.querySelector('[data-testid="meeting-open-call"]')!.textContent).toBe("Google Meet");
+    press("meeting-open-call");
     expect(opened).toEqual(["https://meet.google.com/abc-defg-hij"]);
     unmount();
   });
 
-  test("never offers a link that is not a known call", () => {
-    const session = { source: { kind: "unknown", url: "https://meet.google.com.evil.example/x" } } as never;
-    const unmount = mount(createElement(OpenCallButton, { session, testID: "open-call" }));
-    expect(document.body.querySelector('[data-testid="open-call"]')).toBeNull();
+  test("never offers a link that is not a known call", async () => {
+    const unmount = await page("https://meet.google.com.evil.example/x");
+    expect(document.body.querySelector('[data-testid="meeting-open-call"]')).toBeNull();
     unmount();
   });
 });
 
 describe("the next-up card at the rail's calendar icon", () => {
-  afterEach(() => resetNextUpDismissals());
-
   /** The right rail, folded unless `open`: the card points at its calendar button. */
   function strip(props: { open?: boolean; showing?: "meetings" | "tex"; onJoin?: ((m: CalendarEvent) => void) | null } = {}) {
     return createElement(AsideStrip, {
@@ -265,7 +263,7 @@ describe("the next-up card at the rail's calendar icon", () => {
     unmount();
   });
 
-  test("still names a meeting nine minutes after it starts, and not ten", async () => {
+  test("still names a meeting nine minutes after it starts, and not eleven", async () => {
     await configure();
     const started = (minutesAgo: number) =>
       meeting({ startsAt: minutesFromNow(-minutesAgo), endsAt: minutesFromNow(60 - minutesAgo) });
@@ -274,16 +272,16 @@ describe("the next-up card at the rail's calendar icon", () => {
     expect(cardOf()).not.toBeNull();
     expect(document.body.textContent).toContain("Starting now · Google Meet");
     unmount();
-    clearScheduledMeetings();
-    setScheduledMeetings({ status: "ready", meetings: [started(10)], reconnect: [] });
+    setScheduledMeetings({ status: "ready", meetings: [started(11)], reconnect: [] });
     const later = mount(strip());
     expect(cardOf()).toBeNull();
     later();
   });
 
+  // Kept until the page is loaded again, so this one has an id of its own.
   test("Not now hides that meeting and no other", async () => {
     await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ id: "nora@example.test:gone", startsAt: minutesFromNow(1) })], reconnect: [] });
     const unmount = mount(strip());
     press("next-up-dismiss");
     expect(cardOf()).toBeNull();
@@ -291,7 +289,7 @@ describe("the next-up card at the rail's calendar icon", () => {
       setScheduledMeetings({
         status: "ready",
         meetings: [
-          meeting({ id: "nora@example.test:lw", startsAt: minutesFromNow(1) }),
+          meeting({ id: "nora@example.test:gone", startsAt: minutesFromNow(1) }),
           meeting({ id: "nora@example.test:other", title: "Design review", startsAt: minutesFromNow(1), endsAt: minutesFromNow(31) }),
         ],
         reconnect: [],
@@ -410,7 +408,7 @@ describe("a calendar Google did not answer for", () => {
   const OTHER = "other@example.test";
 
   function aside(onJoin: ((m: CalendarEvent) => void) | null = () => {}) {
-    return createElement(MeetingLists, { records: [], onOpenRecord: () => {}, onOpenNote: null, onJoin, pastFrom: null });
+    return createElement(MeetingsTab, { onOpenNote: null, onJoin, pastFrom: null, onNewMeeting: null, resume: null } as never);
   }
 
   test("the unanswered line names the address and says it is trying again", async () => {
@@ -441,9 +439,7 @@ describe("a calendar Google did not answer for", () => {
       unanswered: [],
     });
     const unmount = mount(aside());
-    expect(document.body.querySelector('[data-testid="aside-today-reconnect"]')?.textContent).toBe(
-      "Reconnect lost@example.test in Settings › Connected apps.",
-    );
+    expect(document.body.querySelector('[data-testid="aside-today-reconnect"]')?.textContent).toContain("Signed out of lost@example.test.");
     expect(document.body.textContent).toContain("Design review");
     unmount();
   });

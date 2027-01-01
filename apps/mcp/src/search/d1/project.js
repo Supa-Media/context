@@ -1,20 +1,6 @@
 /**
  * Turning one note into the rows that answer a search about it.
  *
- * ## Why this lives in the gateway and not the control plane
- *
- * The gateway already owns search: `visible.js` is the one implementation that
- * `search_notes`, the ChatGPT-dialect `search` and the console all run, because
- * "a second path is a second place for a visibility bug". A D1 projection built
- * in the control plane and queried in the gateway would be exactly that second
- * path — two codebases agreeing about what a chunk is, what a field weight
- * means, and which table a private note belongs in, with nothing running both.
- *
- * So the control plane provisions the database and deletes it, and everything
- * that decides *content* is here. It costs the control plane's backfill the
- * ability to run long — which is fine, because the R2 index already solves that
- * with bounded passes behind the response, and this rides the same mechanism.
- *
  * ## What a note becomes
  *
  * One `notes` row, and one `*_fts` row per chunk. Chunks overlap, and the

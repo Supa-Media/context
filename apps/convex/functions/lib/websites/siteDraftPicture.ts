@@ -24,6 +24,7 @@ import { draftDocumentHtml } from "@context/shared/src/siteDesign/document";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { siteLinkCatalog } from "./linkCatalog";
 import { designNotesFor, type DesignNote } from "./design";
 import { folderListFor, folderPagesUnder } from "./folders";
 import type { WebsiteLinkCatalogEntry } from "./links";
@@ -140,7 +141,7 @@ export async function siteDraftPictureFor(
     : [];
   const member = status.audience === "members";
   const parsed = parseWebsitePage(text);
-  const catalog = await ctx.runQuery(internal.functions.websites.websiteLinkCatalog, { workspaceId });
+  const catalog = await siteLinkCatalog(ctx, workspaceId);
   const routes: WebsiteLinkCatalogEntry[] = snapshot.statuses.flatMap((route) =>
     route.status === "live" && route.routePath !== null
       ? [{ kind: "route" as const, objectKey: route.objectKey, href: route.routePath, audience: route.audience, sourceEtag: etags.get(route.objectKey) ?? null }]

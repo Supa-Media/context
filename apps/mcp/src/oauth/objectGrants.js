@@ -10,8 +10,8 @@
  * - **Refresh.** The object rotates (its own reuse detection, client check and reach check), then the copy follows. A
  *   copy that fails to follow is logged and does not fail the refresh: the old refresh token is already spent, and
  *   refusing now would only end the person's session. The parity check names the drift.
- * - **Revoke.** The object first, then the copy, retried once: an old access token (`cat_…`) still resolves through
- *   the control plane until it expires, so its copy must say revoked too.
+ * - **Revoke.** The object first, then the copy, retried once, so the list of connections and the routes that still
+ *   read the copy say revoked too.
  *
  * An old refresh token (`crt_…`) is found through its index object (`workspaceStore/tokenIndex.js`); one whose person
  * is not switched, or whose index cannot be read, goes the old way, to the control plane.
@@ -122,6 +122,10 @@ export async function refreshAtObject({ env, controlPlane, personalWorkspaceId, 
   try {
     connection = await timedAccessStep(env, "person.connections.rotate", personalWorkspaceId, async () => await person.connections.rotate({ refreshHash: await sha256Hex(presented), clientId, next, at }));
   } catch {
+    return null;
+  }
+  if (typeof connection?.leaked === "string") {
+    await mirror(controlPlane, personalWorkspaceId, { op: "revoke_connection", grantId: connection.leaked, at, reason: "refresh_token_reuse" }, 2);
     return null;
   }
   if (connection === null || failed(connection) || typeof connection.grantId !== "string") return null;

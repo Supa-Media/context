@@ -1,10 +1,14 @@
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
 const facts = internal.functions.accessObjectsRows.workspaceFacts;
 const hour = 3_600_000;
+
+/** These are about somebody who is not on their object yet, which the stand-ins otherwise rule out (`standIn/door.helpers.ts`). */
+beforeEach(() => void vi.stubEnv("NO_OBJECTS", "1"));
+afterEach(() => void vi.unstubAllEnvs());
 
 async function world() {
   const t = setupTest();

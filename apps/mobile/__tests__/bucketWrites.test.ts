@@ -48,7 +48,7 @@ jest.mock("convex/react", () => {
 import "./gatewayActions";
 import { announceBucketWrite, onBucketWrite } from "../features/console/files/bucketWrites";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
-import { writeNoteThrough } from "../features/meetings/convexGateway";
+import { writeNoteWith } from "../features/meetings/noteCalls";
 
 const WORKSPACE = "w1";
 const OTHER_WORKSPACE = "w2";
@@ -315,7 +315,7 @@ describe("the console listening to it", () => {
 describe("the meeting write announcing itself", () => {
   /**
    * The two ends have to meet: the console listens, and this is the one thing
-   * in the product that speaks. `writeNoteThrough` is the whole of the meeting
+   * in the product that speaks. `writeNoteWith` is the whole of the meeting
    * write path to the bucket — `convexGateway` is handed its result — so a
    * meeting that lands without announcing is a stale folder on every client
    * that had read it.
@@ -326,9 +326,7 @@ describe("the meeting write announcing itself", () => {
     const heard: Array<{ workspaceId: string; path: string }> = [];
     const off = onBucketWrite((write) => heard.push({ ...write }));
 
-    const write = writeNoteThrough({
-      action: async () => ({ path: MEETING }),
-    });
+    const write = writeNoteWith(async () => ({ path: MEETING }));
     await write({ workspaceId: WORKSPACE, path: MEETING, text: "# Standup" });
     off();
 
@@ -342,9 +340,7 @@ describe("the meeting write announcing itself", () => {
     const heard: string[] = [];
     const off = onBucketWrite((write) => heard.push(write.path));
 
-    const write = writeNoteThrough({
-      action: async () => ({ path: "0-inbox/meetings/renamed-by-the-server.md" }),
-    });
+    const write = writeNoteWith(async () => ({ path: "0-inbox/meetings/renamed-by-the-server.md" }));
     await write({ workspaceId: WORKSPACE, path: MEETING, text: "# Standup" });
     off();
 
@@ -360,10 +356,8 @@ describe("the meeting write announcing itself", () => {
     const heard: string[] = [];
     const off = onBucketWrite((write) => heard.push(write.path));
 
-    const write = writeNoteThrough({
-      action: async () => {
-        throw new Error("the bucket said no");
-      },
+    const write = writeNoteWith(async () => {
+      throw new Error("the bucket said no");
     });
     await expect(write({ workspaceId: WORKSPACE, path: MEETING, text: "# Standup" })).rejects.toThrow();
     off();

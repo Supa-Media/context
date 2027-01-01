@@ -62,7 +62,7 @@ export const SCOPE_PRIVATE = "context:private";
 /**
  * The longest an access token a gateway asks us to record may live.
  *
- * `createGrant` clamps `scopes` because "a gateway that is compromised,
+ * `createHeld` clamps `scopes` because "a gateway that is compromised,
  * confused, or simply newer than this deployment must not be able to write
  * `context:private` onto a member's grant by sending it" — and the access
  * token's lifetime arrives from exactly the same place. It was written
@@ -120,7 +120,7 @@ export type VisibilityTier = "private" | "team";
  *
  * Wider than `SCOPE_PRIVATE` alone on purpose. `/oauth/authorize` only ever
  * lets the canonical name through, so in a real flow the extras are
- * unreachable — but `createGrant` is an internal function whose caller is the
+ * unreachable — but `createHeld` is an internal function whose caller is the
  * gateway, and the console's `describeScopes` renders any of these as "Full
  * access". A grant that makes the console *say* private for somebody who may
  * not have it is a lie on the one screen a person checks, so none of these

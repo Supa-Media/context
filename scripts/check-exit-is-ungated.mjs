@@ -20,9 +20,9 @@
  *
  * Not "the exit ignores the plan" but **"the plan never reaches the exit"**.
  *
- * Two files serve every export. `/gateway/session` resolves the token that
- * every read runs under, and `/gateway/binding` opens the storage the bytes
- * come out of; both land in `apps/convex/functions/controlPlane.ts`, and
+ * Two places serve every export. The person's object resolves the token that
+ * every read runs under (`apps/mcp/src`), and `/gateway/binding` opens the
+ * storage the bytes come out of; that one lands in `apps/convex/functions/controlPlane.ts`, and
  * everything downstream of them is `apps/mcp/src`. If billing vocabulary never
  * appears in either, then no future edit can gate on it *by accident* — the
  * value is not in scope to be read. Checking "it is read but not acted on"
@@ -52,8 +52,8 @@ import { stripComments } from "./check-gateway-imports.mjs";
 /**
  * The files that serve the exit.
  *
- * `controlPlane.ts` is both halves of it: `gatewaySession` and `gatewayBinding`
- * in `http.ts` are thin routes that hand straight to this file. Its grant
+ * `gatewayBinding` in `http.ts` is a thin route that hands straight to
+ * `controlPlane.ts`. Its grant
  * resolution, binding shapes and validators live in `lib/controlPlane/`, split
  * out of it and scanned exactly as it is. `apps/mcp/src` is every byte that
  * leaves afterwards.
@@ -207,7 +207,7 @@ if (process.argv.includes("--self-test")) {
       console.error(`  - ${file}: reads ${gates.join(", ")}`);
     }
     console.error(
-      "\nThese files serve every export: /gateway/session resolves the token each read runs\n" +
+      "\nThese files serve every export: the person's object resolves the token each read runs\n" +
         "under, and /gateway/binding opens the storage the bytes come from. Billing state must\n" +
         "not be in scope here at all — not read and ignored, not present. If a plan genuinely\n" +
         "needs to be consulted somewhere, it does not belong on the path somebody leaves by.",

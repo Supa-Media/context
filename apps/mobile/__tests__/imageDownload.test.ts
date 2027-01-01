@@ -120,3 +120,13 @@ test("one missing logo referenced by every note has bounded fallback reads", asy
   expect(result.missed).toBe(1);
   expect(attempts).toBe(4);
 });
+
+test("a PDF a note links leaves with it, and only as a PDF", async () => {
+  const pdf = `file-${"a".repeat(32)}.pdf`;
+  const fake = `file-${"b".repeat(32)}.pdf`;
+  const entries = [{ path: "site/brief.md", bytes: bytes(`[list](${pdf}#page=2) [other](${fake})`) }];
+  const result = await withNoteImages(entries, async (_, leaf) => new Blob([bytes(leaf === pdf ? "%PDF-1.7 whole" : "<html>")], { type: "application/octet-stream" }));
+  expect(result.missed).toBe(1);
+  expect(result.entries.map((entry) => entry.path)).toEqual(["site/brief.md", `Images/${pdf}`]);
+  expect(new TextDecoder().decode(result.entries[0].bytes)).toBe(`[list](../Images/${pdf}) [other](${fake})`);
+});

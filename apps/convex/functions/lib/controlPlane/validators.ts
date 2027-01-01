@@ -12,7 +12,6 @@ import {
   encryptionKeyValidator,
   keyRotationValidator,
   s3BindingValidator,
-  searchIndexValidator,
 } from "./bindingShapes";
 import { gatewayJobKindValidator } from "./gatewayJobs";
 
@@ -52,31 +51,15 @@ export const managedEncryptionSiblingValidator = v.object({
   mode: v.union(v.literal("migrating"), v.literal("encrypted"), v.literal("decrypting")),
 });
 
-/** The privacy rules while they are the authority (phase 3, `functions/nodesPrivacy.ts`). */
-export const heldPrivacyValidator = v.object({
-  etag: v.string(),
-  folders: v.array(v.object({ prefix: v.string(), visibility: v.string() })),
-  notes: v.array(v.object({ path: v.string(), visibility: v.string() })),
-  /** The rows' version, while the rows judge (`nodesPrivacy.heldFor`); without it every open threw. */
-  accessVersion: v.optional(v.number()),
-});
-
 export const openStorageBindingReturns = v.union(
   v.null(),
   v.object({
     binding: s3BindingValidator,
-    searchIndex: v.optional(searchIndexValidator),
     meaningOn: v.optional(v.literal(true)),
     encryptionKey: v.optional(encryptionKeyValidator),
     rotation: v.optional(keyRotationValidator),
     noteCap: v.optional(v.number()),
     managedEncryption: v.optional(managedEncryptionSiblingValidator),
-    /** `guest` for a pin reader: the binding's rules are rendered for a guest (`lib/pinnedReaders.ts`). */
-    audience: v.optional(v.literal("guest")),
-    /** A Tex guest chat's names: its rules are the guest rules read for it (`lib/nodes/chatFolders.ts`). */
-    chatNames: v.optional(v.array(v.string())),
-    /** Tex's setup read: the rules are a member's, narrowed to the setup's folders (`lib/texSetupRead.ts`). */
-    setupRead: v.optional(v.literal(true)),
   }),
 );
 
@@ -96,12 +79,10 @@ export const openGatewayJobReturns = v.union(
       imageBytes: v.optional(v.number()),
     }),
     binding: s3BindingValidator,
-    searchIndex: v.optional(searchIndexValidator),
     meaningOn: v.optional(v.literal(true)),
     encryptionKey: v.optional(encryptionKeyValidator),
     rotation: v.optional(keyRotationValidator),
     managedEncryption: v.optional(managedEncryptionSiblingValidator),
-    privacy: v.optional(heldPrivacyValidator),
     /** Whether the workspace is keyed (`lib/noteIds/keyedStore.ts`): a path-based job is refused. */
     keyed: v.optional(v.boolean()),
   }),

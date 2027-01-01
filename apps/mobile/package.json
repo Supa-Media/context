@@ -41,6 +41,7 @@
     "@context/desktop-bridge": "workspace:*",
     "@context/drawings": "workspace:*",
     "@context/meetings": "workspace:*",
+    "@context/metrics": "workspace:*",
     "@context/obsidian-runtime": "workspace:*",
     "@context/projects": "workspace:*",
     "@context/recordings": "workspace:*",

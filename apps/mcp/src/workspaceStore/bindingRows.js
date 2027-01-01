@@ -86,11 +86,10 @@ export const BINDING_OPS = Object.freeze({ OPEN: "ws.open", PUT: "ws.binding.put
  * object decides access (`accessHome: "object"`) and `userId` is a live member, the member rules and the sealed binding;
  * for a guest's or a chat's reading (`audience`), its own rules and the binding; for anybody else, neither, so the
  * gateway asks the control plane as before. With `room`, a group chat's people, the answer says who each of them is here
- * and what the rows give them (`peopleAnswer`). It answers once no mark is open, or after the object's wait
- * with `behind: true` (`marks.js`). `ws.binding.put`, `ws.binding.clear` as above.
+ * and what the rows give them (`peopleAnswer`). `ws.binding.put`, `ws.binding.clear` as above.
  * Answers `null` for any other op.
  */
-export function serveBindingCall(store, op, fields, accessHomeObject, { behind = false } = {}) {
+export function serveBindingCall(store, op, fields, accessHomeObject) {
   const binding = store.binding ?? null;
   switch (op) {
     case BINDING_OPS.OPEN: {
@@ -116,14 +115,13 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           rules: narrowed,
           binding: narrowed !== null && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
           epoch: kept.epoch,
-          behind: behind === true,
         });
       }
       /*
         A guest's or a Tex guest chat's reading (a pin reader, a group chat's grant): the control plane resolved that
         session for this workspace, and it reads by its own, narrower rules, never a member's. The guest rules as held, or
         as the chat's names render them (`chatRules.js`), the same rendering the control plane gives its binding answer
-        (`nodesPrivacy.authority` with `audience: "guest"` or `chatNames`). Only the gateway asks this; the door refuses
+        (a guest's rules, or a chat's names'). Only the gateway asks this; the door refuses
         `ws.open`.
       */
       if (fields.audience === "guest" || fields.audience === "chat") {
@@ -145,7 +143,6 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           rules,
           binding: rules !== null && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
           epoch: kept.epoch,
-          behind: behind === true,
         });
       }
       const room = member && Array.isArray(fields.room) ? peopleAnswer(members, fields.room, { room: true }) : null;
@@ -165,8 +162,6 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         rules: member ? (members.rowGrants?.rules(row, store.rows.rules("member")) ?? store.rows.rules("member")) : null,
         binding: member && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
         epoch: kept.epoch,
-        // Whether a mark was still open after the object's wait (`marks.js`): a narrowing change is coming.
-        behind: behind === true,
       });
     }
     case BINDING_OPS.PUT:

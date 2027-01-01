@@ -159,29 +159,24 @@ export function platformFor(): "ios" | "android" | "web" {
  * ## Which writer a meeting takes, and why it is this one
  *
  * **This is where the app chose the MCP gateway and got a meeting that never
- * reached a bucket.** `createHttpGateway` authenticates by per-client OAuth
- * grant and this app holds none, so `authorization()` answered `null`, the
- * gateway correctly refused to send, and every meeting stopped on the device.
+ * reached a bucket.** Its HTTP writer needed a per-client OAuth grant and
+ * this app holds none, so it correctly refused to send, and every meeting stopped on the device.
  * Meanwhile the editor has been writing notes into the same customer's bucket
- * on every save, through `files.writeNote`.
+ * on every save.
  *
  * So a meeting takes the note's path: `createConvexGateway`, over the control
- * plane, with this account's own session. `createHttpGateway` is not deleted —
- * it is the right answer for a client that *does* hold a grant, which is the
- * desktop app — and this is the one line in the feature that knows there are
- * two. See `convexGateway.ts` for what that path gives up (the enhancement
+ * plane, with this account's own session. See `convexGateway.ts` for what that path gives up (the enhancement
  * pass, the session record in the bucket, `list()`) and how idempotency is
  * bought without a claimed path.
  *
- * **And there is a third, inside the desktop shell.** `meetingsWriterFor` swaps
+ * **And there is a second, inside the desktop shell.** `meetingsWriterFor` swaps
  * in `desktopGateway.ts` when `window.desktop` offers `meetings`, so the note is
  * written by the *machine's* own grant through the queue that drains with no
  * window open — the same path the tray-only recording takes. That is the half
  * `docs/decisions/desktop.md` deferred out of step 3: until it landed, a meeting
  * on a Mac took two credentials and the shell's outbox was not on the path.
  * There is no branch on whether the machine currently holds a grant; a machine
- * with none queues, which is what `createHttpGateway` has always answered and
- * what `classifySyncFailure` already treats as transient.
+ * with none queues, which `classifySyncFailure` treats as transient.
  *
  * The workspace list is what turns a destination's `@name` into the id
  * `writeNote` takes. It is read through a ref rather than captured, because it
@@ -271,7 +266,7 @@ export function useMeetingsSetup(
     Which writer a meeting takes, and the third one.
 
     In a browser and on a phone this is unchanged: `createConvexGateway`, the
-    control-plane session, writing through `files.writeNote` exactly as the
+    control-plane session, saving through `useWriteNote` exactly as the
     editor does. **Inside the desktop shell it is the shell**, over
     `window.desktop` — `desktopGateway.ts` has the argument, and the short
     version is that a meeting on a Mac was taking two credentials, and the queue

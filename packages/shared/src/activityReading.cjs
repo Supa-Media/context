@@ -6,6 +6,9 @@
 
 const { visibleMoves } = require("./activityMoves.cjs");
 
+/** As many notes as a line names (`activity.cjs`). */
+const MAX_ENTRY_PATHS = 5;
+
 /**
  * The entries a given reader may see.
  *
@@ -19,7 +22,11 @@ const { visibleMoves } = require("./activityMoves.cjs");
  *     for everyone who lost it, including from lines written while it was
  *     shared.
  *
- * `owner` skips both, because the file is the owner's own record and they can
+ * A merged line counts more notes than it names (`MAX_ENTRY_PATHS`), and its
+ * words are its newest change's. What it doesn't name can't be judged, so a
+ * reader is told only of the notes named: their count, and no words.
+ *
+ * `owner` skips all of it, because the file is the owner's own record and they can
  * read it as a note in any case.
  */
 function visibleEntries(entries, options) {
@@ -33,7 +40,17 @@ function visibleEntries(entries, options) {
     })
     // A pair is history, never forwarded, so `paths` passing says nothing
     // about it: the folder a note left can have been made private since.
-    .map((entry) => visibleMoves(entry, canSee));
+    .map((entry) => namedOnly(visibleMoves(entry, canSee)));
+}
+
+/**
+ * The line without what it says of notes it doesn't name. Only a full list leaves any out: a folder's move names two
+ * folders and counts the notes in them, and a `remembered` line's `n` counts facts.
+ */
+function namedOnly(entry) {
+  const named = entry.paths.length;
+  const unnamed = named >= MAX_ENTRY_PATHS && (entry.kind === "remembered" || entry.n > named);
+  return unnamed ? { ...entry, n: named, note: null } : entry;
 }
 
 /** How many of these are newer than the reader's last visit. */

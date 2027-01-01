@@ -12,7 +12,6 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
@@ -67,7 +66,6 @@ export function workspaceNamespace() {
           person: personRows(sql),
           members: workspaceMembers(sql),
           binding: bindingRows(sql),
-          marks: workspaceMarks(sql),
           mirror: mirrorOutbox(sql),
           transact: (fn) => fn(),
           flushMirror: async () => ({ done: true }),
@@ -155,8 +153,6 @@ export const GOOD_URL = "https://status.example.com/incidents.json";
 export function answerFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-sync.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-    searchIndex: null,
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,

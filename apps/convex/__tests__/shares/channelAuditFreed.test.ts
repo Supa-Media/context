@@ -1,3 +1,4 @@
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -112,7 +113,7 @@ describe("the audit trail", () => {
  *
  * The rule this codebase already follows for authority is **sweep at teardown
  * AND re-check at redemption** — `deleteWorkspaceCascade` may omit
- * `oauthAuthorizations` only because `createGrant` re-checks membership when
+ * `oauthAuthorizations` only because `createHeld` re-checks membership when
  * the code is redeemed. So both halves are asserted here: the rows go, and
  * `resolveShare` refuses even when handed a row the sweep missed.
  */
@@ -124,7 +125,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
 
     // Control: it works for the person it was addressed to.
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).not.toBeNull();
 
     // `@lk` gives up their account, which frees the handle.
@@ -141,7 +142,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
 
     // And the link itself, if they were to find it, resolves to nothing.
     expect(
-      await asUser(t, successor).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, successor), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -166,7 +167,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
       [],
     );
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
   });
 
@@ -200,7 +201,7 @@ describe("a freed name inherits nothing, and neither does a destroyed context", 
     });
 
     expect(
-      await asUser(t, lkId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, lkId), resolveShare, { token }),
     ).toBeNull();
     expect(await asUser(t, lkId).query(api.functions.shares.listSharedWithMe, {})).toEqual(
       [],

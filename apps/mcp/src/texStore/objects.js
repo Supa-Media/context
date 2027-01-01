@@ -172,7 +172,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
    * `bytes` and their row at `key`, over whatever was there: the row is updated where it stands, a chunk is written
    * only where its bytes differ, and the chunks a shorter body no longer has are deleted. Deleting both rows and adding
    * them again wrote 7 rows a save (SUPA-399). The row always takes its new time, which a note's version is read from
-   * (`workspaceStore/actorLinks.js` `TEXT_VERSION`).
+   * (`organization/object/actorLinks.js` `TEXT_VERSION`).
    */
   function store(key, bytes, { etag, uploaded, contentType, custom }) {
     // An empty body keeps no chunk: SQLite stores an empty blob as NULL.

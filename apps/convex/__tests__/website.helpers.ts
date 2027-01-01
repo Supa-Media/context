@@ -24,9 +24,10 @@ import {
   copyTree,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 export interface Fixture {
   t: TestConvex;
@@ -129,7 +130,7 @@ export async function writeNote(
 ): Promise<string> {
   const current = await readNoteAs(asUser(f.t, as), { workspaceId: f.workspaceId, path })
     .catch(() => null);
-  const written = await asUser(f.t, as).action(api.functions.files.writeNote, {
+  const written = await saveNote(asUser(f.t, as), {
     workspaceId: f.workspaceId,
     path,
     text,

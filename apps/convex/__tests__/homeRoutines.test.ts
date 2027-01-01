@@ -7,7 +7,7 @@ import { chainAt, standFolders } from "./standIn/folderRows.helpers";
 import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { READS_AS_CHAT_NAME } from "../functions/lib/nodes/chatFolders";
 import { RECONCILE_RETRY_MS } from "../functions/lib/routines/model";
 import { due, makeDue, rowAt, runPendingScans } from "./routines.helpers";

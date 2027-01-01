@@ -1,25 +1,33 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useKeyboardUp } from "../../console/phoneShell/useKeyboardUp";
-import { meetingScreens } from "../../console/plugins/bundledScreens";
+import { BAR_ROOM, RecorderOnNote, ResumeOnNote, useMeetingOnNote } from "../../console/plugins/bundledEverywhere";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
 import { meetingsApp } from "../meetingsApp";
-import type { MeetingNoteFrame as Today } from "../page/MeetingNoteFrame";
 import { NO_RING, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "../page/keepsPlace";
 import { NoteRecording, NoteResume } from "../page/noteRecording";
 import { useOffersNoteSummary } from "../page/noteSummary";
 import { hearSound } from "../screensHost";
 import { ShowsMeeting } from "../shownMeeting";
+import type { MeetingSummary } from "../useMeetingSummary";
+
+/** The open note, as carrying its meeting on needs it. */
+export interface FramedNote {
+  readonly path: string;
+  /** Its saved text: the meeting is the file, not what is being typed. */
+  readonly markdown: string;
+  readonly contextSlug: string;
+  readonly canEdit: boolean;
+}
 
 /**
  * Context's part of a meeting's note: Resume beside the facts under its title, and the recorder over its foot with the
  * keyboard's room. It is round every note, so one that becomes a meeting, or starts to record, never mounts the editor
  * again and loses the caret.
  */
-export function MeetingNoteFrame({ note, summary, wide, children }: ComponentProps<typeof Today>) {
-  const { BAR_ROOM, RecorderOnNote, ResumeOnNote, useMeetingOnNote } = meetingScreens();
+export function MeetingNoteFrame({ note, summary, wide, children }: { note: FramedNote | null; summary?: MeetingSummary; wide: boolean; children: ReactNode }) {
   const root = useRef<View | null>(null);
   const insets = useSafeAreaInsets();
   const room = useKeyboardRoom(root);
@@ -48,7 +56,7 @@ export function MeetingNoteFrame({ note, summary, wide, children }: ComponentPro
   const writing = summary?.pending === true;
   const resume = useMemo(
     () => (open === null || !says ? null : { link: <ResumeOnNote app={meetingsApp} note={open} writing={writing} onResume={onResume} onProblem={onProblem} />, problem }),
-    [ResumeOnNote, onProblem, onResume, open, problem, says, writing],
+    [onProblem, onResume, open, problem, says, writing],
   );
 
   return (

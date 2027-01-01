@@ -26,7 +26,7 @@ jest.mock("../../../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { rebuiltAreas } from "../../../features/console/files/folderPage/areas/rebuiltAreas";
+import { rebuiltAreas } from "../../../features/console/files/folderPage/areas/rebuiltSwitch";
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";
 import { entry, host, mount, one, press, strip, unmountAll, windowOf, type Write } from "../../projectPage/fixtures";

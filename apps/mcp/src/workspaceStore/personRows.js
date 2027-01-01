@@ -58,7 +58,7 @@ export const CONSOLE_CLIENT_ID = "context_console";
 /** A managed bot run's own client, one a bot. Like the app's own and a scheduled turn's, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
 const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
 export const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || CONTROL_PLANE_CLIENTS.has(clientId) || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
-/** The most workspaces one session carries, as the control plane's `MAX_SESSION_CONTEXTS`; the pin is added after. */
+/** The most workspaces one session carries; the pin is added after. */
 export const MAX_SESSION_CONTEXTS = 50;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -248,7 +248,7 @@ export function personRows(sql) {
 
   /**
    * A refresh: the presented refresh hash is spent and the next pair takes over, in one call. A refresh hash already
-   * spent revokes its grant (OAuth 2.1 rotation: a replayed refresh token leaked). `null` for anything that is not live.
+   * spent revokes its grant (OAuth 2.1 rotation: a replayed refresh token leaked) and names it as `leaked`. `null` for anything that is not live.
    */
   function rotate({ refreshHash, clientId, next, at }, now = Date.now()) {
     if (typeof refreshHash !== "string" || !TOKEN_HASH.test(refreshHash)) return { connection: null };
@@ -256,8 +256,8 @@ export function personRows(sql) {
     if ((meta("person.home") ?? ACCESS_HOMES.CONVEX) !== ACCESS_HOMES.OBJECT) return { connection: null };
     const spent = all(sql.exec(`SELECT grant_id FROM access_spent WHERE refresh_hash = ?`, refreshHash))[0];
     if (spent !== undefined) {
-      revoke(spent.grant_id, Number.isFinite(at) ? at : now);
-      return { connection: null };
+      const { revoked } = revoke(spent.grant_id, Number.isFinite(at) ? at : now);
+      return { connection: null, ...(revoked ? { leaked: spent.grant_id } : {}) };
     }
     const row = connectionBy("refresh_hash", refreshHash);
     if (row === null || row.status !== "active") return { connection: null };
@@ -367,7 +367,7 @@ export function withoutHashes({ tokenHash, refreshHash, previousRefreshHash, sig
 }
 
 /**
- * The control plane's session payload (`/gateway/session`, read by `sessionPayload.js` `normalizeSession`) for a token
+ * The session payload (read by `sessionPayload.js` `normalizeSession`) for a token
  * hash, or `null`. Every miss is the same `null`: no such token, revoked, expired, a person not switched yet, or the
  * workspace the connection was made at no longer in reach (the control plane's membership rule).
  */

@@ -5,6 +5,7 @@
  *   WS_MODULE=<a folder of the `ws` package> node --experimental-strip-types apps/mcp/test/browser/localCursors.mjs
  * `--verbose` prints every request and frame; `SHOTS=<folder>` keeps a picture of each phone.
  */
+import "../stubSessions.mjs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { join, dirname } from "node:path";

@@ -35,6 +35,7 @@ import {
   type TestConvex,
 } from "../fixtures.helpers";
 import { bodyAtPath } from "./keyedNotes.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 interface Fixture {
   t: TestConvex;
@@ -87,7 +88,7 @@ describe("a console write asks the tree which names are taken", { timeout: 60_00
 
   test("a new folder whose about note the tree already holds is refused by the write", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "2-areas/fresh/about.md",
       text: "# Somebody's own words\n",

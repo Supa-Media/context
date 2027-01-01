@@ -1,13 +1,10 @@
 /**
- * Writing a note, and taking a note out of encryption.
+ * Writing a note.
  *
  * Split out of `lib/fileOps.ts`, which re-exports it; that file's header holds
  * the rules every operation keeps.
  */
 
-import { isPressTime } from "../../../../mcp/src/store/noteIdKeys.js";
-import { propertyEdit } from "../../../../../packages/sdk/index.js";
-import { noteWriteTarget, replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
 import { isFiledRecording } from "../../../../../packages/meetings/src/note.js";
 import { PRIVACY_KEY, effectiveVisibility, foldPath, isPlumbing, visibilityOf } from "../privacy";
@@ -68,59 +65,6 @@ export interface WriteResult {
   conflictCheck: "conditional" | "read-compare";
 }
 
-
-/**
- * A link's new note, by the workspace object's once-only create. The same checks as any create, then the object
- * answers. It never becomes an ordinary create: where the object cannot settle it, the device is told to send it
- * again, and nothing is written.
- */
-async function createLinkedFile(
-  store: FileStore,
-  options: { text: string; expectedEtag?: string; clearance: Clearance; now: number; actorName?: string | null; linked: { pressedAt: number; sentPath: string } },
-  path: string,
-  state: Awaited<ReturnType<typeof loadPrivacyState>>,
-): Promise<WriteResult> {
-  const { pressedAt, sentPath } = options.linked;
-  if (!isPressTime(pressedAt) || options.expectedEtag !== undefined || !isNotePath(path)) {
-    throw new FileOpError("PATH_INVALID", "That is not a new note.");
-  }
-  const inherited = visibilityOf(path, state.rules);
-  if (options.clearance.scope !== "private" && inherited !== "team" && !options.clearance.names.has(inherited)) throw notFound();
-  // A twin by case stops a new note, never a repeat: the object is told, and answers a repeat first.
-  let twin: FileOpError | null = null;
-  await assertNoNameTwin(store, path, options.clearance, "file").catch((error: unknown) => {
-    if (!(error instanceof FileOpError)) throw error;
-    twin = error;
-  });
-  await assertMemoAllows(store, { path, stored: null, next: options.text, actorName: options.actorName });
-  assertSeatAllows({ path, stored: null, next: options.text, actorName: options.actorName });
-
-  const unsettled = () => new FileOpError("LINKED_RETRY", "That note is not saved yet. It will be sent again.");
-  const create = (store as LinkedStore).createLinked;
-  // A folder held back to a group keeps its access on the path, which this once-only create does not write.
-  if (create === undefined || (inherited !== "private" && inherited !== "team")) throw unsettled();
-  const answer = await create({ path, identityPath: sentPath, pressedAt, text: options.text, tier: inherited, at: options.now, ...(twin === null ? {} : { twinned: true }) });
-  if (answer.outcome === "twin" && twin !== null) throw twin;
-  if (answer.outcome === "repeat") throw new FileOpError("LINKED_REPEAT", "That note was already made.");
-  if (answer.outcome === "taken") throw new FileOpError("CONFLICT", "A file already exists at that path. Reload to see it.", answer.etag);
-  if (answer.outcome === "refused") {
-    throw answer.code === "SEAT_READ_ONLY"
-      ? new FileOpError("SEAT_READ_ONLY", answer.message ?? "Only a person may change their own delegate seat. Nothing was written.")
-      : new FileOpError("MAIL_READ_ONLY", answer.message ?? "You can't post here.");
-  }
-  if (answer.outcome !== "created" || answer.etag === undefined) throw unsettled();
-  return { path, etag: answer.etag, bytes: byteLength(options.text), conflictCheck: "conditional" };
-}
-
-type LinkedStore = FileStore & {
-  createLinked?: (fields: { path: string; identityPath: string; pressedAt: number; text: string; tier: "private" | "team"; at: number; twinned?: boolean }) => Promise<{
-    outcome: "created" | "repeat" | "taken" | "twin" | "refused" | "retry";
-    etag?: string;
-    code?: string;
-    message?: string;
-  }>;
-};
-
 /**
  * Save a note.
  *
@@ -150,15 +94,11 @@ export async function writeFile(
     path: string;
     text: string;
     expectedEtag?: string;
-    onlyCurrent?: boolean;
-    expectedNoteId?: string;
     clearance: Clearance;
     now: number;
     startsNoDocument?: boolean;
     /** The person saving, as a handle, for a read-only mail note (`memoMail.ts`); absent or null is nobody's. */
     actorName?: string | null;
-    /** A link's new note (SUPA-416): made once however often it is sent (`workspaceStore/linkedCreate.js`). */
-    linked?: { pressedAt: number; sentPath: string };
   },
 ): Promise<WriteResult> {
   const path = requirePath(options.path);
@@ -179,22 +119,6 @@ export async function writeFile(
   // that is not theirs, so the folder's default is not an oracle either.
   assertMayChange(path, options.clearance, state);
 
-  if (options.expectedNoteId !== undefined && !options.onlyCurrent) throw new FileOpError("CONFLICT", "Refresh the list before editing.");
-  if (options.onlyCurrent && store.capabilities?.conditionalWrite === true) {
-    const target = options.expectedEtag && await noteWriteTarget(store, path, options.expectedNoteId);
-    if (!target) throw new FileOpError("CONFLICT", "The note changed. Refresh the list and try again.");
-    store = target;
-  }
-  // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
-  // A folder shared with a group is not written by the once-only create; save it as an ordinary create
-  // instead of making the press retry for ever, even when the client's listings could not tell it.
-  if (options.linked !== undefined) {
-    const linkedVisibility = visibilityOf(path, state.rules);
-    if (linkedVisibility === "private" || linkedVisibility === "team") {
-      return await createLinkedFile(store, { ...options, linked: options.linked }, path, state);
-    }
-  }
-
   const existing = await store.get(path);
   // A private owner can write to shared folders. A new recording must never inherit that audience.
   if (existing === null && isFiledRecording(path, options.text) &&
@@ -202,10 +126,6 @@ export async function writeFile(
         effectiveVisibility(path, state.rules, state.overrides) !== "private")) {
     throw new FileOpError("MEETING_PRIVACY_REQUIRED", "Check sharing for Meetings and its month folder. Both must be private.");
   }
-  if (options.onlyCurrent && store.capabilities?.conditionalWrite !== true) {
-    throw new FileOpError("STORAGE_UNSAFE", "This storage cannot check the note version during a cell edit. Open the note to edit it.");
-  }
-
   /*
    * AND A CREATE ASKS A SECOND QUESTION: DOES THE FOLDER ADMIT A NOTE FROM
    * THIS TIER?
@@ -266,9 +186,9 @@ export async function writeFile(
    * confidentiality and not access control.
    *
    * Removing a passphrase lock is deliberately **not** reachable here at any
-   * recipient set: this door never accepts plaintext over an encrypted note.
-   * `removeNoteEncryption` is the separate, narrower door for that, reachable
-   * only from an explicit action — never from an ordinary Save.
+   * recipient set: nothing here accepts plaintext over an encrypted note. The
+   * gateway's save does, and only when the app says so (`unlock`,
+   * `apps/mcp/src/live/storedNoteWrite.js`).
    *
    * Checked on the marker rather than on a parse, so a malformed *existing*
    * envelope is refused too — that is the case where overwriting is least
@@ -316,12 +236,7 @@ export async function writeFile(
       !(await collaborationDocumentStarted(store, path));
     if (!quiet && collaborationEligible(path, existingText!) && options.expectedEtag !== undefined) {
       try {
-        if (options.onlyCurrent) {
-          if (isEncryptedNote(options.text) || !propertyEdit.matchesCell(existingText!, options.text)) {
-            throw new FileOpError("CONFLICT", "Open the note to edit it.");
-          }
-          collaborationResult = await replaceSelectedNote(store, path, { expectedEtag: options.expectedEtag, text: options.text });
-        } else if (isEncryptedNote(options.text)) {
+        if (isEncryptedNote(options.text)) {
           const base = await readCollaborationDocument(store, path);
           const sealed = await sealCollaborationDocument(store, path, {
             documentId: base.documentId,
@@ -373,8 +288,6 @@ export async function writeFile(
     }
   }
 
-  // A conditional bucket put cannot verify the path and note ID together.
-  if (options.onlyCurrent && !collaborationResult) throw new FileOpError("CONFLICT", "Refresh the list before editing.");
   if (options.expectedEtag === undefined) {
     if (existing !== null) {
       throw new FileOpError(
@@ -466,118 +379,6 @@ export async function writeFile(
     etag: put.etag,
     bytes: sealedResult?.bytes ?? byteLength(collaborationResult?.text ?? options.text),
     conflictCheck: conditional || conditionalCreate ? "conditional" : "read-compare",
-  };
-}
-
-/**
- * Replace an encrypted note's content with plaintext.
- *
- * `writeFile`'s widening lets an envelope replace an envelope naming the same
- * recipients — an edit, a passphrase change — and refuses plaintext over an
- * encrypted note in every case, on purpose: a person who merely re-saves what
- * they had loaded must never silently turn a passphrase lock off. Removing one
- * is therefore a separate, narrower door rather than a wider version of that
- * one, reachable only from an explicit "Remove encryption" action in the
- * console — never from the ordinary Save button, and never as a side effect of
- * `writeFile` accepting a plaintext body.
- *
- * **What this can and cannot verify.** The control plane holds no passphrase
- * and no key — it cannot check that `options.text` really is what the stored
- * envelope decrypts to, any more than `writeFile`'s widening can check that an
- * accepted envelope actually re-encrypts the same content. What stands in for
- * that is the same authority every other write at this path already carries:
- * `canSee` and a matching etag. `docs/decisions/encryption.md` is explicit that
- * this is the right boundary — "Encryption is confidentiality, and it is not
- * access control" — so a caller who could already overwrite this note's bytes
- * with garbage before it was locked can still overwrite them after, and the
- * one thing this function refuses that `writeFile` would not have to is a
- * replacement that is *itself* still an encrypted note: accepting one here
- * would reopen exactly the recipient-set hole `writeFile`'s own guard exists to
- * close, wearing this door's name instead.
- */
-export async function removeNoteEncryption(
-  store: FileStore,
-  options: {
-    path: string;
-    text: string;
-    expectedEtag?: string;
-    clearance: Clearance;
-    /** The person saving, as a handle, for a delegate seat (`personSeat.ts`); absent or null is nobody's. */
-    actorName?: string | null;
-  },
-): Promise<WriteResult> {
-  const path = requirePath(options.path);
-  assertWritablePath(path);
-  if (byteLength(options.text) > MAX_NOTE_BYTES) {
-    throw new FileOpError(
-      "CONTENT_TOO_LARGE",
-      `A note must be at most ${MAX_NOTE_BYTES} bytes.`,
-    );
-  }
-  // Refused before anything else is even read: a replacement that is itself an
-  // encrypted note is not a removal, whatever recipients it names, and letting
-  // it through here would be the second, weaker door `writeFile`'s widening was
-  // built not to open.
-  if (isEncryptedNote(options.text)) {
-    throw new FileOpError(
-      "NOTE_ENCRYPTED",
-      "That replacement is itself an encrypted note. Removing encryption writes plain Markdown — use an ordinary save to replace one encrypted note with another.",
-    );
-  }
-
-  const state = await loadPrivacyState(store);
-  assertMayChange(path, options.clearance, state);
-
-  const existing = await store.get(path);
-  if (existing === null) throw notFound();
-  const existingText = await existing.text();
-  if (!isEncryptedNote(existingText)) {
-    throw new FileOpError(
-      "NOTE_NOT_ENCRYPTED",
-      "That note is not encrypted; save it the ordinary way.",
-      existing.etag,
-    );
-  }
-
-  // Unlike `writeFile`, there is no "this is new" reading of a missing etag:
-  // removal only ever acts on a note that is already there, so an absent
-  // `expectedEtag` can only mean the caller never read the version it is about
-  // to replace.
-  if (options.expectedEtag === undefined) {
-    throw new FileOpError(
-      "CONFLICT",
-      "Removing encryption has to be checked against the version you read. Re-read the note and try again.",
-    );
-  }
-  if (existing.etag !== options.expectedEtag) {
-    throw new FileOpError(
-      "CONFLICT",
-      "That file changed somewhere else while you were editing it.",
-      existing.etag,
-    );
-  }
-  // The plaintext replacing the envelope may not add another person's seat either (`personSeat.ts`).
-  assertSeatAllows({ path, stored: existingText, next: options.text, actorName: options.actorName });
-
-  const conditional = store.capabilities?.conditionalWrite === true;
-  const put = conditional
-    ? await store.put(path, options.text, { onlyIf: { etagMatches: existing.etag } })
-    : await store.put(path, options.text);
-
-  if (put === null) {
-    const current = await store.get(path);
-    throw new FileOpError(
-      "CONFLICT",
-      "That file changed somewhere else while you were editing it.",
-      current?.etag,
-    );
-  }
-
-  return {
-    path,
-    etag: put.etag,
-    bytes: byteLength(options.text),
-    conflictCheck: conditional ? "conditional" : "read-compare",
   };
 }
 

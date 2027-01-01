@@ -9,8 +9,8 @@
  * `nodeTrees`. Privacy is still decided by the unchanged callers with `canSee`, over this mirror.
  *
  * It answers `null` where it cannot be the whole answer, and the caller answers not served: no copy is read in its
- * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, or the object is
- * behind (a mark is open: a narrowing it was told of may not have landed). A page that finds the object behind part way
+ * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, or the object
+ * says it is behind (only one on older code does). A page that finds the object behind part way
  * through a walk fails the walk rather than mix the two.
  */
 
@@ -20,8 +20,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { FileStore } from "../fileOps/store";
 import { consoleWorkspaceClient, type WorkspaceObjectClient } from "../workspaceObjects/door";
 import { nodesPagedStore, type NodePage } from "./manifestStore";
-import { rowsEtag } from "./readerRules";
-import type { Audience } from "./rowAccess";
+import { rowsEtag, type Audience } from "./rowAccess";
 import type { NodeRow, PrivacyMirror } from "./table";
 
 type HeldRules = { etag?: string; accessVersion?: number; folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
@@ -41,7 +40,7 @@ export class ObjectTreeBehind extends Error {
   }
 }
 
-/** The held rules as a reader's mirror, exactly as `readerRules.readerMirror` renders Convex's rows. */
+/** The held rules as a reader's mirror, its version moving exactly when they do. */
 export function mirrorOfHeld(held: HeldRules): PrivacyMirror {
   const folders = held.folders
     .map((rule) => ({ prefix: rule.prefix, visibility: rule.visibility }))

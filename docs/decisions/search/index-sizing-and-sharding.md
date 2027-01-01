@@ -273,11 +273,8 @@ do. Telling somebody to search again for a fix that is not coming is a
   shape `pending` already has, so a fix at this boundary does not mean adding
   a second existence-oracle surface at the one reply that is scope-blind by
   construction.
-- **The D1 fast-search projection reports `reducedRecall: false`
-  unconditionally, and correctly**: a chunk row per message has no shard byte
-  cap for a mailbox to cross, so shedding is a fact about the R2 shard index
-  alone, argued in `search/visible.js`'s module doc and proved by a test that
-  marks a manifest shed and then asks the fast path anyway.
+- **Object search (2027-01-01).** The workspace object's full-text tables have no
+  shard byte cap. `reducedRecall` describes the bucket's shard index alone.
 
 **What this does not do, on purpose.** `MAX_SHARD_COUNT` is unchanged and the
 sizing formula is unchanged — this is about telling the truth about a

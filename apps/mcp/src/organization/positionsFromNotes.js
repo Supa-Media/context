@@ -1,41 +1,25 @@
 /**
  * The org chart's structure, read from the notes and nothing else (Dev, 2026-12-20: "keep the notes as the source of
  * truth for the org chart structure, we should not be duplicating state"). Every reader of the chart, the gateway's
- * (`organizationFiles.js`) and the workspace object's (`workspaceStore/orgChart.js`), runs this one function over the
+ * (`organizationFiles.js`) and the workspace object's (`object/chart.js`), runs this one function over the
  * position notes' and area notes' front matter, so the two can never disagree and nothing is published. The object keeps
- * its answer as tables that change with the notes (`workspaceStore/orgTables.js`).
+ * its answer as tables that change with the notes (`organization/object/orgTables.js`).
  *
  * A position is `organization/positions/<slug>/about.md` (a flat `<slug>.md` is still read until it moves, and loses
  * to its folder): `kind` (bot or human), `actor`, `reports_to`, `title`, and under CONTEXT_ORG_CORE a permanent `pos:`
  * (pos-N) whose slug stays an alias. A seat's areas come from `<areas>/<name>/about.md` naming it with `position:`.
  * A bot's `actor:` is its mail name, or under CONTEXT_POSITION_ACTOR_LINKS a link to its card (SUPA-321), which only the
- * workspace object turns into the card's mail name (`workspaceStore/actorLinks.js`).
+ * workspace object turns into the card's mail name (`organization/object/actorLinks.js`).
  * Pure.
  */
-import { linkTargetOf, parseLinks } from "../links.js";
-import { canonicalPositionIds, positionNumber } from "./positionIds.js";
-import { positionSlugOf } from "./positionPaths.js";
+import { actorText, isLinkedActor } from "../seats/actorLink.js";
+import { canonicalPositionIds, positionNumber } from "../seats/positionIds.js";
+import { positionSlugOf } from "../seats/positionPaths.js";
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** A person's handle as a position note says it. */
 const HANDLE = /^@[a-z0-9][a-z0-9._-]{0,63}$/i;
 const field = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
-
-/** An `actor:` as text. Front matter reads an unquoted `[[bots/ada/muse/about]]` as a list holding `[bots/ada/muse/about]`. */
-export const actorText = (value) =>
-  field(Array.isArray(value) && value.length === 1 && /^\[[^\[\]]+\]$/.test(value[0]) ? `[${value[0]}]` : value);
-
-/** Whether a bot seat's `actor:` is written as a link rather than a mail name. */
-export const isLinkedActor = (kind, actor) => kind === "bot" && (actorText(actor)?.startsWith("[") ?? false);
-
-/** The path a value that is one link and nothing else names, from the note at `fromPath`; null for anything else. */
-export function wholeLinkPath(value, fromPath) {
-  const text = value.trim();
-  if (!/^(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]*\))$/.test(text)) return null;
-  const links = parseLinks(text);
-  const target = links.length === 1 ? linkTargetOf(links[0], fromPath) : null;
-  return target?.kind === "path" ? target.path : null;
-}
 
 function removeCycles(positions) {
   const visited = new Set();

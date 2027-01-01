@@ -10,7 +10,6 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 import {
-  MIC_ONLY_SENTENCE,
   desktopState,
   installShell,
   resetDesktop,
@@ -42,14 +41,6 @@ describe("a browser with no shell is unchanged", () => {
     expect(desktopState.getUserMediaCalls).toBe(1);
     expect(desktopState.recorderInstances).toBe(1);
     await recorder.stop();
-  });
-
-  /**
-   * The honest sentence a browser has always made, now in the one place
-   * somebody reads before pressing Record rather than only in a file header.
-   */
-  test("...and says the far side of a call is not in the recording", () => {
-    expect(MIC_ONLY_SENTENCE).toMatch(/far side of a call/i);
   });
 
   /**

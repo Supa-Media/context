@@ -66,7 +66,7 @@ saves. Tests: added with each step, named in this file as they land.
 The first step of moving access writes: the object holds the grant rows and renders the member and guest rules
 itself, before anything is judged by them. Every push that carried rules (the push went on 2027-01-01) also carried the
 **access set** they were rendered from, read beside them (`nodesPrivacy.accessSet`,
-`lib/nodes/accessSet.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
+since 2027-01-01 only the set a new object opens with, `lib/nodes/firstAccess.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
 and its grantees in the `nodeAccess` shape (`{kind, id, role}`), the access version, the private paths still pending
 their row, and whether `accounts` grants are honoured and the chat homes sealed here. It rides the round's last
 call, once every row of the round is held. The object keeps it in `ws_access` (`workspaceStore/accessRows.js`),
@@ -79,8 +79,7 @@ skipped: its rules name both paths.
 Nothing reads the rendered rules yet, and a set the object refuses never fails the push it rides on: the pushed rules
 stay the only thing reads are judged by until the access writers move onto `ws.write.access` and the parity report has
 stayed equal. A grant taken back is gone from the next set, and an older set never replaces a newer one, so a
-replayed push cannot bring it back (`apps/mcp/test/workspaceAccessRows.test.mjs`,
-`apps/convex/__tests__/nodes/objectAccessParity.test.ts`).
+replayed push cannot bring it back (`apps/mcp/test/workspaceAccessRows.test.mjs`).
 
 ## The route behind the object (`/gateway/rows/mirror`)
 
@@ -126,50 +125,27 @@ cannot undo it. The control plane is told of a change only for its audit line ("
 (2026-11-03). Every read is judged by the object, which has the change. Tests: `apps/mcp/test/accessWrite.test.mjs`,
 `apps/mcp/test/objectAccessWrite.test.mjs`.
 
-## Keeping a push in step with the object (2026-12-24)
+## Keeping a push in step with the object (2026-12-24, ended 2027-01-01)
 
-The object and the control plane each change access, and each hears of the other's changes a little later. The object
-keeps every push and then lays its own recent changes over it, in the same transaction
-(`apps/mcp/src/workspaceStore/pushBehind.js`). The rules it settled on:
+While the control plane kept a copy of the rows and pushed it back, the object laid its own recent changes over every
+push, kept the changes the copy had taken for ten minutes (`ws_mirror_taken`), and kept word of the ones it refused
+(`ws_refused_access`). Nothing pushes now: `ws.apply` carries only a new object's first rows, and every change after
+that is the object's own. So that code is gone (`pushBehind.js`, `refusedAccess.js`), and no answer from the control
+plane changes who sees a row. What is left of it, all of it only ever taking access away:
 
-- **Laying over only takes access away.** A change made here is judged by its effect on who sees the row, for members
-  and for guests, not by its name: a return to `inherit` may narrow or widen. One that would show a row to anyone the
-  push does not is left out, and the control plane's setting stands.
-- **What is laid over** is every access change still queued for the control plane, and those it took since two seconds
-  before the push was read (its clock may run ahead, as a mark allows). Taken changes are kept ten minutes
-  (`ws_mirror_taken`). Only the last word on each row counts: one closed and opened again here is not closed by the first.
-- **A push is compared at the paths it was sent with**, so a row moved here is not a difference and the object goes on
-  deciding access. The rules are then rendered here, each row at its path now.
-- **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
-  Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
-  rows this object moved or closed are treated so. Moved means every path a row had since those rules were read,
-  trash and restore included: one renamed and renamed back stands where the set has it, and they may name it elsewhere.
-  Moves are kept as long as access changes are, for this. A row in the trash that such rules do not name is treated so too.
-- **Until a push's set lands, the object does not decide access.** While the rules held are newer than the set, access
-  changes and moves go to the control plane, as they do after a refused set: a rendering from the older set would be
-  refused, or would undo what those rules say. A restore works on the rules held.
-- **A row the two hold at different paths is on record** (`ws_apart`, `apartRows.js`), one record a row with no time
-  limit, and reads by the narrower of its two places in every rendering. The record ends when the control plane takes
-  a move of that row or names it where the object has it, or when it no longer has the row. A folder gone in the
-  object alone keeps its record, or is given one when the move that emptied it is not taken: it is the same row when its
-  name is used again, and the control plane may move it yet. What only a record closes is left out
-  where a move, a new note or a tier is judged (`accessRows.js` `memberRules`), so a row takes a setting of its own
-  there. One made while the control plane keeps no copy counts only under rules without a
-  set, until any change is answered otherwise.
-- **Two folders at one name here** are two in the control plane: the one on record, and its own at the name that one
-  was given. What a push or a taken change names in its own is on record at that path, and the rest is the first
-  folder's, so the two are told apart when the name is moved again.
+- **A row that was on record at two paths** (`ws_apart`, `apartRows.js`) still reads by the narrower of its two places
+  in every rendering, so nothing opened by itself the day the copy went. No record that counts is made,
+  changed or ended; a folder moved while one counts has its first place written down (`folderMoves`), so the row stays
+  closed by that folder under its new name. `ws.state` answers how many still count (`apart`); once that is none everywhere, the table and its reading can go.
+  What only a record closes is left out where a move, a new note or a tier is judged (`accessRows.js` `memberRules`),
+  so a row takes a setting of its own there.
 - **A path two rows share** reads by the narrowest of what each would read as, its folder included. A folder the object
-  made is not a second row beside what the control plane names there, unless it is on record elsewhere: a set names it by
+  made is not a second row beside what the first set names there, unless it is on record elsewhere: a set names it by
   its Convex `_id`, which the object does not hold.
-- **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
-  held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
-  control plane never holds. Five in a row at most, counted afresh once a push needed no other.
+- **Who an old push left off a row they were added to here** (`access:leftOut`) is still named by email where a share
+  screen asks, and is taken back with the row's list. Nothing adds one.
 
-What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
-was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
-`apps/mcp/test/pushBehindObject.test.mjs`, `apps/mcp/test/apartRows.test.mjs`. The control plane has not answered the ask since the
-copy stopped; it goes with the push.
+Tests: `apps/mcp/test/apartRows.test.mjs`, `apps/mcp/test/accessDrop.test.mjs`.
 
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 
@@ -303,7 +279,7 @@ tier and another for its adoption; `apps/mcp/test/accessPending.test.mjs` fails 
 `ws.write.dropGrantee` (`accessDrop.js`) takes one account's own `user` grants out of every row of an object-home
 workspace in one minted version, with the rules re-rendered once. An owner may do it, and so may the account itself
 when it leaves. `objectAccessMirror.dropGrantee` writes the same audit row as the control plane's own removal. There is no cap: a grant left behind would reach an outsider. Email grants
-stay, as in `removeUserGrants.ts`. `apps/mcp/test/accessDrop.test.mjs` fails if a held grant survives the drop.
+stay. `apps/mcp/test/accessDrop.test.mjs` fails if a held grant survives the drop.
 
 ### A move's narrowing in the object (2026-11-03)
 
@@ -503,13 +479,10 @@ move, from the object's own log of moves, which keeps seven days. Tests:
   from the object and then asked Convex's rows what was in them, so one made, moved or renamed after the copy stopped
   had no row and never ran. It asks the object for the files and their keys now (`lib/routines/sync.ts`,
   `objectFacts.ts` `objectFileKeys`; `apps/convex/__tests__/routinesTexObject.test.ts`).
-- **A writer's own names are read with its mark open** (`objectTreeStore.ts` `writing`): a move that may narrow opens a
-  mark first, and refusing the object as behind while that mark stood refused every such move made through the control
-  plane. The writer judges each name by the rules its operation loaded.
 - **Those rules are the object's too** (`storeAuthority.ts` `heldRules`). Every file operation the control plane runs
   used to judge by Convex's rows, so a note made private in the object since the copy stopped could be named to an
-  editor. The object's rules are asked for as each operation opens, before its own mark; a change on its way there is
-  waited for a few seconds, then the operation is refused, never judged by Convex's rows.
+  editor. The object's rules are asked for as each operation opens; without them the operation is refused, never judged by
+  Convex's rows.
 
 ## A member's names come from the rows themselves (2026-12-31)
 

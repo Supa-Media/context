@@ -26,6 +26,7 @@
  * Built only from the Web APIs, no Node modules, as the rest of the gateway is.
  */
 
+import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
 import { commitInObjectDoor } from "./idLayoutCommit.js";
 import { isIdKey, isPlumbing } from "../privacy/engine.js";
 import { idKeyFor, newNoteId } from "./noteIdKeys.js";
@@ -221,12 +222,12 @@ const LOOKUP_MAX = 200;
 /**
  * The store with its reads and writes routed through the id layer.
  *
- * `lookup(paths)` answers `{keyed, notes, texHomes?}` as `noteIdLookup` does:
+ * `lookup(paths)` answers `{keyed, notes, texHomes?}` (`objectLookup.js`):
  * a new note at a path `texHomes` names is kept in that owner's Tex object. `wrote(record)`
  * reports a write, `adopt(note)` asks for a new keyed row and `removed(note)`
  * retires one; each is bound by the caller to one request's session, so this
- * module holds no credential. All four are required. `resolve(noteIds)`, as
- * `noteIdResolve` answers it, is optional: without it no note is found by id.
+ * module holds no credential. All four are required. `resolve(noteIds)`
+ * is optional: without it no note is found by id.
  * `lookupRead(paths)`, optional, answers the same question for a read only
  * (`get`, `head`, `exists`, one read's view), where a new note's Tex home does
  * not matter: the workspace object's own "no note here" (`objectLookup.js`).
@@ -331,7 +332,13 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     return method === "exists" || method === "existsMetadata" ? false : null;
   };
 
-  if (typeof store.get === "function") wrapped.get = routedRead("get");
+  if (typeof store.get === "function") {
+    wrapped.get = routedRead("get");
+    // `activity.md`, for the readers that filter it line by line for the person asking (`activity/readActivity.js`,
+    // `history/serve.js`) and for nobody else. The file is private, so a team reader's own lookup has nothing there.
+    // It takes no path, so it can open no other note.
+    wrapped.ownLog = async () => await routedRead("get", lookup)(ACTIVITY_PATH);
+  }
   if (typeof store.head === "function") wrapped.head = routedRead("head");
   if (typeof store.exists === "function") wrapped.exists = routedRead("exists");
   // The probe `read_note` asks before it reads (`objectExists`, metadata only).

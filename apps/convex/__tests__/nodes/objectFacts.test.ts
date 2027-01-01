@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { objectCandidates, objectChaosSource, objectLinking, objectLinkTable, objectNeighborRows, objectPropSource, objectPropsAt, type FactRows } from "../../functions/lib/nodes/objectFacts";
+import { objectCandidates, objectChaosSource, objectLinking, objectLinkTable, objectPropSource, objectPropsAt, type FactRows } from "../../functions/lib/nodes/objectFacts";
 import type { FileStore } from "../../functions/lib/fileOps/store";
 
 describe("object facts for the control plane's readers", () => {
@@ -25,7 +25,6 @@ describe("object facts for the control plane's readers", () => {
       expect((await objectPropSource(rows).rows(["a.md"])).size).toBe(0);
       expect(await objectChaosSource({} as never, "w" as never, rows).extras()).toBeNull();
       expect(await objectLinkTable(rows, {} as FileStore)).toBeNull();
-      expect(await objectNeighborRows(rows, "a.md")).toBeNull();
     }
   });
 

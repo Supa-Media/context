@@ -1,8 +1,7 @@
 /**
  * A folder or list read asks its workspace's object for every note's props in one call, not one a hundred notes
  * (`src/tree/facts.js` `factProps`, `OBJECT_PROPS_REQUEST_PATHS`; `src/workspaceStore/facts.js` `PROPS_ASK_PATHS`), and
- * where the object does not serve it the control plane is asked a hundred at a time, as before
- * (`src/http/routing.js` `treeFacts`). The props found are the same either way.
+ * where the object does not serve it nobody else is asked (`src/http/routing.js` `treeFacts`).
  *
  * Production, 24 h to 2026-11-28: fetch's facts asks were 8.8 calls a request, p95 1,320 ms, each a trip to the same
  * object, which answers one at a time.
@@ -10,7 +9,7 @@
  * Sabotage record (temporary local edits, reverted; each one fails the named test):
  *   `factProps` keeping the hundred-note batch for an object      -> "an object-homed read asks once ..." fails
  *   the object's `PROPS_ASK_PATHS` left at a hundred              -> "the object answers a thousand ..." fails
- *   the control-plane split dropped from `treeFacts`              -> "a larger ask the object did not serve ..." fails
+ *   `treeFacts` asking the control plane for props                -> "what the object does not serve ..." fails
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -58,34 +57,15 @@ test("an object-homed read asks once for a folder's notes, and finds what a hund
   assert.deepEqual(more.sizes, [OBJECT_PROPS_REQUEST_PATHS, 5]);
 });
 
-test("a larger ask the object did not serve goes to the control plane a hundred at a time, and is answered whole", async () => {
-  const sent = [];
-  const controlPlane = {
-    readTreeFacts: async (token, workspaceId, request) => {
-      assert.ok(request.paths.length <= PROPS_REQUEST_PATHS, "the control plane takes a hundred");
-      sent.push(request.paths.length);
-      return { served: true, props: request.paths.map(propsOf) };
-    },
-  };
-  const store = { objectFacts: async () => null };
+test("what the object does not serve is not served, and Convex is not asked", async () => {
+  const controlPlane = { readTreeFacts: async () => assert.fail("not asked") };
+  const store = { objectFacts: async () => null, objectReading: { home: "object" } };
   attachLinkCalls(store, { accessToken: "tok", workspaceId: "ws_1" }, controlPlane, {});
-  const answer = await store.treeFacts({ ask: "props", paths: PATHS });
-  assert.deepEqual(sent, [100, 100, 100, 100, 100, 100, 100, 100, 80]);
-  assert.equal(answer.served, true);
-  assert.deepEqual(answer.props.map((row) => row.path), PATHS);
-
-  // One part not served: the whole ask is not, and the caller says what the listing alone says.
-  let calls = 0;
-  controlPlane.readTreeFacts = async (token, workspaceId, request) => (++calls === 3 ? { served: false } : { served: true, props: request.paths.map(propsOf) });
-  assert.equal((await store.treeFacts({ ask: "props", paths: PATHS })).served, false);
-  calls = 0;
+  assert.deepEqual(await store.treeFacts({ ask: "props", paths: PATHS }), { served: false });
   assert.equal(await factProps(store, PATHS), null);
-
-  // What the object serves is its answer, with no trip to the control plane.
-  sent.length = 0;
   const served = { served: true, props: [propsOf("notes/n1.md")] };
-  const homed = { objectFacts: async () => served };
-  attachLinkCalls(homed, { accessToken: "tok", workspaceId: "ws_1" }, { readTreeFacts: async () => assert.fail("not asked") }, {});
+  const homed = { objectFacts: async () => served, objectReading: { home: "object" } };
+  attachLinkCalls(homed, { accessToken: "tok", workspaceId: "ws_1" }, controlPlane, {});
   assert.equal(await homed.treeFacts({ ask: "props", paths: PATHS }), served);
 });
 

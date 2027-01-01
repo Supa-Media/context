@@ -28,7 +28,6 @@ import { botSpentToday, dayEnds } from "../src/workspaceStore/botSpend.js";
 import { erasedBotStores, noteErasedBots, wipeBotStores } from "../src/workspaceStore/botStores.js";
 import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
@@ -56,7 +55,7 @@ async function spendWorld({ limit = "5" } = {}) {
     { path: "bots/kim/money/about.md", slug: "money", ownerFolder: "kim", props: {}, id: MONEY },
   ];
   const store = {
-    sql, objects, facts: workspaceFacts(sql, objects), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql),
+    sql, objects, facts: workspaceFacts(sql, objects), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql),
     mirror: mirrorOutbox(sql), transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {}, areaRoutines: { bots: { cards: () => cards } },
   };
   let down = false;

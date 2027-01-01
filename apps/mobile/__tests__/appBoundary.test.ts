@@ -3,7 +3,7 @@
  * console's (`docs/decisions/app-and-console/app-screens.md`), so a page of theirs can be replaced on its own.
  *
  * Sabotage, confirmed: `@context/projects/screens` imported in `FolderPage.tsx`, or the console's `pageCache` in
- * `RankedList.tsx`, or `../old/StepTrack` in `cardStatus.ts`, or a new file in `screens/old`, or `FolderChecks` exported
+ * `ProjectList.tsx`, or `FolderChecks` exported
  * from `bundledApps.ts`, or `./lifecycle` imported in `indexedLifecycles.ts`.
  */
 import { expect, jest, test } from "@jest/globals";
@@ -16,14 +16,6 @@ const screens = join(__dirname, "../../../packages/projects/screens");
 const meetingScreens = join(__dirname, "../../../packages/meetings/screens");
 /** The only files here that may name the app's package. The checks of the whole repository are `scripts/sdkAppRemoval.test.mjs`'s. */
 const wiring = ["bundledApps", "bundledScreens"].map((name) => `console/plugins/${name}.ts`);
-
-/**
- * The pages as they were before they were rebuilt on `@context/sdk/screens`. Only shrinks: delete a page's files and its
- * lines here once its new one is on for everyone (SUPA-542).
- */
-const OLD = ["CardSteps", "FocusHead", "FocusPage", "LifecycleStatus", "ProjectLinks", "ProjectWorkRow", "RankedList", "RankedTrail", "RowStep", "StepTrack"];
-/** What still draws the old pages. A new page never does. */
-const DRAWS_OLD = ["views.tsx"];
 
 const filesOf = (root: string) =>
   (readdirSync(root, { recursive: true }) as string[]).map((file) => file.split("\\").join("/")).filter((file) => /\.tsx?$/.test(file));
@@ -46,18 +38,11 @@ test("an app's screens import only the SDK, shared helpers, their own package an
   const outside = appScreens.flatMap((folder) =>
     filesOf(folder).flatMap((file) =>
       imports(folder, file)
-        .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/((src|rules)\/)?\w+(\.js)?$|(old\/|logic\/)?\w+$)/.test(name))
+        .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/((src|rules)\/)?\w+(\.js)?$|(logic\/|app\/)?\w+$)/.test(name))
         .map((name) => `${relative(join(__dirname, "../../.."), folder)}/${file} imports ${name}`),
     ),
   );
   expect(outside).toEqual([]);
-});
-
-test("the old pages only get fewer, and only what still draws them imports them", () => {
-  const own = filesOf(screens);
-  expect(own.filter((file) => file.startsWith("old/")).sort()).toEqual(OLD.map((name) => `old/${name}.tsx`));
-  const drawing = own.filter((file) => !file.startsWith("old/") && imports(screens, file).some((name) => name.startsWith("old/")));
-  expect(drawing).toEqual(DRAWS_OLD);
 });
 
 test("what the console reads of its apps when it opens loads no screen", () => {
@@ -87,7 +72,9 @@ test("what an app draws over every page brings none of its pages with it", () =>
   for (const name of reached) for (const next of own.has(name) ? imports(meetingScreens, own.get(name)!) : []) reached.add(next);
   // It is in Context's first load, so a name added here is bytes everybody waits for. `contract` is only types.
   expect([...reached].sort()).toEqual([
-    "../src/contract", "@context/sdk/screens", "NotSavedNotice", "RecordingPill", "SoundMeter", "everywhere", "logic/recordingWords", "react", "react-native", "useMeetingsApp",
+    "../src/contract", "../src/note.js", "../src/protocol.js", "../src/scheduled.js", "../src/summary.js", "@context/sdk/screens", "MeetingSettings",
+    "NextMeetingCard", "NotSavedNotice", "OnNote", "PauseButton", "RecorderBar", "RecordingPill", "RedoSummary", "SoundMeter", "StartMeeting", "everywhere",
+    "logic/recordingWords", "logic/words", "react", "react-native", "useMeetingsApp",
   ]);
 });
 

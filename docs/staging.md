@@ -137,8 +137,7 @@ allowing the test-only Premium bypass. The staging sync sets these deployment
 selectors; a client flag or request origin cannot enable it. Production owners
 instead use the normal free managed tier: no card, with a 1,000-note cap, or the
 paid plan when they want its additional entitlements. Selected services activate
-through the existing test activation path, with a distinct staging audit event;
-fast search remains an explicit opt-in.
+through the existing test activation path, with a distinct staging audit event.
 
 Every managed bucket created by staging is named `staging-ctx-<workspaceId>`;
 production retains `ctx-<workspaceId>`. Inspect and select only the `staging-`

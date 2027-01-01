@@ -1,40 +1,39 @@
 /**
- * Shared with me's titles from each workspace object, where the shared notes live there (decided by the owner,
- * 2026-11-02; `docs/decisions/storage-and-credentials/facts-in-objects.md`).
+ * Shared with me, as the workspace objects hold it (decided by the owner, 2026-11-02;
+ * `docs/decisions/storage-and-credentials/facts-in-objects.md`).
  *
- * `shares.listSharedWithMe` is a live query, and a query cannot ask an object, so its titles come from the control
- * plane's copy of the notes' facts. This action answers the same titles from the objects, read at each note's
- * current text, and the app shows them over the list's own (`apps/mobile/features/console/shared/useSharedWithMe.ts`).
+ * `shares.listSharedWithMe` is a live query of the shares sent to the caller by name, and a query cannot ask an object.
+ * This action adds what only the objects know: each shared note's title, read at its current text, and the grants that
+ * name the caller on a note or folder (`lib/shares/objectGrants.ts`). The app shows both over the live list
+ * (`apps/mobile/features/console/shared/useSharedWithMe.ts`), or asks for the whole list at once (`list`).
  *
- * With `hidden`, it also names the listed grants that the object judging their workspace refuses (SUPA-93 step 2,
- * `lib/shares/sharedWithMeNow.ts`), and the app leaves them out: a grant the owner took back in the object leaves the
- * list though Convex's copy still names it. Only where the object judges (a workspace on its object); otherwise nothing is named.
- *
- * With `hidden` or `list` it also finds the grants the workspace objects hold (`lib/shares/objectGrants.ts`): in
- * `found`, for the app to add to its live list, or already in `items`. Convex's own rows stopped changing when access
- * moved to the objects, so without them nothing shared by name since then would be listed.
- *
- * It takes no paths from the caller. The list is built again here for the signed-in person (`sharedWithUser`), and
- * only the notes it says may be titled are asked about: a share's note as `readThroughShare` would open it, a grant's
- * as `guestCanSee` already did. So this answers nothing the list itself would not.
+ * It takes no paths from the caller. The shares are read again here for the signed-in person (`sharedWithUser`), and a
+ * title is only ever that of the very note a share names by id: naming the person is the yes to that note
+ * (`readPath.ts`), and to nothing that later took its path.
  */
 
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { action, internalQuery } from "../_generated/server";
 import { requireAuthId } from "./lib/signedIn";
-import { objectFactRows, objectPropsAt } from "./lib/nodes/objectFacts";
-import { sharerName, titleFromProps, type TitleAsk } from "./lib/shares/inboxTitle";
+import { objectFactRows, objectPathOf, objectPropsAt } from "./lib/nodes/objectFacts";
+import { sharerName, titleFromProps } from "./lib/shares/inboxTitle";
 import { grantedItemValidator, type GrantedItem } from "./lib/shares/grantedInbox";
-import { besideShares, grantsInObjects, withObjectGrants } from "./lib/shares/objectGrants";
+import { besideShares, grantsInObjects } from "./lib/shares/objectGrants";
+import { isPlumbing } from "./lib/privacy";
+import { inChatHomes } from "./lib/nodes/sealedChats";
 import { handleForUser } from "./lib/identities";
 import { personalWorkspace } from "./lib/googleSync/mailCopy";
 import { listSharedWithMeReturns, sharedWithUser } from "./lib/shares/recipients";
-import { grantsTheObjectsRefuse, type ListedGrant } from "./lib/shares/sharedWithMeNow";
 
-const askValidator = v.object({ workspaceId: v.id("workspaces"), path: v.string() });
+/** Paths no share opens, whoever it names: plumbing, and a group chat's sealed home. */
+const neverOpens = (path: string) => isPlumbing(path) || inChatHomes(path);
+
+/** A shared note to title: the path its share lists it at, and its id. */
+const askValidator = v.object({ workspaceId: v.id("workspaces"), path: v.string(), noteId: v.string() });
+type TitleAsk = Infer<typeof askValidator>;
 const titleValidator = v.object({ workspaceId: v.id("workspaces"), entryPath: v.string(), title: v.string() });
 const grantValidator = v.object({ workspaceId: v.id("workspaces"), noteId: v.string() });
 
@@ -62,64 +61,66 @@ async function aboutIds(ctx: QueryCtx, ids: { workspaces: string[]; people: stri
 
 type Title = { workspaceId: Id<"workspaces">; entryPath: string; title: string };
 
-/** The notes in the caller's list whose titles may be told; with `grants`, also the grants it lists. `about` asks only for names. */
+/** The shares sent to the caller, the notes among them to title, and their personal workspace. `about` asks only for names. */
 export const titleAsks = internalQuery({
-  args: { grants: v.optional(v.literal(true)), list: v.optional(v.literal(true)), about: v.optional(v.object({ workspaces: v.array(v.string()), people: v.array(v.string()) })) },
-  returns: v.union(v.array(askValidator), v.object({ about: aboutValidator }), v.object({ personal: v.optional(v.union(v.id("workspaces"), v.null())), asks: v.array(askValidator), grants: v.array(grantValidator), items: v.optional(listSharedWithMeReturns) })),
-  handler: async (ctx, { grants, list, about }) => {
+  args: { about: v.optional(v.object({ workspaces: v.array(v.string()), people: v.array(v.string()) })) },
+  returns: v.union(
+    v.object({ about: aboutValidator }),
+    v.object({ items: listSharedWithMeReturns, asks: v.array(askValidator), personal: v.union(v.id("workspaces"), v.null()) }),
+  ),
+  handler: async (ctx, { about }) => {
     const userId = (await requireAuthId(ctx)) as Id<"users">;
     if (about !== undefined) return { about: await aboutIds(ctx, about) };
-    const asks: TitleAsk[] = [];
-    const items = await sharedWithUser(ctx, userId, Date.now(), asks);
-    if (grants !== true) return asks;
-    const listed: ListedGrant[] = [];
-    for (const item of items) if (item.kind === "grant") listed.push({ workspaceId: item.workspaceId, noteId: item.noteId });
-    return { asks, grants: listed, ...(list ? { items, personal: (await personalWorkspace(ctx, userId))?._id ?? null } : {}) };
+    const shares = await sharedWithUser(ctx, userId, Date.now());
+    const asks = shares.flatMap(({ item, share }): TitleAsk[] =>
+      share.entryKind === "folder" || share.entryNoteId === undefined || neverOpens(item.entryPath) ? [] : [{ workspaceId: item.workspaceId, path: item.entryPath, noteId: share.entryNoteId }],
+    );
+    return { items: shares.map(({ item }) => item), asks, personal: (await personalWorkspace(ctx, userId))?._id ?? null };
   },
 });
 
-/** Each titled note's title as its workspace object reads it now; a note it does not answer for is left out. */
+/** The titles of one workspace's shared notes, each found by its id wherever it is now. A note the object does not answer for is left out. */
+async function titlesIn(ctx: ActionCtx, workspaceId: Id<"workspaces">, asks: readonly TitleAsk[]): Promise<Title[]> {
+  const rows = await objectFactRows(ctx, workspaceId);
+  const here = await objectPropsAt(rows, asks.map(({ path }) => path));
+  if (here === null) return [];
+  // A note that moved since it was shared: where it is now.
+  const moved = asks.filter(({ path, noteId }) => here.get(path)?.noteId !== noteId);
+  const paths = await Promise.all(moved.map(({ noteId }) => objectPathOf(ctx, workspaceId, noteId, "file").catch(() => null)));
+  const there = moved.length === 0 ? null : await objectPropsAt(rows, paths.filter((path): path is string => path !== null && !neverOpens(path)));
+  const byId = new Map([...here.values(), ...(there?.values() ?? [])].map((note) => [note.noteId, note.props]));
+  return asks.flatMap(({ path, noteId }) => {
+    const title = titleFromProps(byId.get(noteId) ?? undefined);
+    return title === null ? [] : [{ workspaceId, entryPath: path, title }];
+  });
+}
+
+/** The titles and the grants, or, with `list`, the whole list with both in it. */
 export const now = action({
   args: { hidden: v.optional(v.literal(true)), list: v.optional(v.literal(true)) },
-  returns: v.union(v.object({ items: listSharedWithMeReturns }), v.array(titleValidator), v.object({ titles: v.array(titleValidator), hidden: v.array(grantValidator), allowed: v.array(grantValidator), found: v.array(grantedItemValidator) })),
-  handler: async (ctx, { hidden, list }): Promise<Title[] | { titles: Title[]; hidden: ListedGrant[]; allowed: ListedGrant[]; found: GrantedItem[] } | { items: Items }> => {
-    // A personal object change needs the same list and the same checks as
-    // title lookup. Build both from one authenticated snapshot.
+  // `hidden` and `allowed` are what the app before 2027 reads: the live list names no grant, so there is none to leave out.
+  returns: v.union(
+    v.object({ items: listSharedWithMeReturns }),
+    v.array(titleValidator),
+    v.object({ titles: v.array(titleValidator), hidden: v.array(grantValidator), allowed: v.array(grantValidator), found: v.array(grantedItemValidator) }),
+  ),
+  handler: async (ctx, { hidden, list }): Promise<Title[] | { titles: Title[]; hidden: []; allowed: []; found: GrantedItem[] } | { items: Items }> => {
     const userId = await requireAuthId(ctx);
-    const answer: TitleAsk[] | { about: About } | { asks: TitleAsk[]; grants: ListedGrant[]; items?: Items; personal?: Id<"workspaces"> | null } =
-      await ctx.runQuery(internal.functions.sharedTitles.titleAsks, { grants: true, list: true });
-    if (Array.isArray(answer) || "about" in answer || !answer.items) throw new Error("Missing shared list");
-    const { asks, grants } = answer;
-    const [denied, held] = await Promise.all([
-      grantsTheObjectsRefuse(ctx, userId, grants),
-      hidden || list ? grantsInObjects(ctx, userId, answer.personal ?? null) : [],
+    const answer: { about: About } | { items: Items; asks: TitleAsk[]; personal: Id<"workspaces"> | null } = await ctx.runQuery(internal.functions.sharedTitles.titleAsks, {});
+    if ("about" in answer) throw new Error("Missing shared list");
+    const byWorkspace = new Map<Id<"workspaces">, TitleAsk[]>();
+    for (const ask of answer.asks) byWorkspace.set(ask.workspaceId, [...(byWorkspace.get(ask.workspaceId) ?? []), ask]);
+    const [held, ...titled] = await Promise.all([
+      hidden || list ? grantsInObjects(ctx, userId, answer.personal) : [],
+      ...[...byWorkspace].map(async ([workspaceId, asks]) => await titlesIn(ctx, workspaceId, asks)),
     ]);
-    const found = besideShares(held, answer.items);
-    const refused = new Set(denied.map(g => g.workspaceId + "/" + g.noteId));
-    const items = answer.items.filter(item => item.kind !== "grant" || !refused.has(item.workspaceId + "/" + item.noteId));
-    const visible = new Set(items.map(item => item.workspaceId + "/" + item.entryPath));
-    const byWorkspace = new Map<Id<"workspaces">, string[]>();
-    for (const ask of asks) {
-      if (!visible.has(ask.workspaceId + "/" + ask.path)) continue;
-      byWorkspace.set(ask.workspaceId, [...(byWorkspace.get(ask.workspaceId) ?? []), ask.path]);
-    }
-    const titles: Title[] = [];
-    for (const [workspaceId, paths] of byWorkspace) {
-      const held = await objectPropsAt(await objectFactRows(ctx, workspaceId), paths);
-      if (held === null) continue;
-      for (const path of paths) {
-        const title = titleFromProps(held.get(path)?.props ?? undefined);
-        if (title !== null) titles.push({ workspaceId, entryPath: path, title });
-      }
-    }
+    const titles = titled.flat();
+    const found = besideShares(held, answer.items, answer.asks);
     if (list) {
-      const byPath = new Map(titles.map(t => [t.workspaceId + "/" + t.entryPath, t.title]));
-      return { items: withObjectGrants(items.map(item => {
-        const title = byPath.get(item.workspaceId + "/" + item.entryPath);
-        return title === undefined ? item : { ...item, title };
-      }), found) };
+      const byPath = new Map(titles.map((t) => [t.workspaceId + "/" + t.entryPath, t.title]));
+      const items = answer.items.map((item) => ({ ...item, title: byPath.get(item.workspaceId + "/" + item.entryPath) ?? item.title }) as Items[number]);
+      return { items: [...items, ...found].sort((a, b) => b.createdAt - a.createdAt) };
     }
-    const allowed = grants.filter(g => !refused.has(g.workspaceId + "/" + g.noteId));
-    return hidden ? { titles, hidden: denied, allowed, found } : titles;
+    return hidden ? { titles, hidden: [], allowed: [], found } : titles;
   },
 });

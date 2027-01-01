@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sessionSaid, switchPerson } from "../tokenSession.helpers";
 import type { Id } from "../../_generated/dataModel";
 import { hashToken } from "../../functions/lib/crypto";
 import {
@@ -184,6 +185,7 @@ describe("the full authorization flow produces a working, isolated grant", () =>
 
     const accessToken = token("end_to_end");
     const refreshToken = `crt_end_to_end_${"0".repeat(18)}`;
+    await switchPerson(t, aliceWs);
     const created = await bodyOf(
       await gatewayPost(t, "/gateway/grants/create", {
         workspaceId: authorization.workspaceId,
@@ -198,7 +200,7 @@ describe("the full authorization flow produces a working, isolated grant", () =>
     expect(typeof created.grantId).toBe("string");
 
     const session = await bodyOf(
-      await gatewayPost(t, "/gateway/session", { accessToken }),
+      await sessionSaid(t, { accessToken }),
     );
     expect((session.session as { defaultWorkspaceId: string }).defaultWorkspaceId).toBe(
       aliceWs,
@@ -250,6 +252,7 @@ describe("what the person approved is what the session carries", () => {
     const authorization = consumed.authorization as { workspaceId: string; userId: string; scope: string };
 
     const accessToken = token(`narrowed_${grantedScopes.length}_${Math.random()}`.slice(0, 40));
+    await switchPerson(t, who.aliceWs);
     await gatewayPost(t, "/gateway/grants/create", {
       workspaceId: authorization.workspaceId,
       userId: authorization.userId,
@@ -262,7 +265,7 @@ describe("what the person approved is what the session carries", () => {
       accessTokenExpiresAt: Date.now() + 3_600_000,
     });
 
-    const session = await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken }));
+    const session = await bodyOf(await sessionSaid(t, { accessToken }));
     return (session.session as { scopes: string[] }).scopes;
   }
 

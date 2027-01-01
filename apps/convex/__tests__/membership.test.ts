@@ -17,6 +17,7 @@
  * claim this repository has already been wrong about twice.
  */
 
+import { ask, getWorkspace } from "./standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
@@ -30,6 +31,7 @@ import {
   seedGrant,
   setupTest,
 } from "./fixtures.helpers";
+import { grantOfRefresh } from "./tokenSession.helpers";
 
 /** Serialize a thrown error's payload so two failures can be compared exactly. */
 function errorShape(error: unknown): string {
@@ -85,7 +87,7 @@ describe("removing a member is owner-only", () => {
     expect(
       errorCode(
         await captureError(() =>
-          asUser(t, member).query(api.functions.workspaces.getWorkspace, {
+          ask(asUser(t, member), getWorkspace, {
             workspaceId,
           }),
         ),
@@ -117,7 +119,7 @@ describe("removing a member is owner-only", () => {
     ).toMatchObject({ requiredRole: "owner", actualRole: "editor" });
 
     expect(
-      await asUser(t, member).query(api.functions.workspaces.getWorkspace, {
+      await ask(asUser(t, member), getWorkspace, {
         workspaceId,
       }),
     ).toMatchObject({ slug: "team-context" });
@@ -186,7 +188,7 @@ describe("removing a member is owner-only", () => {
     // trail, and nobody who can rebind or wind it down. One click, no undo.
     expect(errorCode(error)).toBe("CANNOT_REMOVE_OWNER");
     expect(
-      await asUser(t, owner).query(api.functions.workspaces.getWorkspace, {
+      await ask(asUser(t, owner), getWorkspace, {
         workspaceId,
       }),
     ).toMatchObject({ role: "owner" });
@@ -410,45 +412,14 @@ describe("removing a member cuts off their already-issued grants", () => {
     const { t, owner, member, workspaceId } = await team();
     await seedGrant(t, workspaceId, member, "chatgpt", "c".repeat(64));
 
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "c".repeat(64),
-      }),
-    ).toMatchObject({ workspaceId, role: "member" });
+    expect(await grantOfRefresh(t, "c".repeat(64))).toMatchObject({ workspaceId, role: "member" });
 
     await asUser(t, owner).mutation(api.functions.workspaces.removeMember, {
       workspaceId,
       userId: member,
     });
 
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "c".repeat(64),
-      }),
-    ).toBeNull();
-  });
-
-  test("a removed person cannot refresh their way back in", async () => {
-    const { t, owner, member, workspaceId } = await team();
-    await seedGrant(t, workspaceId, member, "chatgpt", "d".repeat(64));
-
-    await asUser(t, owner).mutation(api.functions.workspaces.removeMember, {
-      workspaceId,
-      userId: member,
-    });
-
-    // Rotation is the route a fix aimed only at resolution would miss: it holds
-    // a valid refresh token and mints a *new* access token from it.
-    expect(
-      await t.mutation(internal.functions.controlPlane.rotateGrant, {
-        hashedRefreshToken: "d".repeat(64),
-        clientId: "chatgpt",
-        newHashedRefreshToken: "e".repeat(64),
-        newHashedAccessToken: "f".repeat(64),
-        accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
-        scopes: null,
-      }),
-    ).toBeNull();
+    expect(await grantOfRefresh(t, "c".repeat(64))).toBeNull();
   });
 
   test("only the removed person is cut off — the rest of the context keeps working", async () => {
@@ -461,16 +432,8 @@ describe("removing a member cuts off their already-issued grants", () => {
       userId: member,
     });
 
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "1".repeat(64),
-      }),
-    ).toMatchObject({ userId: editor, role: "editor" });
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "2".repeat(64),
-      }),
-    ).toBeNull();
+    expect(await grantOfRefresh(t, "1".repeat(64))).toMatchObject({ userId: editor, role: "editor" });
+    expect(await grantOfRefresh(t, "2".repeat(64))).toBeNull();
   });
 
   test("a demotion is reflected in what a live grant may do", async () => {
@@ -486,11 +449,7 @@ describe("removing a member cuts off their already-issued grants", () => {
     // The gateway intersects the grant's scopes with what the role permits, so
     // the role travelling with every resolution is what makes a demotion take
     // effect on an already-connected client rather than on the next login.
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "3".repeat(64),
-      }),
-    ).toMatchObject({ role: "member" });
+    expect(await grantOfRefresh(t, "3".repeat(64))).toMatchObject({ role: "member" });
   });
 
   test("re-inviting somebody does not resurrect their old clients", async () => {
@@ -513,11 +472,7 @@ describe("removing a member cuts off their already-issued grants", () => {
     // consequence of "check membership on every call" rather than "revoke on
     // removal", and it is recorded here so a future change to revoke-on-removal
     // is a deliberate decision with a failing test attached, not a silent one.
-    expect(
-      await t.query(internal.functions.grants.resolveGrantByRefreshToken, {
-        hashedRefreshToken: "4".repeat(64),
-      }),
-    ).toMatchObject({ workspaceId, userId: member });
+    expect(await grantOfRefresh(t, "4".repeat(64))).toMatchObject({ workspaceId, userId: member });
   });
 });
 
@@ -555,7 +510,7 @@ describe("leaving a context is the member's own move", () => {
     expect(
       errorCode(
         await captureError(() =>
-          asUser(t, editor).query(api.functions.workspaces.getWorkspace, {
+          ask(asUser(t, editor), getWorkspace, {
             workspaceId,
           }),
         ),

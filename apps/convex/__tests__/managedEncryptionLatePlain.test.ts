@@ -15,8 +15,6 @@
  *  - `afterPlainWritesHandler` returning before the walk (no rewalk): 1
  *    failure (the late file stays plain).
  *  - `afterPlainWritesHandler` walking a `waiting` row too: 1 failure.
- *  - `resealWorkspaceHandler` without `requireAdmin`: 2 failures (the
- *    refusal, and the audit row naming nobody).
  */
 
 import { describe, expect, test } from "vitest";
@@ -76,26 +74,5 @@ describe("a plain file that landed after the walk", () => {
     });
     await expect(t.mutation(internal.functions.managedEncryption.afterPlainWrites, { workspaceId: theirs })).resolves.toBe(false);
     expect(await row(t, theirs)).toMatchObject({ state: "encrypted", runId: 0 });
-  });
-
-  test("staff's Seal again repairs a workspace already left like that, and is audited", async () => {
-    const { t, staff, ours, backend } = await sealedWithLatePlainFile();
-    await asUser(t, staff).mutation(api.functions.managedEncryption.resealWorkspace, { workspaceId: ours });
-    await drainScheduled(t);
-    expect(await row(t, ours)).toMatchObject({ state: "encrypted" });
-    expect(isSealed(backend.bytesOf(LATE))).toBe(true);
-    const audit = await t.run((ctx) => ctx.db.query("auditEvents").collect());
-    expect(audit.some((event) => event.action === "managed_encryption.reseal" && event.actorUserId === staff)).toBe(true);
-  });
-
-  test("only staff may seal again, and only a sealed workspace", async () => {
-    const { t, owner, staff, ours, theirs } = await sealedWithLatePlainFile();
-    await expect(
-      asUser(t, owner).mutation(api.functions.managedEncryption.resealWorkspace, { workspaceId: ours }),
-    ).rejects.toThrow();
-    expect(await row(t, ours)).toMatchObject({ state: "encrypted" });
-    await expect(
-      asUser(t, staff).mutation(api.functions.managedEncryption.resealWorkspace, { workspaceId: theirs }),
-    ).rejects.toThrow(/sealed managed workspace/);
   });
 });

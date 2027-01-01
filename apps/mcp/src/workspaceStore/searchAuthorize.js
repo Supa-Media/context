@@ -3,7 +3,7 @@
  * (SUPA-461, design.md sections 2.2, 2.4, 2.5).
  *
  * Access invariants:
- * - `WorkspaceStore` stays the ONLY access judge (`judgeFor`, honouring `ws_marks`, members,
+ * - `WorkspaceStore` stays the ONLY access judge (`judgeFor`, honouring members,
  *   chat rules, row grants, encryption, moves, trash and deletes).
  * - The etag compared everywhere here is the note text's etag (`objects.etag`, or `tex_objects.etag`
  *   for a person's Tex notes), matching `grepIndex.js` `liveAt`, never `ws_rows.etag`.
@@ -261,11 +261,8 @@ export async function authorizeSearchCandidates(store, judgeOrFactory, candidate
       authorized.push({ rowId: live.rowId, path: live.path, etag: live.etag, index });
     }
   }
-  // Final synchronous pass with NO awaits: catch any mark opened, rules changed, or row moved/deleted/changed
+  // Final synchronous pass with NO awaits: catch rules changed, or a row moved/deleted/changed
   // while earlier slices yielded.
-  if (store.marks?.behind?.() === true) {
-    return { served: false, behind: true };
-  }
   let finalAuthorized = authorized;
   let finalEncrypted = encrypted;
   if (yielded) {

@@ -24,9 +24,9 @@ jest.mock("../../features/agent/useConsoleGrant", () => ({
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { useLiveBot } from "../../features/console/agentMail/live/useLiveBot";
-import { BotDetails } from "../../features/console/agentMail/parts/BotDetails";
-import type { MailParty } from "../../features/console/agentMail/data/types";
+import { useLiveBot } from "../../features/console/mail/app/live/useLiveBot";
+import { BotDetails } from "../../features/console/mail/app/parts/BotDetails";
+import type { MailParty } from "../../features/console/mail/app/data/types";
 import type { FolderListSource, ListNote, ListSource } from "../../features/console/files/listBlock/model";
 import { all, one, press, strip } from "../projectPage/fixtures";
 

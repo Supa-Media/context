@@ -3,7 +3,7 @@
  * `lib/scaffold/inObject.ts`).
  *
  * Sabotage, each confirmed to fail a case here: leave the home out of the binding's own step, push the rules without
- * asking the object where it is, drop the rows it had before its storage, schedule no retry, lay the folders without
+ * asking the object where it is, schedule no retry, lay the folders without
  * waiting for the object, without their access or with their texts in the bucket alone, let a second run take a held workspace, and sweep one tried within
  * the hour.
  */
@@ -69,7 +69,7 @@ describe("facts, lease, sweep and census", () => {
     expect(await t.mutation(internal.functions.workspaceObjectsMoveRows.claimMove, { workspaceId, now: 40, until: 2000 })).toBe(true);
   });
 
-  test("the sweep lists one not wholly open, never no storage, one wholly open or one still on its bucket", async () => {
+  test("the sweep lists one not wholly open, a person on no object yet whatever their storage, never one wholly open or one still on its bucket", async () => {
     const t = convexTest(schema, modules);
     const own = await workspace(t, "shared", "own");
     await workspace(t, "shared", "none");
@@ -77,52 +77,39 @@ describe("facts, lease, sweep and census", () => {
     const moved = await workspace(t, "shared", "managed");
     await t.run(async (ctx) => {
       await ctx.db.insert("workspaceObjectHomes", { workspaceId: own, home: "object", since: 1 } as never);
-      await ctx.db.insert("workspaceObjectHomes", { workspaceId: moved, home: "object", since: 1, access: "object", moveNote: "done_texts" } as never);
+      await ctx.db.insert("workspaceObjectHomes", { workspaceId: moved, home: "object", since: 1, access: "object", moveNote: "done" } as never);
     });
     expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own]);
-    // One whose first texts were never looked for comes after it, though newer, and one on a computer not at all.
-    const [looked, atHome] = [await workspace(t, "shared", "managed"), await workspace(t, "shared", "managed")];
-    await t.run(async (ctx) => {
-      for (const workspaceId of [looked, atHome]) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1, access: "object", moveNote: "done" } as never);
-      await ctx.db.patch(atHome, { localServerHash: "hash" } as never);
-    });
-    expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, looked]);
-    expect(await t.query(internal.functions.workspaceObjectsMoveRows.census, {})).toMatchObject({ firstTextsLeft: 2 });
+    const [person, there] = [await workspace(t, "personal", "none"), await workspace(t, "personal", "none")];
+    await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: there, home: "bucket", since: 1, personAccess: "object", texting: "object" } as never));
+    expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, person]);
   });
 
   test("the census counts by storage and home, moved and not, in counts only", async () => {
     const t = convexTest(schema, modules);
     await workspace(t, "shared", "own");
+    const waiting = await workspace(t, "personal", "none");
     await workspace(t, "personal", "none");
     const moved = await workspace(t, "shared", "managed");
     const fresh = await workspace(t, "personal", "managed");
     await t.run(async (ctx) => {
       await ctx.db.insert("workspaceObjectHomes", { workspaceId: moved, home: "object", since: 1, access: "object" } as never);
+      for (const workspaceId of [waiting, moved]) await ctx.db.insert("nodes", { workspaceId, path: "tex", name: "tex", kind: "folder", observedAt: 1 });
     });
     const census = await t.query(internal.functions.workspaceObjectsMoveRows.census, {});
     expect(census).toMatchObject({
-      workspaces: 4,
-      storage: { none: 1, own: 1, managed: 2 },
+      workspaces: 5,
+      oldRowsWaiting: 1,
+      storage: { none: 2, own: 1, managed: 2 },
       moved: 1,
       notMoved: 2,
-      firstTextsLeft: 1,
       next: { notes: 2 },
       lastNote: { never_tried: 2 },
       notes: { bucket: 2, dual: 0, object: 1 },
       ownNotes: { bucket: 1 },
-      texFolders: { none: 4, one: 0, many: 0 },
+      people: { withOwn: 3, withoutOwn: 2 },
     });
     expect(JSON.stringify(census)).not.toContain(String(fresh));
-    // Two live folders doing the `tex` job is counted as many, and a gone one is not counted.
-    await t.run(async (ctx) => {
-      const base = { workspaceId: fresh, kind: "folder" as const, role: "tex", name: "tex", observedAt: 1 };
-      await ctx.db.insert("nodes", { ...base, path: "tex" } as never);
-      await ctx.db.insert("nodes", { ...base, path: "Tex 2", name: "Tex 2" } as never);
-      await ctx.db.insert("nodes", { ...base, workspaceId: moved, path: "tex" } as never);
-      await ctx.db.insert("nodes", { ...base, workspaceId: moved, path: "old", name: "old", goneAt: 5 } as never);
-    });
-    const after = await t.query(internal.functions.workspaceObjectsMoveRows.census, {});
-    expect(after.texFolders).toEqual({ none: 2, one: 1, many: 1 });
   });
 });
 
@@ -185,6 +172,17 @@ describe("born on its object", () => {
     expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "object", access: "object", personAccess: "object", moveNote: "done" });
   });
 
+  test("a person put on their object before they had storage is opened wholly once they have it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    const w = await newWorkspace("born-first", "personal");
+    await advance(w);
+    expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "bucket", personAccess: "object", texting: "object" });
+    await provision(w);
+    await advance(w);
+    expect(w.stores.get(`workspace:${w.workspaceId}`)!.rows.home()).toBe("object");
+    expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "object", access: "object", personAccess: "object", moveNote: "done" });
+  });
+
   test("a second run never pushes the control plane's rules or rows over an object that is already the home", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const w = await newWorkspace("born-once", "shared");
@@ -195,10 +193,9 @@ describe("born on its object", () => {
     expect(w.ops().slice(before)).toEqual(["ws.state"]);
   });
 
-  test("Tex's notes written before there was storage go with it, and a run that fails tries again by itself", async () => {
+  test("a run that fails tries again by itself", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const w = await newWorkspace("born-late", "shared");
-    await w.t.run((ctx) => ctx.db.insert("nodes", { workspaceId: w.workspaceId, path: "tex", name: "tex", kind: "folder", role: "tex", observedAt: 1 } as never));
     await provision(w);
     expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "object" });
 
@@ -212,7 +209,6 @@ describe("born on its object", () => {
     await advance(w);
     const held = w.stores.get(`workspace:${w.workspaceId}`)!;
     expect(held.rows.home()).toBe("object");
-    expect(held.rows.byPath("tex")).toMatchObject({ kind: "folder", role: "tex" });
   });
 
   test.each(["personal", "shared"] as const)("a new %s workspace's first folders are laid in its object, with their access", async (kind) => {
@@ -263,42 +259,6 @@ describe("born on its object", () => {
       expect(await textOf(w, path), path).toBe(backend.objects.get(storageKey)?.body);
     }
     expect(await textOf(w, "projects/about.md")).toContain("# Projects");
-  });
-
-  test("a workspace whose first texts went to the bucket alone gets them once, and keeps what it has since saved", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
-    const w = await newWorkspace("missed-texts", "personal");
-    const backend = keeping(w.workspaceId);
-    await provision(w);
-    await advance(w);
-    await w.t.action(internal.functions.provisioning.verifyStorageBinding, { workspaceId: w.workspaceId, structure: PARA } as never);
-    const { rows, objects } = w.stores.get(`workspace:${w.workspaceId}`)!;
-    const first = await textOf(w, "projects/about.md");
-    await objects.delete(rows.byPath("projects/about.md")!.storageKey!);
-    const older = rows.byPath("index.md")!.storageKey!;
-    backend.objects.set(older, { ...backend.objects.get(older)!, body: "older" });
-    const index = await textOf(w, "index.md");
-    const untried = async () => {
-      const record = (await recordOf(w.t, w.workspaceId))!;
-      await w.t.run((ctx) => ctx.db.patch(record._id, { moveTriedAt: undefined }));
-      return await w.t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: Date.now() });
-    };
-    // The sweep starts it, asking for the texts; a bucket that holds one the object refuses is asked again.
-    expect(await untried()).toContain(w.workspaceId);
-    await w.t.action(internal.functions.workspaceObjectsMove.sweep, {});
-    const asked = { workspaceId: w.workspaceId, texts: true };
-    expect((await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0])).toContainEqual(asked);
-    const put = objects.put;
-    objects.put = (async () => null) as never;
-    await w.t.action(internal.functions.workspaceObjectsMove.advance, asked);
-    objects.put = put;
-    expect((await recordOf(w.t, w.workspaceId))?.moveNote).toMatch(/^failed/);
-    expect((await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0])).toContainEqual({ ...asked, attempt: 1 });
-
-    await w.t.action(internal.functions.workspaceObjectsMove.advance, asked);
-    expect(await textOf(w, "projects/about.md")).toBe(first);
-    expect(await textOf(w, "index.md")).toBe(index);
-    expect(await untried()).not.toContain(w.workspaceId);
   });
 
   test("the first folders wait for an object that is not open yet, and open it themselves when nothing else has", async () => {
@@ -420,7 +380,7 @@ describe("born on its object", () => {
     else expect(rows.byPath("meetings")).toMatchObject({ role: "meetings" });
   });
 
-  test("a record from before there was storage does not keep a workspace out of its object, and one with notes in its old bucket stays on it", async () => {
+  test("a record from before there was storage does not keep a workspace out of its object", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     const early = await newWorkspace("recorded-early", "shared");
     await early.t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: early.workspaceId, home: "bucket", since: 1, access: "dual", accessSince: 1 } as never));
@@ -429,12 +389,6 @@ describe("born on its object", () => {
     expect(await recordOf(early.t, early.workspaceId)).toMatchObject({ home: "object", access: "object" });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-
-    const old = await newWorkspace("connected-again", "shared");
-    await old.t.run((ctx) => ctx.db.insert("nodes", { workspaceId: old.workspaceId, path: "plan.md", name: "plan.md", kind: "file", storageKey: "notes/n1.md", observedAt: 1 } as never));
-    await provision(old);
-    expect(await recordOf(old.t, old.workspaceId)).toBeNull();
-    expect(await scheduled(old.t, "workspaceObjectsMove")).toEqual([]);
   });
 });
 
@@ -444,7 +398,7 @@ test("the hourly sweep skips bindings and members for a finished, leased or cool
   const leased = await workspace(t, "personal", "managed");
   const cooling = await workspace(t, "personal", "managed");
   await t.run(async ctx => {
-    const moved = { home: "object", access: "object", personAccess: "object", texting: "object", moveNote: "done_texts", since: 1 } as const;
+    const moved = { home: "object", access: "object", personAccess: "object", texting: "object", moveNote: "done", since: 1 } as const;
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: done, ...moved });
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: leased, home: "object", since: 1, moveLeaseUntil: 100 });
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: cooling, home: "object", since: 1, moveTriedAt: 1 });

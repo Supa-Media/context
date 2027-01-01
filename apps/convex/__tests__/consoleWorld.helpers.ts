@@ -25,10 +25,14 @@ type Access = {
 export async function consoleWorld() {
   const objects = await objectWorld();
   const { t, workspaceId: shared } = objects;
+  // Put on their objects by hand below, not by the run a new workspace starts, so a test counts only its own calls.
+  const secret = process.env.GATEWAY_SECRET;
+  delete process.env.GATEWAY_SECRET;
   const alice = await createUser(t, "console-mint-alice@example.com");
   const personal = await createWorkspace(t, alice, "console-mint-alice");
   const mallory = await createUser(t, "console-mint-mallory@example.com");
   const others = await createWorkspace(t, mallory, "console-mint-mallory");
+  process.env.GATEWAY_SECRET = secret;
   await addMember(t, shared, alice, "member");
   await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: personal, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 }));
   const access = workspaceClient(objects.env as never, String(personal))!.access as unknown as Access;

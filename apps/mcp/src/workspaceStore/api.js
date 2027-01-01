@@ -34,6 +34,7 @@
  * after the same work, so a read cannot tell them apart (non-negotiable #5).
  */
 
+import { ALERT_PICTURE_OP } from "./alertPictures.js";
 import { BOT_STATE_OP } from "./botStates.js";
 import { DECISION_OPS } from "./decisionLedger.js";
 import { R2Store } from "../store/r2.js";
@@ -107,7 +108,8 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.put(rows)`, `rows.remove(ids, at)`, `rows.get(ids)`, `rows.list({after, limit})`
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
- *   only for a call the gateway attests is a writer's (`workspaceStore/namesTaken.js`)
+ *   only for a call the gateway attests is a writer's (`workspaceStore/namesTaken.js`); `{count: true, canWrite}` →
+ *   `{served, notes}`, how many notes there are
  * - `rows.digest()` → `{rows, sha256}` over the live rows in id order (fields: id, noteId, path, kind, storageKey, etag, size, collaborates, uploaded, role, order, archiveOf)
  * Every `ws.*` call names its workspace; the object pins the first it sees and refuses any other.
  * - `facts({ask, ..., scope, groups, audience})`: a note facts ask (`props`, `links`, `neighbors`) answered from the
@@ -164,7 +166,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     bodies: new R2Store(texBucket(stub)),
     // A whole decision transition, including delivery intent, replaces exactly one version.
     positionInbox: fields => ask(DECISION_OPS.INBOX, fields),
-    // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
+    // Check the recipient's current access before serving the alert picture.
+    alertPicture: ({ userId, card, image }) => ask(ALERT_PICTURE_OP, { userId, card, image }),
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
     // Which run of a Tex bot started which helper (`texHelpers.js`).
@@ -174,6 +177,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     texGiven: fields => ask(TEX_GIVEN_OP, fields),
     // A Tex bot's day against its card's limit: asked, raised, and told once (`texLimits.js`).
     texLimit: fields => ask(TEX_LIMIT_OP, fields),
+    // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
@@ -208,7 +212,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined), rulesVersion = /** @type {number | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       digest: async () => await ask("ws.rows.digest"),
-      names: async ({ paths, canWrite, writing = false }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true, ...(writing === true ? { writing: true } : {}) }),
+      names: async ({ paths = /** @type {string[] | undefined} */ (undefined), count = false, canWrite, writing = false }) => await ask("ws.rows.names", { ...(count === true ? { count: true } : { paths }), canWrite: canWrite === true, ...(writing === true ? { writing: true } : {}) }),
     },
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {
@@ -499,7 +503,13 @@ function membershipClient(ask) {
       flushReach: async () => await ask("ws.reach.flush"),
     },
     // Who the groups and addresses on this workspace's rows are (`workspaceStore/grantFacts.js`).
-    grantFacts: { put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }) },
+    grantFacts: {
+      put: async (rows, at) => await ask("ws.grantFacts.put", { rows, at }),
+      // `{groups: [{id, rows}], emails}`: the groups and addresses those rows name now (`workspaceStore/namedHere.js`).
+      named: async () => await ask("ws.access.named"),
+      // `{outside, ids}`: whether `path` is shared with anybody outside the workspace.
+      outside: async (path) => await ask("ws.access.outside", { path }),
+    },
     invites: { ...table("invites", "ids"), find: async (tokenHash) => await ask("ws.invites.find", { tokenHash }) },
   };
 }

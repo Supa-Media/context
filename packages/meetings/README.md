@@ -32,7 +32,7 @@ library are available on all three; nothing else is.
 | `note.js` | Rendering and parsing the one Markdown file a meeting becomes. |
 | `@context/recordings/recorder` | **What the device is doing** — the recorder's own four states, shared by five implementations in two processes. Not the meeting's state machine; see the file header for why those are two. |
 | `detect.js` | Whether the person is in a meeting right now, from platform-agnostic signals. |
-| `enhance.js` | Building the enhancement request. Model-agnostic; sends nothing. |
+| `transcriptBudget.js` | How much of a long transcript a summary request carries. |
 | `index.js` | The public surface. |
 | `../saving/` | How a meeting is kept on a device and what is still owed before its note is safe (TypeScript, for the app only). It sends and stores nothing itself. |
 

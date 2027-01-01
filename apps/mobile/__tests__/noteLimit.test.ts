@@ -37,7 +37,7 @@ describe("noteLimitLabel", () => {
 
 describe("on a phone, the count is in the context's foot line", () => {
   test("after the bucket, and absent when there is none", () => {
-    const base = { storage: null, fastSearch: null, listings: {} };
+    const base = { storage: null, listings: {} };
     expect(contextFootLine({ ...base, noteLimit: { used: 950, cap: 1000, full: false } })).toBe(
       "Choose hosting · 950 of 1,000 notes · Nothing read yet",
     );

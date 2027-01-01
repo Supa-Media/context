@@ -196,11 +196,7 @@ function byIndexOf(rows: Row[]): SearchQuality["byIndex"] {
 async function whyMisses(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<SearchQuality["misses"][number]["why"]> {
   const meaning = await meaningRowFor(ctx, workspaceId);
   if (meaning?.optedOut === true) return "meaning off by owner";
-  const fast = await ctx.db
-    .query("searchIndexes")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-  if (meaning?.status === "failed" || fast?.status === "failed") return "index failed";
+  if (meaning?.status === "failed") return "index failed";
   return null;
 }
 

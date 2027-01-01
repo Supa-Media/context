@@ -210,7 +210,6 @@ function mockConsoleData(): never {
     },
     endpoint: "https://example.invalid/mcp",
     files,
-    fastSearch: { status: null, loading: false },
     members: { members: [], loading: false },
     loading: false,
     failure: null,

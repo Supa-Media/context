@@ -33,10 +33,9 @@ the same format as before, and nothing reads them back. A change made while a
 sync runs moves the version, and the sync goes round again. The cron
 (`nodesMigration.keepCurrent`) checks the outstanding versions of each bound
 workspace. It uses the binding and sync state it already read in the same
-transaction. If neither a sync nor a facts pass is due, a settled workspace
-on Cloudflare needs no tree or account lookup. The cron checks archive status
-before scheduling either job. The pause switch holds facts work only, so an
-export left unfinished still retries when its lease expires
+transaction. If no sync is due, a settled workspace needs no account lookup.
+The cron checks archive status before scheduling one, and an export left
+unfinished retries when its lease expires
 (`__tests__/nodes/nodesMigration.test.ts`). So the exit is unchanged: the bucket
 still holds the ledger, the icons and every emoji picture, in the formats a
 self-hosted gateway reads. There is no emoji list file; the pictures are the
@@ -80,9 +79,7 @@ price of "no fallbacks".
   `ask: "forwarding"`, filtered at the grant's clearance: an entry from a path
   the reader may not see is absent, and one to such a path says `to: null`,
   which `forwardPath` treats as "moved out of sight" and every caller as not
-  found. A folder entry is judged by the folder rule a listing uses. A queued
-  move asks with its job ticket while it holds the lease and gets the whole
-  ledger (it runs at `private`). Every refusal is `{ served: false }`, the same
+  found. A folder entry is judged by the folder rule a listing uses. Every refusal is `{ served: false }`, the same
   bytes as a tree that does not serve. Moves and icon moves are recorded
   through `/gateway/tree/touch` (`forwarding`, `icons`, 100 a request),
   awaited so the next read follows the move.
@@ -113,7 +110,7 @@ no file read on list or set, the files written behind, the import's merge
 rules, a stranger answered as a missing workspace, purge and storage move),
 `__tests__/folderIcons.test.ts` (the rows carried by moves without reading
 the file; a member never sees a private folder's icon),
-`__tests__/nodes/gatewayFacts.test.ts` (the filtered ledger, the ticket, every
+`__tests__/nodes/gatewayFacts.test.ts` (the filtered ledger, every
 refusal the same bytes), `__tests__/customEmoji.test.ts` (a row's leaf never
 reaches another picture), and the gateway's `test/smallDataHooks.test.mjs` (no
 file read with the hooks, a hidden trail not found, an activity line about it

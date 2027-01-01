@@ -83,6 +83,12 @@ starts on Convex's rows and a bucket and moves off them minutes later.
   reach it (`accessObjects.ts`) and a personal workspace's texting. It asks the
   object where it is first, and never pushes Convex's rules or rows over one
   that is already the home.
+- **A person is on their object before there is any storage.** Making a
+  personal workspace starts the same run, which then does only the person: who
+  they are, what they reach and their texting. A sign-in that comes first puts
+  them there itself (`lib/accessHandOff/objectMint.ts`), so nobody's first
+  minutes are answered by a second list of workspaces. Somebody in others'
+  workspaces with none of their own has no such object; the census counts them.
 - **Until then a read is refused and asked again**, for about a second. A run
   that fails tries again by itself, and the hourly sweep takes one that gave up.
 - **The first folders wait for it** (`lib/scaffold/inObject.ts`) and are laid in
@@ -93,9 +99,8 @@ starts on Convex's rows and a bucket and moves off them minutes later.
   `workspaceStore` routes note keys whatever else it was asked for). Until
   2027-01-01 a layout laid on an object went to the bucket alone, which from
   context#2875 was every new workspace's: its first notes were listed and did
-  not open. The hourly sweep looks at each workspace once and fills them in,
-  bucket to object, only what the object lacks (`lib/scaffold/fillTexts.ts`,
-  temporary).
+  not open. Each of those was filled in from its bucket that day, so nothing
+  looks in a bucket for a first note any more.
 - **Who may reach it is copied holding the push's lease**, and the switch to
   `object` is one transaction that finds nothing waiting in the outbox since the
   copy was read. A member removed or a connection revoked in that second would
@@ -398,6 +403,9 @@ Reversing it: drop the steps in `deploy-mcp.yml` and `deploy-staging.yml`. While
 that is all; after, the reverse transfer comes first.
 
 ## `/gateway/binding` sends no privacy rules once the tree copy has stopped (SUPA-93, step 1)
+
+**Since 2027-01-01** it sends none to anybody, and `nodesPrivacy.authority` is deleted
+([privacy-from-the-object](./privacy-from-the-object.md)). What follows is how it got there.
 
 Decided by Seyi (yes on 2026-12-22, context#1174). `/gateway/binding` asked `nodesPrivacy.authority` on every open. For a
 workspace on its object whose copy of the tree has stopped (`copyStale`), those rows are

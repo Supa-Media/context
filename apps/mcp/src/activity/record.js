@@ -21,7 +21,7 @@ import { effectiveVisibility, GROUP_SCOPE_PATTERN, isPlumbing, PRIVACY_KEY } fro
 import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
 import { timestampSlug } from "../notes/paths.js";
 import { sendsTreeHint, treeHintOf } from "./changes.js";
-import { followChangeAfterResponse, indexWrittenNotesAfterResponse } from "../search/writeProjection.js";
+import { indexWrittenNotesAfterResponse } from "../search/writeProjection.js";
 import { treeEditsOf, treeTouchOf } from "../tree/record.js";
 import { keepHistoryActivityLater } from "../history/record.js";
 import { phase } from "../mcp/phase.js";
@@ -173,8 +173,7 @@ function keepBookkeeping(store, auditKey, entry, change, as = null) {
  * source gone and the destination new. `movedPairs`: `[source, destination]`
  * repeated, the shape `move_notes` records. Folder moves are `folderMoved`:
  * their paths are prefixes, so the R2 index leaves a folder's worth of notes
- * to a listing (the next full pass does it), and fast search renames the
- * folder's rows in place.
+ * to a listing (the next full pass does it).
  */
 export const INDEX_ON_CHANGE = new Map([
   ["update_note", "written"],
@@ -192,17 +191,7 @@ export const INDEX_ON_CHANGE = new Map([
   ["archive_note", "moved"],
   ["move_notes", "movedPairs"],
   ["move_folder", "folderMoved"],
-  ["set_visibility", "retiered"],
-  ["set_folder_visibility", "retiered"],
 ]);
-
-/**
- * Writes whose writer projects the note into fast search and search by
- * meaning itself, with the text in hand (`projectWrittenNoteAfterResponse`):
- * following them here too would read and project every save twice. Every
- * other action in `INDEX_ON_CHANGE` is followed (`followChangeAfterResponse`).
- */
-export const PROJECTED_BY_WRITER = new Set(["update_note", "create_note", "remember_fact"]);
 
 /** `[old, new]` pairs from a flat list, the first `count` of them. */
 function pairsOf(paths, count) {
@@ -214,12 +203,11 @@ function pairsOf(paths, count) {
 }
 
 /**
- * What one change asks of the search derivatives: the R2 index's notes, and
- * what fast search and search by meaning must follow, or `null` for nothing.
+ * The notes one change asks the searches to index again, or `null` for a change they are not told of. A folder move
+ * names none: a whole folder's notes are left to a listing.
  *
- * A folder move that is still only logical (`status: "logical_active"`) or
- * queued is not followed until it has landed: until then the bucket holds the
- * old layout, and that is what every derivative is read from.
+ * A folder move that is still only logical (`status: "logical_active"`) or queued is told once it has landed: until
+ * then the bucket holds the old layout.
  */
 export function searchChangeOf(action, paths, details) {
   const kind = INDEX_ON_CHANGE.get(action);
@@ -230,48 +218,31 @@ export function searchChangeOf(action, paths, details) {
   // skip a note already indexed at that version. Only where it names one path.
   const etag = typeof details?.etag === "string" ? details.etag : "";
 
-  if (kind === "written") {
-    return {
-      notes: named.map((path) => ({ path, version: named.length === 1 ? etag : "" })),
-      follow: PROJECTED_BY_WRITER.has(action) ? null : { written: named },
-    };
-  }
-  // Access changed and text did not: fast search moves the rows to the new
-  // tier with no read, and the bucket's index, which filters every hit through
-  // `canSee`, has nothing to redo.
-  if (kind === "retiered") return { notes: [], follow: { retiered: named } };
+  if (kind === "written") return named.map((path) => ({ path, version: named.length === 1 ? etag : "" }));
   if (kind === "moved") {
     const [source, destination] = named;
     if (!destination) return null;
-    return {
-      notes: [
-        { path: source, removed: true },
-        { path: destination, version: etag },
-      ],
-      follow: { moved: [[source, destination]] },
-    };
+    return [
+      { path: source, removed: true },
+      { path: destination, version: etag },
+    ];
   }
   if (kind === "movedPairs") {
     // A partial move records its applied pairs first, then the destinations
     // it copied without removing their sources (`recordPartialMove`).
     const applied = details?.partial === true ? Number(details?.moved) || 0 : Math.floor(named.length / 2);
     const pairs = pairsOf(named, applied);
-    const stranded = named.slice(pairs.length * 2);
-    return {
-      notes: [
-        ...pairs.flatMap(([source, destination]) => [
-          { path: source, removed: true },
-          { path: destination, version: "" },
-        ]),
-        ...stranded.map((path) => ({ path, version: "" })),
-      ],
-      follow: { moved: pairs, written: stranded },
-    };
+    return [
+      ...pairs.flatMap(([source, destination]) => [
+        { path: source, removed: true },
+        { path: destination, version: "" },
+      ]),
+      ...named.slice(pairs.length * 2).map((path) => ({ path, version: "" })),
+    ];
   }
   // folderMoved. Queued or still logical, the bucket holds the old layout.
   if (details?.status === "logical_active" || details?.queued === true || details?.partial === true) return null;
-  if (named.length !== 2) return null;
-  return { notes: [], follow: { moved: [[named[0], named[1]]] } };
+  return named.length === 2 ? [] : null;
 }
 
 /**
@@ -280,11 +251,10 @@ export function searchChangeOf(action, paths, details) {
  * never throws: the change itself has already landed.
  */
 async function indexChangedNotes(store, action, paths, details) {
-  const change = searchChangeOf(action, paths, details);
-  if (change === null) return;
+  const notes = searchChangeOf(action, paths, details);
+  if (notes === null) return;
   try {
-    if (change.notes.length > 0) await indexWrittenNotesAfterResponse(store, change.notes);
-    if (change.follow !== null) await followChangeAfterResponse(store, change.follow);
+    await indexWrittenNotesAfterResponse(store, notes);
   } catch {
     // A derivative that is one note late, never a failed write.
   }
@@ -522,7 +492,8 @@ async function recordActivity(store, change) {
     // clients writing notes in the same second — and a third would be a queue
     // this file has no business growing.
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const existing = await store.get(ACTIVITY_PATH);
+      // The file is private: a teammate's own lookup of it finds nothing, and their change would go unrecorded.
+      const existing = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
       // Plain Markdown, never an editing history (`@context/collaboration` `eligible`): the file is rebuilt whole
       // from what was read, so the conditional put below refuses a write that landed since, and this reads again.
       const current = existing ? await existing.text() : "";

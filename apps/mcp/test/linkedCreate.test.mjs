@@ -13,7 +13,6 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -66,7 +65,6 @@ function namespace() {
           person: personRows(sql),
           members: workspaceMembers(sql),
           binding: bindingRows(sql),
-          marks: workspaceMarks(sql),
           mirror: mirrorOutbox(sql),
           transact: (fn) => fn(),
           flushMirror: async () => ({ done: true }),
@@ -94,8 +92,6 @@ const SLUG = "alice";
 function answerFor(workspaceId, notesHome = "object") {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-fileops.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome, notesBackfilledAt: 1, status: "active" },
-    searchIndex: null,
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,
@@ -380,7 +376,8 @@ test("a first send at a name that differs only in case from a note is still not 
   const w = await world();
   const before = noteFiles(w);
   const sent = await save(w, { ...LINKED, path: "areas/Daniel-2.md" });
-  assert.deepEqual(sent, { status: 409, body: { error: "not_object" } });
+  assert.deepEqual([sent.status, sent.body.code], [409, "DESTINATION_EXISTS"]);
+  assert.match(sent.body.message, /Use areas\/daniel-2\.md instead/);
   assert.equal(noteFiles(w), before);
 }));
 

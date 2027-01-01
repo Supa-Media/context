@@ -51,6 +51,12 @@ function mount(Probe: FunctionComponent) {
 }
 const settle = (ms = 20) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 
+/** Waits for what should come, however busy the machine is, then a little longer for anything that should not. */
+const arrives = async (here: () => boolean) => {
+  for (let tries = 0; tries < 200 && !here(); tries++) await settle(10);
+  await settle(40);
+};
+
 const SHEET = "areas/ops/lifecycle.csv";
 const sheet = (state: string) => `id,step,type,owner,done when,prompt,state\ncode,Code complete,blocking,Ada,merged,long words,${state}\nlive,Live,blocking,Ada,,,\n`;
 const told = (state: string): IndexedLifecycle => ({ path: SHEET, own: true, etag: state, text: drawnSheet(sheet(state)) });
@@ -136,7 +142,7 @@ describe("a row the page holds no sheet for", () => {
     });
     const page = openPage(source);
     act(signal);
-    await settle(60);
+    await arrives(() => calls >= 2 && page.known && page.cards["areas/ops"] === "own done");
     expect(page.cards).toEqual({ "areas/ops": "own done" });
     expect(page.statuses.at(-1)).toBe("verifying");
     expect(page.known).toBe(true);
@@ -159,13 +165,13 @@ describe("a row the page holds no sheet for", () => {
       },
     });
     const page = openPage(source);
-    await settle(30);
+    await arrives(() => page.known);
     page.statuses.length = 0;
     state = "done";
     act(signal);
     // Something else landing meanwhile redraws the page with the answer forgotten.
     act(() => rememberBody(source, "projects/other/lifecycle.csv", { kind: "missing" }));
-    await settle(40);
+    await arrives(() => calls >= 2 && page.statuses.length >= 2);
     expect(page.statuses).toEqual(["in progress", "verifying"]);
     expect(page.cards).toEqual({ "areas/ops": "own done" });
     expect(readBody).not.toHaveBeenCalled();

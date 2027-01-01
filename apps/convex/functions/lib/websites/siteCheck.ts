@@ -25,6 +25,7 @@ import {
   SITE_SCOPE,
   parseLinks,
   parseWebsitePage,
+  publishedFileIn,
   publishedImageLeaves,
   rawHtmlShown,
   resolveLink,
@@ -42,6 +43,7 @@ import {
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { siteLinkCatalog } from "./linkCatalog";
 import { MAX_PUBLISHED_IMAGE_BYTES, MAX_PUBLISHED_IMAGES } from "./images";
 import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "./links";
 import { PUBLICATION_CLEARANCE } from "./publication";
@@ -232,11 +234,13 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
     for (const link of parseLinks(markdown)) {
       if (link.embed || !linksIntoSite(link, input.handle, ownedHosts)) continue;
       if (destination(link) !== null) continue;
+      const file = publishedFileIn(link.target) !== null;
+      if (file && page.audience === "public") continue;
       addLink({
         path: page.objectKey,
         line: lineAt(markdown, link.start),
         target: link.target.trim(),
-        problem: brokenBecause(link, page.objectKey),
+        problem: file ? "a PDF opens only from a page anyone can see, and this one is for members" : brokenBecause(link, page.objectKey),
       });
     }
   }
@@ -507,7 +511,7 @@ export async function siteCheckFor(
     };
   }
   const snapshot = await scanWebsiteRoutes(ctx, workspaceId, PUBLICATION_CLEARANCE, { publication: true });
-  const published = await ctx.runQuery(internal.functions.websites.websiteLinkCatalog, { workspaceId });
+  const published = await siteLinkCatalog(ctx, workspaceId);
   const analysis = analyzeSite({
     handle: facts.handle,
     ownedHosts: published.ownedHosts,

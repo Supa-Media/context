@@ -8,7 +8,7 @@
  * Every one of those is the console changing the bucket and telling itself.
  *
  * A meeting is the first write in this product that goes to the same bucket
- * from somewhere else. `writeNoteThrough` puts the note there directly, the
+ * from somewhere else. `writeNoteWith` puts the note there directly, the
  * console hears nothing, and the folder it landed in keeps whatever listing it
  * already had — a listing that is now missing a file. Reported from a phone:
  * "after saving the meeting it did not show up on the mobile app, but it showed

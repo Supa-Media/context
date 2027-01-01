@@ -39,11 +39,7 @@ export const nodeAccessTables = {
     .index("by_workspace", ["workspaceId"])
     .index("by_workspace_user", ["workspaceId", "granteeUserId"])
     .index("by_workspace_group", ["workspaceId", "granteeGroupId"])
-    .index("by_workspace_email", ["workspaceId", "granteeEmail"])
-    // Across every workspace, for the outsider path (`lib/grants/outsider.ts`): the grants one account holds
-    // anywhere. Candidates only; each is re-derived from its workspace's live rows before anything is shown.
-    .index("by_grantee_user", ["granteeUserId"])
-    .index("by_grantee_email", ["granteeEmail"]),
+    .index("by_workspace_email", ["workspaceId", "granteeEmail"]),
 
   /**
    * One workspace's access derivation: the version of its rows (bumped by
@@ -119,10 +115,10 @@ export const nodeAccessTables = {
     /**
      * Whether `snapshot` was built carrying each grant's `grantedBy` (`accessBackfill.ts` `refreshSnapshot`). A snapshot
      * from before cannot tell a grant with no granter from one whose granter was not copied, so the access set sent to
-     * the workspace object says it carries no granters (`accessSet.ts` `granters`) until the next rebuild.
+     * the workspace object says it carries no granters (`firstAccess.ts` `granters`) until the next rebuild.
      */
     snapshotGranters: v.optional(v.boolean()),
-    /** The same for each grant's date (`grantedAt`): a snapshot from before carries none (`accessSet.ts` `dated`). */
+    /** The same for each grant's date (`grantedAt`): a snapshot from before carries none (`firstAccess.ts` `dated`). */
     snapshotDates: v.optional(v.boolean()),
   }).index("by_workspace", ["workspaceId"]),
 

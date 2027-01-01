@@ -253,26 +253,6 @@ export function resumeRowFor(input: {
   };
 }
 
-/**
- * One row per meeting, for the lists: the newest part stands for the meeting.
- *
- * A resumed meeting is one meeting in one note, and a list that drew a row per
- * part would show the same title twice, both opening the same file. Order is
- * kept — the records arrive newest first, so the first part of each meeting
- * met is its newest.
- */
-export function oneRowPerMeeting(records: readonly MeetingRecord[]): MeetingRecord[] {
-  const seen = new Set<string>();
-  const rows: MeetingRecord[] = [];
-  for (const record of records) {
-    const id = meetingIdOf(record);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    rows.push(record);
-  }
-  return rows;
-}
-
 /** How much of a meeting this device knows was recorded, across its parts. */
 export function recordedSoFarMs(record: MeetingRecord): number {
   return (record.continues?.offsetMs ?? 0) + record.session.recordedMs;

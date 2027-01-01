@@ -1,22 +1,41 @@
-import { useRef, type ComponentProps } from "react";
+import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 
 import { useFrame } from "../../app/AppFrame";
-import type { MeetingsTab as Today } from "../../console/aside/MeetingsTab";
 import { useMeetingRoute } from "../../console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../console/nav";
 import { meetingScreens } from "../../console/plugins/bundledScreens";
 import { meetingsApp } from "../meetingsApp";
 import { handPlaceBack, useKeysKeepPlace } from "../page/keepsPlace";
+import type { CalendarEvent } from "../protocol";
 import { useScheduledMeetings } from "../scheduled";
 import { computerBrowser, hearSound, openMacApp } from "../screensHost";
 import { useMeetingShown } from "../shownMeeting";
+import type { PastWorkspace } from "../usePastMeetings";
 import { useMeetingsAnswer } from "./useMeetingsAnswer";
 import { usePastNotes } from "./usePastNotes";
 
+/** The one meeting that can be carried on, and the note it is, which is the row its button is on. */
+export interface ResumeHere {
+  readonly path: string;
+  readonly slug: string | null;
+  readonly onResume: () => void;
+}
+
 /** Context's part of the Meetings tab: what it lists, what each press opens, and the page it may be lying over. */
-export function MeetingsTab({ onOpenNote, onJoin = null, pastFrom = null, onNewMeeting = null, resume = null }: ComponentProps<typeof Today>) {
+export function MeetingsTab({ onOpenNote, onJoin = null, pastFrom = null, onNewMeeting = null, resume = null }: {
+  /** `null` on the demo console and the fixtures, where no real note is behind a row. */
+  onOpenNote: ((href: string, path: string) => void) | null;
+  /** Join and take notes, for today's meetings on the calendar. `null` where there is none. */
+  onJoin?: ((meeting: CalendarEvent) => void) | null;
+  /** The workspaces whose meeting notes are listed; `null`, without an account, lists this device's recordings alone. */
+  pastFrom?: readonly PastWorkspace[] | null;
+  /** Start a meeting, from the top of the list; `null` hides it. */
+  onNewMeeting?: (() => void) | null;
+  /** Carry on a meeting that just stopped, from its own row (`resumeRowFor`); `null` for none. */
+  resume?: ResumeHere | null;
+}) {
   const [notes, readsNotes] = usePastNotes(pastFrom);
   const { MeetingsTab: Tab } = meetingScreens();
   const router = useRouter();

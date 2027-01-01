@@ -1,15 +1,12 @@
 /**
- * An outsider's grant, judged by the workspace object that holds it (`ws.grants.view`): the object-side answer to
- * the control plane's `authorizeGrant` (`apps/convex/functions/lib/grants/outsider.ts`), so a grant the owner took
- * back here is refused at once, whatever Convex's copy of the rows still says.
+ * An outsider's grant, judged by the workspace object that holds it (`ws.grants.view`), so a grant the owner took
+ * back here is refused at once. Nothing else judges one.
  *
  * `{userId, emails, blocked?, noteId | path, list?}` → `{served: false}`, `{served: true, view: null}` or
  * `{served: true, view: {path, kind, noteId, names, mayEdit, entries?, more?}}`.
  *
  * - `served: false`: not this object's to judge. The notes or the access do not live here yet (home `object` for
- *   both), no access set or guest rules are held, or a mark is still open (`marks.js`): a narrowing Convex took may
- *   not have landed. The control plane then judges, as before. Also for a
- *   reader who has blocked somebody (`blocked` names anyone) while the held set does not say who wrote each grant
+ *   both), or no access set or guest rules are held. The control plane refuses then. Also for a reader who has blocked somebody (`blocked` names anyone) while the held set does not say who wrote each grant
  *   (`granters`, `accessRows.js`): the block rule below cannot be applied from rows that do not name their writers.
  * - `view: null`: every refusal, alike. A path that is not there, a trashed row, a note held back, a reader with no
  *   grant here, and a reader who is a member (a member reads as a member, never through a grant). The reader cannot
@@ -20,8 +17,7 @@
  * The reader is who the control plane says (`grantReader.readerOf`, asked by `lib/grants/fromObject.ts` for the
  * signed-in caller): their user id and their confirmed addresses. Nothing a client sends names them.
  *
- * **A block takes the blocked person's grants away from the blocker** (`apps/convex/functions/lib/grants/outsider.ts`
- * `blockedGrantNames`, the same rule): `blocked` is every account the reader has blocked, from the control plane. A row
+ * **A block takes the blocked person's grants away from the blocker**: `blocked` is every account the reader has blocked, from the control plane. A row
  * whose every grant naming the reader (by account or by a confirmed address) was written by one of them gives up its
  * view and edit names; a row anyone else also named them on stays, and a grant that records no writer is kept.
  *
@@ -40,7 +36,6 @@ import { canSee, isPlumbing, PrivacyOverrides, READS_AS_GUEST } from "../privacy
 import { accessNamesFor, editNameFor, renderAccess, viewNameFor } from "../privacy/rowAccess.js";
 import { HOMES } from "./api.js";
 import { ACCESS_HOMES } from "./access.js";
-import { waitForMarks } from "./marks.js";
 import { WorkspaceRowRefused } from "./rows.js";
 import { treeRows } from "./treeRows.js";
 
@@ -69,7 +64,7 @@ function heldRules(held) {
 
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
 
-/** A canonical path: no empty, `.` or `..` segment, no backslash (`lib/filesFns/memberWrite.ts` `isCanonicalPath`). */
+/** A canonical path: no empty, `.` or `..` segment, no backslash. */
 function isCanonicalPath(path) {
   if (path === "" || path.includes("\\")) return false;
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
@@ -172,10 +167,9 @@ function guestView(store, fields, now) {
   return { served: true, view: { names, sees, judged } };
 }
 
-/** Whether this object may judge a grant now: its notes and access live here, and no narrowing is still landing. */
-async function judges(store) {
-  if (store.rows.home() !== HOMES.OBJECT || !store.members || store.members.home() !== ACCESS_HOMES.OBJECT || !store.access || !store.sql) return false;
-  return !(await waitForMarks(store.marks ?? null));
+/** Whether this object may judge a grant: its notes and access live here. */
+function judges(store) {
+  return !(store.rows.home() !== HOMES.OBJECT || !store.members || store.members.home() !== ACCESS_HOMES.OBJECT || !store.access || !store.sql);
 }
 
 /** The answer to `ws.grants.view` (see the header). */

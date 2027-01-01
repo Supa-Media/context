@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Modal,
   Platform,
@@ -12,7 +12,7 @@ import {
   type NativeSyntheticEvent,
   type Role,
 } from "react-native";
-import { paletteKey, rank, type PaletteItem } from "../../console/files/palette";
+import { paletteKey, rank, type PaletteItem, type PreparedNames } from "../../console/files/palette";
 import { mergeRanked } from "./paletteMerge";
 import { SEE_ALL_ID, seeAllItem } from "./paletteHandoffs";
 import { reducedRecallMessage } from "../../console/files/useContextSearch";
@@ -254,10 +254,20 @@ export function Palette({
   const typing = useMemo(() => filters?.suggest(query) ?? null, [filters, query]);
   const words = typing?.rest ?? query;
 
-  const untyped = words.trim() === "" && recent !== undefined && recent.length > 0;
+  /*
+    The letter is drawn first and the names are ranked for it after, so a
+    workspace of any size never holds up the field. `listed` is the words the
+    rows on screen are for; it is behind `words` for as long as a ranking takes.
+  */
+  const listed = useDeferredValue(words);
+  /** The field as the rows have it, so a heading, the filters and "See all" change with the rows and never before them. */
+  const shown = listed === words ? query : listed;
+  /** This palette's folded names (`PreparedNames`), gone when it closes. */
+  const names = useRef<PreparedNames>(new WeakMap());
+  const untyped = listed.trim() === "" && recent !== undefined && recent.length > 0;
   const ranked = useMemo(
-    () => (untyped ? recent.map((item) => ({ item, score: 0, ranges: [] })) : rank(words, items)),
-    [untyped, recent, words, items],
+    () => (untyped ? recent.map((item) => ({ item, score: 0, ranges: [] })) : rank(listed, items, undefined, names.current)),
+    [untyped, recent, listed, items],
   );
 
   /**
@@ -320,19 +330,19 @@ export function Palette({
    * cannot reach.
    */
   const handoff = useMemo(
-    () => seeAllItem(query, onSeeAll !== undefined),
-    [query, onSeeAll],
+    () => seeAllItem(shown, onSeeAll !== undefined),
+    [shown, onSeeAll],
   );
   const matches = useMemo(() => {
     const unranked = (item: PaletteItem) => ({ item, score: 0, ranges: [] as readonly [number, number][] });
     if (typing !== null) return typing.items.map(unranked);
     const rows = merged ?? [...local, ...remote];
     // Under an empty field the filters follow Recent, so Enter still opens the last note.
-    const idle = query.trim() === "" && filters?.idle ? filters.idle.items.map(unranked) : [];
+    const idle = shown.trim() === "" && filters?.idle ? filters.idle.items.map(unranked) : [];
     // The handoff is last, so it is never what Enter reaches by accident.
     if (handoff === null) return [...rows, ...idle];
     return [...rows, ...idle, unranked(handoff)];
-  }, [typing, merged, local, remote, handoff, query, filters]);
+  }, [typing, merged, local, remote, handoff, shown, filters]);
 
   const onSearchQuery = search?.onQuery;
   useEffect(() => {
@@ -371,10 +381,17 @@ export function Palette({
     },
     [onChoose, onSearchOpen, onSeeAll, query, filters, search, matches],
   );
+  /** Enter pressed before the rows caught up with the words: it opens the first row for the words, not the row still drawn. */
+  const enterWaits = useRef(false);
   const choose = useCallback(() => {
+    enterWaits.current = listed !== words;
+    if (enterWaits.current) return;
     const match = matches[selected];
     if (match !== undefined) open(match.item);
-  }, [matches, selected, open]);
+  }, [matches, selected, open, listed, words]);
+  useEffect(() => {
+    if (enterWaits.current && listed === words) choose();
+  }, [choose, listed, words]);
 
   /**
    * Wraps, in both directions. The alternative — stopping dead at the ends —
@@ -438,6 +455,7 @@ export function Palette({
       ref={input}
       value={query}
       onChangeText={(next) => {
+        enterWaits.current = false;
         setQuery(filters ? filters.absorb(next) : next);
         // A new query is a new list; the highlight belongs on its top row.
         setCursor(0);
@@ -515,7 +533,7 @@ export function Palette({
     setLook(next);
     input.current?.focus();
   };
-  const looked = touch && lookIn ? lookIn.render({ query, found, look, setLook: lookAt }) : null;
+  const looked = touch && lookIn ? lookIn.render({ query: shown, found, look, setLook: lookAt }) : null;
   const notes = looked?.notes !== false;
 
   const creates = query.trim() === "" ? undefined : findOrCreate?.onCreate;
@@ -596,7 +614,7 @@ export function Palette({
   );
 
   const heading =
-    emptyHeading && notes && query.trim() === "" && found > 0 ? <PaletteHeading heading={emptyHeading} note={emptyNote} /> : null;
+    emptyHeading && notes && shown.trim() === "" && found > 0 ? <PaletteHeading heading={emptyHeading} note={emptyNote} /> : null;
 
   /* ------------------------------ the sheet ------------------------------ */
 

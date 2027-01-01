@@ -18,7 +18,7 @@
  * ## The mark travels where a clearance's names already travel
  *
  * `grantedNames` is what every read path already passes from the place a caller is resolved
- * (`resolveFileAccess`, `contextsForGrant`) to the place a path is judged. Putting the mark there, rather
+ * (`resolveFileAccess`, `placesForGrant`) to the place a path is judged. Putting the mark there, rather
  * than in a new argument beside it, is what keeps this from being one more parameter threaded through ninety call
  * sites, any one of which could miss it.
  */

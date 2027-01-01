@@ -4,8 +4,8 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
-import { nodeAt } from "../../functions/lib/nodes/paths";
-import { insertFolder } from "../../functions/lib/nodes/standFolders";
+import { nodeAt } from "./paths.helpers";
+import { insertFolder } from "./folderJobs.helpers";
 import { folderChain } from "../../functions/lib/nodes/table";
 
 /** `path`'s folder chain, outermost first, each with the row at it: what a move into `path` must stand. */

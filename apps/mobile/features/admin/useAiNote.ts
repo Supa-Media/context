@@ -30,7 +30,6 @@ export function useIo(): AiNoteIo {
   const provided = useContext(AiNoteIoContext);
   // Not a peek: what is read here is saved back with its etag.
   const readNote = useReadNote();
-  // Through the gateway, the control plane when the gateway hands it back (`useWriteNote`).
   const writeNote = useWriteNote();
   const { moveEntry, trashEntry } = useEntryMoves();
   return useMemo(() => provided ?? { readNote, writeNote, moveEntry, trashEntry }, [provided, readNote, writeNote, moveEntry, trashEntry]);

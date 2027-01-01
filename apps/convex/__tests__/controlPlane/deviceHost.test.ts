@@ -12,8 +12,9 @@
  * verdict through the HTTP route the gateway calls.
  */
 
+import { sessionSaid } from "../tokenSession.helpers";
 import { describe, expect, test } from "vitest";
-import { gatewayPost } from "../fixtures.helpers";
+import { } from "../fixtures.helpers";
 import {
   registerClient,
   seedConnectedClient,
@@ -99,7 +100,7 @@ describe("the session marks only the desktop shell's registered client for hosti
         accessToken,
         scopes: ["context:write", "context:private"],
       });
-      const response = await gatewayPost(t, "/gateway/session", { accessToken });
+      const response = await sessionSaid(t, { accessToken });
       expect(response.status, entry.label).toBe(200);
       const body = await response.json();
       expect(body.session.clientId, entry.label).toBe(entry.clientId);

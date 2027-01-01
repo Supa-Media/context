@@ -1,8 +1,7 @@
 /**
- * A share from its recipient's side: resolving a link, the inbox of what was
- * shared with me, and the grant the read path redeems a token for.
+ * The recipient's inbox and the grant the read path redeems a token for.
  *
- * All three answer through `shareStillStands`, and must keep doing so — see
+ * Both answer through `shareStillStands`, and must keep doing so — see
  * its comment in `./standing.ts`. Split out of `functions/shares.ts`, which
  * keeps every registered function and wires these handlers to them; this
  * module registers none.
@@ -15,83 +14,14 @@ import type { QueryCtx } from "../../../_generated/server";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { handleForUser, identifiersForUser } from "../identities";
 import { getMembership, roleAtLeast } from "../workspaceAuth";
-import { grantedItemValidator, grantedItemsFor, itemKey } from "./grantedInbox";
-import { shareableRules, sharedNoteTitle, sharerName, type TitleAsk } from "./inboxTitle";
+import { grantedItemValidator, itemKey } from "./grantedInbox";
+import { sharerName } from "./inboxTitle";
 import { MAX_SHARES_RETURNED, isLive, shareStillStands } from "./standing";
-
-export const resolveShareArgs = { token: v.string() };
-
-export const resolveShareReturns = v.union(
-  v.null(),
-  v.object({
-    shareId: v.id("noteShares"),
-    workspaceId: v.id("workspaces"),
-    entryPath: v.string(),
-    sharedBy: v.id("users"),
-    createdAt: v.number(),
-  }),
-);
-
-/**
- * Resolve a presented token to the share it addresses to *this* caller.
- *
- * Every refusal is the same `null`, so "never issued", "revoked", "expired" and
- * "addressed to somebody else" are one answer. Revocation in particular must be
- * unobservable: somebody who kept a link and finds out it is now specifically
- * *revoked* has learned that the owner acted, which is not theirs to know.
- *
- * `null` rather than a throw because this is the viewer page's first read and
- * an absence is the ordinary case there — a spent link is not an error, it is a
- * page that says the share is unavailable.
- *
- * Note the order: status and expiry are checked before the identity is
- * resolved, so the lookup that reads other tables never runs for a token that
- * was already dead. Same trade `resolveInvitationForCaller` documents — the
- * timing difference is only reachable by somebody already holding a real token.
- */
-export async function resolveShareHandler(
-  ctx: QueryCtx,
-  args: ObjectType<typeof resolveShareArgs>,
-) {
-  const userId = (await requireAuthId(ctx)) as Id<"users">;
-  const now = Date.now();
-
-  const share = await ctx.db
-    .query("noteShares")
-    .withIndex("by_token", (q) => q.eq("token", args.token))
-    .unique();
-  if (share === null) return null;
-  if ((await shareStillStands(ctx, share, userId, now)) === null) return null;
-
-  // **An unlisted link was sent to nobody, so there is nobody this answers
-  // for.** `shareStillStands` says the link is live and, for an `anyone` row,
-  // says it for every caller — which is right for the *read* and wrong here.
-  // Every other kind required identity or membership before it, so a signed-in
-  // stranger holding a token got `null`; without this they would get the
-  // workspace id, the sharer and the mint time, which correlates two unrelated
-  // unlisted links to one context and one sharer without opening either note.
-  //
-  // The reader loses nothing: `readSharedNote` still hands them the note, and
-  // `entryPath` with it. This withholds the handle, not the thing the link is
-  // for.
-  if (share.recipientKind === "anyone") {
-    const membership = await getMembership(ctx, share.workspaceId, userId);
-    if (membership === null) return null;
-  }
-
-  return {
-    shareId: share._id,
-    workspaceId: share.workspaceId,
-    entryPath: share.entryPath,
-    sharedBy: share.createdBy,
-    createdAt: share.createdAt,
-  };
-}
 
 export const listSharedWithMeArgs = {};
 
 /**
- * One item of the list: a share sent to me, or a grant I hold (`./grantedInbox.ts`).
+ * One item of the list: a share sent to me, or, from `sharedTitles.now`, a grant I hold (`./grantedInbox.ts`).
  *
  * A grant is not a token and opens by its note id, so it carries no token; `kind` says which.
  */
@@ -114,7 +44,7 @@ const sharedItemValidator = v.object({
   sharedByHandle: v.union(v.string(), v.null()),
   /** The sharer's account name, for the row and the people list (`./inboxTitle.ts`). */
   sharedByName: v.union(v.string(), v.null()),
-  /** The note's own title, or `null` to fall back on its file name (`./inboxTitle.ts`). */
+  /** The note's own title as its workspace object reads it (`sharedTitles.now`), or `null` to fall back on its file name. */
   title: v.union(v.string(), v.null()),
   createdAt: v.number(),
 });
@@ -138,17 +68,14 @@ export async function listSharedWithMeHandler(
   ctx: QueryCtx,
 ) {
   const userId = (await requireAuthId(ctx)) as Id<"users">;
-  return await sharedWithUser(ctx, userId, Date.now());
+  return (await sharedWithUser(ctx, userId, Date.now())).map(({ item }) => item);
 }
 
 /**
- * The list itself, for `userId`. Also what the access copy compares a person
- * object's "shared with me" against (`functions/accessObjectsRows.ts`), so the
- * copy and the screen read one truth. With `asks`, every listed note whose title
- * may be told is named there too, for `sharedTitles.ts` to read from its object.
+ * The shares sent to `userId`, newest first, each with its row. What a list names them on is the workspace objects'
+ * (`./objectGrants.ts`), and so is every note's title.
  */
-export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: number, asks?: TitleAsk[], locators?: { entries: Map<object, ShareEntry>; nodes: Map<object, Id<"nodes">> }) {
-
+export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<{ item: SharedSummary; share: Doc<"noteShares"> }[]> {
   const identifiers = await identifiersForUser(ctx, userId);
 
   const rows: Doc<"noteShares">[] = [];
@@ -178,11 +105,9 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
   // `@handle`, once by email — the row kept below is the latest share.
   rows.sort((a, b) => b.createdAt - a.createdAt);
 
-  const summaries: Array<SharedSummary> = [];
+  const summaries: { item: SharedSummary; share: Doc<"noteShares"> }[] = [];
   const seen = new Set<string>();
   const sharers = new Map<Id<"users">, { handle: string | null; name: string | null }>();
-  // Per context, not per row: see `shareableRules`.
-  const rules = new Map<Id<"workspaces">, Awaited<ReturnType<typeof shareableRules>>>();
   for (const row of rows) {
     const key = itemKey(row.workspaceId, row.entryPath);
     if (seen.has(key)) continue;
@@ -198,7 +123,6 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
       });
     }
     const sharer = sharers.get(row.createdBy);
-    if (!rules.has(workspace._id)) rules.set(workspace._id, await shareableRules(ctx, workspace._id));
     const summary: SharedSummary = {
       kind: "share",
       token: row.token,
@@ -210,21 +134,15 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
       sharedBy: row.createdBy,
       sharedByHandle: sharer?.handle ?? null,
       sharedByName: sharer?.name ?? null,
-      title: await sharedNoteTitle(ctx, workspace._id, row.entryPath, rules.get(workspace._id) ?? null, asks),
+      title: null,
       createdAt: row.createdAt,
     };
-    summaries.push(summary);
-    locators?.entries.set(summary, { entryPath: row.entryPath, workspaceId: row.workspaceId, entryNoteId: row.entryNoteId, entryKind: row.entryKind, createdAt: row.createdAt });
+    summaries.push({ item: summary, share: row });
   }
-
-  // The grants I hold in other people's workspaces, minus any note a share already lists. Then one list, newest first.
-  const granted = await grantedItemsFor(ctx, userId, new Set(summaries.map((item) => itemKey(item.workspaceId, item.entryPath))), asks, locators?.nodes);
-  return [...summaries, ...granted].sort((a, b) => b.createdAt - a.createdAt);
+  return summaries;
 }
 
-/** One share item as the handler builds it, before the list is joined with grants. */
-// Internal locators stay separate from the public inbox response.
-export type ShareEntry = Pick<Doc<"noteShares">, "entryPath" | "workspaceId" | "entryNoteId" | "entryKind" | "createdAt">;
+/** One share item as the handler builds it. */
 type SharedSummary = Infer<typeof sharedItemValidator>;
 
 export const authorizeShareReadArgs = {
@@ -333,15 +251,8 @@ export async function authorizeShareReadHandler(
     .withIndex("by_token", (q) => q.eq("token", args.token))
     .unique();
   if (share === null) return null;
-  // The same predicate the link and the inbox answer. This is the third place
-  // that decides who may redeem a share, and the only one that returns note
-  // **content**, so it must never be the softest of the three — which it was.
-  // The freed-handle and destroyed-context checks went into the other two and
-  // this kept an older, shorter copy; `CLAUDE.md` names the shape for the
-  // gateway ("authority is decided once, never per protocol era"), and a
-  // control plane drifts the same way. Measured before this line existed: a
-  // share whose workspace document is gone, and one whose sharer is no longer
-  // the owner, both returned the note's text.
+  // Use the inbox's predicate here too. An older copy let readers open a
+  // note after its workspace disappeared or its sharer ceased to be owner.
   if ((await shareStillStands(ctx, share, args.actorUserId, now)) === null) return null;
   // Their own membership, and only ever their own. `member` is deliberately
   // not enough: the console is read-only for that role too, so a route

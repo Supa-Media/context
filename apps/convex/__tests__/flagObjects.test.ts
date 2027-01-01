@@ -1,12 +1,10 @@
 /**
  * Feature flags reaching the person objects (`functions/flagObjects.ts`, `apps/mcp/src/workspaceStore/personFlags.js`):
  * a change staff make is pushed at once to the people it touches, through the gateway's real door into real person
- * objects; the hourly reconcile writes only where a set moved; and a person not yet answered by their object gets
- * their set in the control plane's session instead.
+ * objects, and the hourly reconcile writes only where a set moved.
  *
  * Sabotage (temporary local edits, reverted): dropping `pushTo` from `addFlagPerson` fails "is pushed at once";
- * `onlyIfMoved` ignored in `pushPersonFlags` fails "writes only where the set moved"; leaving `flags` out of
- * `/gateway/session` fails the last test; a refused write counted as written fails "keeps a later write".
+ * `onlyIfMoved` ignored in `pushPersonFlags` fails "writes only where the set moved"; a refused write counted as written fails "keeps a later write".
  */
 
 import { createRequire } from "node:module";
@@ -29,7 +27,6 @@ import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
-import { ACCESS_A, bodyOf, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
 import { withSession } from "./session.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -256,16 +253,4 @@ describe("a walk that writes everybody (`all`)", () => {
     expect(world.flagsOf(admin.workspaceId)).toEqual(["tex.sample"]);
     expect((await recorded())?.pushed).toBe(before);
   });
-});
-
-test("/gateway/session carries the acting person's flags, and nobody else's", async () => {
-  const { t } = await twoConnectedTenants();
-  const staff = withSession(t, await createUser(t, STAFF));
-  const flagsNow = async () => ((await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }))) as { session: { flags: string[] } }).session.flags;
-  expect(await flagsNow()).toEqual([]);
-  await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: "people" });
-  await staff.mutation(api.functions.featureFlags.addFlagPerson, { flagId: "tex.sample", who: "bob@example.invalid" });
-  expect(await flagsNow()).toEqual([]);
-  await staff.mutation(api.functions.featureFlags.addFlagPerson, { flagId: "tex.sample", who: "alice@example.invalid" });
-  expect(await flagsNow()).toEqual(["tex.sample"]);
 });

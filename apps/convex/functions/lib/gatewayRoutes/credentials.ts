@@ -25,21 +25,6 @@ import { json, nullableStringField, stringField } from "../gatewayAuth";
  *
  * This is the one route whose response contains a decrypted secret. It is
  * fetched per request and never cached, on either side.
- *
- * ## The optional `searchIndex` sibling
- *
- * Present only where this workspace has an opted-in, provisioned fast-search
- * index; **absent is the normal case and is not an error**. It carries a D1
- * database id, an account id and a write token, because the gateway is the only
- * component that reads note text and therefore the only one that can project it.
- * It is a sibling of `binding` rather than a route of its own precisely so it
- * spends the same two proofs — a second route handing out a credential would be
- * a third entry in `CREDENTIAL_HTTP_ROUTES`, which that comment says is a
- * conversation.
- *
- * The workspace it describes is the one the *grant* resolved to, exactly like
- * the binding beside it. There is no shape of this request that names whose
- * index comes back.
  */
 export async function gatewayBindingHandler(
   ctx: ActionCtx,
@@ -75,45 +60,16 @@ export async function gatewayBindingHandler(
     ...(typeof body?.movingBackFrom === "string" ? { heldBy: await hashToken(body.movingBackFrom) } : {}),
   });
   if (opened === null) return json({ binding: null });
-  // The gateway already holds this reader's rules from the workspace object (`apps/mcp/src/store/objectBinding.js`):
-  // where the workspace is on its object, they are not rendered here again (SUPA-93, `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Any other value is absent.
-  const privacyFromObject = body?.privacyFromObject === true;
-  // The workspace's access rules, rendered from its rows for this reader (`nodesPrivacy.ts`). Absent only when
-  // they cannot be read, and the gateway then fails closed. The workspace is the one the grant opened, never one
-  // the request named.
-  const [rendered, ownerTimeZone] = await Promise.all([
-    ctx
-      .runQuery(internal.functions.nodesPrivacy.authority, {
-        workspaceId: opened.binding.workspaceId as Id<"workspaces">,
-        // On its object: the rules are the object's, so the route sends none (SUPA-93).
-        failWhenCopyStopped: true as const,
-        // A pin reader holds the rows as a guest sees them (`lib/pinnedReaders.ts`), so every read the gateway
-        // judges by these rules, listing and search included, gives them the notes open to All Context users only.
-        ...(opened.audience === "guest" ? { audience: "guest" as const } : {}),
-        // Tex's setup read: a member's rules, narrowed to the setup's folders (`lib/texSetupRead.ts`).
-        ...(opened.setupRead === true ? { setupOnly: true as const } : {}),
-        // A Tex guest chat holds the guest rules read for it: only its group's rows (`lib/nodes/chatFolders.ts`).
-        ...(opened.chatNames !== undefined ? { chatNames: opened.chatNames } : {}),
-        ...(privacyFromObject ? { objectJudges: true as const } : {}),
-      })
-      .catch(() => null),
-    // The workspace owner's zone, exactly as `/gateway/time-zone` answers this token for this workspace (the same
-    // grant, the same workspace off its row), read beside the rules so a save's date properties need no second trip
-    // (`apps/mcp/src/notes/dateStamp.js`). A failure leaves it absent, and the gateway asks that route as before.
-    ctx
-      .runQuery(internal.functions.routines.ownerTimeZone, { workspaceId: opened.binding.workspaceId as Id<"workspaces"> })
-      .catch(() => undefined),
-  ]);
-  // `{fromObject: true}`: the rules were not rendered, and the gateway judges by the object's. Only ever answered to a
-  // gateway that said it holds them, so an older gateway never meets an answer with neither.
-  const fromObject = rendered !== null && "fromObject" in rendered;
-  const privacy = rendered === null || "fromObject" in rendered ? null : rendered;
-  // `searchIndex` is `undefined` for every context that has no usable index,
-  // and `JSON.stringify` drops an undefined value — so the normal case is the
-  // key being **absent**, not present and null. A gateway on an older build
-  // reads the same bytes it always did.
+  // The workspace owner's zone, exactly as `/gateway/time-zone` answers this token for this workspace (the same
+  // grant, the same workspace off its row), sent with the binding so a save's date properties need no second trip
+  // (`apps/mcp/src/notes/dateStamp.js`). A failure leaves it absent, and the gateway asks that route as before.
+  const ownerTimeZone = await ctx
+    .runQuery(internal.functions.routines.ownerTimeZone, { workspaceId: opened.binding.workspaceId as Id<"workspaces"> })
+    .catch(() => undefined);
+  // `JSON.stringify` drops an undefined value, so the normal case for each
+  // sibling is its key being **absent**, not present and null.
   //
-  // `encryptionKey` is a third sibling on exactly the same terms: absent for
+  // `encryptionKey` is absent for
   // every context that has never encrypted a note, which is all of them until
   // an owner turns it on, and absent again for a key this deployment could not
   // open. A gateway that does not know the field ignores it; one that does
@@ -121,7 +77,6 @@ export async function gatewayBindingHandler(
   // than a missing one.
   return json({
     binding: opened.binding,
-    searchIndex: opened.searchIndex,
     // The owner's switch for search by meaning: the workspace's object answers
     // it from its own index. Absent is off.
     meaningOn: opened.meaningOn,
@@ -137,12 +92,9 @@ export async function gatewayBindingHandler(
     // absent otherwise. A gateway that gets a mode and no usable key refuses
     // the store rather than serving sealed bytes — `store/managedEncryption.js`.
     managedEncryption: opened.managedEncryption,
-    // Eighth: the access rules the gateway judges by. Absent only when they
-    // could not be read, and then the gateway treats everything as private.
-    ...(privacy === null ? {} : { privacy }),
-    // Its stand-in: the rules are the object's, which the gateway already holds for this reader. With neither, the
-    // gateway fails closed as before.
-    ...(fromObject ? { privacyFrom: "object" as const } : {}),
+    // Eighth: the access rules are the workspace object's, never ours. Said only to a gateway that holds them for this
+    // reader (`apps/mcp/src/store/objectBinding.js`); any other gets neither, and treats everything as private.
+    ...(body?.privacyFromObject === true ? { privacyFrom: "object" as const } : {}),
     // The owner's zone, a string or `null` for an owner who never set one; absent only when it could not be read.
     // The workspace object keeps it in its sealed copy, cleared when the zone changes (`lib/rowWatch/watch.ts`
     // `OWNER_ZONE_TABLE`).

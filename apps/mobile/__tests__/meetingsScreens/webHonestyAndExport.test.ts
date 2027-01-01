@@ -9,6 +9,9 @@ import { act, createElement } from "react";
 /*                                   mocks                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Every workspace the person is in, already answered: none of these meetings is written in another one. */
+jest.mock("../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
+jest.mock("../../features/meetings/usePastMeetings", () => ({ usePastMeetings: () => [] }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -338,8 +341,9 @@ test("typed desktop notes can finish without showing recording controls", async 
   });
   const mounted = mount(createElement(OnPage, { meetingId: id, wide: true }));
   try {
-    expect(has(mounted.container, "meeting-foot")).toBe(false);
-    choose(mounted.container, "meeting-finish-notes");
+    expect(mounted.container.textContent).toContain("Typed notes");
+    expect([has(mounted.container, "meeting-pause"), has(mounted.container, "meeting-level")]).toEqual([false, false]);
+    press(mounted.container, "meeting-end");
     await act(async () => { await Promise.resolve(); });
     expect(meetings.getSnapshot().live).toBeNull();
   } finally { mounted.unmount(); }

@@ -17,12 +17,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTROL_PLANE_ORIGIN,
-  DATABASE_ID,
-  DESCRIPTOR,
   GATEWAY_SECRET,
   S3_ENDPOINT,
   createControlPlaneStub,
-  createD1Backend,
   createS3Backend,
   createWorkerCtx,
   s3Binding,
@@ -30,6 +27,7 @@ import {
 } from "./searchProjection/fixtures.mjs";
 import { BACKUP_READS_PREFIX } from "../../../packages/communications/src/backupReads.js";
 import { macWorld } from "./macWorld.mjs";
+import { createTables } from "./tablesWorld.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
 const tok = (name) => `cat_live_${name}_`.padEnd(40, "0");
@@ -52,13 +50,11 @@ const refusing = (code) => {
 
 async function setUp() {
   const s3 = createS3Backend(S3_ENDPOINT);
-  const d1 = createD1Backend();
   const controlPlane = createControlPlaneStub();
-  const restores = [s3.install(), d1.install(), controlPlane.install()];
-  const index = (databaseId) => ({ ...DESCRIPTOR, databaseId, state: "ready" });
-  controlPlane.addWorkspace("ws_l_mine", "lmine", s3Binding("l-mine", index(DATABASE_ID)));
-  controlPlane.addWorkspace("ws_l_other", "lother", s3Binding("l-other", index("db-l-other")));
-  controlPlane.addWorkspace("ws_l_shared", "lshared", s3Binding("l-shared", index("db-l-shared")), { kind: "shared" });
+  const restores = [s3.install(), controlPlane.install()];
+  controlPlane.addWorkspace("ws_l_mine", "lmine", s3Binding("l-mine"));
+  controlPlane.addWorkspace("ws_l_other", "lother", s3Binding("l-other"));
+  controlPlane.addWorkspace("ws_l_shared", "lshared", s3Binding("l-shared"), { kind: "shared" });
   const all = ["context:read", "context:write", "context:private"];
   const grant = (accessToken, workspaceId, role, scopes, userId) =>
     controlPlane.addGrant({ accessToken, workspaceId, role, scopes, clientId: "mcp_client_live", clientName: "Claude", userId });
@@ -70,7 +66,7 @@ async function setUp() {
 
   /** Every workspace has an object; each has its own Macs. */
   const macs = new Map(["ws_l_mine", "ws_l_other", "ws_l_shared"].map((id) => [`workspace:${id}`, macWorld()]));
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, SEARCH_STORE: createTables().namespace };
   controlPlane.serveTreesFrom(env, { s3 });
   env.WORKSPACE_STORE = {
     idFromName: (name) => name,
@@ -83,7 +79,6 @@ async function setUp() {
     asked: () => [...macs.values()].flatMap((each) => each.calls).filter(({ op }) => op.startsWith("ws.mac.")),
     restore: () => {
       for (const restore of restores.reverse()) restore();
-      d1.close();
     },
   };
 }

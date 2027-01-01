@@ -97,7 +97,12 @@ export function renderCsvResponses(config, responses, previous) {
     row.Id = response.id;
     row.By = response.by;
     row.At = response.at;
-    for (const field of config.fields) row[field.name] = escapeSheetValue(response.values[field.name] ?? "");
+    for (const field of config.fields) {
+      const value = response.values[field.name] ?? "";
+      const held = response.cells?.[field.name];
+      // A cell nobody changed stays as it was written: a person may have typed `@name` or a formula there themselves.
+      row[field.name] = held !== undefined && unescapeSheetValue(held) === value ? held : escapeSheetValue(value);
+    }
     // Usernames, written by the gateway and never by a submitter, like `By`.
     if (config.votes === "named") row[VOTES] = votesCell(response.votes);
     return row;
@@ -132,17 +137,24 @@ export function parseCsvResponses(text, config) {
   }
 
   const own = new Set(ownColumns(config));
+  // Column names are told apart whatever their case, so adding this one would make a sheet nobody can add to.
+  const clash = names.find((name) => !own.has(name) && [...own].some((mine) => mine.toLowerCase() === name.toLowerCase()));
+  if (clash !== undefined) return { error: `the answers sheet has a column "${clash}" that the form spells another way; give one of them another name` };
   const extraNames = names.filter((name) => !own.has(name));
   const responses = [];
   for (const row of sheet.rows) {
     const id = row.Id ?? "";
     if (!RESPONSE_ID_RE.test(id)) return { error: `"${id}" is not a response id` };
     const values = {};
-    for (const field of config.fields) values[field.name] = unescapeSheetValue(row[field.name] ?? "");
+    const cells = {};
+    for (const field of config.fields) {
+      cells[field.name] = row[field.name] ?? "";
+      values[field.name] = unescapeSheetValue(cells[field.name]);
+    }
     const votes = config.votes === "named" ? parseVotes(row[VOTES] ?? "") : [];
     const extra = {};
     for (const name of extraNames) extra[name] = row[name] ?? "";
-    responses.push({ id, by: row.By ?? "", at: row.At ?? "", values, votes, extra });
+    responses.push({ id, by: row.By ?? "", at: row.At ?? "", values, cells, votes, extra });
   }
   return { responses, columns: sheet.columns };
 }

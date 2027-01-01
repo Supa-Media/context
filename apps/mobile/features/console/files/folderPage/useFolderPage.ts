@@ -23,7 +23,7 @@
  * `setProperty` reads, changes one line and writes against the version read.
  */
 
-import type { SeatIO } from "./organization/DelegateBar";
+import type { SeatIO } from "../../appDoors/organization/folder";
 import type { BotsOnTex } from "./bots/TexFirst";
 import type { BotRunIO } from "./bots/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -41,7 +41,7 @@ import type { LeadChartRead } from "./appHost/useLeadChartRead";
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
   readonly source: FolderListSource;
-  /** The reader's delegate seat, for the bots page's bar (`organization/DelegateBar.tsx`); absent where the gateway can't be asked. */
+  /** The reader's delegate seat, for the bots page's bar (`organization/folder/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
   /** The bot runner's IO (`bots/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
@@ -49,7 +49,7 @@ export interface FolderPageHost {
   readonly botsOnTex?: BotsOnTex;
   /** Supplied only from the signed-in membership, never an owner picker or a display name. */
   readonly botOwnerHandle?: string | undefined;
-  readonly botsByOwner?: boolean | "pending";
+  readonly botsByOwner?: boolean;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */

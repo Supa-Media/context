@@ -38,14 +38,11 @@ decided from the session before a store opens; an `@name` selector is refused,
 so a batch can only land in the caller's own bucket. `messages` is a reserved
 first segment and name for that reason (`apps/mcp/test/messagesBackup.test.mjs`).
 
-**The index lives in the context's own search database, and AIs reach it
+**The index lives in the workspace's own tables object, and AIs reach it
 through `search` and `fetch`.** `communications/textsIndex.js` folds the log
-into `texts_records` and a full-text table in the context's per-context search
-database where it has one, so nothing new is provisioned and deleting the
-tables loses nothing. New workspaces are no longer enrolled into that old
-keyword database automatically (SUPA-93, 2026-12-31), so a workspace without
-one has no texts index and the texts tools say so; migrating this index off
-the old keyword database is still open. A row keeps the batch it
+into `texts_records` and a full-text table there
+([below](#the-macs-texts-index-and-the-replays-history-have-an-object-of-their-own-2027-01-01)),
+and deleting the tables loses nothing. A row keeps the batch it
 came from and is replaced only by a later one, so the write path, a catch-up
 and a rebuild land on the same answer in any order. A batch the write path
 could not index leaves a marker under `pending/` for the next read. AIs ask
@@ -187,8 +184,8 @@ trail under the owner's name (`messagesExport.deleteBackup`) and erases every
 key under `.context/messages/imessage/` (the log, the files, the index's
 markers) a page at a time by key, so a store that keeps a deleted key as a
 marker is passed over rather than looped on; a page that fails is tried again
-later, never left half done in silence. The texts index in the context's
-search database goes last, because it is rebuilt from those keys. On the Mac
+later, never left half done in silence. The texts index goes last,
+because it is rebuilt from those keys. On the Mac
 app, this Mac's backup is turned off and its cursor started over first
 (`imessage.forget`), so turning it on again copies everything again rather
 than only what came after; anywhere else, the second ask says a Mac still
@@ -247,3 +244,30 @@ layout the archiver writes and answers nothing when a blob does not match
 backup's cursor makes each Mac send its texts once more, without the files, and
 the later record replaces the wrong one. Raise it again only for a mistake that
 is already in people's copies.
+
+### The Mac's texts index and the replay's history have an object of their own (2027-01-01)
+
+Both tables were in the per-context search database on D1, which the control plane set up and whose token rode on
+every binding. New workspaces stopped getting one on 2026-12-31 (SUPA-93), so they had no texts index and no replay
+past a week, and a self-hosted gateway never had either.
+
+They are now in one SQLite Durable Object per workspace, `tables:<workspaceId>` (`apps/mcp/src/workspaceTables.js`):
+
+- **An object of its own, holding nothing else.** It is an instance of `SearchStore`'s class under another name, so no
+  deployment needs a new binding. It holds no note text, and the instance that does (`search:<workspaceId>`) refuses
+  these operations, so the gateway's own statements can only reach these tables.
+- **The texts are read again from the log**, the conversations and names first, a few objects before an answer and more
+  behind it, saying so until they are all in.
+- **The replay's mirrored lines were carried over once**, for every workspace (finished 2027-01-01). A change made in the
+  app is written to `activity.md` alone, so once its line falls off the file only these tables say it. Everything else
+  is rebuilt from the bucket.
+- **It is erased with what it came from.** Deleting a workspace wipes it beside the search copy and closes it, so a late
+  write lands nowhere. Deleting the Messages backup empties the texts alone, through a door of its own with the same two
+  proofs, tried six times over about half an hour and then logged (`messages_backup_erase_failed`). The old database is
+  emptied on every try too, until it is gone. Rolling Convex back past this and leaving the gateway forward would erase only the
+  old one: roll both back, or neither.
+
+A workspace kept on a person's computer writes none here. One moved there keeps what was written before the move, as its
+old database and its cloud backup already did.
+Tests: `apps/mcp/test/workspaceTables.test.mjs`, `texts.test.mjs`, `historyRoute.test.mjs`,
+`apps/convex/__tests__/messagesBackup/messagesExport.test.ts`.

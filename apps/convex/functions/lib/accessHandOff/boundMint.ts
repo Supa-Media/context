@@ -15,9 +15,8 @@ import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
 import { BOUND_PREFIX } from "../../../../mcp/src/workspaceStore/personBound.js";
 import { hashToken } from "../crypto";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
-import { type ChatKey, chatKey, heldBy } from "./chatConnection";
 import { personHome } from "./heldGrants";
-import { objectSecret } from "./objectMint";
+import { saidIfUnset } from "./objectMint";
 import { bookTry } from "./tries";
 
 /** How long the object may take, and how often it is asked. */
@@ -29,32 +28,25 @@ const MOST_RUNS = 1000;
 export const keptBoundValidator = v.object({ personal: v.id("workspaces"), row: v.any() });
 export type KeptBound = Infer<typeof keptBoundValidator>;
 
-/** What a mint is made of before its person is known. The secret is never stored. */
-export const boundSecretFields = { secret: v.string(), hashedAccessToken: v.string() };
-export type BoundSecret = { secret: string; hashedAccessToken: string };
+/** A token before it is made: its hash, and whose object keeps it. */
+export type BoundKey = { personal: Id<"workspaces">; hashedAccessToken: string };
 
-export async function boundSecret(prefix: string): Promise<BoundSecret> {
-  const secret = objectSecret();
-  return { secret, hashedAccessToken: await hashToken(`${prefix}${secret}`) };
+/** The key of the token `secret` makes for `userId`, or null for somebody no object answers for. The secret is never stored. */
+export async function boundKey(ctx: QueryCtx, userId: Id<"users">, secret: string): Promise<BoundKey | null> {
+  const home = await personHome(ctx, userId);
+  if (home !== null && home.access === "object") return { personal: home.personalWorkspaceId, hashedAccessToken: await hashToken(objectToken("access", home.personalWorkspaceId, secret)) };
+  saidIfUnset();
+  return null;
 }
 
-/** The token's hash, naming `userId`'s object in it when their connections are decided there. */
-export async function boundKey(ctx: QueryCtx, userId: Id<"users">, mint: BoundSecret): Promise<ChatKey> {
-  const key = chatKey(mint);
-  await heldBy(ctx, key, userId);
-  return key;
-}
-
-/** The row for the object of `key`'s person, or nothing where Convex still answers the token. */
-export function keptBound(key: ChatKey, row: Record<string, unknown> & { kind: "seat" | "run" | "helper"; grantId: Id<"oauthGrants">; expiresAt: number }, now = Date.now()): { kept?: KeptBound } {
-  return key.personal === null ? {} : { kept: { personal: key.personal, row: { ...row, tokenHash: key.hashedAccessToken, at: now } } };
-}
+/** The row for the object of `key`'s person. */
+export const keptBound = (key: BoundKey, row: Record<string, unknown> & { kind: "seat" | "run" | "helper"; grantId: Id<"oauthGrants">; expiresAt: number }, now = Date.now()): KeptBound =>
+  ({ personal: key.personal, row: { ...row, tokenHash: key.hashedAccessToken, at: now } });
 
 type Bound = { keep?: (row: unknown) => Promise<{ kept?: unknown } | null> };
 
 /** The token, once its object has it; null when the object did not take it, and nobody is to be given it. */
-export async function boundToken(ctx: ActionCtx, prefix: string, secret: string, kept: KeptBound | undefined): Promise<string | null> {
-  if (kept === undefined) return `${prefix}${secret}`;
+export async function boundToken(ctx: ActionCtx, secret: string, kept: KeptBound): Promise<string | null> {
   for (let tried = 0; tried < KEEP_TRIES; tried += 1) {
     const client = consoleWorkspaceClient(ctx, kept.personal, { caller: "boundMint", timeoutMs: KEEP_TIMEOUT_MS }) as unknown as { access?: { bound?: Bound } } | null;
     const answer = await client?.access?.bound?.keep?.(kept.row).catch(() => null);

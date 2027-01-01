@@ -80,9 +80,7 @@ export const googleForwardSyncJobReturns = v.union(
  * The sweep that scheduled this ran up to a few minutes ago and holds no
  * decision (see above); in that time the account can have been disconnected,
  * the product turned off, or the grant revoked. So every gate is asked here,
- * **before** `runFileOperation` opens a bucket credential — the same ordering,
- * and the same reason, as the projection pass that asks
- * `projectionTargetForWorkspace` first.
+ * **before** `runFileOperation` opens a bucket credential.
  *
  * `null` means there is no row to report against at all. `skip` means there is
  * a row, it is not to be synced, and the claim on it must still be released.

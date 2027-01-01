@@ -14,7 +14,7 @@
 import { gatewayTexStore } from "./texStore/wire.js";
 import { authorityPreviewEnv } from "./approvals/authorityPreviewEnv.js";
 import { HOMES, workspaceClient } from "./workspaceStore/api.js";
-import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey, objectSecondAsk } from "./store/objectLookup.js";
+import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey, objectNoteCount, objectSecondAsk } from "./store/objectLookup.js";
 import { searchStoreClient } from "./searchStoreClient.js";
 import { searchRollbackOn, searchServeOn } from "./searchSplitFlags.js";
 import { objectFirstMail } from "./store/objectMail.js";
@@ -25,12 +25,12 @@ import { takeReadAhead } from "./store/readAhead.js";
 import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
 import { readEncryptionKey, readRotation } from "./store/keyDescriptors.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
-import { treeNoteCount } from "./tree/names.js";
 import { ControlPlaneError } from "./controlPlane.js";
 import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from "./session.js";
 import { withPrivacyAuthority } from "./store/privacyAuthority.js";
 import { objectFirstAddGrantees, objectFirstSetAccess } from "./store/objectAccess.js";
-import { attachSearchIndexes } from "./search/storeIndexes.js";
+import { attachMeaningSearch } from "./search/storeIndexes.js";
+import { workspaceTablesClient } from "./workspaceTables.js";
 import { sandboxGateOf } from "./labSandbox/policy.js";
 import { withTestChatApprovals } from "./labSandbox/approvalsOverlay.js";
 
@@ -237,16 +237,13 @@ async function openSessionStore(session, env, controlPlane) {
     throw new StorageUnavailable("no proof of authorization");
   }
 
-  // Two things, not one. `/gateway/binding` answers `{binding, searchIndex}`
-  // as siblings; reading only the first, and then hunting for the second
-  // inside it, is what left fast search dead in production. See
-  // `getStorageBinding`.
+  // The binding's extras (key, rotation, cap) come beside it, never inside it. See `getStorageBinding`.
   // The request's `ctx.waitUntil` is laid on the store only after it opens (`http/requestStore.js`), so the routing
   // layer, and a binding refresh behind the response, are handed a door to it now.
   const behind = deferDoor();
   const started = Date.now();
   const opened = await openBinding(session, env, controlPlane, (work) => behind.later(work));
-  const { binding, searchIndex, meaningIndex, meaningOn, encryptionKey, rotation, noteCap } = opened;
+  const { binding, meaningOn, encryptionKey, rotation, noteCap } = opened;
 
   if (binding === null) throw unbound(sources.get(opened), Date.now() - started);
   if (!binding || typeof binding !== "object") throw new StorageUnavailable("malformed binding");
@@ -317,14 +314,6 @@ async function openSessionStore(session, env, controlPlane) {
               }
             : {}),
         };
-  // The free plan's cap counts the Convex tree's notes, never the bucket
-  // (`store/noteCap.js`); asked only when a capped write would add a note.
-  const noteCount =
-    typeof controlPlane.readTreeFacts === "function"
-      ? () => treeNoteCount((request) => controlPlane.readTreeFacts(session.accessToken, session.workspaceId, request))
-      : null;
-  // Where the workspace's notes are judged in its object, its row questions go there first (`store/objectLookup.js`).
-  const controlHooks = idLayoutHooks(opened.idLayout, session, controlPlane);
   // Who reads, as the workspace's object judges them: its row questions and the agent tools' listing go there first.
   const objectReading = {
     client: workspaceClient(env, session.workspaceId),
@@ -345,11 +334,13 @@ async function openSessionStore(session, env, controlPlane) {
     // only for a caller the control plane would let move (`tools/moves/objectMove.js`).
     canWrite: hasScope(session, SCOPE_WRITE),
     // Whether the object may record this session's saves as the control plane would (`store/objectLookup.js`): a grant
-    // that may write, as it was granted, with a role its record takes (`memberWritableWorkspace`): a member writes form
+    // that may write, as it was granted, with a role its record takes: a member writes form
     // answers. A guest's saves hang on it. Which notes each may write is the gateway's own gate.
     recordsWrites: participatesInForms(session) && ["owner", "editor", "member"].includes(session.role),
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
+  // A writer's "is that name taken?" and the cap's count, unfiltered and so only where this grant may write.
+  const writerAsks = { ...objectReading, canWrite: (session.role === "owner" || session.role === "editor") && hasScope(session, SCOPE_WRITE) };
   // Search split (SUPA-461 PR 3): route grep, word and meaning to this workspace's SearchStore when the flag covers
   // it and the notes live in their object (the split ops serve only that home); rollback mode answers busy instead
   // of the old gateway fallbacks while old indexes catch up. Behind is kept on the reading as well so grep fails
@@ -363,10 +354,12 @@ async function openSessionStore(session, env, controlPlane) {
   objectReading.routing = searchRoute;
   // What the object's own view of this reader doesn't settle is asked of the object again, never of the control plane,
   // whose copy of the tree stopped (`store/objectIdHooks.js`).
-  const hooks = controlHooks === null ? null : objectFirstHooks(objectSecondAsk(objectReading) ?? controlHooks, objectReading);
+  const secondAsk = opened.idLayout === "keys" ? objectSecondAsk(objectReading) : null;
+  const hooks = secondAsk === null ? null : objectFirstHooks(secondAsk, objectReading);
   // A keyed workspace's path objects are frozen copies (`notes-by-id.md`): a store
   // without the id layer would serve them as the note. Refused, never served paths.
-  if (opened.keyed === true && hooks === null) throw new StorageUnavailable("keyed workspace needs the id layer");
+  // So is one whose notes are not in their object: nothing else says where a note is.
+  if ((opened.keyed === true || opened.idLayout === "keys") && hooks === null) throw new StorageUnavailable("keyed workspace needs the id layer");
   // Until the request fills the door, a backup write is awaited as before.
   const store = withPrivacyAuthority(
     storeForBinding(binding, env, {
@@ -376,7 +369,7 @@ async function openSessionStore(session, env, controlPlane) {
         return true;
       },
       noteCap,
-      noteCount,
+      noteCount: objectNoteCount(writerAsks),
       managedEncryption: managedEncryptionForStore(opened, binding),
       idLayout: hooks,
       texStore: gatewayTexStore(env),
@@ -413,24 +406,23 @@ async function openSessionStore(session, env, controlPlane) {
   // Where the bucket's backup writes go behind the response, once the request names it (`http/requestStore.js`).
   Object.defineProperty(store, "backupBehind", { value: behind, enumerable: false, writable: false, configurable: true });
   // Notes' links and props from the object that holds their text, before the control plane (`http/routing.js` `treeFacts`).
-  // Its word search from the same object (`search/objectSearch.js`), where the notes live there; `SEARCH_FROM_OBJECT=off`
-  // asks the search database as before.
+  // Its word search from the same object (`search/objectSearch.js`), where the notes live there.
   Object.defineProperty(store, "objectSearch", {
-    value: objectReading.home === "object" && env?.SEARCH_FROM_OBJECT !== "off" ? objectReading.client : null,
+    value: objectReading.home === "object" ? objectReading.client : null,
     enumerable: false,
     writable: false,
     configurable: true,
   });
-  // And its search by meaning (`search/meaning/objectMeaning.js`); `MEANING_FROM_OBJECT=off` asks Vectorize as before.
+  // And its search by meaning (`search/meaning/objectMeaning.js`).
   Object.defineProperty(store, "objectMeaning", {
-    value: objectReading.home === "object" && env?.MEANING_FROM_OBJECT !== "off" ? objectReading.client : null,
+    value: objectReading.home === "object" ? objectReading.client : null,
     enumerable: false,
     writable: false,
     configurable: true,
   });
-  // A writer's "is that name taken?" (`http/routing.js` `treeFacts`), unfiltered and so only where this grant may write.
+  // Asked through `http/routing.js` `treeFacts`.
   Object.defineProperty(store, "objectNames", {
-    value: objectFirstNames({ ...objectReading, canWrite: (session.role === "owner" || session.role === "editor") && hasScope(session, SCOPE_WRITE) }),
+    value: objectFirstNames(writerAsks),
     enumerable: false,
     writable: false,
     configurable: true,
@@ -480,33 +472,13 @@ async function openSessionStore(session, env, controlPlane) {
     configurable: true,
   });
 
-  /**
-   * The search projection's coordinates, where this workspace opted in.
-   *
-   * **Non-enumerable, because it carries a token.** `apiToken` is radioactive
-   * on exactly the terms `secretAccessKey` is, and a store is an object other
-   * code spreads, logs shapes of, and hands to helpers; enumerable would mean
-   * one `{...store}` or one `JSON.stringify` away from a D1 write token in a
-   * log line. The credential inside it dies with the request, like the bucket
-   * credential in `store` itself.
-   *
-   * `null` where the descriptor is absent, partial or malformed — all three
-   * are the same thing to this gateway, which is "fast search is off here,
-   * serve from R2 and project nothing". That is the normal case.
-   *
-   * It comes off the **response**, beside the binding, and never out of the
-   * binding. That is the control plane's shape (`http.ts`), and reading it
-   * from the wrong place is not a null that behaves like "off" — it is a null
-   * for every context in the product, which is what fast search was until
-   * this line changed.
-   */
-  // And search by meaning's index beside it, on the same terms.
-  attachSearchIndexes(store, { searchIndex, meaningIndex, meaningOn }, env?.AI);
+  attachMeaningSearch(store, { meaningOn }, env?.AI);
+  attachTables(store, env, session.workspaceId);
 
   /**
    * The key that opens this context's encrypted notes, for this request only.
    *
-   * **Non-enumerable, for exactly the reason `searchIndex` is.** `dataKey`
+   * **Non-enumerable.** `dataKey`
    * opens every encrypted note in one context; a store is an object other code
    * spreads, logs the shape of, and hands to helpers, and enumerable would mean
    * one `{...store}` or one `JSON.stringify` away from that key in a log line.
@@ -521,7 +493,7 @@ async function openSessionStore(session, env, controlPlane) {
    * encrypted anything.
    *
    * It comes off the **response**, beside the binding, never out of it. Reading
-   * a sibling from inside the binding is what left fast search dead in
+   * a sibling from inside the binding once went unnoticed in
    * production, and the same mistake here would mean no context in the product
    * could ever decrypt.
    */
@@ -613,26 +585,9 @@ async function openSessionStore(session, env, controlPlane) {
   return withTestChatApprovals(store, sandboxGateOf(env), session.workspaceId);
 }
 
-/**
- * The id layer's hooks for one session (`store/idLayout.js`), bound to its own
- * access token: `null` when the control plane names no layout. The layer needs
- * all four, and a control plane that names "keys" without them is refused.
- */
-function idLayoutHooks(layout, session, controlPlane) {
-  if (layout !== "keys") return null;
-  const methods = ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"];
-  if (methods.some((name) => typeof controlPlane[name] !== "function")) {
-    throw new StorageUnavailable("the keys layout needs a control plane that adopts notes");
-  }
-  return {
-    lookup: (paths) => controlPlane.noteIdLookup(session.accessToken, session.workspaceId, paths),
-    wrote: (record) => controlPlane.noteIdWrote(session.accessToken, session.workspaceId, record),
-    adopt: (note) => controlPlane.noteIdAdopt(session.accessToken, session.workspaceId, note),
-    removed: (note) => controlPlane.noteIdRemoved(session.accessToken, session.workspaceId, note),
-    ...(typeof controlPlane.noteIdResolve === "function"
-      ? { resolve: (noteIds) => controlPlane.noteIdResolve(session.accessToken, session.workspaceId, noteIds) }
-      : {}),
-  };
+/** `store.tables`: the workspace's own derived tables (`workspaceTables.js`), null on a deployment without them. */
+function attachTables(store, env, workspaceId) {
+  Object.defineProperty(store, "tables", { value: workspaceTablesClient(env, workspaceId), enumerable: false, writable: false, configurable: true });
 }
 
 /** `store.env`, out of sight and fixed: the env the store was opened with (`openSessionStore`, `storeForOpenedBinding`). */
@@ -652,7 +607,8 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
   const store = storeForBinding(binding, env, { managedEncryption: managedEncryptionForStore(opened, binding), texStore: gatewayTexStore(env), workspaceStore: (workspaceId) => workspaceClient(env, workspaceId) });
   store.provider = typeof binding.provider === "string" ? binding.provider : null;
   attachEnv(store, authorityPreviewEnv(env));
-  attachSearchIndexes(store, { searchIndex: opened?.searchIndex, meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
+  attachMeaningSearch(store, { meaningOn: opened?.meaningOn }, env?.AI);
+  attachTables(store, env, binding.workspaceId);
   Object.defineProperty(store, "encryptionKey", {
     value: readEncryptionKey(opened?.encryptionKey),
     enumerable: false,

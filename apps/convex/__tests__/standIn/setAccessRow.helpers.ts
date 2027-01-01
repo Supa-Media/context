@@ -2,8 +2,7 @@
  * Access rows put straight into Convex's tables, for a test to start from. Nothing in the product writes them any more:
  * a workspace's own object decides and keeps its access (`apps/mcp/src/workspaceStore/accessWrite.js`).
  *
- * Setting one tree row's access in rows mode (`nodeMigration.accessSource` =
- * `rows`), where the rows are the truth (`docs/decisions/app-and-console/
+ * Setting one tree row's access in rows mode, where the rows are the truth (`docs/decisions/app-and-console/
  * convex-tree.md`, privacy-rows plan PR 3).
  *
  * A row's base is `nodes.access` (`private` or `team`, or unset to inherit);
@@ -29,17 +28,18 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordAudit } from "../../functions/lib/audit";
 import { effectiveVisibility } from "../../functions/lib/privacy";
-import { putAccessVersion, refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
+import { putAccessVersion, refreshSnapshot } from "./accessBackfill.helpers";
 import { pinnedContextWorkspace } from "../../functions/lib/pinnedContext";
-import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
-import { livePending } from "../../functions/lib/nodes/pendingAccess";
+import { scanAccessRows } from "./accessRows.helpers";
+import { livePending } from "./pendingAccess.helpers";
 import { PENDING_MAX } from "./pendingAccessRow.helpers";
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { recordRouteChangeAtHandler } from "../../functions/lib/websites/routeChangeAt";
 import { treeAudiences } from "../../functions/lib/treeAudiences";
 import { stampTreeAudiences } from "../../functions/treeSignals";
-import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
-import { liveNodeAt, nodeAt } from "../../functions/lib/nodes/paths";
+import { rulesForReaders } from "./readerRules.helpers";
+import { siteRootOfRows } from "./siteRoot.helpers";
+import { liveNodeAt, nodeAt } from "./paths.helpers";
 import type { Grantee } from "../../functions/lib/nodes/shareList";
 import { CHAT_HOMES_CLIENT_ID, inChatHomes, touchesChatHomes } from "../../functions/lib/nodes/sealedChats";
 import { texEditRefused, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
@@ -415,7 +415,7 @@ async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<
 
   // A narrowing the published site reaches withholds its menu until the index is rebuilt, as a `privacy.md`
   // change did (`markWebsiteAfterOperation`); every access writer comes through here.
-  await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], unsafe: true });
+  await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], root: await siteRootOfRows(ctx.db, workspaceId), unsafe: true });
   const version = await refreshSnapshot(ctx, workspaceId);
   // The tree hint (`treeSignals.ts`) of everyone who could see the path before or can now, as a rules write told them
   // (`audiencesForChange`): their open trees walk again, and a note narrowed away from them leaves it.

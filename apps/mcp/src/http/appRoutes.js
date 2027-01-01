@@ -12,6 +12,7 @@
  * A read an installed app's own screens ask for (`appActionRoute.js`) is the eighth: POST, the console's client.
  * A bot's Run and Spend (`botRunner/appRoute.js`) is the ninth: POST, the bot's own person.
  * The live office (`orgLiveRoute.js`) is the tenth: POST, the console's client.
+ * A note moved to or from a computer (`moveAcrossRoute.js`) is the eleventh: POST, the console's client.
  */
 
 import { handleApprovals } from "./approvals.js";
@@ -28,6 +29,7 @@ import { BOT_RUN_PATH } from "../botRunner/appRoute.js";
 import { handleBotRunDoor } from "../botOrder/doors.js";
 import { PROJECT_AUTHORITY_PATH, handleProjectAuthority } from "./projectAuthorityRoute.js";
 import { POSITION_MAIL_PATH, handlePositionMail } from "./positionMailRoute.js";
+import { MOVE_ACROSS_PATH, handleMoveAcross } from "./moveAcrossRoute.js";
 import { actorFor } from "../context/identity.js";
 
 /** Each takes `(request, store, session, path, env)`. */
@@ -54,6 +56,8 @@ export const APP_ROUTES = new Map([
   [PROJECT_AUTHORITY_PATH, handleProjectAuthority],
   // Mail to a bot's seat from its panel in the office, as the reader's own seat (`positionMailRoute.js`): POST.
   [POSITION_MAIL_PATH, handlePositionMail],
+  // A note moved between a workspace on a computer and one in the cloud, the console's client (`moveAcrossRoute.js`): POST.
+  [MOVE_ACROSS_PATH, (request, store, session, path, env, ctx) => handleMoveAcross(request, store, session, path, env, ctx)],
   // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`; its run order, `botOrder/doors.js`): POST.
   [
     BOT_RUN_PATH,

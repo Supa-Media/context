@@ -304,7 +304,8 @@ room for two words, shows *On phone · N* with the whole sentence as its label.
 An ended meeting whose audio is waiting says the note is written once the
 pieces are in; the transcript says *Incomplete — N pieces of audio on this
 phone are not in this transcript yet*; set-aside audio is said to be on the
-phone and not in the note. All of it is one pure module, `keptAudio.ts`.
+phone and not in the note. The words are in `packages/meetings/screens/logic`
+(`recordingWords.ts`, `pageWords.ts`).
 
 **A browser keeps untranscribed pieces until their words land (2026-12-28).**
 The recorder writes each complete piece to IndexedDB under the signed-in

@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { action, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { canTextCodes, checkCode, textCode } from "./phoneCodes";
 import {
   hasConfirmedPhone,

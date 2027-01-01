@@ -3,7 +3,7 @@
  * Convex overage cut, on Architect's conditions: `docs/decisions/texting-assistant/tex-service.md`).
  *
  * An AI client's turn makes several `/mcp` requests in a few seconds (tools/list, then one request per tool call), and
- * each resolved its token with a `/gateway/session` round trip to the control plane, a Convex query every time. This
+ * each resolved its token again, with a call to the object it names. This
  * keeps that answer, the session, in the gateway isolate for the same token's next `/mcp` request within ten seconds.
  *
  * It is the door's cache (`texDoorSessions.js`) with a shorter window and every client admitted, in a copy of its own:

@@ -102,7 +102,8 @@ export async function askOwnMac(env, session, workspaceId, command) {
 }
 
 /**
- * The gateway's own question about a note people type in together (`live/localTyping.js`), as the person it is for.
+ * The gateway's own question about a note people type in together (`live/localTyping.js`), or about a form's answers
+ * (`askAnswers`), as the person it is for.
  * Never what a caller sent: the record in it is made here, so no client may send one.
  */
 export async function askTogether(env, session, workspaceId, command) {
@@ -112,6 +113,26 @@ export async function askTogether(env, session, workspaceId, command) {
   if ((own === null && reader === null) || !scopes.includes(SCOPE_READ)) return reply({ error: "forbidden" }, 403);
   if (command.markdown !== undefined && !scopes.includes(SCOPE_WRITE)) return reply({ error: "forbidden" }, 403);
   return await forward(env, own ?? { workspace: workspaceId, actor: session.actorUserId }, "ask", { command, reader, together: true });
+}
+
+/**
+ * The answers of a form this person may read, where they may not open the note those are kept in
+ * (`engine/src/people/answers.rs`). What comes back is for the form tools alone, which show them none of it.
+ */
+export async function askAnswers(env, session, workspaceId, command) {
+  const answer = await askTogether(env, session, workspaceId, command);
+  if (command.op === "answers_save" && answer.ok) await announceLocalNote(env, workspaceId, (await answer.clone().json()).result.id);
+  return answer;
+}
+
+/**
+ * Closes a file the gateway just made for the owner of the computer, by a setting of its own: then it stays closed when
+ * its folder is shared. It only ever closes, and only what nobody has set yet.
+ */
+export async function closeMade(env, session, workspaceId, id) {
+  const own = ownIdentity(session, workspaceId);
+  if (own === null || !(session.grantScopes ?? []).includes(SCOPE_WRITE) || !noteIdIn(id)) return reply({ error: "forbidden" }, 403);
+  return await forward(env, own, "share", { command: { id, kind: "note", base: "private", people: [], expected: 0 } });
 }
 
 /** Whether that computer lets somebody else, known by their live grant, read the note `command` names. */
@@ -130,6 +151,8 @@ export class HostedOnMac extends StorageUnavailable {
     this.name = "HostedOnMac";
     this.target = target;
     this.run = (command) => askOwnMac(env, session, target.workspaceId, command);
+    this.answers = (command) => askAnswers(env, session, target.workspaceId, command);
+    this.close = (id) => closeMade(env, session, target.workspaceId, id);
     this.reachable = ownIdentity(session, target.workspaceId) !== null || readerOf(session, target.workspaceId) !== null;
   }
 }

@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { openStore } from "../../../offline/store";
 import { afterPushedPage } from "../../../design/components/PushedPage";
-import { useFlag } from "../../../flags/useFlag";
 import { raceTimeout } from "../../storage/timeout";
 import { queuedOpSender, queuedWriteSender } from "../queuedWrite";
 import { useOlderEditsState, type OlderEditsView } from "../olderEdits/useOlderEditsState";
@@ -29,13 +28,12 @@ type OlderEditsDeps =
   & Pick<ListingsValues, "refresh">
   & Pick<OpenNoteValues, "select">;
 
-export function useOlderEdits(deps: OlderEditsDeps): { olderEdits: OlderEditsView | undefined } {
-  const on = useFlag("offline.older-edits");
+export function useOlderEdits(deps: OlderEditsDeps): { olderEdits: OlderEditsView } {
   const { offline, options, selectedPath, workspaceId } = deps;
   const latest = useRef(deps);
   latest.current = deps;
 
-  const shown = on && workspaceId !== null && options.canEdit && offline.ready;
+  const shown = workspaceId !== null && options.canEdit && offline.ready;
   const io = useMemo<OlderEditsIO | null>(() => {
     if (!shown || workspaceId === null) return null;
     const { archiveEntry, createDirectory, listFiles, moveEntry, readNote, readNotesAction, trashEntry, writeNote } = latest.current;
@@ -93,7 +91,7 @@ export function useOlderEdits(deps: OlderEditsDeps): { olderEdits: OlderEditsVie
   closeRef.current = close;
   useEffect(() => closeRef.current(), [selectedPath]);
 
-  return { olderEdits: on ? view : undefined };
+  return { olderEdits: view };
 }
 
 export type OlderEditsValues = ReturnType<typeof useOlderEdits>;

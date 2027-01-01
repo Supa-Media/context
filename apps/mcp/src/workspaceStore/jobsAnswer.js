@@ -1,7 +1,6 @@
 /**
  * Which folder does each built-in job, as the workspace object answers it for one reader (the `jobs` ask of
- * `workspaceStore/facts.js`). A port of the Convex branch that answers the same ask (`lib/nodes/gatewayFacts.ts`
- * over `folderJobsAndClaims` in `lib/nodes/folderJobs.ts`): the live folders that are top-level or carry a job, outside
+ * `workspaceStore/facts.js`): the live folders that are top-level or carry a job, outside
  * the trash, through `folderJobs` (`packages/shared/src/folderRoles.cjs`); then each job's folder and each root are
  * named only where `folderSees` (the reader's `folderVisibleAtScope`) says the reader may see them.
  *

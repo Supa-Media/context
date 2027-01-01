@@ -69,6 +69,10 @@ test("a sleeping computer has its own code and name, and waking it clears them",
   expect(isServerRefusal(error)).toBe(false);
   expect(refusesOpen(error)).toBe(false);
   expect(classifyOpFailure((error as any).data).kind).toBe("failed");
+  // A form's refusal doesn't say which it was, so it is not taken for a computer that woke.
+  replies = [{ status: 200, body: { result: { ok: false, text: "asleep" } } }];
+  await files.answerForm("submit")({ path: "poll.md" }).catch(() => undefined);
+  expect(notes.asleep()).toBeDefined();
   replies = [{ status: 200, body: { result: [] } }];
   await files.listFiles({ path: "" });
   expect(notes.asleep()).toBeUndefined();

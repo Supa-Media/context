@@ -110,3 +110,21 @@ describe("files in folders", () => {
     expect(await actions.openFile!("plan.pdf")).toBe("Open plan.pdf on a computer.");
   });
 });
+
+test("a form is answered through the gateway's form tools, and their refusal is what the person reads", async () => {
+  const asked: Record<string, unknown>[] = [];
+  let said = { ok: true, text: "submitted: r-00000001" };
+  const forms = deviceActions("w1", async (_workspace, command) => {
+    asked.push(command);
+    return { ok: true, value: said };
+  }, () => {});
+  const at = { workspaceId: "w1" as never, path: "poll.md", formId: "poll" };
+  const values = [{ field: "what", value: "soup" }];
+  await forms.submitFormAction({ ...at, values });
+  await forms.updateSubmissionAction({ ...at, responseId: "r-00000001", values });
+  await forms.voteFormAction({ ...at, responseId: "r-00000001", vote: "none" });
+  said = { ok: false, text: "permission denied: that answer is somebody else's" };
+  await expect(forms.retractSubmissionAction({ ...at, responseId: "r-00000001" })).rejects.toMatchObject({ data: { message: said.text } });
+  expect(asked.map(({ op, action }) => [op, action])).toEqual([["form", "submit"], ["form", "update"], ["form", "vote"], ["form", "retract"]]);
+  expect(asked[2]).toMatchObject({ args: { path: "poll.md", form_id: "poll", response_id: "r-00000001", vote: "none" } });
+});

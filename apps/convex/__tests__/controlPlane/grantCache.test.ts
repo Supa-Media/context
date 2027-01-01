@@ -3,14 +3,15 @@
  * the ones left go when their token's time is up.
  */
 
+import { sessionSaid } from "../tokenSession.helpers";
 import { expect, test } from "vitest";
 import { internal } from "../../_generated/api";
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
-import { gatewayPost } from "../fixtures.helpers";
+import { } from "../fixtures.helpers";
 
 test("a session saves no list", async () => {
   const { t } = await twoConnectedTenants();
-  expect((await bodyOf(await gatewayPost(t, "/gateway/session", { accessToken: ACCESS_A }))).session).not.toBeNull();
+  expect((await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A }))).session).not.toBeNull();
   expect(await t.run(async (ctx) => ctx.db.query("grantResolveCache").collect())).toEqual([]);
 });
 

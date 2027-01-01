@@ -15,7 +15,6 @@ import type {
   ContextMoveImport,
   ContextMoveObject,
   FileContents,
-  ProjectionPass,
   SyncManifest,
 } from "../fileOps";
 import type { FormAction, FormAnswer, FormResult, FormSeedResult } from "../formOps";
@@ -27,38 +26,6 @@ import type { WorkspaceRole } from "../workspaceAuth";
 import type { OldCopyText } from "../oldCopies/hiding";
 import type { LinkRepairResult } from "../nodes/linkRepair";
 import type { ContextPluginRow, ManagedInstalls, PluginInventory } from "./pluginValidators";
-
-/**
- * What a projection link answers when there is nothing for it to do.
- *
- * A row that stopped being `backfilling`, an owner who opted out, a deployment
- * with no D1 credential. Zeros and `moved: false`, which is what ends the
- * chain — and `report: false`, because writing these onto a row would say a
- * backfill found no notes rather than that no backfill ran.
- */
-export const IDLE_PROJECTION = {
-  kind: "indexProjected",
-  projected: 0,
-  deleted: 0,
-  notesIndexed: 0,
-  notesPending: 0,
-  ready: false,
-  moved: false,
-  report: false,
-} as const;
-
-/** What a pruning pass answers when there is no `ready` database to prune. */
-export const IDLE_PRUNE = { kind: "indexPruned", deleted: 0, checked: false } as const;
-
-/** What a bucket-index pass answers for a context whose search database replaces that index. */
-export const IDLE_INDEX_PASS = {
-  kind: "indexMaintained",
-  pending: 0,
-  changed: false,
-  complete: true,
-  shed: 0,
-  oversizedShards: 0,
-} as const;
 
 export type FileOperation =
   | { kind: "readActivity" }
@@ -89,19 +56,6 @@ export type FileOperation =
     }
   | { kind: "workspaceGraph"; compact?: boolean }
   | { kind: "visiblePaths"; paths: string[] }
-  | { kind: "maintainIndex"; passes?: number }
-  /**
-   * Re-index the notes one file operation changed, without listing the bucket.
-   * Scheduled by the barrier behind that operation; never sent by a client.
-   */
-  /**
-   * `shardIndex: false` is set by the barrier, never by a caller, for a
-   * context whose search database replaces the bucket's index.
-   */
-  | { kind: "indexNotes"; written: string[]; gone: string[]; moved?: string[][]; queued?: boolean; retiered?: string[]; shardIndex?: false }
-  | { kind: "projectIndex"; passes?: number }
-  /** Remove a `ready` database's rows for notes that are gone. See `prunePass.ts`. */
-  | { kind: "pruneIndex"; passes?: number }
   /** Write `privacy.md` from the rules held as the authority (`nodesPrivacy.ts`). */
   /** Import the icons, emoji and forwarding files once, then write them from Convex (`lib/smallData/sync.ts`). */
   | { kind: "nodesSmallData" }
@@ -109,19 +63,12 @@ export type FileOperation =
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
   | { kind: "chaosScore"; folder?: string }
-  | { kind: "write"; path: string; text: string; expectedEtag?: string; pressedAt?: number; sentPath?: string; onlyCurrent?: true; expectedNoteId?: string }
+  | { kind: "write"; path: string; text: string; expectedEtag?: string }
   | {
       kind: "importVault";
       files: Array<{ path: string; bytes: ArrayBuffer; contentType: string; picture?: true }>;
     }
   | { kind: "clearVault"; countOnly: boolean }
-  /**
-   * Replace an encrypted note's content with plaintext. A separate operation
-   * from `write` rather than one more of its shapes — `writeFile` never
-   * accepts plaintext over an encrypted note, and this is the one narrow,
-   * explicit door that does. See `removeNoteEncryption` in `lib/fileOps.ts`.
-   */
-  | { kind: "removeEncryption"; path: string; text: string; expectedEtag?: string }
   | { kind: "createFolder"; path: string }
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
@@ -154,6 +101,7 @@ export type FileOperation =
     }
   | { kind: "writeImage"; leaf: string; bytes: ArrayBuffer; contentType: string }
   | { kind: "readPublishedImages"; leaves: string[] }
+  | { kind: "readPublishedFile"; leaf: string }
   | { kind: "readImage"; leaf: string }
   | { kind: "addBuiltInFolder"; role: string }
   /** An emoji's picture, by the leaf Convex holds for its name (`functions/emoji.ts`). */
@@ -274,15 +222,6 @@ export type OperationResult =
   | ({ kind: "workspaceGraph" } & WorkspaceGraphResult)
   | { kind: "visiblePaths"; paths: string[] }
   | {
-      kind: "indexMaintained";
-      pending: number;
-      changed: boolean;
-      complete: boolean;
-      shed: number;
-      oversizedShards: number;
-    }
-  | ({ kind: "indexProjected" } & Omit<ProjectionPass, "failure"> & { failure?: string })
-  | {
       kind: "googleForwardSync";
       connectionId: Id<"googleConnections">;
       status: "synced" | "skipped" | "failed";
@@ -330,8 +269,6 @@ export type OperationResult =
       source?: "tree" | "nodes";
     } & SyncManifest)
   | { kind: "nodesKept"; complete: boolean }
-  /** `pruneIndex`: rows removed, and whether the bucket and database were both reached. */
-  | { kind: "indexPruned"; deleted: number; checked: boolean }
   /** `readTrashed`: the note's text where the trash holds it, never anything to save over. */
   | { kind: "trashedText"; path: string; text: string; encrypted: boolean }
   | LinkRepairResult

@@ -268,7 +268,7 @@ check("and the refreshed token still works", (await commands.accessTokenFor({ en
 
   `accessTokenFor` takes a lock because refresh tokens rotate and the gateway
   answers a replayed one by revoking the whole grant — its own comment says
-  so, and `rotateGrant` in the gateway does it. So the client must never spend
+  so, and the person's object does it. So the client must never spend
   one twice. Two gaps let it:
 
    - the request inside the lock had no deadline, and a lock older than

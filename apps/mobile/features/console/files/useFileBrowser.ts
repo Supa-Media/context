@@ -57,6 +57,7 @@ import { useShareScope } from "./fileBrowser/useShareScope";
 import { usePendingOps } from "./fileBrowser/usePendingOps";
 import { useOlderEdits } from "./fileBrowser/useOlderEdits";
 import { useLinkedTitle } from "./fileBrowser/useLinkedTitle";
+import { useMoveAcross } from "./fileBrowser/useMoveAcross";
 import { useFolderJobs } from "./fileBrowser/useFolderJobs";
 import { useFileBrowserValue } from "./fileBrowser/useFileBrowserValue";
 
@@ -116,7 +117,9 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withNoteCreate = { ...withCreateAndMove, ...useNoteCreate(withCreateAndMove) };
   const withContextMoves = { ...withNoteCreate, ...useContextMoves(withNoteCreate) };
   const withRowCommands = { ...withContextMoves, ...useRowCommands(withContextMoves) };
-  const withBatch = { ...withRowCommands, ...useBatch(withRowCommands) };
+  // Move, when a computer keeps one of the two workspaces.
+  const withMoveAcross = { ...withRowCommands, ...useMoveAcross(withRowCommands) };
+  const withBatch = { ...withMoveAcross, ...useBatch(withMoveAcross) };
   const withVisibility = { ...withBatch, ...useVisibility(withBatch), ...useMacSharing(withBatch) };
   const withShares = { ...withVisibility, ...useShares(withVisibility) };
   const withShareScope = { ...withShares, ...useShareScope(withShares) };

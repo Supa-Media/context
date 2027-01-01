@@ -35,8 +35,8 @@ export const CONTROL_PLANE_READS = Object.freeze(
   new Set([
     "/gateway/access/profiles", "/gateway/agent/identity", "/gateway/connect/apps", "/gateway/links/list",
     "/gateway/machines/for-chat", "/gateway/machines/owned", "/gateway/mail-health", "/gateway/mail/get", "/gateway/mail/jobs",
-    "/gateway/tex-onboarding-state", "/gateway/note-ids/lookup", "/gateway/note-ids/resolve", "/gateway/tex-store/open", "/gateway/tex/chat-home",
-    "/gateway/tex/page", "/gateway/time-zone", "/gateway/transcription/consent", "/gateway/tree/manifest", "/gateway/workspaces/connect-google",
+    "/gateway/tex-onboarding-state", "/gateway/tex-store/open", "/gateway/tex/chat-home",
+    "/gateway/tex/page", "/gateway/time-zone", "/gateway/transcription/consent", "/gateway/workspaces/connect-google",
     "/gateway/binding", "/gateway/email/search", "/gateway/email/read", "/gateway/calendar/days", "/gateway/chat/recent", "/gateway/chat/spaces",
   ]),
 );
@@ -134,7 +134,6 @@ const ANSWERED = Object.freeze({
   "/gateway/tree": () => ({ ok: true }),
   "/gateway/tree/touch": () => ({ ok: true }),
   "/gateway/routines": () => ({ ok: true }),
-  "/gateway/search-index/progress": () => ({ ok: true }),
   "/gateway/grants/tools-listed": () => ({ ok: true }),
   "/gateway/texts/opened": () => ({ ok: true }),
   "/gateway/mail/read": () => ({ ok: true }),

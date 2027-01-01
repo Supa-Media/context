@@ -7,8 +7,10 @@
  * contexts even when that set has one element.
  */
 
+import { ask, getWorkspace } from "./standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import {
   addMember,
   asUser,
@@ -356,6 +358,37 @@ describe("listMyWorkspaces", () => {
       await asUser(t, user).query(api.functions.workspaces.listMyWorkspaces, {}),
     ).toEqual([]);
   });
+
+  test("a workspace past the 100-row list is still answered when asked for by id", async () => {
+    const t = setupTest();
+    const user = await createUser(t, "alice@example.invalid");
+    const host = await createUser(t, "host@example.invalid");
+    const ids = await t.run(async (ctx) => {
+      const out: Id<"workspaces">[] = [];
+      for (let i = 0; i < 101; i += 1) {
+        const id = await ctx.db.insert("workspaces", {
+          slug: `many-${i}`,
+          displayName: `Many ${i}`,
+          createdBy: host,
+          kind: "shared",
+          structureTemplate: "para",
+          createdAt: i + 1,
+          updatedAt: i + 1,
+        } as never);
+        await ctx.db.insert("workspaceMembers", { workspaceId: id, userId: user, role: "member", joinedAt: 1 });
+        out.push(id);
+      }
+      return out;
+    });
+    const last = ids[100];
+    const capped = await asUser(t, user).query(api.functions.workspaces.listMyWorkspaces, {});
+    expect(capped).toHaveLength(100);
+    expect(capped.some((workspace) => workspace.workspaceId === last)).toBe(false);
+
+    const one = await asUser(t, user).query(api.functions.workspaces.listMyWorkspaces, { workspaceId: last });
+    expect(one.map((workspace) => workspace.workspaceId)).toEqual([last]);
+    expect(one[0].slug).toBe("many-100");
+  });
 });
 
 describe("getWorkspace", () => {
@@ -369,10 +402,7 @@ describe("getWorkspace", () => {
     });
     await addMember(t, workspaceId, bob, "member", alice);
 
-    const asOwner = await asUser(t, alice).query(
-      api.functions.workspaces.getWorkspace,
-      { workspaceId },
-    );
+    const asOwner = await ask(asUser(t, alice), getWorkspace, { workspaceId });
     expect(asOwner).toMatchObject({
       slug: "shared-context",
       displayName: "Shared Context",
@@ -380,10 +410,7 @@ describe("getWorkspace", () => {
       memberCount: 2,
     });
 
-    const asMember = await asUser(t, bob).query(
-      api.functions.workspaces.getWorkspace,
-      { workspaceId },
-    );
+    const asMember = await ask(asUser(t, bob), getWorkspace, { workspaceId });
     expect(asMember.role).toBe("member");
   });
 });

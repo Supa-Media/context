@@ -8,7 +8,7 @@
 
 import { delegateOf, propsOf } from "../workspaceStore/commentReach.js";
 import { personNamed } from "../workspaceStore/personNamed.js";
-import { positionHolderBot } from "../workspaceStore/positionRoutines.js";
+import { positionHolderBot } from "../seats/positionHolder.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf, texAssists } from "../workspaceStore/principals.js";
 
 /**

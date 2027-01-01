@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { cloudIdOf } from "../cloudId";
 import { useDeviceSearch, useMirrorPaths } from "../../offline/useDeviceSearch";
 import { recentPaths, type HistoryState } from "../files/history";
-import { itemsFromListings, itemsFromPaths, recentItems, type NoteNaming } from "../files/palette";
+import { itemsFromListings, itemsFromPaths, recentItems, type ListingRows, type NoteNaming } from "../files/palette";
 import { useContextSearch } from "../files/useContextSearch";
 import type { ConsoleContext, ConsoleData } from "../types";
 import { scopePrefix } from "./SearchScope";
@@ -115,13 +115,20 @@ export function usePaletteSearch({
     paletteOpen && reachability === "offline",
   );
   const listings = data.files.listings;
+  /*
+    Each folder's rows, kept while search is open: bots write to a busy
+    workspace all day, and one folder changing must not remake every row of it
+    under somebody typing. A new `naming` is new rows, and closing drops them.
+  */
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `naming` and `paletteOpen` are when to start again.
+  const rows = useMemo<ListingRows>(() => new WeakMap(), [naming, paletteOpen]);
   const paletteItems = useMemo(() => {
     if (!paletteOpen) return [];
-    const all = itemsFromPaths(mirrorPaths, itemsFromListings(listings, naming), naming);
+    const all = itemsFromPaths(mirrorPaths, itemsFromListings(listings, naming, rows), naming);
     return scope === null
       ? all
       : all.filter((item) => item.kind === "command" || item.id.startsWith(scopePrefix(scope)));
-  }, [paletteOpen, mirrorPaths, listings, naming, scope]);
+  }, [paletteOpen, mirrorPaths, listings, naming, rows, scope]);
   /*
     An untyped search lists the notes somebody was just in: for a signed-in
     person their own Recent, the list phone Home draws, so every tab and

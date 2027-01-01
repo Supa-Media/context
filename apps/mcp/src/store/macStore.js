@@ -16,13 +16,14 @@
  */
 import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { isSheetPath } from "../sheets/csv.js";
 import { isPlumbing, PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../privacy/engine.js";
 
 const stored = (etag, text) => ({ etag, text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
 const etagOf = (node) => `${node.id}-${node.version}`;
 
 /** @param {{find: Function, open: Function, ask: Function}} mac the computer's rows, as `tools/localWorkspace.js` asks them */
-export function macStore(mac, { actor, about = null, makes = false }) {
+export function macStore(mac, { actor, about = null, makes = false, own = false }) {
   /** Context's own writing, unless it is the very note the person asked about. */
   const ours = (key) => isPlumbing(key) || (key === ACTIVITY_PATH && key !== about);
   const overrides = new PrivacyOverrides();
@@ -32,7 +33,11 @@ export function macStore(mac, { actor, about = null, makes = false }) {
     /** @type {{path: string, etag: string}|null} */
     landed: null,
     capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false },
-    rowAccess: { setTier: async () => ({ ok: false, code: "FORBIDDEN" }) },
+    rowAccess: {
+      setTier: async () => ({ ok: false, code: "FORBIDDEN" }),
+      // What the computer's owner makes is private, whatever its folder, and a sheet is made by nobody else (`make`).
+      inherits: (path, tier) => own && tier === "private" && isSheetPath(path),
+    },
 
     async get(key) {
       if (key === PRIVACY_KEY) return { ...stored("rows", ""), [PRE_PARSED_RULES]: { rules: [], overrides } };
@@ -95,15 +100,26 @@ export function macStore(mac, { actor, about = null, makes = false }) {
   };
 
   async function make(key, value) {
-    if (!makes || typeof value !== "string" || !isNotePath(key)) throw new Error("only a Markdown note is made on a computer from here");
+    if (!makes || typeof value !== "string" || !(isNotePath(key) || isSheetPath(key))) throw new Error("only a note or a sheet is made on a computer from here");
+    if (isSheetPath(key) && !own) throw new Error("a new sheet is made by the computer's owner alone");
     try {
       const cut = key.lastIndexOf("/");
       const node = await mac.create(await mac.folder(key.slice(0, Math.max(0, cut))), key.slice(cut + 1), "note", value);
+      if (isSheetPath(key)) await closed(node);
       overrides.set(key, node.team === true ? "team" : "private");
       return { etag: etagOf(node) };
     } catch (error) {
       if (error?.code === "conflict") return null;
       throw failed(error);
+    }
+  }
+  /** A sheet of answers stays its owner's alone when its folder is shared later. One that can't be closed is not kept. */
+  async function closed(node) {
+    try {
+      await mac.close(node.id);
+    } catch (error) {
+      await mac.discard(node).catch(() => {});
+      throw error;
     }
   }
   function failed(error) {

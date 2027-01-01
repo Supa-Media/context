@@ -226,11 +226,12 @@ export function stubWorker(
   return requests;
 }
 
-/** A worker that answers with exactly these segments. */
-export function workerReturning(segments: WorkerSegment[]) {
+/** A worker that answers with exactly these segments, and the language it was sure of, if any. */
+export function workerReturning(segments: WorkerSegment[], language?: unknown) {
   return stubWorker(() => ({
     text: segments.map((segment) => segment.text).join(" "),
     segments,
+    ...(language === undefined ? {} : { language }),
   }));
 }
 
@@ -271,8 +272,9 @@ export async function signedIn(t: TestConvex) {
 /** One transcription, as the phone or the web app makes it. */
 export async function transcribe(
   t: TestConvex,
-  overrides: Partial<typeof CHUNK> = {},
+  overrides: Partial<typeof CHUNK> & { usualLanguage?: string } = {},
 ): Promise<{
+  language?: string;
   segments: Array<{
     id: string;
     startMs: number;

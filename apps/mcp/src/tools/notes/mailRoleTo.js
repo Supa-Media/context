@@ -4,7 +4,7 @@ import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
 import { areasRootOf, onceFor } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
-import { withTexSeats } from "../../workspaceStore/orgChart.js";
+import { withTexSeats } from "../../seats/texSeats.js";
 import { seatOfPerson, texSeated } from "./personSeat.js";
 import { servedListingStore } from "../../tree/served.js";
 

@@ -12,12 +12,12 @@ foot of the screen.
 ## What it is
 
 - **While it records, a meeting is a page that reads as a note**
-  (`features/meetings/page/MeetingPage.tsx`): the title, one quiet line of facts
+  (`packages/meetings/screens/MeetingPage.tsx`): the title, one quiet line of facts
   (when, who), the person's own notes, the transcript folded right under them,
   and a small bar floating over the foot with the sound, the clock, Pause and End
-  (`MeetingFoot.tsx`). The bar stays above the phone's keyboard, so a meeting can
+  (`RecorderBar.tsx`). The bar stays above the phone's keyboard, so a meeting can
   be ended from the middle of a sentence. What scrolls under it leaves it room
-  (`FOOT_ROOM`, and `footRoom` in the editor), so no line is typed behind it in a
+  (`BAR_ROOM`, and `footRoom` in the editor), so no line is typed behind it in a
   browser or the Mac app. Its
   strip is as tall as the bar, because Android gives a view no touch outside its
   parent. On a phone it is `/meetings/<id>`; on a computer it is
@@ -28,7 +28,7 @@ foot of the screen.
   (`features/console/files/transcript/`).
 - **Resume is beside the facts under that note's title** (`NoteResume`, drawn by
   `PropertyChips`): "where is the resume state". It records into the same note and
-  the clock carries on, in the same floating bar (`MeetingNoteFrame.tsx`). The
+  the clock carries on, in the same floating bar (`features/meetings/host/MeetingNoteFrame.tsx`). The
   frame is around every note, so starting to record never mounts the editor
   again and loses the caret.
 - **A recording pill is at the top of every page but the meeting's own**
@@ -44,7 +44,7 @@ foot of the screen.
   one thing on the desktop at a time, the closed strip or the open card, with the
   same Pause and End. A side that is not being recorded is one line in the card
   with the button that fixes it.
-- **Every meeting is in one table** (`table/MeetingsTable.tsx`), newest first,
+- **Every meeting is in one table** (`AllMeetings.tsx`), newest first,
   narrowed by person and by words with the rule `list_meetings` uses
   (`packages/meetings/src/filter.js`). `?meeting=all` on a computer, `/meetings`
   on a phone, from a row under Pinned on Home.
@@ -79,17 +79,18 @@ better buttons, and for only the app's own components to be used. So:
   workspaces can hold the same path. Held by `meetingNoteFrame.test.ts`.
 - **A list looks like a list while it is typed, and is saved as Markdown.** The
   field draws `•` and `☐` and turns a dash typed at the head of a line into a
-  bullet; what it hands on is `- ` and `- [ ] ` (`page/lineMarks.ts`). Held by
-  `meetingLineMarks.test.ts`.
+  bullet; what it hands on is `- ` and `- [ ] ` (`screens/logic/lineMarks.ts`). Held by
+  `apps/meetings/lineMarks.test.ts`.
 - **A key press never loses the keyboard's place.** Pause gives way to Resume, End
   takes itself away and the page gives way to its note; the focus goes along each
-  time (`PauseKey.tsx`, `page/keepsPlace.ts`). Held by `meetingKeepsPlace.test.ts`.
-- **One clock for everything that ticks at the same pace** (`useTick`), or the pill
+  time (`PauseButton.tsx`, `features/meetings/page/keepsPlace.ts`). Held by
+  `apps/meetings/keepsPlace.test.ts`.
+- **One clock for everything that ticks at the same pace** (`useNow`), or the pill
   and the panel's card say two different seconds side by side.
 - **One that did not land is a page, not a sentence.** A row in the panel or the
   table with no note opens the meeting's page, where the reason, Try again and
-  Copy text are (`MeetingOutcome.tsx`, in the words of `landing.ts`).
+  Copy text are (`Outcome.tsx`, in the words of `landing.ts`).
 
-`meetingRoute.test.ts` holds the addresses, `meetingsTable.test.ts` the rows,
+`meetingRoute.test.ts` holds the addresses, `apps/meetings/words.test.ts` the rows,
 `phoneShell/meetingsRow.test.ts` the way in on a phone, and
 `meetingsScreens/` what the page may claim.

@@ -3,8 +3,7 @@
  * dialog shows for one row. Unfiltered, as `ws.facts.rows` is: the caller judges what it shows.
  *
  * - `ws.share.entry` `{noteId, kind}` → `{served, path}`: the path of the one live row of that kind holding the note
- *   id, or `null` when there is none or two hold it (a duplicate the repair has not fixed). Mirrors
- *   `lib/shares/entryNote.ts` `liveEntryOf`.
+ *   id, or `null` when there is none or two hold it (a duplicate the repair has not fixed).
  * - `ws.share.list` `{path}` → `{served, row, own, inherited}`: the live row at `path` (its kind and note id; `row: null` when none), its own
  *   grant record when that has a setting, else the nearest folder above it that has one. Mirrors `lib/nodes/shareList.ts`.
  * - `ws.share.opening` `{action, items, owner}` → `{served, pairs, leaves}`: the settings a copy, move or archive would take
@@ -20,7 +19,6 @@ import { archiveRoot } from "../privacy/engine.js";
 import { openingLeaves, openingPairs } from "../privacy/opening.js";
 import { HOMES } from "./api.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
-import { waitForMarks } from "./marks.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
 export const SHARE_OPS = Object.freeze({ ENTRY: "ws.share.entry", LIST: "ws.share.list", OPENING: "ws.share.opening", SETTINGS: "ws.share.settings" });
@@ -94,8 +92,6 @@ function openingAnswer(store, { action, items, owner }) {
 }
 
 async function settingsAnswer(store) {
-  // Never while a change to who can see what is still landing.
-  if (await waitForMarks(store.marks ?? null)) return { served: false, behind: true };
   const rows = typeof store.access?.judged === "function" ? store.access.judged() : null;
   if (rows === null) return { served: false };
   const live = rows.filter((row) => row.sealed === true || store.rows.byPath(row.path)?.kind === row.kind);

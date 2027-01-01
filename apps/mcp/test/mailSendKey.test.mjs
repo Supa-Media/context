@@ -18,7 +18,6 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -175,7 +174,6 @@ function namespace() {
           person: personRows(sql),
           members: workspaceMembers(sql),
           binding: bindingRows(sql),
-          marks: workspaceMarks(sql),
           mirror: mirrorOutbox(sql),
           transact: (fn) => fn(),
           flushMirror: async () => ({ done: true }),
@@ -200,8 +198,6 @@ const PATH = "projects/plan.md";
 function answerFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-sendkey.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-    searchIndex: null,
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,

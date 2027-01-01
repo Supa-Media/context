@@ -148,8 +148,8 @@ export const sweepDueGoogleSyncs = internalMutation({
     // workspace run, and that pass should be the one somebody is waiting for.
     for (const row of pushedFirst(rows, now)) {
       // The index range already excludes these. An index is a poor place to
-      // trust an invariant that lives on another field — the same belt
-      // `sweepStalledBackfills` wears over `optedIn`. Unreachable while the
+      // trust an invariant that lives on another field.
+      // Unreachable while the
       // index above is right, which is the point: it is what catches the day
       // somebody changes the index.
       if (row.disconnectedAt !== undefined) continue;

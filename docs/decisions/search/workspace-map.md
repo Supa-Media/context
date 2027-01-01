@@ -1,5 +1,8 @@
 # Search — the workspace map's graph
 
+> The map no longer reads the shards at all (2027-01-01): the workspace's object holds every note's links, and
+> `files.workspaceGraph` draws from them.
+
 ### The map's graph is read per shard at request time, and stored nowhere
 
 > **Superseded in part (decided by the owner, 2026-10-08):** once a context's
@@ -193,7 +196,7 @@ obsolete):
   read. A cap that said so, or a read that failed at Convex's query limit,
   would tell a team reader how many notes they cannot see link here. Reverse
   it and "hidden backlinkers never change a team reader's answer, however
-  many" (`__tests__/nodes/gatewayFacts.test.ts`) fails.
+  many" (`apps/mcp/test/objectFacts.test.mjs`) fails.
 - **The seed is opened by `read_note` itself**, so a hidden seed is refused
   exactly as an absent one, at the same cost, before the tree is asked about
   it ("a hidden seed answers what an absent one does", `test/relatedNotes.test.mjs`).

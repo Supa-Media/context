@@ -43,7 +43,7 @@ describe("the homepage demo's transcription", () => {
   test("transcribes for somebody with no account, offset to the meeting", async () => {
     const t = setupTest();
     configureWorker();
-    const requests = workerReturning([{ startMs: 100, endMs: 900, text: "hello from the homepage" }]);
+    const requests = workerReturning([{ startMs: 100, endMs: 900, text: "hello from the homepage" }], "en");
     const answer = await t.action(
       api.functions.meetings.demoTranscribe.transcribeDemoChunk,
       chunk({ offsetMs: 20_000 }),

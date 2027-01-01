@@ -344,7 +344,7 @@ export async function liveReach(
   /** Rule A: the whole chat (`ChatRoom`), for a grant whose readers are not all of it (an ask's own grant). */
   room?: ChatRoom,
   /**
-   * False for a caller that drops `people` before returning (`contextsForGrant` with `withoutNames`, note mail): each
+   * False for a caller that drops `people` before returning (`chatPlaces` with `withoutNames`, note mail): each
    * person's standing is still worked out, so the row is the same, but none of their names is read (SUPA-209).
    */
   roomNames = true,

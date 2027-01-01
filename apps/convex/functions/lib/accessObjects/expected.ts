@@ -25,10 +25,7 @@ import { isPending } from "../invitations/forCaller";
 import { isDesktopShellClient } from "../machineGrant";
 import { pinnedContextRow } from "../pinnedContext";
 import { pinReaderNames } from "../pinnedReaders";
-import { liveEntryOf } from "../shares/entryNote";
-import { nodePaths, type TreePaths } from "../nodes/paths";
-import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
-import { sharedWithUser, type ShareEntry } from "../shares/recipients";
+import { sharedWithUser } from "../shares/recipients";
 import { CONVEX_ONLY_CLIENTS } from "../accessHandOff/record";
 import { aliasesField, hostingField } from "../workspaces/aliases";
 
@@ -211,135 +208,21 @@ export async function reachOf(ctx: QueryCtx, userId: Id<"users">, now: number): 
   return { rows, skipped: 0 };
 }
 
-/** The parity log is public. Its fields come only from this fixed vocabulary.
- * Each unrepresentable inbox entry contributes to exactly one counter.
- */
-export function inboxSkipCounts() {
-  return {
-    grantUnavailable: 0, grantChanged: 0, grantFileWithoutId: 0,
-    shareHiddenByLedger: 0, shareForwardTargetMissing: 0,
-    shareStampedTargetMissing: 0, shareUnstampedTargetMissing: 0,
-    shareTargetGone: 0, shareKindChanged: 0, shareFileWithoutId: 0, shareIdChanged: 0,
-  };
-}
-
 /**
- * What the "Shared with me" screen lists for `userId` (`sharedWithUser`), as
- * locators: a note by its id, a folder by its tree row's id. A by-name share
- * carries no role, so it is `view`; a grant's role is its row's.
+ * What was sent to `userId` by name (`sharedWithUser`): a row a share, by the id its note was stamped with
+ * (`../shares/entryNote.ts`), which is written the moment after it is made and sends these again. The app asks for
+ * the list itself whenever they change. What a list names them on is the granting workspaces' own.
  */
-export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows & { skippedByReason?: ReturnType<typeof inboxSkipCounts> }> {
-  const reasons = inboxSkipCounts();
-  const entries = new Map<object, ShareEntry>();
-  const nodes = new Map<object, Id<"nodes">>();
-  const items = await sharedWithUser(ctx, userId, now, undefined, { entries, nodes });
-  const trees = new Map<Id<"workspaces">, TreePaths>();
-  const ledgers = new Map<Id<"workspaces">, ReturnType<typeof ledgerOf>>();
-  const rows: Row[] = [];
-  const seen = new Set<string>();
-  const push = (row: Row, key: string) => {
-    if (seen.has(key)) return;
-    seen.add(key);
-    rows.push(row);
-  };
-  for (const item of items) {
-    const from = item.workspaceId;
-    if (item.kind === "grant") {
-      // outsiderGrantsFor already validated the live node. A folder
-      // without a note id is named by its row id, never by its path.
-      const nodeId = nodes.get(item);
-      if (!nodeId) throw new Error("Missing granted entry");
-      const node = await ctx.db.get(nodeId);
-      if (!node || node.workspaceId !== from || node.goneAt !== undefined) {
-        reasons.grantUnavailable++;
-        continue;
-      }
-      if (node.kind !== item.itemKind || (node.noteId ?? node._id) !== item.noteId) {
-        reasons.grantChanged++;
-        continue;
-      }
-      if (node.kind === "file" && !node.noteId) {
-        reasons.grantFileWithoutId++;
-        continue;
-      }
-      const role = await grantRole(ctx, nodeId, userId);
-      const locator = item.itemKind === "folder" ? { folder: String(nodeId) } : { noteId: item.noteId };
-      push({ fromWorkspaceId: String(from), ...locator, role, ...displayOf(item, "grant"), at: now }, `${from}:${JSON.stringify(locator)}`);
-      continue;
-    }
-    const tree = trees.get(from) ?? await nodePaths(ctx.db, from);
-    trees.set(from, tree);
-    // Follow the same stable id or forwarding ledger as a share read.
-    // A replacement at the minted path must never inherit the locator.
-    const share = entries.get(item);
-    if (!share) throw new Error("Missing shared entry");
-    const entry = await liveEntryOf(ctx.db, share);
-    let path: string | null = entry.path;
-    if (!entry.byId) {
-      const ledger = ledgers.get(from) ?? ledgerOf(await ledgerRows(ctx.db, from));
-      ledgers.set(from, ledger);
-      path = forwardedSince(ledger, entry.path, share.createdAt);
-    }
-    if (path === null) {
-      reasons.shareHiddenByLedger++;
-      continue;
-    }
-    // As in tree.liveAt, refuse a tombstone. Distinguish it from a missing row.
-    const node = await tree.rowAt(path);
-    const forwarded = !entry.byId && path !== entry.path;
-    if (!node) {
-      if (forwarded) reasons.shareForwardTargetMissing++;
-      else if (share.entryNoteId === undefined) reasons.shareUnstampedTargetMissing++;
-      else reasons.shareStampedTargetMissing++;
-      continue;
-    }
-    if (node.goneAt !== undefined) {
-      reasons.shareTargetGone++;
-      continue;
-    }
-    if (node.kind !== (share.entryKind === "folder" ? "folder" : "file")) {
-      reasons.shareKindChanged++;
-      continue;
-    }
-    if (node.kind === "file" && !node.noteId) {
-      reasons.shareFileWithoutId++;
-      continue;
-    }
-    // Legacy moves could re-id a note. Only an explicit forwarding
-    // to another path can establish continuity for a changed id.
-    if (!forwarded && share.entryNoteId !== undefined && node.noteId !== share.entryNoteId) {
-      reasons.shareIdChanged++;
-      continue;
-    }
-    const locator = node.kind === "folder" ? { folder: String(node._id) } : { noteId: node.noteId as string };
-    push({ fromWorkspaceId: String(from), ...locator, role: "view", ...displayOf(item, "share"), at: now }, `${from}:${JSON.stringify(locator)}`);
+export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows> {
+  const rows = new Map<string, Row>();
+  for (const { item, share } of await sharedWithUser(ctx, userId, now)) {
+    const folder = share.entryKind === "folder";
+    if (!folder && share.entryNoteId === undefined) continue;
+    const locator = folder ? { folder: share.entryNoteId ?? String(share._id) } : { noteId: share.entryNoteId };
+    const key = `${item.workspaceId}:${JSON.stringify(locator)}`;
+    if (!rows.has(key)) rows.set(key, { fromWorkspaceId: String(item.workspaceId), ...locator, role: "view", sharedBy: String(item.sharedBy), sharedAt: item.createdAt, via: "share", at: now });
   }
-  const skipped = Object.values(reasons).reduce((total, count) => total + count, 0);
-  return { rows, skipped, ...(skipped > 0 ? { skippedByReason: reasons } : {}) };
-}
-
-/**
- * What the Shared with me list shows beside a row, display only (projects/off-convex, step 2): who shared it, when,
- * and whether it came by a share or a grant. Never a token (`access.js` `checkSharedRow` refuses one).
- */
-function displayOf(item: { sharedBy?: unknown; createdAt?: unknown }, via: "share" | "grant"): Row {
-  return {
-    ...(typeof item.sharedBy === "string" && item.sharedBy !== "" ? { sharedBy: item.sharedBy } : {}),
-    ...(typeof item.createdAt === "number" && Number.isSafeInteger(item.createdAt) && item.createdAt >= 0 ? { sharedAt: item.createdAt } : {}),
-    via,
-  };
-}
-
-/** The strongest role a row grants `userId` directly: `edit` if any grant on it says so, else `view`. */
-async function grantRole(ctx: QueryCtx, nodeId: Id<"nodes">, userId: Id<"users">): Promise<"view" | "edit"> {
-  const grants = capped(
-    await ctx.db
-      .query("nodeAccess")
-      .withIndex("by_node", (q) => q.eq("nodeId", nodeId))
-      .take(ROWS_CAP + 1),
-    "grants on one row",
-  );
-  return grants.some((grant) => grant.granteeUserId === userId && grant.role === "edit") ? "edit" : "view";
+  return { rows: [...rows.values()], skipped: 0 };
 }
 
 /**

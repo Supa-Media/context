@@ -12,8 +12,7 @@ import { ControlPlaneError } from "./client.js";
 export const TREE_MANIFEST_TIMEOUT_MS = 6_000;
 
 /**
- * Bytes one tree answer may be. A manifest page is up to 10,000 names
- * (`GATEWAY_PAGE_ENTRIES`) and a props answer up to 100 notes' front matter;
+ * Bytes one tree answer may be. A manifest page is up to 10,000 names;
  * the 256 KB every other control-plane answer is held to refused any
  * workspace past about three thousand notes, which then listed the bucket.
  */
@@ -24,12 +23,12 @@ export function createTreeMethods({ post }) {
     /**
      * One page of the keys this grant may see in the workspace, from the
      * Convex tree: `{ served: true, entries, cursor }`, or `{ served: false }`
-     * where the tree does not serve it (and for every refusal), when the
-     * bucket answers instead.
+     * where the tree does not serve it (and for every refusal). Asked only for a workspace whose notes are not at
+     * home in an object, which production has none of: Convex's route for it is gone (2027-01-01).
      *
      * @param {string} accessToken
      * @param {string} expectedWorkspaceId
-     * @param {{cursor?: string, folder?: string, changedSince?: number}} page `changedSince`: only the notes written since then, whole
+     * @param {{cursor?: string, folder?: string}} page
      * @param {{timeoutMs?: number}} [options] a longer wait, for a reader nobody is waiting on (a check-in)
      */
     async readTreeManifest(accessToken, expectedWorkspaceId, page = {}, { timeoutMs = TREE_MANIFEST_TIMEOUT_MS } = {}) {
@@ -40,7 +39,6 @@ export function createTreeMethods({ post }) {
           expectedWorkspaceId,
           ...(typeof page.cursor === "string" ? { cursor: page.cursor } : {}),
           ...(typeof page.folder === "string" ? { folder: page.folder } : {}),
-          ...(Number.isFinite(page.changedSince) ? { changedSince: page.changedSince } : {}),
         },
         { timeoutMs, maxBytes: TREE_RESPONSE_BYTE_CAP }
       );
@@ -57,13 +55,15 @@ export function createTreeMethods({ post }) {
      * extras and history (`{ ask: "chaos", today? }`), notes' props
      * (`{ ask: "props", paths }`), one note's links and backlinks
      * (`{ ask: "neighbors", path }`, `../tools/related.js`), or, for a writer, which names are taken
-     * and how many notes there are (`{ ask: "names", paths?, count? }`,
+     * (`{ ask: "names", paths }`,
      * `../tree/names.js`). `{ served: false }`
-     * where the tree does not serve it, and for every refusal.
+     * where the tree does not serve it, and for every refusal. Convex itself answers only the chaos score and the
+     * forwarding ledger (`apps/convex/functions/lib/nodes/gatewayFacts.ts`); the rest is the workspace
+     * object's answer, and is asked here only for a workspace not on its object, which production has none of.
      *
      * @param {string} accessToken
      * @param {string} expectedWorkspaceId
-     * @param {{ask: "links", sources: string[], names: string[]} | {ask: "chaos", today?: {all: number, team: number}} | {ask: "props", paths: string[]} | {ask: "names", paths?: string[], count?: boolean}} request
+     * @param {{ask: "links", sources: string[], names: string[]} | {ask: "chaos", today?: {all: number, team: number}} | {ask: "props", paths: string[]} | {ask: "names", paths: string[]}} request
      */
     async readTreeFacts(accessToken, expectedWorkspaceId, request) {
       const parsed = await post(
@@ -75,30 +75,10 @@ export function createTreeMethods({ post }) {
           ...(Array.isArray(request?.paths) ? { paths: request.paths } : {}),
           ...(typeof request?.path === "string" ? { path: request.path } : {}),
           ...(request?.today ? { today: request.today } : {}),
-          ...(request?.count === true ? { count: true } : {}),
           // Last, so nothing in the request can stand in for the person's token.
           accessToken,
           expectedWorkspaceId,
         },
-        { timeoutMs: TREE_MANIFEST_TIMEOUT_MS, maxBytes: TREE_RESPONSE_BYTE_CAP }
-      );
-      if (!parsed || parsed.served !== true) return { served: false };
-      return parsed;
-    },
-
-    /**
-     * The whole forwarding ledger for a queued move, proved by its job ticket
-     * while the job holds its lease (`/gateway/tree/facts`, `ask:
-     * "forwarding"`). The job runs at `private` clearance, so nothing is held
-     * back; `{ served: false }` for every refusal.
-     *
-     * @param {string} ticket
-     * @param {string} expectedWorkspaceId
-     */
-    async readJobLedger(ticket, expectedWorkspaceId) {
-      const parsed = await post(
-        "/gateway/tree/facts",
-        { ask: "forwarding", ticket, expectedWorkspaceId },
         { timeoutMs: TREE_MANIFEST_TIMEOUT_MS, maxBytes: TREE_RESPONSE_BYTE_CAP }
       );
       if (!parsed || parsed.served !== true) return { served: false };

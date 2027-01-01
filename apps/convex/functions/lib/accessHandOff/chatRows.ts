@@ -15,7 +15,7 @@ import { personHome } from "./heldGrants";
 
 type Row = Record<string, unknown>;
 
-/** The connection of the token just minted, for the action to give its object; undefined where Convex answers it. */
+/** The connection of the token just minted, for the action to give its object; undefined where its holder has none. */
 export async function keptChat(ctx: QueryCtx, key: ChatKey, expiresAt: number): Promise<KeptChat | undefined> {
   if (key.personal === null) return undefined;
   const row = await chatRow(ctx, key.hashedAccessToken, expiresAt);

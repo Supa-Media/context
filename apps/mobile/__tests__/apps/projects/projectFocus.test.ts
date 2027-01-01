@@ -17,7 +17,6 @@ import { act } from "react";
 import { clearBots, setBots } from "../../../features/console/faces/botIdentity";
 import { setJobFoldersNow } from "../../../features/console/files/jobIcons/jobFoldersNow";
 import { areaTitles } from "../../../features/e2e/areaPieces";
-import { rebuiltPages } from "../../../features/console/files/folderPage/appHost/eitherPage";
 import { folderItems, type FolderItem } from "../../../features/console/files/folderPage/model";
 import { cachedFolder, forgetPageCache, rememberFolder, readFolder } from "../../../features/console/files/folderPage/pageCache";
 import { areaPlaces, byUrgencyGroups, leadPlaces, placesAt, sentenceTitle, urgentWords, type FocusPlace } from "@context/projects/screens/logic/projectFocus";
@@ -116,8 +115,7 @@ describe("the places", () => {
   });
 });
 
-// Both versions until the old one goes (SUPA-542).
-describe.each([false, true])("the page, rebuilt: %s", (rebuilt) => {
+describe("the page", () => {
   const page = (chart: LeadChart | null = LEADS_CHART, files?: readonly (readonly [string, string])[]): FolderPageHost => ({
     source: store(files).source,
     workspaceId: "ws_test",
@@ -142,10 +140,8 @@ describe.each([false, true])("the page, rebuilt: %s", (rebuilt) => {
     windowOf(1280);
     setBots(LEADS_BOTS);
     setProjectsRedesign(true);
-    rebuiltPages.forced = rebuilt;
   });
   afterEach(() => {
-    rebuiltPages.forced = null;
     window.matchMedia = originalMatch;
     unmountAll();
     clearBots();

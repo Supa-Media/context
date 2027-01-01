@@ -89,7 +89,7 @@ function mount({
   /** In a console, over a meeting that can be carried on, with Meetings' switch as given. */
   const placed = (editor: ReactElement) => meetingsOn === undefined ? editor : createElement(ConsoleDataProvider, {
     value: { demo: false, contexts: [], selectedContextId: "w", contextPlugins: { state: "ready", settingsError: null, plugins: [{ id: "context-app-meetings", enabled: meetingsOn }] } } as unknown as ConsoleData,
-    children: createElement(NoteResume.Provider, { value: { onResume: () => {}, writing: false, failed: false } }, editor),
+    children: createElement(NoteResume.Provider, { value: { link: createElement("button", { "data-testid": "meeting-resume" }), problem: null } }, editor),
   });
   const render = () =>
     root.render(

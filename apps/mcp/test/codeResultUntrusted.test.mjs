@@ -42,7 +42,6 @@ import { toolSearchNotes, toolOpenAiSearch } from "../src/tools/search.js";
 import { toolSearchDated } from "../src/tools/searchDates.js";
 import { snippetFromText } from "../src/search/meaning/snippet.js";
 import { answerHits } from "../src/search/stages.js";
-import { passageSnippets } from "../src/search/d1/passages.js";
 import { projectNote } from "../src/search/d1/project.js";
 
 let DatabaseSync = null;
@@ -232,17 +231,10 @@ test("a tag typed in a note's own text is not the mark", () => {
   assert.ok(!chunks[0].tags.includes("!"), chunks[0].tags);
 });
 
-test("a note only meaning found carries the mark, from the object's text and from the search database", { skip }, async () => {
-  assert.equal(snippetFromText(RENAMED, result, 0).untrusted, true);
-  assert.equal("untrusted" in snippetFromText(OWN, "# Plan\n\nrota\n", 0), false);
-
-  const object = objectOver({ [RENAMED]: result, [OWN]: "# Plan\n\nrota\n" });
-  workspaceSearch(object.sql, { rows: object.rows, objects: object.objects }).catchUp();
-  const client = { query: async (query, params) => object.sql.exec(query, ...params).toArray() };
-  const read = await passageSnippets(client, [{ path: RENAMED, chunk: 0 }, { path: OWN, chunk: 0 }], 200);
+test("a note only meaning found carries the mark, from the note's text", () => {
+  const read = new Map([[RENAMED, snippetFromText(RENAMED, result, 0)], [OWN, snippetFromText(OWN, "# Plan\n\nrota\n", 0)]]);
   assert.equal(read.get(RENAMED).untrusted, true);
   assert.equal("untrusted" in read.get(OWN), false);
-
   const { hits } = answerHits({ hits: [], matchCount: 0 }, [RENAMED, OWN].map((key) => ({ key, word: null, meaning: { score: 0.7 }, read: read.get(key) })));
   assert.deepEqual(hits.map((hit) => hit.untrusted === true), [true, false]);
 });

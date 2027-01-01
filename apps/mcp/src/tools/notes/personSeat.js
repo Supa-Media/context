@@ -29,8 +29,8 @@ import { noteProperties } from "../../lists/properties.js";
 import { personCardHandle } from "../../orient/assistants.js";
 import { toolError, toolText } from "../results.js";
 import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
-import { cutOverSeat, mailAssistants } from "../../organization/assistantSeat.js";
-import { withTexSeats } from "../../workspaceStore/orgChart.js";
+import { cutOverSeat, mailAssistants } from "../../seats/assistantSeat.js";
+import { withTexSeats } from "../../seats/texSeats.js";
 import { orgRouting } from "../../workspaceStore/positionMail.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
@@ -149,7 +149,7 @@ async function texPositionOf(store, handle) {
 
 /**
  * The person's Executive assistant holding their `mail` power in the org chart, as `{mail, name}`, or null
- * (`organization/assistantSeat.js`). Found, it retires their person card's and areas' delegate lines. Read once per
+ * (`seats/assistantSeat.js`). Found, it retires their person card's and areas' delegate lines. Read once per
  * request; an unavailable or stale chart is null, which leaves today's lines in place.
  */
 export async function cutOverSeatOf(store, handle) {

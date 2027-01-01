@@ -1,24 +1,10 @@
 /**
- * The note calls `createConvexGateway` takes (`convexGateway.ts`): a save through any `files.writeNote`-shaped
- * callable, the same bound to a Convex client, and the read. Apart so the writer stays testable with no Convex.
+ * The note calls `createConvexGateway` takes (`convexGateway.ts`): a save, the trash and the read. Apart so the writer
+ * stays testable with no Convex.
  */
 
-import { api } from "@context/convex/_generated/api";
 import { announceBucketWrite } from "../console/files/bucketWrites";
 import type { ConvexGatewayOptions } from "./convexGateway";
-
-/**
- * The `writeNote` call, bound to a Convex client.
- *
- * Separated from the writer above so the writer takes a function and the app
- * takes a client: `createConvexGateway` is then testable with no Convex at all,
- * and this is the only line that knows the action's name.
- */
-export function writeNoteThrough(client: {
-  action: (reference: unknown, args: unknown) => Promise<unknown>;
-}): ConvexGatewayOptions["writeNote"] {
-  return writeNoteWith((args) => client.action(api.functions.files.writeNote, args));
-}
 
 /** The trash through `useEntryMoves()`, telling the console its folder changed, as a save does. */
 export function trashNoteWith(
@@ -31,9 +17,8 @@ export function trashNoteWith(
 }
 
 /**
- * The same save through any `files.writeNote`-shaped callable: the app passes `useWriteNote()`, so a meeting's note
- * goes through the gateway into the workspace object, and through the control plane when the gateway hands it back,
- * exactly as the editor's saves do.
+ * The save: the app passes `useWriteNote()`, so a meeting's note goes through the gateway into the workspace object, as the
+ * editor's saves do.
  */
 export function writeNoteWith(
   write: (args: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => Promise<unknown>,

@@ -66,7 +66,7 @@ jest.mock("convex/react", () => {
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { useMeetingFlow } =
-  require("../features/meetings/useMeetingFlow") as typeof import("../features/meetings/useMeetingFlow");
+  require("../features/meetings/host/useMeetingFlow") as typeof import("../features/meetings/host/useMeetingFlow");
 const { meetings } =
   require("../features/meetings/controller") as typeof import("../features/meetings/controller");
 const { fakeGateway } =

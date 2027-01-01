@@ -10,7 +10,6 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { openBinding, sealBinding } from "../src/workspaceStore/bindingSeal.js";
@@ -48,7 +47,7 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
-        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql) };
+        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql) };
         objects.set(id.name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);
@@ -72,8 +71,6 @@ function answerFor(workspaceId, extra = {}) {
       notesHome: "object",
       status: "active",
     },
-    searchIndex: null,
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: 1000,
@@ -245,18 +242,6 @@ test("ATTACK: a chat with no known names, Tex's setup read off its pin and a ses
     assert.equal(answer.reason, reason);
     assert.equal(answer.keep, undefined, `nothing kept for ${reason}`);
   }
-});
-
-test("a change still coming (an open mark in the object) sends the request to the control plane, which is not asked otherwise", { skip }, async () => {
-  const w = await world();
-  await open(w);
-  const served = await open(w);
-  assert.equal(served.source, "object");
-  // A writer that may narrow opened a mark and its push never came: the object answers behind after its wait.
-  w.object.store.marks.open("mark-behind-01");
-  const next = await open(w);
-  assert.equal(next.source, "control_plane");
-  assert.equal(next.reason, "behind");
 });
 
 const DATA_KEY = { current: "g2", keys: { g1: "data-key-one", g2: "data-key-two" } };
@@ -489,7 +474,6 @@ test("a control-plane open is not held up by keeping its answer, and the answer 
   const { storeForSession } = await import("../src/session.js");
   const w = await world();
   // The id layer's hooks a keyed store is built with; nothing here reads or writes a note.
-  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
   // A bucket the store can be built over; nothing reaches it.
   w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
   const object = w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`));
@@ -534,7 +518,6 @@ test("a control-plane open is not held up by keeping its answer, and the answer 
 test("a session's store and an opened binding's store carry the Worker env, never enumerable or writable", { skip }, async () => {
   const { storeForSession, storeForOpenedBinding } = await import("../src/session.js");
   const w = await world();
-  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
   w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
   const opened = await storeForSession(w.session, w.env, w.controlPlane);
   opened.backupBehind.defer = () => {};
@@ -595,7 +578,6 @@ test("stale opens through the session store: the refresh is spaced per workspace
     forgetRefreshes();
     const w = await world();
     w.env.BINDING_REFRESH_SPACING = spacing;
-    for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
     w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
     // Kept once, then aged past FRESH_MS in the object's own row.
     await open(w);

@@ -40,6 +40,20 @@ goes away when sound arrives.
 
 Test: `a_silent_tap_is_rebuilt_then_named_then_forgotten_when_sound_comes`.
 
+2027-01-01. After those 15 seconds the recorder now changes to ScreenCaptureKit,
+on any Mac where Screen Recording is **already** allowed for Context, and stays
+there for the rest of the meeting. A person who sees Context switched on in the
+upper list of "Screen & System Audio Recording" has allowed the screen, which
+the tap does not use: it needs "System Audio Recording Only", the lower list. So
+the app could look allowed and record silence. Without Screen Recording nothing
+changes, and nobody is asked about their screen. macOS shows its own screen
+recording sign while this route is open. Going back to only rebuilding the tap
+would bring the silent recordings back.
+
+Tests: `a_silent_tap_is_left_for_the_other_way_and_the_meeting_stays_there`,
+`another_way_that_will_not_open_is_tried_once_and_the_person_is_told`, and
+`other-route` in `mac/check-devices.sh`.
+
 ## Windows and Linux
 
 2026-12-24. On both, a meeting starts from Record. Noticing one is still only on

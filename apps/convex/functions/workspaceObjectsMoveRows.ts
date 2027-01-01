@@ -9,7 +9,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { bindingIsManaged } from "./lib/billing/plan";
-import { missedFirstTexts } from "./lib/scaffold/missedTexts";
 
 type Storage = "none" | "own" | "managed";
 
@@ -24,8 +23,6 @@ interface MoveFacts {
   access: "convex" | "dual" | "object";
   personAccess: "convex" | "dual" | "object";
   texting: "convex" | "object";
-  /** Its first notes may have no text in its object yet (`lib/scaffold/fillTexts.ts`). */
-  firstTexts: boolean;
 }
 
 /** What is left to open, or `null` for a workspace wholly in its object. */
@@ -78,7 +75,6 @@ async function factsOf(db: DatabaseReader, workspace: Doc<"workspaces"> | null, 
     access: record?.access ?? "convex",
     personAccess: record?.personAccess ?? "convex",
     texting: record?.texting ?? "convex",
-    firstTexts: missedFirstTexts(workspace, record),
   };
 }
 
@@ -91,7 +87,6 @@ const factsValidator = v.object({
   access: v.union(v.literal("convex"), v.literal("dual"), v.literal("object")),
   personAccess: v.union(v.literal("convex"), v.literal("dual"), v.literal("object")),
   texting: v.union(v.literal("convex"), v.literal("object")),
-  firstTexts: v.boolean(),
 });
 
 /** What one step of `workspaceId`'s move is chosen from. */
@@ -134,7 +129,8 @@ export const releaseMove = internalMutation({
 /** The sweep only needs storage and membership for a possible move. Keep the census and each actual move on full facts. */
 export async function moveCandidates(db: DatabaseReader, now: number): Promise<Id<"workspaces">[]> {
   const ids: Id<"workspaces">[] = [];
-  const textsOnly: Id<"workspaces">[] = [];
+  /** With no storage yet, so only their person to open. No run is recorded for these, so they never go before the rest. */
+  const people: Id<"workspaces">[] = [];
   // Newest first: one opened a moment ago is the likeliest to be waited for.
   for (const workspace of await db.query("workspaces").order("desc").take(MAX_WORKSPACES)) {
     const record = await recordOf(db, workspace._id);
@@ -142,15 +138,17 @@ export async function moveCandidates(db: DatabaseReader, now: number): Promise<I
     if (record?.moveTriedAt !== undefined && now - record.moveTriedAt < MOVE_RETRY_MS) continue;
     // A personal workspace might have its own person, so skip only if even
     // that person's access and texting are already on the object.
-    if (!missedFirstTexts(workspace, record) && record?.home === "object" && record.access === "object" &&
+    if (record?.home === "object" && record.access === "object" &&
         (workspace.kind !== "personal" || (record.personAccess === "object" && record.texting === "object"))) continue;
     const facts = await factsOf(db, workspace, workspace._id, record);
-    if (facts.storage === "none" || facts.notes !== "object") continue;
+    if (facts.storage === "none") {
+      if (facts.personal && facts.hasPerson && (facts.personAccess !== "object" || facts.texting !== "object")) people.push(workspace._id);
+      continue;
+    }
+    if (facts.notes !== "object") continue;
     if (unopened(facts) !== null) ids.push(workspace._id);
-    else if (facts.firstTexts) textsOnly.push(workspace._id);
   }
-  // One nobody can use yet goes before any that is only looked at.
-  return [...ids, ...textsOnly];
+  return [...ids, ...people];
 }
 
 export const toMove = internalQuery({
@@ -176,8 +174,6 @@ export const census = internalQuery({
       /** Of those with storage (managed or their own): wholly on their object, and the next step for the rest. */
       moved: 0,
       notMoved: 0,
-      /** With storage, and its first notes' texts not looked for yet (`lib/scaffold/missedTexts.ts`). */
-      firstTextsLeft: 0,
       next: {} as Record<string, number>,
       lastNote: {} as Record<string, number>,
       notes: homeCounts(),
@@ -186,28 +182,25 @@ export const census = internalQuery({
       texting: { convex: 0, object: 0 },
       /** Own-storage workspaces by notes home, also counted in `notes`: they move like managed ones since 2026-11-22. */
       ownNotes: homeCounts(),
-      /**
-       * Workspaces by how many live folders do the `tex` job: two or more is a state the job rules never leave, in which
-       * the workspace object asks the control plane where a new Tex note goes (`apps/mcp/src/workspaceStore/
-       * lookupMiss.js` `texFolderOf`). Counts only.
-       */
-      texFolders: { none: 0, one: 0, many: 0 },
+      /** With no storage yet, and rows in Convex's old tree, which nothing reads any more. */
+      oldRowsWaiting: 0,
+      /** Members of somebody's workspace by whether they have one of their own, whose object answers who they are. */
+      people: { withOwn: 0, withoutOwn: 0 },
     };
+    const own = new Set<string>();
+    const members = new Set<string>();
+    const personal = new Set<string>();
     for (const workspace of await ctx.db.query("workspaces").take(MAX_WORKSPACES)) {
       const facts = await factsOf(ctx.db, workspace, workspace._id);
       counts.workspaces += 1;
+      if (facts.personal) personal.add(workspace._id);
       counts.storage[facts.storage] += 1;
-      const tex = (
-        await ctx.db
-          .query("nodes")
-          .withIndex("by_workspace_role", (q) => q.eq("workspaceId", workspace._id).eq("role", "tex"))
-          .take(8)
-      ).filter((row) => row.goneAt === undefined && row.kind === "folder").length;
-      counts.texFolders[tex === 0 ? "none" : tex === 1 ? "one" : "many"] += 1;
       if (facts.storage === "own") counts.ownNotes[facts.notes] += 1;
-      if (facts.storage === "none") continue;
+      if (facts.storage === "none") {
+        if ((await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspace._id)).first()) !== null) counts.oldRowsWaiting += 1;
+        continue;
+      }
       counts.notes[facts.notes] += 1;
-      if (facts.firstTexts) counts.firstTextsLeft += 1;
       counts.access[facts.access] += 1;
       if (facts.personal && facts.hasPerson) {
         counts.personAccess[facts.personAccess] += 1;
@@ -222,6 +215,11 @@ export const census = internalQuery({
         counts.lastNote[note] = (counts.lastNote[note] ?? 0) + 1;
       }
     }
+    for (const member of await ctx.db.query("workspaceMembers").take(MAX_WORKSPACES)) {
+      members.add(member.userId);
+      if (member.role === "owner" && personal.has(member.workspaceId)) own.add(member.userId);
+    }
+    counts.people = { withOwn: own.size, withoutOwn: members.size - own.size };
     return counts;
   },
 });

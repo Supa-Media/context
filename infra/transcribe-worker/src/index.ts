@@ -143,6 +143,7 @@
 import { isAuthorized } from "./auth";
 import { handleDecide } from "./decide";
 import { handleEmbed } from "./embed";
+import { heardLanguage, readLanguage, shouldHearAgain, timeToHearAgain, within } from "./language";
 import { CALLER_HEADER, checkRateLimit, readCaller } from "./rateLimit";
 import type { RateLimiter } from "./rateLimit";
 import type { BoundedBody } from "./transcribe";
@@ -207,6 +208,8 @@ interface LogFields {
   bytes?: number;
   /** How many segments came back. Never their text. */
   segments?: number;
+  /** The engine was asked twice, because its language guess was unsure. Never which language. */
+  heardAgain?: boolean;
   /** Wall-clock milliseconds spent in the engine. */
   ms?: number;
   /** A refusal reason from this file's own closed set. */
@@ -410,6 +413,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return parsed.reason === "too_large" ? tooLarge() : json(400, { error: "invalid request body" });
   }
 
+  // A hint, so an unreadable one is no hint. Refusing would cost the words.
+  const usualLanguage = readLanguage((body as { usualLanguage?: unknown }).usualLanguage);
+
   const started = Date.now();
   let model = TURBO_MODEL;
   let answer: unknown;
@@ -445,12 +451,32 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     }
   }
 
-  const transcription = toTranscription(answer, parsed.durationMs);
+  let transcription = toTranscription(answer, parsed.durationMs);
   if (!transcription) {
     // Not an empty transcript. A chunk that silently produced no words is worse
     // than an error, because the audio is gone and nothing says so.
     log({ event: "engine_unreadable", caller, model });
     return json(502, { error: ENGINE_UNREADABLE, model });
+  }
+
+  /*
+    An unsure guess at another language: ask once more in the meeting's own.
+    Turbo only, since the older model takes no language. Whatever goes wrong
+    with the second answer, the first one is still there and is used.
+  */
+  const heard = model === TURBO_MODEL ? heardLanguage(answer) : null;
+  const spareMs = timeToHearAgain(Date.now() - started);
+  const heardAgain = spareMs > 0 && transcription.text !== "" && shouldHearAgain(heard, usualLanguage);
+  if (heardAgain) {
+    try {
+      const input = { audio: parsed.audioBase64, ...TURBO_INPUT, language: usualLanguage };
+      const second = await within(spareMs, env.AI.run(TURBO_MODEL, input));
+      const again = toTranscription(second, parsed.durationMs);
+      // Never fewer words: a second answer with more of it refused as silence is not better.
+      if (again && again.text !== "" && again.refused <= transcription.refused) transcription = again;
+    } catch {
+      // The first answer stands.
+    }
   }
 
   log({
@@ -459,9 +485,13 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     model,
     bytes: decodedByteLength(parsed.audioBase64) ?? 0,
     segments: transcription.segments.length,
+    ...(heardAgain ? { heardAgain } : {}),
     ms: Date.now() - started,
   });
-  return json(200, transcription);
+  // Only a language the engine was sure of, from the piece heard on its own: the
+  // caller learns the meeting's language from these, and must not learn its own hint.
+  const sure = heard?.sure === true && transcription.text !== "";
+  return json(200, sure ? { ...transcription, language: heard.language } : transcription);
 }
 
 /**

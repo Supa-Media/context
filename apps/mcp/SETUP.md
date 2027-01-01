@@ -193,6 +193,19 @@ the setting that is missing or unusable (never its value), rather than degrading
 into some other access path. `CONTROL_PLANE_URL` must be `https`; the one
 exception is a loopback address, for a control plane on the same machine.
 
+The control plane needs two in return, or nobody can sign in:
+
+```sh
+npx convex env set GATEWAY_SECRET         # the same value as above
+npx convex env set STORAGE_MOVER_ORIGIN   # this gateway's own origin, https://<host>
+```
+
+Who a person is and which workspaces they reach is kept in their own workspace
+object, which only the gateway can open. The control plane puts each person
+there through `STORAGE_MOVER_ORIGIN`, as their workspace is made or the next
+time they sign in. Without it no sign-in can be answered: the control plane logs
+`gateway_origin_missing`.
+
 **`GATEWAY_SECRET` is not sufficient on its own to fetch a storage credential,
 and must never become sufficient.** A binding is opened with two independent
 proofs: the gateway secret, which proves the caller is the gateway, *and* the end

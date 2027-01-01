@@ -23,7 +23,6 @@ import type { ViewerIdentity } from "./identity";
 import type { MapGraph } from "./map/layout";
 import type { GroupsView } from "./groups/groups";
 import type { MembersView } from "./members/members";
-import type { FastSearchView } from "./search/fastSearch";
 import type { SharesView } from "./shares/shares";
 import type { ChaosSource } from "../chaos/useChaosScore";
 import type { ConnectFormValues } from "./storage/connect";
@@ -491,6 +490,8 @@ export interface ConsoleData {
   graph: MapGraph;
   stats: ConsoleStat[];
   clients: ConsoleClient[];
+  /** False while any workspace's grants are unknown. Omitted for complete, static lists. */
+  clientsKnown?: boolean;
   /** Attach while a shared workspace welcome needs to check the viewer's AI connections. */
   watchWelcomeConnections?: () => () => void;
   /**
@@ -528,17 +529,6 @@ export interface ConsoleData {
    */
   files: FileBrowser;
   folderLists?: import("./files/listBlock/model").FolderListSource; // The homepage's own notes (`home/useLocalFolderLists.ts`); absent in the console.
-  /**
-   * How the selected context's search is served, and the owner-only switch
-   * that decides it.
-   *
-   * Its `enable`/`disable` are absent for anyone the server would refuse and
-   * in the demo — the same rule as `storageActions`, expressed the same way.
-   * `status` is `null` until the subscription answers, and that is deliberately
-   * not an `off`: a console that reads a pending answer as "off" tells an
-   * owner their index is gone on every reload.
-   */
-  fastSearch: FastSearchView;
   /** Search by meaning's status and owner switch; absent in the demo, which draws no card. */
   meaningSearch?: import("./search/useMeaningSearch").MeaningSearchView;
   /**
@@ -654,14 +644,14 @@ export interface ConsoleData {
   failure: ConsoleFailure | null;
   /**
    * Where a passphrase-encrypted write actually lands, when it is not the
-   * real console's `writeNote`/`removeNoteEncryption` Convex actions.
+   * real console's save (`useWriteNote`).
    *
    * Absent everywhere real: the live console and the plain landing-page demo
    * (whose `files.canShare` is false anyway, so the control that would use
    * this is unreachable). The one caller is `apps/mobile/e2e/webkit`'s
    * fixture (`app/e2e-fixture.tsx`), which needs the passphrase machinery's
    * writes to actually persist — in memory and in `localStorage`, so they
-   * survive a real page reload — without a Convex backend behind them. See
+   * survive a real page reload — without a backend behind them. See
    * `e2eEncryptionFixture.ts`.
    */
   encryptionWriters?: { write: NoteWriter; removeEncryption: NoteWriter };

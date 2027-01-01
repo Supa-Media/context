@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { migrate, pinnedWorld, PLAN, OLD_BUG, BENCH, GUIDE, SECRET, type PinnedWorld } from "./pinnedReaders.helpers";
 import { hashToken } from "../functions/lib/crypto";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { usageWho } from "../functions/lib/textGroupUsage";
-import { renderedRules } from "../functions/nodesPrivacy";
 import { canSee } from "../functions/lib/privacy";
 
 /**
@@ -77,7 +77,7 @@ type SessionRow = { workspaceId: string; slug?: string; role?: string; grantedNa
 type Session = { defaultWorkspaceId: string; workspaces: SessionRow[] };
 
 async function resolves(t: T, accessToken: string): Promise<Session | null> {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   return ((await response.json()) as { session: Session | null }).session;
 }
 
@@ -112,9 +112,11 @@ async function grantOf(t: T) {
   return await t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).filter((grant) => grant.texGroup !== undefined).sort((a, b) => b._creationTime - a._creationTime)[0] ?? null);
 }
 
+type Held = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
+
 /** The rules the gateway holds for a session's one row, read as that chat reads. */
-async function rulesFor(w: PinnedWorld, names: string[]) {
-  return renderedRules(await w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.pinned, chatNames: names }));
+async function rulesFor(w: PinnedWorld, names: string[]): Promise<Held> {
+  return await w.t.query(internal.functions.testRows.authority, { workspaceId: w.pinned, chatNames: names });
 }
 
 /** Whether the chat, holding `names`, reads `path` in the pin: the gateway's own `canSee`, on the rules it is given. */
@@ -268,14 +270,13 @@ describe("what a home-only grant reads", () => {
     expect(row!.grantedNames).toEqual(expect.arrayContaining(["#reads-as-chat", `#${token}`, `#${token}!edit`]));
     expect(row!.grantedNames).not.toContain("#reads-as-guest");
     const held = await rulesFor(w, row!.grantedNames!);
-    const ruleAt = (prefix: string) => held.folders.find((rule) => rule.prefix === prefix)?.visibility;
+    const ruleAt = (prefix: string) => held.folders.find((rule: { prefix: string }) => rule.prefix === prefix)?.visibility;
     expect(ruleAt(folder)).toBe("team");
     expect(reads(held, row!.grantedNames!, `${folder}/chat-note.md`)).toBe(true);
     // Every other note in the pin is closed to it, whatever its base: a team note, a members' note, a private one.
     for (const path of [GUIDE, PLAN, BENCH, OLD_BUG, SECRET, "guides/bug-reports.md", "index.md"]) {
       expect(reads(held, row!.grantedNames!, path), path).toBe(false);
     }
-    expect(held.readOnly?.folders ?? []).not.toContain("guides");
   });
 
   test("another chat's home is closed to it", async () => {
@@ -288,7 +289,7 @@ describe("what a home-only grant reads", () => {
     expect(other).toMatch(/^tex\/groups\//);
     const session = await resolves(w.t, answer.accessToken as string);
     const held = await rulesFor(w, session!.workspaces[0]!.grantedNames!);
-    expect(held.folders.find((rule) => rule.prefix === other)?.visibility).toBe("private");
+    expect(held.folders.find((rule: { prefix: string }) => rule.prefix === other)?.visibility).toBe("private");
   });
 
   test("no other workspace: neither the chat's people's own workspaces nor, on a run nobody asked for, the one they share", async () => {

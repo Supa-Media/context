@@ -43,10 +43,11 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { activityRowOf, activityStampsOf, type ActivityStamps } from "../functions/lib/workspaces/activityStamps";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -154,7 +155,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       path: "1-projects",
       visibility: "team",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -175,7 +176,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
 
   test("is refused to a member", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -193,7 +194,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
 
   test("a row set team does not publish the trail: the next write takes it back to private, and a member is still refused", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -207,7 +208,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       actor: { userId: f.owner, role: "owner" },
     });
     // The next line the console writes is what re-privatises it, through the rows, as the gateway does.
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-two.md",
       text: BODY,
@@ -226,13 +227,13 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
 
   test("does not write a line per autosave", async () => {
     const f = await fixture();
-    const first = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    const first = await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
     });
     const before = await fileAt(f, ACTIVITY_PATH);
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: `${BODY}\nand another paragraph entirely, typed a moment later.\n`,
@@ -252,12 +253,12 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       path: "1-projects",
       visibility: "team",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
       text: BODY,
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "3-teams/pay-bands.md",
       text: BODY,
@@ -294,7 +295,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       path: "1-projects",
       visibility: "team",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
       text: BODY,
@@ -329,7 +330,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
 describe("a line follows its note", () => {
   test("a row written before a move points at where the note is now", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -355,7 +356,7 @@ describe("a line follows its note", () => {
 describe("a line written by a bot", () => {
   test("is listed with the bot's name, not refused by the validator", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -378,7 +379,7 @@ describe("the dot on another context's mark", () => {
     const before = await stampOf(f);
     expect(before).toBeNull();
 
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -487,7 +488,7 @@ describe("the dot on another context's mark", () => {
     const f = await fixture();
     // Private by inheritance: the fixture's manifest shares `1-projects` only
     // where a test says so, and this path is not it.
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "3-teams/pay-bands.md",
       text: BODY,
@@ -517,7 +518,7 @@ describe("the dot on another context's mark", () => {
       path: "1-projects",
       visibility: "team",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -538,13 +539,13 @@ describe("the dot on another context's mark", () => {
       path: "1-projects",
       visibility: "team",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
     });
     const before = await teamStampOf(f);
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "3-teams/pay-bands.md",
       text: BODY,
@@ -557,7 +558,7 @@ describe("the dot on another context's mark", () => {
 
   test("the console is handed both halves, and never a count", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -631,7 +632,7 @@ describe("what never reaches the file", () => {
 
   test("reading a note is not activity", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: BODY,
@@ -646,7 +647,7 @@ describe("what never reaches the file", () => {
 
   test("no note text reaches the control plane's own tables", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/week-one.md",
       text: `# Week one\n\nzzq-activity-body-marker-never-persist\n${"a".repeat(600)}`,

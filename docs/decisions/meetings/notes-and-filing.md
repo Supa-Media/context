@@ -19,19 +19,23 @@ same customer's bucket on every save the editor makes, through
 `files.writeNote` → `fileOps.writeFile`. A meeting now takes that path.
 
 **Two writers, and which one an app uses is a property of its credential.**
-`createHttpGateway` is not deleted and is not deprecated: it is the right answer
+`createDesktopGateway`, which hands each write to the shell, is the right answer
 for a client that holds a grant — the desktop app, where the gateway's
 enhancement pass, its session records under `.meetings/`, and `list_meetings`
 live. `createConvexGateway` is the right answer for a client that holds a
 control-plane session. `useMeetingsSetup` is the single line in the feature that
 knows there are two, and every screen, the controller and the queue still take
-`MeetingsGateway` and nothing else.
+`MeetingsGateway` and nothing else. The HTTP writer the phone had first
+(`createHttpGateway`) was deleted on 2027-01-01: no app called it, because the
+one client with a grant sends through the shell.
 
 `finalize` takes the **session** rather than its id, and that is forced rather
 than tidy: the Convex writer *composes* the note, and it cannot hold a session
 from an earlier step because `pendingSteps` skips `session` once the metadata is
 acknowledged — so a retry after a restart reaches finalize with nothing behind
-it. The HTTP gateway reads `session.id` and ignores the rest.
+it. The desktop writer sends the shell the meeting's id, end, length, segment count
+and folder; if the shell holds it too long, the whole session goes to the page's
+own writer.
 
 **Idempotency is bought twice over, because a second writer loses it first.**
 The gateway claims a path into the session record before writing; there is no
@@ -65,9 +69,9 @@ named one of them and called it the residual.**
    live, which was false — that screen rendered static text and
    `controller.setTitle` had no callers, so the guarantee was safer than claimed
    and argued from a surface that did not exist. It then said nothing in the app
-   offers one, which was true until `MeetingTitleField` existed.
+   offers one, which was true until `TitleField` existed.
 
-   The window opens at the **first finalize**. `MeetingTitleField` is drawn only
+   The window opens at the **first finalize**. `TitleField` is drawn only
    on `MeetingPage` while the meeting is live, which is exactly `recording`
    and `paused`; and the move out of both is `end()`, which queues the finalize.
    A renameable session has therefore never been finalized. The one transition

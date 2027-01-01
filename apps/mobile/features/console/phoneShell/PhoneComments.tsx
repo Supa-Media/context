@@ -10,7 +10,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { PersonFace } from "../faces/PersonFace";
 import { BotAvatar } from "../faces/BotAvatar";
 import { askLine, mayResolve } from "../files/comments/askState";
-import { keepFocus } from "../agentMail/parts/keepFocus";
+import { keepFocus } from "../appDoors/mail/look";
 import { isPerson, messages, quoteLabel, whenLabel } from "../files/comments/model";
 
 /** The open note's comments: the words each is about, what was said, Reply and Resolve. */

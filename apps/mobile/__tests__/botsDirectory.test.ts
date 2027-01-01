@@ -39,7 +39,6 @@ import { refreshAll } from "../features/console/files/folderPage/bots/RefreshAll
 import { botsOf } from "../features/console/files/folderPage/bots/bots";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { directoryRows } from "../features/console/files/folderPage/bots/botDirectory";
-import { FLAGS } from "@context/shared/src/flags.cjs";
 
 const card = (folder: string, holder: string, owner: string): NoteRow => ({
   path: folder + "/about.md", noteId: "note-" + folder,
@@ -149,6 +148,14 @@ test("an unavailable SDK gives a retry without falling back to workspace cards",
   expect(strip(container.textContent)).toContain("Scout");
 });
 
+test("with no connection the page draws the cards this device kept, not a failure", async () => {
+  const { live, queryNotes } = setup();
+  queryNotes.mockRejectedValue(new Error("offline"));
+  const { container } = await mount({ ...live, source: { ...live.source, isOffline: () => true } }, root);
+  expect(strip(container.textContent)).toContain("Legacy");
+  expect(all("bots-retry")).toHaveLength(0);
+});
+
 test("a failed create from Agent Mail stays at the root", async () => {
   const { live, queryNotes } = setup();
   askToAddBot(live.workspaceId);
@@ -165,8 +172,7 @@ test("no partial answers for a repeated page or a departed reader", async () => 
   await expect(directoryRows(query, "bots/nora", [], () => false)).rejects.toThrow();
 });
 
-test("the default is off and keeps legacy cards available", async () => {
-  expect(FLAGS["app.bots-by-owner"]?.defaultOn).toBe(false);
+test("a page that doesn't read by owner, a visitor's, keeps the older cards", async () => {
   const { live, queryNotes } = setup();
   const { container } = await mount({ ...live, botsByOwner: false }, root);
   expect(strip(container.textContent)).toContain("Legacy");

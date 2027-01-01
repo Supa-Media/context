@@ -86,7 +86,6 @@ export type {
 
 /** What is kept on the device and still owed (`packages/meetings/saving`). */
 export {
-  EMPTY_MEETING_REPORT,
   FOLDER_REJECTED_NOTICE,
   MAX_SYNC_ATTEMPTS,
   MEETING_RECORD_VERSION,
@@ -133,7 +132,6 @@ export {
   parseMeetingKey,
   parseRecord,
   pendingSteps,
-  projectLog,
   receiptHolds,
   rejectionNotice,
   reopenFinalize,

@@ -2,7 +2,6 @@
   "_comment": "Full-table / full-index scans in Durable Object SQLite queries, per file. Only shrinks: node scripts/check-do-sqlite-scans.mjs --write",
   "scans": {
     "apps/mcp/src/history/table.js": 1,
-    "apps/mcp/src/search/d1/backfill.js": 3,
     "apps/mcp/src/searchBench/env.js": 1,
     "apps/mcp/src/searchBench/plans.js": 1,
     "apps/mcp/src/searchBench/store.js": 2,
@@ -37,7 +36,6 @@
     "apps/mcp/src/workspaceStore/mailIndex.js": 2,
     "apps/mcp/src/workspaceStore/mailRefusals.js": 1,
     "apps/mcp/src/workspaceStore/mailUrgency.js": 1,
-    "apps/mcp/src/workspaceStore/marks.js": 2,
     "apps/mcp/src/workspaceStore/meaningIndex.js": 7,
     "apps/mcp/src/workspaceStore/members.js": 4,
     "apps/mcp/src/workspaceStore/mirrorOutbox.js": 2,

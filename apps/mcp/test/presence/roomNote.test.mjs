@@ -17,7 +17,6 @@ import { workspaceClient } from "../../src/workspaceStore/api.js";
 import { workspaceAccess } from "../../src/workspaceStore/accessRows.js";
 import { bindingRows } from "../../src/workspaceStore/bindingRows.js";
 import { sealBinding } from "../../src/workspaceStore/bindingSeal.js";
-import { workspaceMarks } from "../../src/workspaceStore/marks.js";
 import { workspaceMembers } from "../../src/workspaceStore/members.js";
 import { mirrorOutbox } from "../../src/workspaceStore/mirrorOutbox.js";
 import { personRows } from "../../src/workspaceStore/personRows.js";
@@ -61,7 +60,7 @@ function workspaceObjects() {
         const sql = durableSql();
         const store = {
           sql, objects: texObjects(sql), rows: workspaceRows(sql), access: workspaceAccess(sql), person: personRows(sql),
-          members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql), mirror: mirrorOutbox(sql),
+          members: workspaceMembers(sql), binding: bindingRows(sql), mirror: mirrorOutbox(sql),
           transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {},
         };
         objects.set(name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
@@ -122,7 +121,7 @@ beforeEach(async () => {
   await putNote("0199a000-0000-7000-8000-000000000001", NOTE);
   const binding = {
     binding: { workspaceId: WORKSPACE, provider: "r2", endpoint: "https://s3.example-room.test", bucket: "b", accessKeyId: "k", secretAccessKey: "s", capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-    searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+    encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
   };
   object.binding.put({ sealed: await sealBinding(binding, { secret: SECRET, workspaceId: WORKSPACE }), at: Date.now(), epoch: object.binding.get().epoch });
 });

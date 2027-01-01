@@ -19,8 +19,8 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
-import { refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
+import { accessRowsOf } from "../standIn/accessRows.helpers";
+import { refreshSnapshot } from "../standIn/accessBackfill.helpers";
 import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import {
   createUser,
@@ -29,7 +29,7 @@ import {
   type TestConvex,
 } from "../fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { setList } from "../rowAccess.helpers";
 
 afterEach(() => {
@@ -46,7 +46,6 @@ async function world() {
   const pinned = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
   const acme = await createWorkspace(t, staff, "acme", { kind: "shared", displayName: "Acme" });
   await t.run(async (ctx) => {
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     for (const workspaceId of [pinned, acme]) {
       for (const path of ["guides", NOTE]) {
         await ctx.db.insert("nodes", {

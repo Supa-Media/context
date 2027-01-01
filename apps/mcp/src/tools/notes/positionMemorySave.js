@@ -10,9 +10,9 @@
  * Refusals are one sentence that names no position, path or holder the caller did not give.
  */
 import { boundBotsOf } from "../../mail/boundBot.js";
-import { orgCoreOn } from "../../organization/orgCore.js";
+import { orgCoreOn } from "../../seats/orgCore.js";
 import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../organization/positionMemory.js";
-import { readPublishedChart } from "../../organization/publishedChart.js";
+import { readPublishedChart } from "../../seats/publishedChart.js";
 import { replaceNoteText } from "./replaceInObject.js";
 import { announceCommittedToPresence } from "../../live/presence.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
@@ -68,7 +68,7 @@ export async function positionMemoryEdit(store, path, content, { now = Date.now(
   if (!on(store)) return null;
   if (wrongPlace(path, content)) return { refusal: WRONG_PLACE_REFUSAL };
   const found = memoryPathOf(path);
-  // The position's own note is written like any note (`organization/positionPaths.js`).
+  // The position's own note is written like any note (`seats/positionPaths.js`).
   if (!found || found.part === NOTE_PART) return null;
   const [chart, caller] = await Promise.all([publishedChart(store), callerOf(store)]);
   const access = memoryAccess({ ...chart, ...caller, folder: found.folder, mode: "write", part: found.part, under: underOf(content), now });

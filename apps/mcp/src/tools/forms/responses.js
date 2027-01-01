@@ -29,7 +29,7 @@ import { isEncryptedNote } from "../../encryption.js";
 import { namedForChange } from "../../privacy/rowAccess.js";
 import { normalizePath } from "../../notes/paths.js";
 import { probeWithLegacyFallback } from "../../notes/storage.js";
-import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
+import { meaningBuildBehind, WRITE_MEANING_BUILD_CALLS } from "../../search/meaning/objectMeaning.js";
 import { recordChange } from "../../activity/record.js";
 import { replaceText as replaceCollaborationText } from "@context/collaboration";
 import { toolError, toolText } from "../results.js";
@@ -227,12 +227,8 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
       // write's, so it is reported rather than decided here.
       team_visible: effectiveVisibility(responsesPath, rules, overrides) === "team",
     });
-    await projectWrittenNoteAfterResponse(store, {
-      path: responsesPath,
-      content: rendered,
-      version: put.etag,
-      visibility: effectiveVisibility(responsesPath, rules, overrides),
-    });
+    // No search pass follows a form's own action, so the object is asked to catch its meaning index up here.
+    meaningBuildBehind(store, { calls: WRITE_MEANING_BUILD_CALLS });
     /*
       A NEW ANSWER, AND ONLY A NEW ANSWER, TELLS SOMEBODY.
 
@@ -274,7 +270,7 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
  * is — including a file that is not a response file, which is reported back so
  * the author can see their `responses:` is aimed at somebody's note.
  */
-export async function ensureFormResponseFiles(store, scope, rules, overrides, blocks, notePath) {
+export async function ensureFormResponseFiles(store, scope, rules, overrides, blocks, notePath, { mayCollect = (path) => mayCollectResponsesAt(scope, path, rules, overrides) } = {}) {
   const created = [];
   const occupied = [];
   for (const block of blocks) {
@@ -292,7 +288,7 @@ export async function ensureFormResponseFiles(store, scope, rules, overrides, bl
     }
     // Before the `get`, because the `get` is the oracle: reaching the file at
     // all is what this connection may not do.
-    if (!mayCollectResponsesAt(scope, responsesPath, rules, overrides)) {
+    if (!mayCollect(responsesPath)) {
       occupied.push(
         `${block.config.id} → ${responsesPath} (this connection cannot collect responses there; ` +
           "use a personal connection)"

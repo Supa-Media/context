@@ -21,9 +21,9 @@ import { inboxPath } from "../../communications/inboxFolders.js";
 import { MEMORY_FOLDER } from "../../../../../packages/shared/src/texContract/toolContract.cjs";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { seatsHeldBy } from "../../orient/orgGuide.js";
-import { positionByIdOrAlias } from "../../organization/positionIds.js";
-import { folderOfSeat, POSITIONS_ROOT } from "../../organization/positionPaths.js";
-import { readPublishedChart } from "../../organization/publishedChart.js";
+import { positionByIdOrAlias } from "../../seats/positionIds.js";
+import { folderOfSeat, POSITIONS_ROOT } from "../../seats/positionPaths.js";
+import { readPublishedChart } from "../../seats/publishedChart.js";
 
 const MAX_FACT_LENGTH = 500;
 const KINDS = new Set(["stated", "inferred"]);

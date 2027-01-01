@@ -14,6 +14,7 @@ import { asUser, createUser, createWorkspace, seedGrant, setupTest } from "./fix
  * Sabotage record (temporary local edits, reverted, 2026-11-28):
  *   counting a group chat's turn as its sponsor's text           "texts are a person's own 1:1 texts" fails
  *   crediting a shared workspace's calls to its creator          "texts are a person's own 1:1 texts" fails
+ *   a 1 MB cap on Cloudflare's answer (live 2027-01-01: 1.4 MB)   "a month as large as the query's own row limit" fails
  *   dropping the staff check from peopleActivity                 "staff only" fails
  */
 
@@ -125,6 +126,14 @@ describe("a person's last 30 days", () => {
     expect(asked[0]).toContain("blob1 IN ('person-note', 'person-read', 'person-tokens')");
     expect(asked[1]).toContain("FROM context_calls_staging ");
     expect(await personNotes({}, now, fetchImpl)).toBe("Analytics is not configured");
+  });
+
+  test("a month as large as the query's own row limit is read, not refused as too large", async () => {
+    const row = (i: number) => ({ user: `u_${String(i).padStart(30, "0")}`, kind: "person-tokens", what: "created", by: "app", day: "2026-11-26 00:00:00", n: 123456 });
+    const body = JSON.stringify({ data: Array.from({ length: 50_000 }, (_, i) => row(i)) }, null, "\t");
+    expect(body.length).toBeGreaterThan(8_000_000);
+    const fetchImpl = (async () => new Response(body, { status: 200 })) as unknown as typeof fetch;
+    expect(await personNotes(ENV, Date.UTC(2026, 10, 28, 18), fetchImpl)).toHaveLength(50_000);
   });
 
   test("staff only", async () => {

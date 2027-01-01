@@ -86,6 +86,8 @@ export const noteMailTables = {
      */
     seat: v.optional(
       v.object({
+        /** What a link would name to open the note, by its object when the run was woken (`insideByRows`). */
+        ids: v.optional(v.array(v.string())),
         asks: v.array(
           v.object({
             at: v.string(),

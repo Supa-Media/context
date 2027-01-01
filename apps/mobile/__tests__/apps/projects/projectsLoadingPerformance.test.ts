@@ -137,11 +137,11 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       source,
     });
 
-    // While notes have not landed, RankedList must NOT render fake 0 active / P0 · 0.
+    // While notes have not landed, the List must NOT render fake 0 active / P0 · 0.
     expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="projects-ranked"]')).toBeNull();
 
-    // Once notes land, RankedList renders with real active projects.
+    // Once notes land, it renders with real active projects.
     await act(async () => {
       resolveLoad({
         notes: [makeProjectNote("alpha", "SUPA-1"), makeProjectNote("beta", "SUPA-2")],

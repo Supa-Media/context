@@ -3,7 +3,7 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { OrganizationChart } from "../features/console/settings/organization/OrganizationChart";
+import { OrganizationChart } from "../features/console/organization/settings/OrganizationChart";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

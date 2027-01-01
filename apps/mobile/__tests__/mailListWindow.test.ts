@@ -1,14 +1,14 @@
 /**
- * Agent Mail draws its newest rows first and more as the list is scrolled (`mailPage/listWindow.ts`; Dev, 2026-12-01:
+ * Agent Mail draws its newest rows first and more as the list is scrolled (`mail/page/listWindow.ts`; Dev, 2026-12-01:
  * the mail page loads "super slow", "we're trying to load every single mail or conversation there").
  *
  * SABOTAGE: make `firstEntries` return `groups` whole → "only the first rows are drawn" fails.
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { MAIL_ROWS, firstEntries, nearEnd } from "../features/console/mailPage/listWindow";
-import { fromMailGroups } from "../features/console/mailPage/inboxList";
-import type { Conversation, MailGroup } from "../features/console/mailPage/model";
+import { MAIL_ROWS, firstEntries, nearEnd } from "../features/console/mail/page/listWindow";
+import { fromMailGroups } from "../features/console/mail/page/inboxList";
+import type { Conversation, MailGroup } from "../features/console/mail/page/model";
 
 const chat = (n: number) => ({ path: `areas/a/mail/s${n}.md` }) as unknown as Conversation;
 const group = (key: string, from: number, count: number): MailGroup => ({ key, title: key, conversations: Array.from({ length: count }, (_, i) => chat(from + i)) });

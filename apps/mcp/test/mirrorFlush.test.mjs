@@ -172,15 +172,6 @@ test("what the control plane writes a record for is sent, and only that", async 
   assert.equal(store.mirror.count(), 0);
 });
 
-test("a move the control plane leaves to this object is kept for a push in flight", async () => {
-  const { store, sent, send } = held();
-  const moves = [{ id: "a", kind: "file", from: "before.md", to: "after.md" }];
-  queue(store, { op: "tree", record: { moves }, objectAt: 1 });
-  await flushMirror(store, send, () => {}, () => 20_000);
-  assert.equal(sent.length, 1);
-  assert.deepEqual(store.mirror.unseenMoves(19_000), moves);
-});
-
 test("nothing held back is settled ahead of an earlier change that was sent and not answered", async () => {
   const { store } = held();
   queue(store, wrote);

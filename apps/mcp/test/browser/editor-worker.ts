@@ -1,4 +1,5 @@
 // Test-only entry point. No production config references it.
+import "../stubSessions.mjs";
 import worker, { LiveTicket, PresenceRoom } from "../../src/index.js";
 import { storeForBinding } from "../../src/store/factory.js";
 import { readFile, writeFile } from "../../../convex/functions/lib/fileOps";

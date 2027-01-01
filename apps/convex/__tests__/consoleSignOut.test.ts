@@ -1,7 +1,7 @@
 /**
  * Signing out ends the app's own token at once, not at the end of its hour (`functions/lib/accessHandOff/signedOut.ts`).
  * Each case reads with the token as a page would: a switched person's against their real object, the rest through the
- * control plane's `/gateway/session`. Every value is fake (example.com).
+ * control plane's copy. Every value is fake (example.com).
  *
  * Sabotage, each confirmed to fail a case here: skip `endSessionGrants` in the auth store; skip it in `signOutSession`;
  * end every grant of the person rather than the session's; mint without reading the session again; finish the queued
@@ -15,7 +15,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { runTakeAway, type TakeAwayObject } from "../functions/accessTakeAway";
 import { hashToken } from "../functions/lib/crypto";
-import { captureError, errorCode, gatewayPost, provenSessionFor, type TestConvex } from "./fixtures.helpers";
+import { captureError, errorCode, provenSessionFor, type TestConvex } from "./fixtures.helpers";
 import { consoleWorld } from "./consoleWorld.helpers";
 
 afterEach(() => {
@@ -47,18 +47,6 @@ async function world() {
   return { ...base, here, there, tokenHere: await mintOn(here, "page-here"), tokenThere: await mintOn(there, "page-there") };
 }
 
-/** A person whose connections the control plane decides. */
-async function unswitched() {
-  const base = await consoleWorld();
-  const { t, personal, alice, shared } = base;
-  await t.run(async (ctx) => {
-    for (const home of await ctx.db.query("workspaceObjectHomes").collect()) if (home.workspaceId === personal) await ctx.db.delete(home._id);
-  });
-  const token = (await base.mint(shared)).accessToken;
-  const read = async () => ((await (await gatewayPost(t, "/gateway/session", { accessToken: token })).json()) as { session?: unknown }).session ?? null;
-  return { ...base, here: await provenSessionFor(t, alice), token, read };
-}
-
 describe("signing out of this device", () => {
   test("a switched person's token opens nothing on the next read, and the other device keeps its own", async () => {
     const { t, alice, here, tokenHere, tokenThere, sessionOf } = await world();
@@ -71,15 +59,6 @@ describe("signing out of this device", () => {
     expect(ended.status).toBe("revoked");
     expect(ended.accessTokenExpiresAt!).toBeGreaterThan(Date.now());
     expect(kept.status).toBe("active");
-    expect(await jobs(t)).toEqual([]);
-  });
-
-  test("the control plane refuses an unswitched person's token in the same moment, with nothing queued", async () => {
-    const { t, alice, here, token, read } = await unswitched();
-    expect(token).toMatch(/^cat_/);
-    expect(await read()).not.toBeNull();
-    await signedInAs(t, alice, here).action(api.auth.signOut, {});
-    expect(await read()).toBeNull();
     expect(await jobs(t)).toEqual([]);
   });
 });

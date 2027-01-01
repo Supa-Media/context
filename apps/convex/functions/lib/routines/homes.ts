@@ -19,7 +19,6 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader, QueryCtx } from "../../../_generated/server";
 import { chatRoutineId, homeRoutineOf } from "@context/shared/src/routines.cjs";
 import { CHAT_HOMES_FOLDER } from "@context/shared";
-import { rowsBelow } from "../nodes/paths";
 import { sealsChatHomes } from "../nodes/sealedChats";
 import { writingRole } from "./access";
 import { homeScheduleFromNote } from "./model";
@@ -72,15 +71,15 @@ export async function homeRoutineChat(db: DatabaseReader, row: Pick<Doc<"routine
 }
 
 /**
- * Every home routine file in the pinned workspace, with the chat each answers into, from the tree's rows: a note
- * directly inside `routines/<how-often>/` of a home whose chat is known. `complete` is false when a cap cut it short.
- * `held`: the files under the homes as the workspace's object holds them, where it is the one that knows.
+ * Match the files the workspace object lists to their chats. An absent listing or a cap means the scan
+ * is incomplete, so the sweep must keep routines it did not see.
  */
 export async function homeRoutineFiles(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
   held?: readonly string[],
 ): Promise<{ files: { path: string; chat: string }[]; complete: boolean }> {
+  if (held === undefined) return { files: [], complete: false };
   if (!(await sealsChatHomes(ctx, workspaceId))) return { files: [], complete: true };
   const db = ctx.db;
   const homes = await db
@@ -93,9 +92,7 @@ export async function homeRoutineFiles(
     const chatId = chatRoutineId(chat.groupKey);
     if (chatId === null || chat.homeWords === undefined) continue;
     const folder = `${CHAT_HOMES_FOLDER}/${chat.homeWords}/routines`;
-    const inHome =
-      held?.filter((path) => path.startsWith(`${folder}/`)) ??
-      (await rowsBelow(db, workspaceId, folder)).filter((row) => row.goneAt === undefined && row.kind !== "folder").map((row) => row.path);
+    const inHome = held.filter((path) => path.startsWith(`${folder}/`));
     const found = inHome.filter((path) => homeScheduleFromNote(path, "", chatId) !== null);
     if (found.length > MAX_HOME_ROUTINES) complete = false;
     for (const path of found.slice(0, MAX_HOME_ROUTINES)) files.push({ path, chat: chatId });

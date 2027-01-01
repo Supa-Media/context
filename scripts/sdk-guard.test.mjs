@@ -61,7 +61,7 @@ test("adding an unmediated client call in an old file is detected, including a s
 });
 
 test("an app's own files ask through the SDK as the console does, wherever they are in its package", () => {
-  for (const path of ["apps/mobile/features/a.ts", "packages/projects/screens/old/StepTrack.tsx", "packages/projects/rules/newProject.js",
+  for (const path of ["apps/mobile/features/a.ts", "packages/projects/screens/StepTrack.tsx", "packages/projects/rules/newProject.js",
     "packages/projects/save.js", "packages/app-sdk/data.js"]) assert.equal(asksThroughSdk(path), true, path);
   for (const path of ["packages/projects/tests/a.test.ts", "packages/projects/tests/helper.ts", "packages/shared/src/a.cjs", "packages/sdk/data.js"]) {
     assert.equal(asksThroughSdk(path), false, path);
@@ -113,7 +113,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached", "app:areas.stopping"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "notes.moveAcross", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached", "app:areas.stopping"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {

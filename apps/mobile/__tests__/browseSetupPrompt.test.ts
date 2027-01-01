@@ -151,7 +151,6 @@ function emptyContextConsole(over: {
     },
     endpoint: "https://mcp.example",
     files,
-    fastSearch: { status: null, loading: false },
     members: { rows: [] },
     loading: false,
     failure: null,

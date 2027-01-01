@@ -18,6 +18,7 @@ import { LINKS_BEHIND_MIN } from "../../functions/lib/fileOps/graph";
 import { factsFrom } from "../factsStandIn.helpers";
 import { fixture, share } from "./fixtures.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 /** The bucket's notes are copied into the tree; their links are read from their text when the map asks. */
 async function readLinks(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
@@ -34,7 +35,7 @@ describe("files.workspaceGraph", { timeout: 60_000 }, () => {
       workspaceId: f.workspaceId,
       path: "2-areas/private-note.md",
     });
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: f.workspaceId,
       path: "2-areas/private-note.md",
       text: "# Private\n\nSee [[../1-projects/shared]].\n",
@@ -44,7 +45,7 @@ describe("files.workspaceGraph", { timeout: 60_000 }, () => {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
-    await owner.action(api.functions.files.writeNote, {
+    await saveNote(owner, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
       text: "# Shared\n\nFrom [[../2-areas/private-note]] and [[README]].\n",

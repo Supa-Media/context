@@ -8,7 +8,6 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { withMirrorSegment } from "../../offline/mirrorCopy";
 import { emptyEditor } from "../files/editor";
 import { saveChip, statusSegments } from "../files/status";
-import { describeIndexProgress } from "../search/fastSearch";
 import { noteLimitLabel } from "../noteLimit";
 import { SaveMark } from "../SaveMark";
 import { AppearanceButton } from "./AppearanceButton";
@@ -161,12 +160,6 @@ export function Status({
     // segment's tooltip and in Settings → Storage.
     // One on this Mac says so beside it, and its saves say where they went (SUPA-544).
     storageLabel: data.visitor?.oneNote === true ? null : placed(workspaceWords(selectedContext(data)), onThisMac),
-    // How much of this context is in the hosted index, on every console route
-    // rather than only in settings — which is the whole of what made a stuck
-    // backfill and a working one look the same. `null` for a member, for a
-    // context with fast search off, and before the status has answered, and
-    // the strip then draws no segment rather than a placeholder.
-    index: describeIndexProgress(data.fastSearch.status),
     now: Date.now(),
     // The connection and the writes that have not reached the bucket, from the
     // browser that owns them. They are drawn first: somebody who has lost

@@ -22,6 +22,7 @@ import { computerEnd, MoveRefused } from "../localWorkspace.js";
 import { toolReadNote } from "../notes/read.js";
 import { toolWriteNote } from "../notes/write.js";
 import { toolError, toolText } from "../results.js";
+import { viewOnlyRefusal } from "./objectMove.js";
 
 const refuse = (words, more) => { throw new MoveRefused(words, more); };
 const said = (result) => result.content.map((part) => part.text ?? "").join("\n");
@@ -65,6 +66,8 @@ function cloudEnd({ session, store }) {
       return { path: made[1], etag: made[2], tier: /^visibility: (.+?)(?: \(|$)/m.exec(words)?.[1] ?? "private" };
     },
     async trash({ path, etag }) {
+      const viewOnly = viewOnlyRefusal(store, [{ from: path }]);
+      if (viewOnly !== null) refuse(said(viewOnly));
       const answer = await store.objectReading.client.write.trash({
         path, expectedEtag: await rowVersion(store, path, etag), scope: session.scope,
         groups: [...withoutOwnFolder(session.grantedGroups ?? new Set())], userId: session.actorUserId ?? null,

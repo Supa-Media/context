@@ -1,14 +1,13 @@
 /**
  * Search: the artifact's `P.search` (both views, "Speed and quality" and "Indexes") and
  * `P.search.props` (an index's side panel). Quality reads `admin.searchReport`'s `quality`; Indexes
- * reads the search-by-meaning report and the facts report, joined in `searchIndexesView.web.ts`.
+ * reads the search-by-meaning report (`searchIndexesView.web.ts`).
  */
 import { useMemo } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { seg } from "../kit";
-import { FDEF, S, go, render, setF, toast } from "../state";
+import { FDEF, S, go, setF } from "../state";
 import type { ConsolePage } from "../types";
 import { qualityHtml, qualityOf } from "./searchQuality.web";
 import {
@@ -19,9 +18,6 @@ import {
   rowKey,
 } from "./searchIndexesView.web";
 
-const errorWords = (err: unknown) =>
-  err instanceof Error ? err.message : "That didn't work. Try again.";
-
 /** The queries and mutations behind the page. The Indexes data is read on both views (the tab's badge needs it). */
 function useSearchData() {
   const indexesView = S.subs[0] === "indexes";
@@ -30,19 +26,10 @@ function useSearchData() {
     indexesView ? "skip" : { days: Math.min(+S.d, 30) },
   );
   const meaning = useQuery(api.functions.meaningAdmin.meaningIndexReport, {});
-  const migration = useQuery(api.functions.nodesMigration.report, {});
-  const restartFast = useMutation(api.functions.meaningAdmin.restartFastSearch);
-  const setPaused = useMutation(api.functions.nodesMigration.setPaused);
   // A new object each render would make the shell redraw forever; these only change when the data does.
   return useMemo(
-    () => ({
-      report,
-      meaning,
-      migration,
-      restartFast,
-      setPaused,
-    }),
-    [report, meaning, migration, restartFast, setPaused],
+    () => ({ report, meaning }),
+    [report, meaning],
   );
 }
 
@@ -50,7 +37,7 @@ type Data = ReturnType<typeof useSearchData>;
 // The registry types every page as `ConsolePage`, so the shell's data arrives as `unknown` and is read as `Data` here.
 type Maybe = Data | undefined;
 
-const rowsOf = (d: Maybe) => indexRowsOf(d?.meaning, d?.migration);
+const rowsOf = (d: Maybe) => indexRowsOf(d?.meaning);
 const findRow = (d: Maybe, id: string | undefined) =>
   rowsOf(d).find((row) => rowKey(row) === id);
 
@@ -70,7 +57,7 @@ function drawSearch(d: Maybe): string {
     return indexesHtml(
       tabs,
       rows,
-      d === undefined || d.meaning === undefined || d.migration === undefined,
+      d === undefined || d.meaning === undefined,
     );
   return qualityHtml(
     tabs,
@@ -103,23 +90,6 @@ export const searchPage: ConsolePage = {
     },
     from(e) {
       setF("from", e.dataset.v ?? "all");
-    },
-    // Pause or resume the facts (the file tree's whole-copy switch), or restart fast search for one workspace.
-    async restart(e, data) {
-      const d = data as Maybe;
-      const row = findRow(d, e.dataset.id);
-      if (!d || !row) return;
-      const label = (e.textContent ?? "").trim();
-      const workspaceId = row.workspaceId as Id<"workspaces">;
-      try {
-        if (e.dataset.i === "1")
-          await d.setPaused({ paused: !(d.migration?.paused ?? false) });
-        else await d.restartFast({ workspaceId });
-        toast(`${label} for @${row.slug ?? row.workspaceId}`);
-      } catch (err) {
-        toast(errorWords(err));
-      }
-      render();
     },
   },
 };

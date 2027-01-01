@@ -226,18 +226,17 @@ export function writeAccess(ctx, body) {
   else nextList = asked ?? (body.base === "inherit" ? [] : heldList);
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
-  // Who this write says is on the row or off it, whoever a push left out (`pushBehind.js`): everybody where a list is
+  // Who this write says is on the row or off it, whoever a push once left out: everybody where a list is
   // given, those named where some are added, and only the built-in grants where an owner sets a whole `tier`, which
   // keeps the people named.
   const says = (grantee) => {
     if (mode === "add") return asked.some((named) => keyOf(named) === keyOf(grantee));
     return body.tier === undefined ? listChanges : actor.role === "owner" && (grantee.kind === "members" || grantee.kind === "accounts");
   };
-  ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
-
-  // Who this object last put on the row, where the set held says otherwise: the control plane is told of them too.
+  // Who an old push left off the row, though added here: they are told of too, and are left out no more.
   const nextRoles = new Map(nextList.map((grantee) => [keyOf(grantee), grantee.role]));
-  const differs = [...(ctx.lastList?.(token, row.kind) ?? new Map()).values()].filter((grantee) => says(grantee) && nextRoles.get(keyOf(grantee)) !== grantee.role);
+  const differs = ctx.access.leftOut().filter((entry) => entry.token === token && says(entry) && nextRoles.get(keyOf(entry)) !== entry.role);
+  ctx.access.forgetLeftOut((entry) => entry.token === token && says(entry));
 
   // Already so. A retry of a change still on its way to the mirror (a `MIRROR_PENDING` answer, retried) waits for it
   // like the change did, so a narrowing is never reported done before Convex has it.
@@ -386,7 +385,7 @@ function writePending(ctx, body, set, actor, asked) {
 }
 
 /**
- * The rules' etag as the control plane spells it (`readerRules.ts` `privacyEtagFrom`): a 32-bit FNV-1a of the sorted
+ * The rules' etag as the control plane spells it (`lib/nodes/rowAccess.ts` `rowsEtag`): a 32-bit FNV-1a of the sorted
  * folders and notes, then the access version.
  */
 export function rulesEtag({ folders, notes }, version) {

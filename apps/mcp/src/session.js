@@ -567,7 +567,7 @@ export function ownFolderNames(session, workspace) {
 
 /**
  * A Tex guest chat's names as its grant holds them, each as `@name`, row tokens included, so a workspace object can
- * render the chat's rules itself (`workspaceStore/chatRules.js`, as the control plane's `chatRules` does); `null` for
+ * render the chat's rules itself (`workspaceStore/chatRules.js`); `null` for
  * every other reader. Set beside `grantedGroups` wherever a session is derived, so a sibling never keeps another
  * workspace's chat names.
  */

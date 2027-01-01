@@ -7,8 +7,8 @@ Organization is to follow. Their screens and the bots' shared one folder,
 | Folder in `folderPage` | Holds |
 |---|---|
 | `areas/` | Goals, metrics, routines, an area's projects and mail, the list and the chart |
-| `organization/` | Who holds an area, who acts for them, how to reach them, what they may decide. `console/orgApp` and `console/orgPage` are Organization's too |
-| `bots/` | Bots' cards, health, runs, logins and spend, the bots page. `console/agentMail` and `botChat` are Bots' too |
+| `../../organization/folder/` | Who holds an area, who acts for them, how to reach them, what they may decide. `console/organization/app` and `console/organization/page` are Organization's too |
+| `bots/` | Bots' cards, health, runs, logins and spend, the bots page. `console/mail/app` and `botChat` are Bots' too |
 
 - **Bots stay in Context.** So Areas and Organization may use them, and Bots
   may need neither. Areas and Organization may not need each other. With
@@ -46,9 +46,10 @@ Organization is to follow. Their screens and the bots' shared one folder,
   with. Both may be null. A bot then holds no area and the chart draws
   positions alone, which `withoutAreas.test.ts` checks with `areas/` refusing
   to load.
-- **The console builds with Areas deleted.** Six hand-over files are all that
+- **The console builds with Areas deleted.** Seven hand-over files are all that
   import `areas/`: `areasHere.ts`, `areaChartHere.ts`, `areaChoicesHere.ts` (the
-  areas a project can serve), `areaPreloadHere.ts` (reading the folder ahead), `AreasPage.tsx` and,
+  areas a project can serve), `areaPreloadHere.ts` (reading the folder ahead), `areasSlotHere.ts` (whether a page
+  is the Areas app's; it must stay light, `scripts/sdkAreasLoad.test.mjs`), `AreasPage.tsx` and,
   for fixtures, `e2e/areaPieces.ts`. `scripts/without-app.mjs areas` puts a
   plain version in each one's place, and the Areas folder is then its ordinary
   files. `sdkAppRemoval.test.mjs` fails when another file imports `areas/`.

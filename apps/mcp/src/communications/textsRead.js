@@ -2,7 +2,7 @@
  * Reading the Messages backup's index (`textsIndex.js`): a search, the list
  * of conversations, and one conversation's texts.
  *
- * Every function takes a D1 client for the caller's own context and nothing
+ * Every function takes the tables of the caller's own context and nothing
  * else; who may call them is decided before a client exists (`tools/texts.js`).
  * Every value is bound; a person's words never become SQL.
  */
@@ -55,7 +55,7 @@ function filters({ withWho, since, before }, params) {
 }
 
 /**
- * Named parameters as D1's HTTP API takes them: positional, in order. Each
+ * Named parameters as the tables take them: positional, in order. Each
  * `?X` becomes `?n` for its place in `order`.
  */
 function bind(sql, named) {

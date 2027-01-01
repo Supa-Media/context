@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { sessionSaid } from "./tokenSession.helpers";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -50,7 +51,7 @@ async function turn(t: T, sender: string, participants: string[], extra: Record<
 }
 
 async function resolves(t: T, accessToken: string) {
-  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  const response = await sessionSaid(t, { accessToken });
   const body = JSON.parse(await response.text()) as { session: Record<string, unknown> | null };
   return body.session as null | {
     clientId: string;

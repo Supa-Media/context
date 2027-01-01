@@ -100,7 +100,7 @@ carries them now; `noteWriteRoute.test.mjs` fails ("a save over a note…") if t
 agreed, after the staff save-error read showed no new error class). Neither the app nor the gateway checks a flag:
 the app sends a Markdown save to the gateway whenever it knows the workspace's slug, and the gateway serves it when the
 workspace's notes are in its object. Everything else still answers 409 `not_object` and goes to `files.writeNote` as
-before, so the control plane's save stays for what the route hands back. Rollback is a revert.
+before, so the control plane's save stays for what the route hands back (until 2027-01-01, below). Rollback is a revert.
 
 ## Sheets come too (2026-12-31)
 
@@ -118,3 +118,62 @@ not put in the search copies, where nothing follows it when it is moved or made 
 
 `sheetWriteRoute.test.mjs` fails if a stale sheet lands, if a sheet's words are changed or refused, or if a save is not
 handed over; `gatewayNoteWrite.test.ts` fails if the app stops asking the gateway first.
+
+## The gateway settles every save (2027-01-01)
+
+Dev2, 2026-12-30: take out of Convex what isn't sign-in, and keep no fallback to it. So `POST /files/write` no longer hands
+any save back. It saves what it used to answer `not_object` for, by the control plane's rules (`apps/mcp/src/live/storedNoteWrite.js`):
+
+- **a passphrase-locked note**: the device seals it, so the gateway receives ciphertext. Over a locked note it lands only as
+  another envelope for the same recipients (`encryption/replace.js`). Plain words land only with `unlock: true`, which the app
+  sends from "Remove encryption" and nothing else. Locking a note seals its editing history with it;
+- **any other text file**, and a note with no editing history: never merged, saved only over the version it was typed against;
+- **a form**: its answers file is made by the gateway on its author's save;
+- **Tex's folder, a group's folder and a name that twins another**: saved, or refused in words.
+
+Each refusal has a code and words, so the app shows them rather than asking anybody else. A 503 means nothing was decided and
+the app sends the save again. `not_object` is now only for a workspace whose notes are not in its object: the device keeps the words.
+
+A document's saved versions are listed and deleted by the version a read gives (`store/workspaceRouting.js`). The list came from the
+bucket, whose versions differ where its copies are sealed, so locking a note there was refused. A backup is written behind the answer, so it can land after a later save, lock or
+deletion: each one looks at the object once it has landed, and puts the bucket right if the key has changed or gone.
+
+Somebody named to edit a note or a folder changes the words there. They make no new file, save no form and take no lock off.
+
+The app may name a built-in folder by its default name, or by the one it had before a rename (an older meeting's `inbox/…`, a note
+made offline). A new note under it lands in the folder doing that job (`jobPath`, `live/jobHome.js`), and a later save or open at the
+name asked for finds it there, as the control plane carried them. Each is judged, made and answered at the path it lands on. An object
+that doesn't say which folder that is gets no note made on a guess.
+
+`storedNoteWrite.test.mjs` fails if an ordinary save takes a lock off, if another person's envelope replaces a note, if the words
+stay in the history or the backup after a lock, or if somebody outside a group saves into its folder.
+
+## The app asks nothing else (2027-01-01)
+
+The app no longer calls `files.writeNote` or `files.removeNoteEncryption` (`useWriteNote.ts`, `gatewayNoteWrite.ts`): every save,
+taking a lock off included, goes to `POST /files/write`, and what the gateway answers is the answer. What the offline outbox does with each:
+
+- **sent again**: no connection, a 5xx, a deploy in progress, a sign-in between tokens, this hour's grants or this minute's saves used up,
+  and a workspace whose notes are not in its object. Nothing was written, or a second send of it is settled by its version;
+- **parked for the person, words kept**: a conflict, and every refusal with a code.
+
+A refusal that turns on the person's access is asked once more with a fresh grant first. A save's workspace is looked up by its id
+(`listMyWorkspaces` with `workspaceId`), because the whole list stops at a hundred. The control plane's save went
+the same day (below).
+
+`gatewayNoteWrite.test.ts` fails if a save that may not have landed is parked or a refusal is retried, `appSavePathsThroughGateway.test.ts` if
+anything in the app asks the control plane to save, and `accountConnection.test.ts` if words typed by one person are sent with another's grant.
+
+## The control plane has no save (2027-01-01)
+
+`files.writeNote`, `files.removeNoteEncryption`, the member's edit path behind them (`memberWrite.ts`, `governingRow.ts`) and the
+write operation's cell, link and lock-removal fields are deleted. The write operation itself stays for what Convex still writes
+on its own: a published page, a plugin's file, and the save of somebody outside the workspace with an edit grant
+(`shares.writeGrantedNote`).
+
+An app build from before the app's half asks the gateway first. What it would then have taken to Convex meets a function that is not
+there: its outbox keeps the words, tries again, and parks them for the person after its usual tries. Nothing typed is lost. A text file
+that is neither a note nor a sheet, and "Remove encryption", need the newer build.
+
+Preview and staging seeds save as the app does (`scripts/gateway-read-note.mjs` `gatewayNoteWriter`). Its test fails if a refusal is sent
+again, or if a try that landed unanswered is reported as a conflict. `check-convex-scope.mjs` fails if either function comes back.

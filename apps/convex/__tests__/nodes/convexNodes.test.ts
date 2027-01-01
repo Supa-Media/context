@@ -16,7 +16,7 @@ import { modules } from "../../test.setup";
 import { convexNodeTable } from "../standIn/convexTable.helpers";
 import { translateMirror } from "../seededRules.helpers";
 import { seedTreeRows } from "../fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 
 async function workspace(t: ReturnType<typeof convexTest>, slug: string): Promise<Id<"workspaces">> {
   return await t.run(async (ctx) => {

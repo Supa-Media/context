@@ -1,22 +1,21 @@
 /**
- * The three facts about a context, in one line.
+ * The facts about a context, in one line.
  *
- * `R2 · notes-bucket · 100% indexed · 12 notes, 8 folders` — the bucket it is bound
- * to, how much of it is in the hosted index, and how much of its tree has
- * actually been read.
+ * `R2 · notes-bucket · 12 notes, 8 folders` — the bucket it is bound to, and how
+ * much of its tree has actually been read.
  *
  * ## Why this is a module and not two `join`s at two call sites
  *
- * It was two: `app/(app)/(workspace)/_layout.tsx` built `binding · index` for the
+ * It was two: `app/(app)/(workspace)/_layout.tsx` built the binding for the
  * phone and `Explorer` appended the counts. That split was invisible while
  * both halves were drawn by one component, and it stopped being invisible the
  * moment the phone lost its file tree — the composition had to move and half
  * of it was somewhere else. The words themselves already come from single
- * owners (`storagePillLabel`, `describeIndexProgress`, and now `loadedCounts`);
- * what lives here is the one place that decides they are three parts of one
+ * owners (`storagePillLabel`, and now `loadedCounts`);
+ * what lives here is the one place that decides they are parts of one
  * line and what separates them.
  *
- * ## What an absence means, at each of the three
+ * ## What an absence means, at each of them
  *
  * Each part is omitted rather than filled in, and each omission means
  * something different:
@@ -25,17 +24,10 @@
  *    (`ConsoleData.storage` is three-valued for exactly this) and `null` for a
  *    context with no bucket. The second is a claim worth making — "no bucket
  *    connected" — and the first is not, so only the second is drawn.
- *  - **the index figure** is `null` for a member, for a context with fast
- *    search off, and before the status has answered. `describeIndexProgress`
- *    is the one place that decides which, and it is a **security control**:
- *    the index counts private notes a member cannot read, so a total — or any
- *    percentage of it — is the size of what they are not being shown. Nothing
- *    here may substitute a dash, a `0%` or a skeleton for it.
  *  - **the counts** are always drawn, because "Nothing read yet" is a true
  *    statement about a tree nobody has expanded and an empty string is not.
  */
 
-import { describeIndexProgress, indexProgress, type FastSearchStatus } from "../search/fastSearch";
 import { footLabel } from "../activity/activity";
 import { storagePillLabel } from "../storage/pill";
 import { noteLimitLabel, type NoteLimit } from "../noteLimit";
@@ -94,12 +86,11 @@ function countWords(listings: Listings): string {
  * The whole line, or as much of it as is true.
  *
  * Never `null`: `loadedCounts` always has something honest to say, so a foot
- * that draws this is never an empty band. What varies is how many of the three
+ * that draws this is never an empty band. What varies is how many of the
  * parts are in it.
  */
 export function contextFootLine({
   storage,
-  fastSearch,
   listings,
   activity,
   noteLimit,
@@ -107,19 +98,17 @@ export function contextFootLine({
 }: {
   /** `undefined` is "the binding has not answered", `null` is "no bucket". */
   storage: ConsoleStorage | null | undefined;
-  /** `null` is "not asked, or not answered yet" — never an `off`. */
-  fastSearch: FastSearchStatus | null;
   listings: Listings;
   /**
    * What has changed since this person last looked, where anything has.
    *
    * **Leads the line rather than joining the end of it**, which is the one
-   * decision here worth an argument. The other three parts are facts about
-   * the *context* — which bucket, how much indexed, how much read — and are
+   * decision here worth an argument. The other parts are facts about
+   * the *context* — which bucket, how much read — and are
    * true whether or not anybody is looking. This one is a fact about the
    * reader, it is the only part that is ever new, and it is the reason
    * somebody would read this line at all on a phone, where there is no file
-   * tree to carry it. A fourth clause after the note count would be the part
+   * tree to carry it. A clause after the note count would be the part
    * nobody gets to.
    *
    * Absent on a console with no activity, and when there is nothing new — the
@@ -141,7 +130,7 @@ export function contextFootLine({
       ? undefined
       : footLabel({ unseen: activity.unseen, since: activity.seenAt, counts: "", now });
   const limit = noteLimit === undefined || noteLimit === null ? undefined : noteLimitLabel(noteLimit);
-  return [unseen, binding, limit, describeIndexProgress(fastSearch)?.label, loadedCounts(listings)]
+  return [unseen, binding, limit, loadedCounts(listings)]
     .filter((part): part is string => part !== undefined && part !== "")
     .join(" · ");
 }
@@ -151,22 +140,15 @@ export function contextFootLine({
  *
  * Board 2 of `meeting-2026-10-17/phone-inbox/` has no foot (Dev2, "EXACTLY
  * like the mockups"), and a settled workspace has nothing in it worth a line:
- * Settings › Storage names the bucket. What it keeps is the reason the line
- * came to the phone — a backfill nobody could see moving — so it is drawn
- * while the index is filling, stuck or failed, while there is no bucket, and
- * while the free plan is near its cap.
+ * Settings › Storage names the bucket. It is drawn while
+ * there is no bucket, and while the free plan is near its cap.
  */
 export function footNeedsSaying({
   storage,
-  fastSearch,
   noteLimit,
 }: {
   storage: ConsoleStorage | null | undefined;
-  fastSearch: FastSearchStatus | null;
   noteLimit?: NoteLimit | null;
 }): boolean {
-  if (storage === null || (noteLimit !== undefined && noteLimit !== null)) return true;
-  if (fastSearch?.state === "failed") return true;
-  const progress = indexProgress(fastSearch);
-  return progress !== null && (progress.kind === "none" || progress.kind === "counting" || progress.kind === "partial");
+  return storage === null || (noteLimit !== undefined && noteLimit !== null);
 }

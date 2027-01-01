@@ -3,7 +3,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { insertTurn } from "../functions/lib/agentTurnMark";
-import { ACTIVE_TURN_SCAN, activeRange, activeWritersQuery, writersOf } from "../functions/lib/adminFns/activePeople";
+import { ACTIVE_TURN_SCAN, ACTIVE_WRITER_CAP, activeRange, activeWriters, activeWritersQuery, writersOf } from "../functions/lib/adminFns/activePeople";
 import { dayKey } from "../functions/lib/usage";
 import { newPhoneAccount } from "../functions/phoneSignIn";
 import { asUser, createUser, createWorkspace, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
@@ -103,6 +103,13 @@ describe("active people", () => {
     expect(writersOf([{ user: "u1", day: "2026-12-08 00:00:00", last, n: 2 }, { user: "u2", day: "bad", last, n: 1 }, { user: "u3", day: "2026-12-08", last, n: 0 }, { user: "u4", day: "2026-12-08", n: 1 }])).toEqual([
       { userId: "u1", day: "2026-12-08", at: Date.parse("2026-12-08T01:10:07Z") },
     ]);
+  });
+
+  test("more app saves than the cap are cut to one past it before they are passed on", async () => {
+    const data = Array.from({ length: 9_000 }, (_, i) => ({ user: `u_${i}`, day: "2026-12-08 00:00:00", last: "2026-12-08 01:10:07", n: 1 }));
+    const env = { CLOUDFLARE_ANALYTICS_TOKEN: "fixture-token-not-real", CLOUDFLARE_ANALYTICS_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" };
+    const fetchImpl = (async () => new Response(JSON.stringify({ data }), { status: 200 })) as unknown as typeof fetch;
+    expect(await activeWriters(env, "2026-12-03", fetchImpl)).toHaveLength(ACTIVE_WRITER_CAP + 1);
   });
 
   /** Past the cap it was the newest texts that were dropped, so whoever was on now read as gone. */

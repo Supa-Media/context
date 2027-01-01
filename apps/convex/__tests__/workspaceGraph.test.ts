@@ -1,30 +1,21 @@
 /**
- * `workspaceGraph` (`lib/fileOps/graph.ts`) — the console map's notes and
- * links, read from the search index per shard and filtered per caller.
+ * `workspaceGraph` (`lib/fileOps/graph.ts`): the console map's notes and links, filtered per caller.
  *
- * What is asserted, and why:
- *
- *  - **Absent is not empty.** A bucket nothing has indexed answers
- *    `indexMissing`, never a silent empty map.
- *  - **Edges come from the index's own resolved links**, deduplicated, never a
- *    self-link, with a bare `[[name]]` falling back to a unique file-name
- *    match among visible notes and an ambiguous one left undrawn.
- *  - **A hidden note is invisible through every field.** A team caller sees
- *    neither the private note nor any edge into or out of it, and — the
- *    stronger property — the whole answer is byte-identical whether or not
- *    the hidden note exists at all, so counts and edges cannot be used to
- *    infer it.
- *  - **Caps are honest** and a shard that cannot be read says `behind` only to
- *    a caller who had something in it to see.
+ *  - **Absent is not empty.** A workspace nothing answers for says `indexMissing`, never a silent empty map.
+ *  - **Edges are deduplicated**, never a self-link, with a bare `[[name]]` matched to a unique file name among visible
+ *    notes and an ambiguous one left undrawn.
+ *  - **A hidden note is invisible through every field.** A team caller sees neither the private note nor any edge into
+ *    or out of it, and the whole answer is byte-identical whether or not the hidden note exists at all.
+ *  - **Caps are honest.**
  */
 
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
-import { type FileStore, maintainSearchIndex } from "../functions/lib/fileOps";
+import type { FileStore } from "../functions/lib/fileOps";
 import { shareOfNotes, workspaceGraph } from "../functions/lib/fileOps/graph";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { shardKey } from "../../mcp/src/search/shards.js";
+import { withLinkTable } from "./linkTable.helpers";
 import { renderPrivacyManifest, setFolderVisibility, setVisibility } from "./seededRules.helpers";
 
 type Bucket = MemoryStore & FileStore;
@@ -55,18 +46,14 @@ async function shareProjects(store: FileStore, withHidden = true): Promise<void>
   }
 }
 
-async function indexed(store: FileStore): Promise<void> {
-  for (let pass = 0; pass < 10; pass += 1) {
-    if ((await maintainSearchIndex(store)).complete) break;
-  }
-}
+const indexed = withLinkTable<Bucket>;
 
 function edgePaths(graph: Awaited<ReturnType<typeof workspaceGraph>>): string[] {
   return graph.edges.map(([from, to]) => `${graph.nodes[from].path} -> ${graph.nodes[to].path}`).sort();
 }
 
 describe("workspaceGraph", () => {
-  test("a bucket with no index answers indexMissing, never an empty workspace", async () => {
+  test("a workspace nothing answers for says indexMissing, never an empty workspace", async () => {
     const graph = await workspaceGraph(bucket(), clearanceOf("private"));
     expect(graph).toEqual({ nodes: [], edges: [], truncated: false, noteCount: 0, linksCut: false, behind: true, indexMissing: true });
   });
@@ -178,20 +165,6 @@ describe("workspaceGraph", () => {
     expect(graph.linksCut).toBe(true);
     expect(graph.noteCount).toBe(graph.nodes.length);
     expect(graph.edges).toHaveLength(2);
-  });
-
-  test("an unreadable shard is `behind` only for a caller with something in it", async () => {
-    const store = bucket();
-    // Nothing shared: a team caller has no node anywhere.
-    await indexed(store);
-    store.seed(shardKey(0), "{ not json");
-
-    const owner = await workspaceGraph(store, clearanceOf("private"));
-    expect(owner.behind).toBe(true);
-    expect(owner.edges).toEqual([]);
-
-    const team = await workspaceGraph(store, clearanceOf("team"));
-    expect(team).toEqual({ nodes: [], edges: [], truncated: false, noteCount: 0, linksCut: false, behind: false, indexMissing: false });
   });
 });
 

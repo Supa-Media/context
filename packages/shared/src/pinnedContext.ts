@@ -20,7 +20,7 @@
  * the contact details attached.
  *
  * So the pin is computed in the two places that answer "what can this person
- * reach" — `contextsForGrant` for an MCP session and `listMyWorkspaces` for the
+ * reach" — the person's object for an MCP session and `listMyWorkspaces` for the
  * console — and it grants exactly two things beyond that: reading notes, and
  * taking part in a form. Everything else a member has (the member list, the
  * audit trail, billing, the storage binding, grants, shares, groups,

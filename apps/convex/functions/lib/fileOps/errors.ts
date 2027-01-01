@@ -23,10 +23,6 @@ export type FileErrorCode =
   /** It would open to somebody new, and its mover may only view the folder it is in. */
   | "MOVE_VIEW_ONLY"
   | "CONFLICT"
-  /** A link's new note was already made by an earlier send of the same press. Says nothing about the note. */
-  | "LINKED_REPEAT"
-  /** A link's new note could not be settled now. The device keeps it and sends it again. */
-  | "LINKED_RETRY"
   | "PRIVACY_MANIFEST_READ_ONLY"
   | "PRIVACY_MANIFEST_MISSING"
   | "PRIVACY_MANIFEST_INVALID"
@@ -64,15 +60,8 @@ export type FileErrorCode =
    * Its own code rather than `CONFLICT`, because the two mean opposite things
    * to whoever is holding the editor: a conflict says reload and try again, and
    * this says a write through this door cannot succeed at all.
-   *
-   * Also the code `removeNoteEncryption` refuses its own misuse with — a
-   * replacement that is itself still an encrypted note — since that is the same
-   * claim in the other direction: this door writes plaintext, and only
-   * plaintext, over an encrypted note.
    */
   | "NOTE_ENCRYPTED"
-  /** `removeNoteEncryption` asked to act on a note that was never encrypted. */
-  | "NOTE_NOT_ENCRYPTED"
   | "NOT_A_FOLDER"
   /** Undo of a new folder, once something is in it (`removeNewFolder`). Kept, never deleted. */
   | "FOLDER_NOT_EMPTY"

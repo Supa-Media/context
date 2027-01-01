@@ -4,7 +4,7 @@
 
 /**
  * A project dropped on another project's row in the List. By priority it takes that row's priority; by status, owner or
- * area the page says to use the group's header. The old List did nothing at all.
+ * area the page says to use the group's header.
  *
  * Sabotage: drop the row's `onDrop` in `ProjectList.tsx` or `ListProject.tsx`, or pass `onHeader` with it, and this fails.
  */

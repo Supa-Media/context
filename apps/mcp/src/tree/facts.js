@@ -1,7 +1,8 @@
 /**
  * The Convex tree's facts, for the gateway: a move's link candidates, the
- * chaos score's extras and notes' props, from `/gateway/tree/facts`
- * (`apps/convex/functions/lib/nodes/gatewayFacts.ts`), in place of the search
+ * chaos score's extras and notes' props, from the workspace's object
+ * (`workspaceStore/facts.js`) and, for the chaos score,
+ * `/gateway/tree/facts`, in place of the search
  * database's `tree_links` and `tree_props` (decided by the owner,
  * 2026-10-13), which were retired in phase 7 (`retired.js`). Each answers
  * `null` wherever the tree does not serve this call, its facts are not whole,
@@ -83,8 +84,7 @@ export const PROPS_REQUEST_PATHS = 100;
 /**
  * Notes one props request names where the workspace's object answers it (`workspaceStore/facts.js`
  * `PROPS_ASK_PATHS`): a folder or list read is one trip there instead of one a hundred notes (2026-11-28: 8.8 calls a
- * request, p95 1,320 ms). Where the object does not serve it, the control plane is asked a hundred at a time
- * (`http/routing.js`).
+ * request, p95 1,320 ms).
  */
 export const OBJECT_PROPS_REQUEST_PATHS = 1_000;
 /** Props requests in flight at once for one tool call. */

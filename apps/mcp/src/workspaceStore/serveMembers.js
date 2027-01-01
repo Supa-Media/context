@@ -13,8 +13,8 @@
  */
 
 import { GRANT_FACTS_PUT } from "./grantFacts.js";
+import { ACCESS_NAMED, ACCESS_OUTSIDE, namedHere, outsideHere } from "./namedHere.js";
 import { peopleAnswer } from "./bindingRows.js";
-import { waitForMarks } from "./marks.js";
 import { serveBotLogins } from "./botLogins.js";
 import { ACCESS_OPS, AccessRowRefused, ROW_KEYS, aliasList } from "./access.js";
 
@@ -121,6 +121,10 @@ export async function serveMembersCall(store, op, fields) {
   switch (op) {
     case GRANT_FACTS_PUT:
       return store.grantFacts ? Response.json(transact(() => store.grantFacts.put(fields.rows, fields.at))) : null;
+    case ACCESS_NAMED:
+      return Response.json(namedHere(store.sql));
+    case ACCESS_OUTSIDE:
+      return Response.json(outsideHere(store, fields.path));
     case ACCESS_OPS.MEMBERS_PUT: {
       const kept = transact(() => {
         keepIdentity(store, fields.workspace);
@@ -145,11 +149,8 @@ export async function serveMembersCall(store, op, fields) {
     case ACCESS_OPS.MEMBER_GET:
       return Response.json({ member: members.member(fields.userId) });
     case ACCESS_OPS.MEMBERS_NAMES: {
-      // A narrowing the control plane took may not have landed (`marks.js`): nobody is told a name then.
-      const behind = await waitForMarks(store.marks ?? null);
-      if (fields.everyAccount === true) return Response.json({ everyAccount: behind ? null : (members.rowGrants?.everyAccount?.() ?? null) });
-      const people = peopleAnswer(members, fields.userIds);
-      return Response.json({ people: behind ? people.map(({ userId, role }) => ({ userId, role })) : people });
+      if (fields.everyAccount === true) return Response.json({ everyAccount: members.rowGrants?.everyAccount?.() ?? null });
+      return Response.json({ people: peopleAnswer(members, fields.userIds) });
     }
     case ACCESS_OPS.MEMBERS_LIST:
       return Response.json(members.list("members", fields));

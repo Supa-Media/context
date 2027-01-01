@@ -96,7 +96,6 @@ import * as credentials from "./functions/lib/gatewayRoutes/credentials";
 import * as privacyRoute from "./functions/lib/gatewayRoutes/privacy";
 import * as signals from "./functions/lib/gatewayRoutes/signals";
 import { gatewayUsageExportHandler } from "./functions/lib/gatewayRoutes/usageExport";
-import { gatewayTreeManifestHandler } from "./functions/lib/nodes/gatewayManifest";
 import { gatewayTreeFactsHandler } from "./functions/lib/nodes/gatewayFacts";
 import { gatewayMoveAcrossHandler } from "./functions/lib/gatewayRoutes/moveAcross";
 import * as jobs from "./functions/lib/gatewayRoutes/jobs";
@@ -297,10 +296,9 @@ function stripeWebhookRoute(
 }
 
 /* -------------------------------------------------------------------------- */
-/* 1. POST /gateway/session — resolve an access token to a session            */
+/* 1. Who an access token is, is its person's object's answer: none here      */
 /* -------------------------------------------------------------------------- */
 
-export const gatewaySession = gatewayRoute(sessions.gatewaySessionHandler);
 export const gatewayToolsListed = gatewayRoute(sessions.gatewayToolsListedHandler);
 export const gatewayMailJoin = gatewayRoute(noteMail.gatewayMailJoinHandler);
 export const gatewayMailGet = gatewayRoute(noteMail.gatewayMailGetHandler);
@@ -335,12 +333,6 @@ export const gatewayMeetingSummaryUsage = gatewayRoute(meetingSummary.gatewayMee
 export const gatewayAgentTurn = gatewayRoute(agentTurns.gatewayAgentTurnHandler);
 
 /* -------------------------------------------------------------------------- */
-/* 2b. POST /gateway/search-index/progress — the backfill reporting in        */
-/* -------------------------------------------------------------------------- */
-
-export const gatewaySearchIndexProgress = gatewayRoute(signals.gatewaySearchIndexProgressHandler);
-
-/* -------------------------------------------------------------------------- */
 /* 2b-bis. POST /gateway/activity — a context changed                        */
 /* -------------------------------------------------------------------------- */
 
@@ -358,7 +350,6 @@ export const gatewayMoves = gatewayRoute(signals.gatewayMovesHandler);
 export const gatewayTree = gatewayRoute(signals.gatewayTreeHandler);
 export const gatewayPageCover = gatewayRoute(gatewayPageCoverHandler, MAX_COVER_REQUEST_BYTES); // a page's cover, for its link's card
 export const gatewayTreeTouch = gatewayRoute(signals.gatewayTreeTouchHandler);
-export const gatewayTreeManifest = gatewayRoute(gatewayTreeManifestHandler);
 export const gatewayTreeFacts = gatewayRoute(gatewayTreeFactsHandler);
 /* -------------------------------------------------------------------------- */
 /* 2b-ter. POST /gateway/website — a write of ours moved the site's bytes   */
@@ -425,14 +416,6 @@ export const gatewayCodesConsume = gatewayRoute(
 
 export const gatewayGrantsCreate = gatewayRoute(
   oauth.gatewayGrantsCreateHandler,
-);
-
-/* -------------------------------------------------------------------------- */
-/* 8. POST /gateway/grants/rotate — refresh, with mandatory rotation         */
-/* -------------------------------------------------------------------------- */
-
-export const gatewayGrantsRotate = gatewayRoute(
-  oauth.gatewayGrantsRotateHandler,
 );
 
 /* -------------------------------------------------------------------------- */
@@ -714,7 +697,6 @@ export const gatewaySearchOpen = gatewayRoute(searchOpen.gatewaySearchOpenHandle
 
 // POST only, every one of them. The contract has no GET shape, and a GET would
 // put a token in a URL — in a log, in a referrer, in browser history.
-http.route({ path: "/gateway/session", method: "POST", handler: gatewaySession });
 http.route({ path: "/gateway/sessions/by-grant", method: "POST", handler: gatewaySessionsByGrant });
 http.route({ path: "/gateway/binding", method: "POST", handler: gatewayBinding });
 http.route({ path: "/gateway/privacy", method: "POST", handler: gatewayPrivacy });
@@ -725,13 +707,11 @@ http.route({ path: "/gateway/meeting-summary", method: "POST", handler: gatewayM
 http.route({ path: "/gateway/meeting-summary/usage", method: "POST", handler: gatewayMeetingSummaryUsage });
 http.route({ path: "/gateway/agent-turn", method: "POST", handler: gatewayAgentTurn });
 http.route({ path: "/gateway/tool-failures", method: "POST", handler: gatewayRoute(agentTurns.gatewayToolFailuresHandler) });
-http.route({ path: "/gateway/search-index/progress", method: "POST", handler: gatewaySearchIndexProgress });
 http.route({ path: "/gateway/activity", method: "POST", handler: gatewayActivity });
 http.route({ path: "/gateway/moves", method: "POST", handler: gatewayMoves });
 http.route({ path: "/gateway/moves/across", method: "POST", handler: gatewayRoute(gatewayMoveAcrossHandler) });
 http.route({ path: "/gateway/tree", method: "POST", handler: gatewayTree });
 http.route({ path: "/gateway/tree/touch", method: "POST", handler: gatewayTreeTouch });
-http.route({ path: "/gateway/tree/manifest", method: "POST", handler: gatewayTreeManifest });
 http.route({ path: "/gateway/tree/facts", method: "POST", handler: gatewayTreeFacts });
 http.route({ path: "/gateway/page-cover", method: "POST", handler: gatewayPageCover });
 http.route({ path: "/gateway/website", method: "POST", handler: gatewayWebsite });
@@ -748,7 +728,6 @@ http.route({ path: "/gateway/clients/get", method: "POST", handler: gatewayClien
 http.route({ path: "/gateway/authorize/start", method: "POST", handler: gatewayAuthorizeStart });
 http.route({ path: "/gateway/codes/consume", method: "POST", handler: gatewayCodesConsume });
 http.route({ path: "/gateway/grants/create", method: "POST", handler: gatewayGrantsCreate });
-http.route({ path: "/gateway/grants/rotate", method: "POST", handler: gatewayGrantsRotate });
 http.route({ path: "/gateway/grants/revoke", method: "POST", handler: gatewayGrantsRevoke });
 http.route({ path: "/gateway/grants/tools-listed", method: "POST", handler: gatewayToolsListed });
 http.route({ path: "/gateway/mail/join", method: "POST", handler: gatewayMailJoin });

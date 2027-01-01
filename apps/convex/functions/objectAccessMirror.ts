@@ -10,6 +10,8 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { recordAudit } from "./lib/audit";
 import { hashToken } from "./lib/crypto";
+import { flushAccessWrites } from "./lib/accessHandOff/flush";
+import type { AccessWrite } from "./lib/accessHandOff/record";
 import { personalNameFor } from "./lib/filesFns/access";
 import { recordRouteChangeAtHandler } from "./lib/websites/routeChangeAt";
 import { internalMutation } from "./lib/rowWatch/mutations";
@@ -47,19 +49,18 @@ export const access = internalMutation({
     added: v.optional(v.array(granteeValidator)),
     removed: v.optional(v.array(granteeValidator)),
   },
-  returns: v.null(),
+  /** Whether the site may be nested where only the object knows (`markNestedSite`). */
+  returns: v.boolean(),
   handler: async (ctx, { workspaceId, path, change, nodeId, added = [], removed = [] }) => {
     const actorUserId = ctx.db.normalizeId("users", change.actorUserId) ?? undefined;
     const { action = "visibility.note", to, visibility } = change;
+    // Who a group or an address now on the list is, sent to the object, which knows neither.
+    const unknown = added.filter(({ kind }) => kind === "group" || kind === "email");
+    await flushAccessWrites(ctx, unknown.map(({ kind, id }): AccessWrite => ({ table: "nodeAccess", id: "", op: "insert", doc: { workspaceId, granteeKind: kind, granteeId: id } })), { writeBehind: false });
     // A narrowing the published site reaches withholds its menu until its index is rebuilt.
-    await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], unsafe: true });
-    await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private",
-      operation: { kind: "indexNotes", written: [], gone: [], retiered: [path] },
-    });
+    const nested = (await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [path], unsafe: true })) === "elsewhere";
     if (action === "access.list") {
-      if (added.length + removed.length === 0) return null;
+      if (added.length + removed.length === 0) return nested;
       const tokens = async (list: typeof added) => (await Promise.all(list.map(auditToken))).join(",");
       await recordAudit(ctx, {
         workspaceId,
@@ -73,9 +74,9 @@ export const access = internalMutation({
           removed: await tokens(removed),
         },
       });
-      return null;
+      return nested;
     }
-    if (to === undefined || visibility === undefined) return null;
+    if (to === undefined || visibility === undefined) return nested;
     await recordAudit(ctx, {
       workspaceId,
       actorUserId,
@@ -90,7 +91,7 @@ export const access = internalMutation({
       actorName,
       operation: { kind: "visibilityLine", action, path, to, teamVisible: visibility === "team" },
     });
-    return null;
+    return nested;
   },
 });
 

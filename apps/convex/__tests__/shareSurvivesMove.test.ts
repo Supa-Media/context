@@ -30,11 +30,9 @@
  * engine. Only the socket is fake.
  */
 
-import { sharedToMeOf } from "../functions/lib/accessObjects/expected";
-import { liveNodeAt } from "../functions/lib/nodes/paths";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { objectMoved } from "./rowEdits.helpers";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
@@ -52,6 +50,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -162,41 +161,6 @@ describe("a link already sent survives the note being moved", () => {
     expect(result.text).toContain("# Chapter transition");
   });
 
-  test("inbox diagnostics distinguish a gone note from a missing row without copying either", async () => {
-    const f = await fixture();
-    const token = await shareEntry(f);
-    const id = await f.t.run(async ctx => {
-      const share = await ctx.db.query("noteShares").withIndex("by_token", q => q.eq("token", token)).unique();
-      const node = await liveNodeAt(ctx.db, f.workspaceId, ENTRY);
-      if (!share || !node?.noteId) throw new Error("Missing share target");
-      await ctx.db.patch(share._id, { entryNoteId: node.noteId });
-      await ctx.db.patch(node._id, { goneAt: Date.now() });
-      return node._id;
-    });
-    const inbox = async () => (await f.t.query(internal.functions.accessObjectsExpected.person, { userId: f.lk, now: Date.now() })).sharedToMe;
-    expect(await inbox()).toMatchObject({ rows: [], skipped: 1, skippedByReason: { shareTargetGone: 1 } });
-    await f.t.run(async ctx => await ctx.db.delete(id));
-    expect(await inbox()).toMatchObject({ rows: [], skipped: 1, skippedByReason: { shareStampedTargetMissing: 1 } });
-  });
-
-  test("the inbox accepts a legacy changed id only after a ledger move", async () => {
-    const f = await fixture();
-    const token = await shareEntry(f);
-    await f.t.run(async (ctx) => {
-      const share = await ctx.db.query("noteShares").withIndex("by_token", q => q.eq("token", token)).unique();
-      if (!share) throw new Error("Missing share");
-      await ctx.db.patch(share._id, { entryNoteId: "former-id" });
-      expect(await sharedToMeOf(ctx, f.lk, Date.now())).toMatchObject({ rows: [], skipped: 1, skippedByReason: { shareIdChanged: 1 } });
-    });
-    const target = "1-projects/transition/summary.md";
-    await move(f, ENTRY, target);
-    await f.t.run(async (ctx) => {
-      const node = await liveNodeAt(ctx.db, f.workspaceId, target);
-      expect(node?.noteId).toBeTruthy();
-      expect(await sharedToMeOf(ctx, f.lk, Date.now())).toMatchObject({ skipped: 0, rows: [{ noteId: node?.noteId }] });
-    });
-  });
-
   test("a renamed folder carries every link into it", async () => {
     const f = await fixture();
     const token = await shareEntry(f);
@@ -251,7 +215,7 @@ describe("what the forwarding must never do", () => {
     const token = await shareEntry(f);
 
     await move(f, ENTRY, "1-projects/transition/summary.md");
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: ENTRY,
       text: `# Something else entirely\n\n${IMPOSTOR_MARKER}\n`,
@@ -260,13 +224,6 @@ describe("what the forwarding must never do", () => {
     const result = await read(f, f.lk, token);
     expect(result.path).toBe("1-projects/transition/summary.md");
     expect(result.text).not.toContain(IMPOSTOR_MARKER);
-    await f.t.run(async (ctx) => {
-      const moved = await liveNodeAt(ctx.db, f.workspaceId, result.path);
-      expect(moved?.noteId).toBeTruthy();
-      const inbox = await sharedToMeOf(ctx, f.lk, Date.now());
-      expect(inbox.skipped).toBe(0);
-      expect(inbox.rows).toMatchObject([{ noteId: moved?.noteId, via: "share" }]);
-    });
   });
 
   test("a link moved into a private folder is absent, not forwarded into", async () => {

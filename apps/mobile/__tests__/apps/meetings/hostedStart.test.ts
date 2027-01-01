@@ -3,18 +3,12 @@
  */
 
 /**
- * Starting a meeting through Context's part of it (`features/meetings/host/useMeetingFlow.tsx`): every test of today's way
- * in is run on it as well (`hostedJoin.test.ts` has the calendar's), then what only it can get wrong (SUPA-543).
+ * Starting a meeting through Context's part of it (`features/meetings/host/useMeetingFlow.tsx`): this computer, a visitor,
+ * and a press that waits for a yes. `meetingsFlow.test.ts` has the press itself, `meetingsJoin.test.ts` the calendar's.
  */
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
-jest.mock("../../../features/meetings/useMeetingFlow", () => ({
-  ...jest.requireActual<object>("../../../features/meetings/useMeetingFlow"),
-  // Said in the words the rest of the product uses for it (`redrawn.ts`).
-  NO_WORKSPACE_REFUSAL: "A meeting is kept in your personal workspace, and you do not have one yet.",
-  useMeetingFlow: (input: never) => (require("../../../features/meetings/host/useMeetingFlow") as { useMeetingFlow: (input: never) => unknown }).useMeetingFlow(input),
-}));
 const mockApproving = { up: 0, line: null as string | null };
 jest.mock("../../../features/meetings/components/ThisMachineCard", () => ({
   ...jest.requireActual<object>("../../../features/meetings/components/ThisMachineCard"),
@@ -27,8 +21,6 @@ jest.mock("../../../features/meetings/components/ThisMachineCard", () => ({
   },
 }));
 
-// First, for what it stands in for the router.
-import "../../meetingsFlow.test";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { act, createElement as h } from "react";
 import { meetings } from "../../../features/meetings/controller";
@@ -37,9 +29,6 @@ import { setTranscriptionConsent } from "../../../features/recordings/transcribe
 import { close, draw } from "./draw";
 import { CLOUD, device } from "./madeUp";
 import { SCREENS } from "./states";
-
-/** What the app gives its recorder, which `hostedDestination.test.ts` holds. */
-(globalThis as { destinationOfRecorder?: unknown }).destinationOfRecorder = () => ({ kind: "personalInbox", contextSlug: "testagent1", folder: "meetings" });
 
 const OWN = { slug: "harbor", kind: "personal", role: "owner" };
 const said = () => document.body.textContent ?? "";

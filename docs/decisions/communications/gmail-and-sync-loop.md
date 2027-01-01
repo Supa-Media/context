@@ -435,8 +435,7 @@ engine can advance, a deployment permitted to read a restricted scope — is the
 connection's own state, re-asked by `googleForwardSyncJob` inside the pass,
 before a credential is opened. The sweep decides only when to look. It also
 claims each row it starts (`syncStartedAt`) and skips anything claimed less than
-fifteen minutes ago, so a pass still running is never overtaken — the same
-heartbeat, and the same fifteen minutes, as `sweepStalledBackfills`.
+fifteen minutes ago, so a pass still running is never overtaken.
 
 **A pass that establishes a cursor is not a pass that synced mail**, and the
 card has to be able to say so. Forward-only makes the two genuinely different:

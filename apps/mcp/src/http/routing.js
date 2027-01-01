@@ -8,7 +8,7 @@
 import { MACHINE_DOOR, machineDoorFor } from "../machines/texTools.js";
 import { renderAppFor } from "./renderApp.js";
 import { objectFirstChildren, objectFirstManifest } from "../store/objectManifest.js";
-import { PROPS_REQUEST_PATHS } from "../tree/facts.js";
+import { HOMES } from "../workspaceStore/api.js";
 import { attachHomeRoutineReports } from "../notes/chatHomeSeal.js";
 import { deliverMail } from "../mail/deliver.js";
 import { runLabModel } from "../tools/runModel.js";
@@ -25,8 +25,8 @@ import { editsPinnedContext } from "../context/identity.js";
  * Every session has a control plane (`src/index.js` refuses a deployment without
  * one), so these are always attached.
  */
-/** Control-plane props asks in flight at once for one larger ask the object did not serve (`tree/facts.js`). */
-const CONTROL_PLANE_PROPS_CONCURRENCY = 4;
+/** The facts Convex still answers for a workspace whose notes live in its object. */
+const CONTROL_PLANE_FACTS = new Set(["chaos", "forwarding"]);
 
 export function attachLinkCalls(store, session, controlPlane, env) {
   Object.defineProperty(store, "links", {
@@ -341,8 +341,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     configurable: true,
   });
   // The tree, for the agent tools that list (`tree/served.js`): the workspace's
-  // object where its notes live there (`store/objectManifest.js`), else the
-  // control plane, which picks the workspace and clearance off this token's grant.
+  // object where its notes live there (`store/objectManifest.js`).
   const readControlManifest = (page, options) => controlPlane.readTreeManifest(session.accessToken, session.workspaceId, page, options);
   Object.defineProperty(store, "treeManifest", {
     value: store.objectReading ? objectFirstManifest(readControlManifest, store.objectReading) : readControlManifest,
@@ -356,10 +355,10 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     Object.defineProperty(store, "treeChildren", { value: treeChildren, enumerable: false, writable: false, configurable: true });
   }
   // Its facts: a move's link candidates and the chaos score's extras (`tree/facts.js`). Where the notes live in the
-  // workspace's object, their links and props are asked there first (`store/objectLookup.js` `objectFirstFacts`).
+  // workspace's object, their links and props are asked there (`store/objectLookup.js` `objectFirstFacts`).
   Object.defineProperty(store, "treeFacts", {
     value: async (request) => {
-      // A writer's names ask goes to the object first too (`objectFirstNames`); the note cap's count stays the control plane's.
+      // A writer's names ask goes to the object too (`objectFirstNames`).
       const fromObject =
         request?.ask === "names"
           ? typeof store.objectNames === "function"
@@ -369,21 +368,9 @@ export function attachLinkCalls(store, session, controlPlane, env) {
             ? await store.objectFacts(request)
             : null;
       if (fromObject !== null) return fromObject;
-      // The object names up to `OBJECT_PROPS_REQUEST_PATHS` notes an ask; the control plane a hundred, so a larger
-      // props ask it did not serve goes there a hundred at a time, as it did before (`tree/facts.js`).
-      if (request?.ask === "props" && Array.isArray(request.paths) && request.paths.length > PROPS_REQUEST_PATHS) {
-        const parts = [];
-        for (let at = 0; at < request.paths.length; at += PROPS_REQUEST_PATHS) parts.push(request.paths.slice(at, at + PROPS_REQUEST_PATHS));
-        const props = [];
-        for (let at = 0; at < parts.length; at += CONTROL_PLANE_PROPS_CONCURRENCY) {
-          const answers = await Promise.all(parts.slice(at, at + CONTROL_PLANE_PROPS_CONCURRENCY).map((paths) => controlPlane.readTreeFacts(session.accessToken, session.workspaceId, { ...request, paths })));
-          for (const answer of answers) {
-            if (answer?.served !== true || !Array.isArray(answer.props)) return answer;
-            props.push(...answer.props);
-          }
-        }
-        return { served: true, props };
-      }
+      // Only the chaos score, whose history Convex keeps, and a forwarding ledger the object has not been handed are
+      // asked there for a workspace on its object.
+      if (store.objectReading?.home === HOMES.OBJECT && !CONTROL_PLANE_FACTS.has(request?.ask)) return { served: false };
       return await controlPlane.readTreeFacts(session.accessToken, session.workspaceId, request);
     },
     enumerable: false,

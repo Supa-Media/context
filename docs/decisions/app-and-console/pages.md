@@ -80,8 +80,6 @@ the whole-block check drops words it did not understand.
 `apps/mcp/test/convertPages.test.mjs` (the pass, against a real workspace
 object: private pages, name clashes, repeats, half-done runs, undo) and `convertPagesUndo.test.mjs` (undo after a deferred
 rename and its link repair, a person's edits, sealed pages, `dry_run` as text);
-`convertPagesPush.test.mjs` (one page, several, and a run cut short by its limit,
-with the control plane's updates arriving late);
 `pageCopiesFollow.test.mjs` and `convertPagesOriginals.test.mjs` (an original
 closed with its note, and what is said where it was not); and `oldPageLinks.test.mjs`
 (an old page name finds the page or the note, never the archive copy);

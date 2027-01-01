@@ -24,7 +24,7 @@ import { hasScope, SCOPE_WRITE, writesAnywhere } from "../session.js";
 import { macStore } from "../store/macStore.js";
 import { MAC_ASLEEP, MAC_UNCERTAIN } from "../workspaceStore/ownMac.js";
 import { toolArgumentRefusal } from "./advertised.js";
-import { answerForm, formLines, formProblem, newForm } from "./localForms.js";
+import { answerForm, answersFor, formLines, formProblem, newForm } from "./localForms.js";
 import { checkEtagPlaces, bareEtag, placeAnswerEtags, placeEtag } from "./etagPlace.js";
 import { toolCommentNote } from "./notes/comment.js";
 import { addsToBody, checkShape, partEdit, withoutBlankPart, writesPart } from "./notes/writePart.js";
@@ -86,14 +86,17 @@ function notePath(value, what) {
   return path;
 }
 
+const askBy = (run) => async (command) => {
+  const response = await run(command);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new MacSaidNo(String(body?.error ?? "failed"), body ?? {});
+  return body.result;
+};
+
 /** The Mac as rows: every answer is asked again, so nothing here can be stale. */
-function rowsOn(run, role) {
-  async function ask(command) {
-    const response = await run(command);
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new MacSaidNo(String(body?.error ?? "failed"), body ?? {});
-    return body.result;
-  }
+function rowsOn(hosted) {
+  const { role } = hosted.target;
+  const ask = askBy(hosted.run);
   const find = (path) => ask({ op: "find", path });
   const open = (id) => ask({ op: "read", id });
   const inside = (folder) => (folder === undefined ? {} : { folder });
@@ -118,8 +121,20 @@ function rowsOn(run, role) {
     ...(parent === undefined ? {} : { parent }), ...(kind === "note" ? { markdown } : {}),
   });
 
+  /** As the app's own Delete: into the trash at the top, or, for an owner whose computer it isn't, by a command of its own. */
+  async function discard(node) {
+    try {
+      const trash = await folder(TRASH);
+      const held = (await ask({ op: "list", parent: trash })).map((row) => row.name);
+      await ask({ op: "move", id: node.id, expected: node.version, parent: trash, name: freeName(node.path, held) });
+    } catch (error) {
+      if (!(error instanceof MacSaidNo) || error.code !== "forbidden") throw error;
+      await ask({ op: "trash", id: node.id, expected: node.version });
+    }
+  }
+
   return {
-    role, ask, find, open, folder, create,
+    role, ask, answers: askBy(hosted.answers), close: askBy(hosted.close), find, open, folder, create, discard,
     notes: (text, under) => ask({ op: "query", ...(text === undefined ? {} : { text }), ...inside(under) }),
     top: () => ask({ op: "list" }),
   };
@@ -349,9 +364,12 @@ async function savedWithForms(mac, { target }, path, markdown, run) {
   const problem = formProblem(markdown);
   if (problem) return toolError(problem);
   const answer = await run();
-  const store = macStore(mac, { actor: actorFor(target), makes: true });
+  const saved = await mac.find(path);
+  // Only an answer to somebody whose computer it isn't says `editable`. Gone again, nobody knows whose it is.
+  const own = saved !== null && saved.editable === undefined;
+  const store = macStore(mac, { actor: actorFor(target), makes: true, own });
   const { rules, overrides } = await loadPrivacyState(store);
-  const lines = await formLines(store, rules, overrides, markdown, path);
+  const lines = await formLines(store, rules, overrides, markdown, path, own);
   return lines.length === 0 ? answer : toolText([answer.content[0].text, ...lines].join("\n"));
 }
 
@@ -365,15 +383,22 @@ async function createForm(mac, args, about) {
 
 /** An answer, a change to one or a vote: by the tool every workspace uses, over the answers file on the computer. */
 const formChange = (name) => async (mac, args, { target }) => {
-  notePath(args.path);
-  const { answer, landed } = await overStore(mac, target, args.path, (...over) => answerForm(name, ...over, args)).catch((error) => {
-    if (error instanceof MacSaidNo && error.code === "forbidden") refuse(ANSWERS_NOT_YOURS);
+  const path = notePath(args.path);
+  const form = await mac.find(path);
+  // Only an answer to somebody whose computer it isn't says `editable`. Its own owner opens and edits every note.
+  const reader = form?.editable !== undefined;
+  const { answer, landed } = await overStore(mac, target, args.path, async (store, scope, rules, overrides) => {
+    if (reader) await answersFor(mac, store, overrides, { id: form.id, path });
+    return await answerForm(name, store, reader ? "team" : scope, rules, overrides, args);
+  }).catch((error) => {
+    // An app from before it kept answers for somebody who can't open them.
+    if (reader && error instanceof MacSaidNo && error.code === "invalid_request") refuse(NEEDS_NEWER);
     throw error;
   });
-  if (landed === null) return answer.isError && mac.role !== "owner" && /no response file yet/.test(answer.content[0].text) ? toolError(ANSWERS_NOT_YOURS) : answer;
-  return answer === null || answer.isError ? toolText(`saved in ${landed.path}; read it for the answer's id`) : answer;
+  if (landed === null) return answer;
+  return answer === null || answer.isError ? toolText("saved. Nothing more could be said about it: read the form before answering again") : answer;
 };
-const ANSWERS_NOT_YOURS = "in a workspace kept on a computer, only somebody who can edit a form's answers file can answer the form. Nothing was written; ask the owner to share that file with you to edit.";
+const NEEDS_NEWER = "this form can't take your answer yet: the computer that keeps it needs the newest Context app. Nothing was written; ask its owner to update it, or to share the form's answers file with you to edit.";
 
 async function writeNote(mac, raw, about) {
   if (raw.restore !== undefined) return await restoreNote(mac, raw, about);
@@ -541,11 +566,20 @@ export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap })
   const wrongPlace = await checkEtagPlaces(args, { workspace, store: null });
   if (wrongPlace) return toolError(wrongPlace);
   try {
-    return placeAnswerEtags(await tool.run(rowsOn(hosted.run, target.role), args, { workspace, whose, fetchCap, target }), workspace);
+    return placeAnswerEtags(await tool.run(rowsOn(hosted), args, { workspace, whose, fetchCap, target }), workspace);
   } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof MacSaidNo)) throw error;
     return toolError(wordsFor(error, workspace, target.role));
   }
+}
+
+const FORM_ACTIONS = { submit: "submit_form", update: "update_submission", retract: "retract_submission", vote: "vote_form" };
+
+/** Somebody answering a form in the app, by the tool an AI app would call: `{ ok, text }`, or null for no such action. */
+export async function formFromApp(hosted, { action, args }) {
+  if (!Object.hasOwn(FORM_ACTIONS, action ?? "") || args === null || typeof args !== "object" || Array.isArray(args)) return null;
+  const answer = await callOnMac(hosted, { name: FORM_ACTIONS[action], args, supplied: args, fetchCap: false });
+  return { ok: answer.isError !== true, text: answer.content[0].text };
 }
 
 function wordsFor(error, workspace, role) {
@@ -572,7 +606,7 @@ export class MoveRefused extends Error {
 export function computerEnd(hosted) {
   const { target } = hosted;
   const name = `@${String(target.workspaceSlug).toLowerCase()}`;
-  const mac = rowsOn(hosted.run, target.role);
+  const mac = rowsOn(hosted);
   const step = (run) => async (...given) => {
     try {
       return await run(...given);
@@ -581,17 +615,6 @@ export function computerEnd(hosted) {
       throw new MoveRefused(wordsFor(error, name, target.role), { uncertain: error.code === MAC_UNCERTAIN });
     }
   };
-  /** As the app's own Delete: into the trash at the top, or, for an owner whose computer it isn't, by a command of its own. */
-  async function trash({ node }) {
-    try {
-      const folder = await mac.folder(TRASH);
-      const held = (await mac.ask({ op: "list", parent: folder })).map((row) => row.name);
-      await mac.ask({ op: "move", id: node.id, expected: node.version, parent: folder, name: freeName(node.path, held) });
-    } catch (error) {
-      if (!(error instanceof MacSaidNo) || error.code !== "forbidden") throw error;
-      await mac.ask({ op: "trash", id: node.id, expected: node.version });
-    }
-  }
   return {
     name,
     read: step(async (path) => {
@@ -617,6 +640,6 @@ export function computerEnd(hosted) {
       const node = await mac.create(await mac.folder(parentOf(path)), nameOf(path), "note", text);
       return { path, etag: etagOf(node), tier: reachOf(node) };
     }),
-    trash: step(trash),
+    trash: step(async ({ node }) => await mac.discard(node)),
   };
 }

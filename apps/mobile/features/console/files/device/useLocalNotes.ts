@@ -42,7 +42,8 @@ function ownDoor(own: LocalNotes, relayed: RelayedNotes): NotesDoor {
     void relayed(workspaceId, { op: "touched", ...touched }).catch(() => undefined);
   const door: LocalNotes = async (workspaceId, command) => {
     // Who a place is open to is kept beside the workspace's members, not on this Mac.
-    if (command.op === "access" || command.op === "share") return await relayed(workspaceId, command);
+    // A form is answered by the gateway's form tools, which then ask this Mac (`tools/localForms.js`).
+    if (command.op === "access" || command.op === "share" || command.op === "form") return await relayed(workspaceId, command);
     const reply = await own(workspaceId, command);
     const here = reply.ok || reply.error !== "not_here";
     if (here && !reply.ok) return reply;

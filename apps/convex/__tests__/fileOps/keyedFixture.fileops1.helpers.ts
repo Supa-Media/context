@@ -25,7 +25,7 @@ import { type FileStore } from "../../functions/lib/fileOps";
 import { setFolderVisibility, setVisibility, translateSeededRules, renderPrivacyManifest } from "../seededRules.helpers";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
-import { readerView, rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { readerView, rulesForReaders } from "../standIn/readerRules.helpers";
 import { PRE_PARSED_RULES } from "../../../mcp/src/privacy/engine.js";
 import type { QueryCtx } from "../../_generated/server";
 import { factsFrom } from "../factsStandIn.helpers";
@@ -34,7 +34,7 @@ import { bridge } from "../nodes/moveFixture.helpers";
 import { setupTest, createUser, seedTreeFromStore, type TestConvex } from "../fixtures.helpers";
 import type { RawRow } from "../nodes/keyedFixture.helpers";
 import type { PrivacyRule, Visibility } from "../../functions/lib/privacy";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { rowsAsRead } from "../nodes/treeRows.helpers";
 
 export interface KeyedBucket {

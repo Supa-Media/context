@@ -17,7 +17,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import schema from "../schema";
-import { nodePaths } from "../functions/lib/nodes/paths";
+import { nodePaths } from "./standIn/paths.helpers";
 import { modules } from "../test.setup";
 import type { FileStore } from "../functions/lib/fileOps";
 import { attachTreeListing } from "../functions/lib/nodes/treeNames";

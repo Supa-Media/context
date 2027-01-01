@@ -7,44 +7,31 @@
  *
  * They are hidden, never deleted for the person:
  *
- *  - The hourly Archive pass (or a manual `catchUp`) looks over keyed personal
- *    workspaces and schedules `hideWorkspace` for each not yet looked through
- *    and with no pass under way. Each `hideWorkspace` is one pass, and hands
- *    on to the next at once until the end, so no run nears an action's time
- *    limit and a workspace is done in minutes, not hours. A pass reads a
- *    page of rows, tells copies from the person's own notes
- *    (`lib/oldCopies/classify.ts`), and moves each copy's row to
- *    `.context/old-copies/<its path>` (`lib/oldCopies/hiding.ts`). That name
- *    is plumbing, so the tree, search and every AI drop it, as they drop the
- *    trash. Nothing is erased, and no timer ever erases it.
+ *  - Each copy was moved to `.context/old-copies/<its path>` in October 2026.
+ *    That name is plumbing, so the tree, search and every AI drop it, as they
+ *    drop the trash. Nothing is erased, and no timer ever erases it.
  *  - Download as folders still carries them, under `Old copies/`
  *    (`listForExport`, `readForExport`).
  *  - The owner may keep them hidden or delete them from Settings (`summary`,
  *    `keepCopies`, `deleteCopies`):
  *    the rows go first, then the bucket half the trash uses removes the bytes
  *    (`trashEmptying.ts`).
- *
- * Once every workspace has been looked through, each hourly pass adds only
- * one read of the hide record per completed workspace.
  */
 
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { action, internalQuery, query, type QueryCtx } from "../_generated/server";
+import { action, query, type QueryCtx } from "../_generated/server";
 import { mutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { callerId, resolveFileRole } from "./lib/filesFns/access";
 import { OLD_COPIES_ROOT } from "./lib/fileOps/store";
-import { nodeAt, nodePaths } from "./lib/nodes/paths";
+import { objectFileKeys } from "./lib/nodes/objectFacts";
 import { hideRecord } from "./lib/oldCopies/record";
 
 /** Hidden notes one export listing names: past it, the download says it is short rather than guess. */
 const EXPORT_MAX = 8_000;
-
-/* -------------------------------------------------------------------------- */
-/*                                   hiding                                   */
-/* -------------------------------------------------------------------------- */
 
 /* -------------------------------------------------------------------------- */
 /*                             the Settings page                              */
@@ -157,33 +144,11 @@ export const deleteCopies = mutation({
 /*                             Download as folders                            */
 /* -------------------------------------------------------------------------- */
 
-/** The hidden notes' names, under `.context/old-copies/`; `null` past `EXPORT_MAX`. */
-export const exportPaths = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(v.null(), v.array(v.string())),
-  handler: async (ctx, { workspaceId }) => {
-    const paths: string[] = [];
-    const whole = await (
-      await nodePaths(ctx.db, workspaceId)
-    ).below(OLD_COPIES_ROOT, (row) => {
-      if (
-        row.kind !== "file" ||
-        row.goneAt !== undefined ||
-        !row.path.endsWith(".md")
-      )
-        return;
-      if (paths.length >= EXPORT_MAX) return false;
-      paths.push(row.path.slice(OLD_COPIES_ROOT.length + 1));
-    });
-    return whole ? paths : null;
-  },
-});
-
 /**
  * The hidden notes' names, for the owner's Download as folders: none for
- * anyone else, so their download is the one it always was. `null` when the
- * list would be cut short, so the download says so rather than leaving some
- * out unsaid.
+ * anyone else, so their download is the one it always was. The workspace's
+ * object lists them. `null` when it does not answer or the list would be cut
+ * short, so the download says so rather than leaving some out unsaid.
  */
 export const listForExport = action({
   args: { workspaceId: v.id("workspaces") },
@@ -195,29 +160,10 @@ export const listForExport = action({
     } catch {
       return [];
     }
-    return await ctx.runQuery(internal.functions.oldCopies.exportPaths, { workspaceId });
-  },
-});
-
-/** Which of these names the tree holds a live hidden note at, and the key its bytes are at. */
-export const heldRows = internalQuery({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
-  returns: v.array(v.object({ path: v.string(), key: v.string() })),
-  handler: async (ctx, { workspaceId, paths }) => {
-    const held: { path: string; key: string }[] = [];
-    for (const path of paths) {
-      if (!path.startsWith(`${OLD_COPIES_ROOT}/`)) continue;
-      const row = await nodeAt(ctx.db, workspaceId, path);
-      if (
-        row !== null &&
-        row.kind === "file" &&
-        row.goneAt === undefined &&
-        row.storageKey !== undefined
-      ) {
-        held.push({ path, key: row.storageKey });
-      }
-    }
-    return held;
+    const held = await objectFileKeys(ctx, workspaceId, [OLD_COPIES_ROOT]).catch(() => null);
+    if (held === null) return null;
+    const names = [...held.keys()].filter(isNotePath).map((path) => path.slice(OLD_COPIES_ROOT.length + 1));
+    return names.length > EXPORT_MAX ? null : names;
   },
 });
 

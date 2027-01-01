@@ -13,6 +13,7 @@ import { setupTest, type TestConvex } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 export const FORM_NOTE = "1-projects/intake/overview.md";
 export const RESPONSES = "1-projects/intake/overview-responses.md";
@@ -138,7 +139,7 @@ export async function fixture(options: { managed?: boolean } = {}): Promise<Fixt
   const backend = memoryS3(bucket);
   backend.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
   backend.seed("index.md", "# Context\n");
-  // `FORM_NOTE` is deliberately NOT seeded: the author's own `writeNote` is
+  // `FORM_NOTE` is deliberately NOT seeded: the author's own save is
   // what creates the empty answers file, and seeding it into the bucket would
   // skip the step the feature depends on.
   backend.seed(EDITOR_ONLY_NOTE, EDITOR_ONLY_BODY);
@@ -175,12 +176,12 @@ export async function fixture(options: { managed?: boolean } = {}): Promise<Fixt
   await copyTree(t, workspaceId);
   await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
   // The author's own save is what creates the empty answers file.
-  await asUser(t, owner).action(api.functions.files.writeNote, {
+  await saveNote(asUser(t, owner), {
     workspaceId,
     path: FORM_NOTE,
     text: FORM_BODY,
   });
-  await asUser(t, owner).action(api.functions.files.writeNote, {
+  await saveNote(asUser(t, owner), {
     workspaceId,
     path: SECTIONS_NOTE,
     text: SECTIONS_BODY,

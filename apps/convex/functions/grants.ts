@@ -9,23 +9,20 @@
  *
  * ## Raw tokens never enter this database
  *
- * `createGrant` and `resolveGrantByRefreshToken` both take a SHA-256 hash. The
+ * A grant is made from SHA-256 hashes (`accessConnections.ts` `createHeld`). The
  * gateway mints the token, hashes it, and sends only the hash; the plaintext
  * exists in the client and in the response body that delivered it, and nowhere
  * else. That means a dump of this table is not a set of working credentials,
  * and it means we structurally cannot "just email you your token".
  */
 
-import { TOUCH_GRANT_EVERY_MS } from "./lib/controlPlane/session";
 import { ConvexError, v } from "convex/values";
 import { requireAuthId } from "./lib/signedIn";
 import { internalQuery, query } from "../_generated/server";
-import { createGrantArgs, createGrantHandler } from "./lib/grants/create";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { isDesktopShellClient } from "./lib/machineGrant";
-import { noteAgentUse } from "./lib/agentUse";
 import { grantsNewestFirst } from "./lib/grants/newestFirst";
 import { getMembership, workspaceNotFound } from "./lib/workspaceAuth";
 import { RATE_LIMIT_RETENTION_MS, consumeRateLimit } from "./lib/rateLimit";
@@ -424,77 +421,6 @@ export const getClient = internalQuery({
       hashedClientSecret: client.hashedClientSecret,
       tokenEndpointAuthMethod: authMethodOf(client),
     };
-  },
-});
-
-export const createGrant = internalMutation({
-  args: createGrantArgs,
-  returns: v.id("oauthGrants"),
-  handler: createGrantHandler,
-});
-
-/**
- * Resolve a presented refresh token (by hash) to a live grant.
- *
- * Returns `null` for an unknown hash, a revoked grant, or a grant whose user
- * is no longer a member of the workspace — membership is re-checked on every
- * resolution, so removing someone from a shared context cuts off their
- * already-issued client access rather than waiting for a token to expire.
- */
-export const resolveGrantByRefreshToken = internalQuery({
-  args: { hashedRefreshToken: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      grantId: v.id("oauthGrants"),
-      workspaceId: v.id("workspaces"),
-      userId: v.id("users"),
-      clientId: v.string(),
-      scopes: v.array(v.string()),
-      role: v.string(),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const grant = await ctx.db
-      .query("oauthGrants")
-      .withIndex("by_refresh_token", (q) =>
-        q.eq("hashedRefreshToken", args.hashedRefreshToken),
-      )
-      .unique();
-    if (grant === null || grant.status !== "active") return null;
-
-    const membership = await getMembership(ctx, grant.workspaceId, grant.userId);
-    if (membership === null) return null;
-
-    return {
-      grantId: grant._id,
-      workspaceId: grant.workspaceId,
-      userId: grant.userId,
-      clientId: grant.clientId,
-      scopes: grant.scopes,
-      role: membership.role,
-    };
-  },
-});
-
-export { TOUCH_GRANT_EVERY_MS };
-
-/**
- * Stamp `lastUsedAt`: the "last seen 3 minutes ago" line by which a person
- * notices a client they do not recognize. At most every five minutes: every
- * gateway request resolves a session, and each stamp re-ran every owner's grant list.
- */
-export const touchGrant = internalMutation({
-  args: { grantId: v.id("oauthGrants") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const grant = await ctx.db.get(args.grantId);
-    if (grant === null || grant.status !== "active") return null;
-    const now = Date.now();
-    if (grant.lastUsedAt !== undefined && now - grant.lastUsedAt < TOUCH_GRANT_EVERY_MS) return null;
-    await ctx.db.patch(args.grantId, { lastUsedAt: now });
-    await noteAgentUse(ctx.db, grant, now);
-    return null;
   },
 });
 

@@ -41,7 +41,7 @@ describe("the two doors have two keys", () => {
   test("the email worker secret does not open a gateway route", async () => {
     const { t } = await ready();
 
-    const response = await gatewayPost(t, "/gateway/session", { accessToken: "x" }, {
+    const response = await gatewayPost(t, "/gateway/binding", { accessToken: "x" }, {
       secret: TEST_EMAIL_WORKER_SECRET,
     });
     expect(response.status).toBe(401);

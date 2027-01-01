@@ -1,16 +1,15 @@
 /**
  * The Messages backup's index: the records under `.context/messages/imessage/`
- * folded into the context's own search database, so "what did my sister text
+ * folded into the workspace's own tables (`workspaceTables.js`), so "what did my sister text
  * me about the flight" is one query rather than a walk of the bucket
  * (`docs/decisions/communications/messages-backup.md`).
  *
  * ## A disposable derivative
  *
  * Every row is rebuilt from the bucket (`textsCatchUp`), and dropping the
- * tables loses nothing. It lives in the per-context database, never a shared
- * one, for the reason the notes table does: one database per context is the
- * tenancy boundary. Where a context has no database (a self-host without
- * fast search) there is no index, and the texts tools say so.
+ * tables loses nothing. It lives in the workspace's own object, never a shared
+ * one: one object per workspace is the tenancy boundary. A deployment with no
+ * `SEARCH_STORE` has no index, and the texts tools say so.
  *
  * ## Later wins, whatever order rows arrive in
  *
@@ -32,10 +31,13 @@
  */
 
 import { BACKUP_PREFIX, recordKey } from "../../../../packages/communications/src/backup.js";
-import { createD1Client } from "../search/d1/client.js";
 
 export const TEXTS_LOG = `${BACKUP_PREFIX}log/`;
 export const TEXTS_PENDING = `${BACKUP_PREFIX}pending/`;
+/** Sorts after every year under the log and before `chats/` and `people/`. */
+const AFTER_YEARS = `${TEXTS_LOG}:`;
+/** Sorts before every year. */
+const BEFORE_YEARS = `${TEXTS_LOG}0`;
 
 export const TEXTS_STATEMENTS = Object.freeze([
   `CREATE TABLE IF NOT EXISTS texts_records (
@@ -69,17 +71,25 @@ export const TEXTS_STATE = Object.freeze({
 const WRITE_ROWS = 300;
 /** Log objects one read may project before it answers. */
 export const CATCH_UP_OBJECTS = 20;
+/** And how many more times that behind the answer while the first walk is under way, so a long backup takes a few asks, not many. */
+const BEHIND_PASSES = 10;
 
-/** This context's database, or null where it has none. */
-export function textsClientOf(store) {
-  const descriptor = store?.searchIndex;
-  if (!descriptor || typeof descriptor !== "object") return null;
+/** `textsCatchUp` carried on behind the response, where the host allows it. Each pass keeps its place, so being cut off loses one. */
+export function keepCatchingUp(store, client) {
+  if (typeof store.defer !== "function") return;
   try {
-    return createD1Client(descriptor);
+    store.defer(
+      (async () => {
+        for (let pass = 0; pass < BEHIND_PASSES; pass += 1) if ((await textsCatchUp(store, client)).complete) return;
+      })().catch(() => {}),
+    );
   } catch {
-    return null;
+    // The next read carries on from the same place.
   }
 }
+
+/** The workspace's own tables (`workspaceTables.js`), or null where its store has none. */
+export const textsClientOf = (store) => store?.tables ?? null;
 
 function chunks(list, size) {
   const out = [];
@@ -202,7 +212,10 @@ function setState(key, value) {
 /**
  * Bring the index up to the log, a bounded amount at a time. Answers
  * `{ ok, complete }`: `complete` is false while a first walk is under way,
- * so an answer can say that older texts are still being indexed.
+ * so an answer can say that some are still being indexed.
+ *
+ * The first walk starts with the conversations and the names (`log/chats/`, `log/people/`: letters, which sort after
+ * the years) and then goes back for the years, so a list of chats is whole long before every text is.
  */
 export async function textsCatchUp(store, client, { most = CATCH_UP_OBJECTS } = {}) {
   await client.runAll(ensureStatements());
@@ -222,17 +235,22 @@ export async function textsCatchUp(store, client, { most = CATCH_UP_OBJECTS } = 
   if (state[TEXTS_STATE.ready]) return { ok: true, complete: true };
   if (budget <= 0) return { ok: true, complete: false };
 
-  const page = await store.list({ prefix: TEXTS_LOG, limit: budget, ...(state[TEXTS_STATE.walkAfter] ? { startAfter: state[TEXTS_STATE.walkAfter] } : {}) });
-  const objects = page?.objects ?? [];
-  let last = state[TEXTS_STATE.walkAfter] ?? null;
+  const from = state[TEXTS_STATE.walkAfter] ?? AFTER_YEARS;
+  const naming = from >= AFTER_YEARS;
+  const page = await store.list({ prefix: TEXTS_LOG, limit: budget, startAfter: from });
+  const listed = page?.objects ?? [];
+  const objects = naming ? listed : listed.filter((object) => object.key < AFTER_YEARS);
+  let last = from;
   for (const object of objects) {
     const text = await readText(store, object.key);
     if (text !== null) await client.runAll(upsertStatements(rowsOfObject(object.key, text)));
     last = object.key;
   }
-  const done = !page?.truncated || objects.length === 0;
+  const ended = !page?.truncated || listed.length === 0 || objects.length < listed.length;
+  const done = ended && !naming;
   await client.runAll(
-    done ? [setState(TEXTS_STATE.ready, Date.now()), setState(TEXTS_STATE.walkAfter, null)] : [setState(TEXTS_STATE.walkAfter, last)],
+    done ? [setState(TEXTS_STATE.ready, Date.now()), setState(TEXTS_STATE.walkAfter, null)] : [setState(TEXTS_STATE.walkAfter, ended ? BEFORE_YEARS : last)],
   );
+  if (ended && naming && budget > objects.length) return await textsCatchUp(store, client, { most: budget - objects.length });
   return { ok: true, complete: done };
 }

@@ -63,11 +63,8 @@ function namespace(env) {
 
 const PEOPLE = { nora: "owner", kim: "editor", lee: "member" };
 
-/** Everything outside the objects: a control plane that knows no path the object does not, and a backup bucket that is away. */
-globalThis.fetch = async (input) => {
-  const url = String(input?.url ?? input);
-  return url.endsWith("/gateway/note-ids/lookup") ? Response.json({ keyed: true, notes: {}, texHomes: {} }) : Response.json({ error: "not_found" }, { status: 404 });
-};
+/** Everything outside the objects: a control plane that knows nothing, and a backup bucket that is away. */
+globalThis.fetch = async () => Response.json({ error: "not_found" }, { status: 404 });
 
 export async function actWorld({ founderHandle = "", builderParent = "", links = [], on = true, settings = {}, capabilities = { conditionalWrite: true } } = {}) {
   const env = { GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*", ...(on ? MAIL_ROWS_ON : {}), ...settings };
@@ -88,7 +85,7 @@ export async function actWorld({ founderHandle = "", builderParent = "", links =
       sealed: await sealBinding(
         {
           binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-mail-act.test", bucket: `bucket-${slug}`, accessKeyId: `key-${slug}`, secretAccessKey: `secret-${slug}`, capabilities, notesHome: "object", status: "active" },
-          searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+          encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
         },
         { secret: SECRET, workspaceId },
       ),

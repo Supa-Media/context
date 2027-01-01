@@ -8,7 +8,9 @@ import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorS
 
 let mockMirror: MirrorStore;
 jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () => mockMirror, mirrorSupported: () => false }));
-jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "t" }) }));
+// A grant is for whoever is signed in when it is asked for, as the control plane's are.
+let mockAccount: () => string | null = () => null;
+jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: String(mockAccount()) }) }));
 jest.mock("expo-secure-store", () => ({}));
 jest.mock("@supa-media/core/providers", () => ({ SupaConvexProvider: () => null }));
 jest.mock("react-native", () => ({ ...(jest.requireActual("react-native") as object), Platform: { OS: "web", select: (of: Record<string, unknown>) => of.web ?? of.default } }));
@@ -34,6 +36,7 @@ class Socket {
   readyState = 0;
   as = "nobody";
   calls: string[] = [];
+  private version = { querySet: 0, identity: 0, ts: "AAAAAAAAAAA=" };
   constructor() {
     sockets.push(this);
     if (up) setTimeout(() => this.open(), 1);
@@ -44,16 +47,32 @@ class Socket {
     this.onopen?.({});
   }
   send(data: string) {
-    const message = JSON.parse(data) as { type: string; value?: string; udfPath?: string; args?: unknown };
-    if (message.type === "Authenticate") this.as = who(message.value)!;
+    const message = JSON.parse(data) as { type: string; value?: string; udfPath?: string; args?: unknown; newVersion?: number; modifications?: { type: string; queryId: number }[] };
+    if (message.type === "Authenticate") {
+      this.as = who(message.value)!;
+      this.answer({ identity: this.version.identity + 1 }, []);
+    }
+    // The one query a save asks: its own workspace's slug, which both accounts here can reach.
+    if (message.type === "ModifyQuerySet") {
+      this.answer({ querySet: message.newVersion! }, message.modifications!.filter((one) => one.type === "Add").map(({ queryId }) => (
+        { type: "QueryUpdated", queryId, value: [{ workspaceId: "wShared", slug: "shared" }], logLines: [], journal: null })));
+    }
     if (message.type === "Action" || message.type === "Mutation") this.calls.push(`${this.as}: ${message.udfPath} ${JSON.stringify(message.args)}`);
+  }
+  private answer(to: Partial<Socket["version"]>, modifications: unknown[]) {
+    const startVersion = this.version;
+    this.version = { ...startVersion, ...to };
+    const data = JSON.stringify({ type: "Transition", startVersion, endVersion: this.version, modifications });
+    setTimeout(() => this.onmessage?.({ data }), 0);
   }
   close() {
     this.readyState = 3;
     setTimeout(() => this.onclose?.({ code: 1000, reason: "" }), 0);
   }
 }
-const calls = () => sockets.flatMap((socket) => socket.calls);
+/** What reached a server: over the connection, and the saves the gateway was sent, each with whose grant it carried. */
+let saved: string[] = [];
+const calls = () => [...sockets.flatMap((socket) => socket.calls), ...saved];
 const connect = () => {
   up = true;
   for (const socket of sockets) socket.open();
@@ -76,7 +95,13 @@ let rename: (args: never) => Promise<unknown>;
 let client: unknown;
 let mounts = 0;
 const browserSocket = globalThis.WebSocket;
+const browserFetch = globalThis.fetch;
 beforeEach(() => {
+  saved = [];
+  globalThis.fetch = (async (_url: string, init: { headers: Record<string, string>; body: string }) => {
+    saved.push(`${init.headers.authorization!.replace("Bearer ", "")}: ${init.body}`);
+    return { status: 503, json: async () => ({}) };
+  }) as never;
   globalThis.WebSocket = Socket as never;
   localStorage.clear();
   sockets = [];
@@ -90,6 +115,7 @@ afterEach(async () => {
   root = null;
   await settle(50);
   globalThis.WebSocket = browserSocket;
+  globalThis.fetch = browserFetch;
 });
 
 /** A fresh page: the connection is the page's, so each test loads its own. */
@@ -102,6 +128,7 @@ async function openAs(account: string) {
   const { AccountConnection } = require("../features/auth/AccountConnection") as typeof import("../features/auth/AccountConnection");
   const { useWriteNote } = require("../features/console/files/useWriteNote") as typeof import("../features/console/files/useWriteNote");
   currentAccount = (require("../features/offline/account") as typeof import("../features/offline/account")).currentAccount;
+  mockAccount = currentAccount;
   /* eslint-enable @typescript-eslint/no-require-imports */
   function Screen() {
     useState(() => (mounts += 1));

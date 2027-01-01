@@ -16,7 +16,7 @@
 
 import { vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { hashToken } from "../functions/lib/crypto";
@@ -36,6 +36,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 export const WORD = "zzqpinword";
 export const GUIDE = "guides/start.md";
@@ -97,10 +98,6 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   await seedStorageBinding(t, { workspaceId: pinned, boundBy: staff, bucket: BUCKET });
   await copyTree(t, pinned);
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db.query("nodePrivacy").withIndex("by_workspace", (q) => q.eq("workspaceId", pinned)).first();
     const authorityRow = { etag: "e1", invalid: false, folders: [], notes: [] };
     if (privacy === null) await ctx.db.insert("nodePrivacy", { workspaceId: pinned, observedAt: 1, ...authorityRow });
@@ -115,7 +112,7 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   await setRow(w, SECRET, "private");
   await setRow(w, OLD_BUG, "team");
   // Written by staff, as an editor writes a form, which is also what creates its response file.
-  await asUser(t, staff).action(api.functions.files.writeNote, { workspaceId: pinned, path: FORM, text: FORM_BLOCK });
+  await saveNote(asUser(t, staff), { workspaceId: pinned, path: FORM, text: FORM_BLOCK });
 
   await registerClient(t, CLIENT);
   await seedConnectedClient(t, { workspaceId: tessOwn, userId: tess, clientId: CLIENT, accessToken: TESS_TOKEN, scopes: ["context:read", "context:write"] });

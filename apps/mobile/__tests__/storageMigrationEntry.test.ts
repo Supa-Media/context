@@ -186,7 +186,6 @@ function console_(
     },
     endpoint: "https://mcp.example",
     files,
-    fastSearch: { status: null, loading: false },
     members: { rows: [], members: [] },
     shares: { shares: [] },
     advanced: { audit: { events: [], loading: false } },

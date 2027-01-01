@@ -40,53 +40,6 @@
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
-// `mock`-prefixed so `jest.mock`'s hoisted factory may close over them.
-let mockLive: unknown = null;
-let mockRecords: unknown[] = [];
-let mockCanContinue = false;
-const mockCalls: { name: string; args: unknown[] }[] = [];
-
-jest.mock("../features/meetings/useMeetings", () => ({
-  useMeetingsSnapshot: () => ({
-    live: mockLive,
-    records: mockRecords,
-    canContinue: mockCanContinue,
-    ending: null,
-    audio: {},
-    offline: false,
-  }),
-  useTick: () => 0,
-}));
-
-/*
-  The controller, as a spy: each control reaches the one controller call that
-  owns that change, and never a second store of its own.
-*/
-jest.mock("../features/meetings/controller", () => {
-  const actual = jest.requireActual("../features/meetings/controller") as {
-    recordElapsedMs: unknown;
-    meetingElapsedMs: unknown;
-  };
-  const record = (name: string) => (...args: unknown[]) => {
-    mockCalls.push({ name, args });
-    return Promise.resolve();
-  };
-  return {
-    recordElapsedMs: actual.recordElapsedMs,
-    meetingElapsedMs: actual.meetingElapsedMs,
-    meetings: {
-      setTitle: record("setTitle"),
-      setNotes: record("setNotes"),
-      end: record("end"),
-      discard: record("discard"),
-      pause: record("pause"),
-      resume: record("resume"),
-      retry: record("retry"),
-      retryFinalize: record("retryFinalize"),
-      continueMeeting: record("continueMeeting"),
-    },
-  };
-});
 
 /*
   The Tex chat, as a spy. It polls a gateway and draws a conversation, and
@@ -104,6 +57,7 @@ jest.mock("../features/tex/chat/TexChatTab", () => ({
 /** Focus is a navigator's to give; here a mounted page has it. */
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => (require("react") as typeof import("react")).useEffect(effect, [effect]),
+  useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
 }));
 
 let mockFlags: string[] = [];
@@ -119,91 +73,37 @@ import { createRoot } from "react-dom/client";
 import { AsidePanel } from "../features/console/aside/AsidePanel";
 import { forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { MeetingRouteProvider, type MeetingRoute } from "../features/console/meetingPage/MeetingRouteContext";
+import { meetings } from "../features/meetings/controller";
+import type { MeetingRecord } from "../features/meetings/record";
 import { useShowsMeeting } from "../features/meetings/shownMeeting";
 import type { ComputersTarget } from "../features/console/computers/ComputersTab";
 import { NO_MEETING } from "../features/console/aside/tabs";
+import { device, filed as saved, over, record } from "./apps/meetings/madeUp";
 import { APPROVALS } from "./approvalsFixture";
 import type { ApprovalsView } from "../features/approvals/useApprovals";
 
 /** The Tex chat's place in the panel: the owner's personal workspace, and its MCP endpoint. */
 const TEX = { workspaceId: "ws1", endpoint: "https://gateway.example.test/mcp" };
 
-/** A running meeting, in the shape `MeetingsSnapshot.live` carries. */
-function recording(state: "recording" | "paused" = "recording") {
-  return {
-    session: {
-      id: "m1",
-      title: "Pricing sync",
-      state,
-      startedAt: new Date(Date.now() - 60_000).toISOString(),
-      recordedMs: 0,
-      attendees: [],
-      source: { kind: "in-person" },
-      notes: "",
-      transcript: [],
-      notePath: null,
-      enhanced: null,
-      log: [],
-    },
-    runningSince: new Date(Date.now() - 60_000).toISOString(),
-    destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
-  };
-}
+let live: MeetingRecord | null = null;
+let records: MeetingRecord[] = [];
+/** What this device holds now, as the real controller says it. */
+const hold = () => act(() => meetings.set(device([...(live === null ? [] : [live]), ...records])));
+/** Each control reaches the one controller call that owns that change, and never a second store of its own. */
+const calls: string[] = [];
+const { end, pause, resume } = meetings;
+const spied = (name: string) => async () => void calls.push(name);
 
+const FILED = "0-inbox/meetings/2026-09-18-leads-call.md";
+/** A running meeting. */
+const recording = (state: "recording" | "paused" = "recording", more: Partial<MeetingRecord> = {}) => record({ id: "m1", title: "Pricing sync", state }, more);
 /** A meeting that has already been filed. */
-function filed() {
-  return {
-    session: {
-      id: "m0",
-      title: "Leads call",
-      state: "complete",
-      startedAt: new Date(Date.now() - 86_400_000).toISOString(),
-      recordedMs: 2_460_000,
-      attendees: [],
-      source: { kind: "in-person" },
-      notes: "- [0:12] LK owns the transparency page",
-      transcript: [],
-      notePath: "0-inbox/meetings/2026-09-18-leads-call.md",
-      enhanced: null,
-      log: [],
-    },
-    acked: { notes: "- [0:12] LK owns the transparency page" },
-    runningSince: null,
-    destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
-  };
-}
-
+const filed = () => saved({ id: "m0", title: "Leads call", notePath: FILED });
 /**
- * A meeting that ended and never reached the bucket.
- *
- * The owner's own, from the bug report: *"This meeting randomly stopped
- * working, Trying to open it it says it hasnt been written to context, how do
- * I get it???"* — a real recording, 31 minutes of it, and a panel with one
- * sentence and nothing to press.
+ * A meeting that ended and never reached the bucket. The owner's own, from the bug report: *"This meeting randomly
+ * stopped working, Trying to open it it says it hasnt been written to context, how do I get it???"*
  */
-function stranded(over: Record<string, unknown> = {}, session: Record<string, unknown> = {}) {
-  return {
-    session: {
-      id: "m0",
-      title: "Dev2 / Nora",
-      state: "failed",
-      failureReason: "the upload timed out.",
-      startedAt: new Date(Date.now() - 3_600_000).toISOString(),
-      recordedMs: 1_860_000,
-      attendees: [],
-      source: { kind: "unknown" },
-      notes: "- [0:12] LK owns the transparency page",
-      transcript: [],
-      notePath: null,
-      enhanced: null,
-      log: [],
-      ...session,
-    },
-    runningSince: null,
-    destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
-    ...over,
-  };
-}
+const stranded = (more: Partial<MeetingRecord> = {}, session: Partial<MeetingRecord["session"]> = {}) => over("failed", { id: "m0", title: "Dev2 / Nora", failureReason: "the upload timed out.", ...session }, more);
 
 const roots: (() => void)[] = [];
 
@@ -211,10 +111,10 @@ afterEach(() => {
   forgetAsideChoice();
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
-  mockLive = null;
-  mockCanContinue = false;
-  mockRecords = [];
-  mockCalls.length = 0;
+  live = null;
+  records = [];
+  calls.length = 0;
+  Object.assign(meetings, { end, pause, resume });
   mockTexProps.length = 0;
   mockFlags = [];
 });
@@ -231,6 +131,8 @@ function mount(
     route?: Partial<MeetingRoute>;
   } = {},
 ) {
+  hold();
+  Object.assign(meetings, { end: spied("end"), pause: spied("pause"), resume: spied("resume") });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -257,8 +159,8 @@ function mount(
     container,
     find,
     text: () => container.textContent ?? "",
-    /** Render again, after a `mock` snapshot value has changed under the panel. */
-    rerender: () => act(render),
+    /** Render again, after what the device holds has changed under the panel. */
+    rerender: () => (hold(), act(render)),
     press: (testId: string) => {
       const node = find(testId);
       // Meetings alone draws no tab strip (2026-11-19): it is already showing.
@@ -315,14 +217,14 @@ describe("a meeting, while you are looking elsewhere", () => {
   test("a meeting does not move the tab out from under somebody", () => {
     const panel = mount({ approvals: APPROVALS, tex: TEX });
     panel.press("aside-tab-tex");
-    mockLive = recording();
+    live = recording();
     panel.rerender();
     expect(panel.find("aside-tex")).not.toBeNull();
     expect(panel.find("aside-meetings")).toBeNull();
   });
 
   test("the dot is what says a meeting is running", () => {
-    mockLive = recording();
+    live = recording();
     const panel = mount({ approvals: APPROVALS, tex: TEX });
     panel.press("aside-tab-tex");
     expect(panel.find("aside-tab-meetings-dot")).not.toBeNull();
@@ -340,13 +242,13 @@ describe("a meeting, while you are looking elsewhere", () => {
   });
 
   test("the mark is in the name as well as beside it", () => {
-    mockLive = recording();
+    live = recording();
     const panel = mount({ approvals: APPROVALS, tex: TEX });
     panel.press("aside-tab-tex");
     const tab = panel.find("aside-tab-meetings");
     expect(tab?.getAttribute("aria-label")).toBe("Meetings, recording");
 
-    mockLive = null;
+    live = null;
     const quiet = mount({ approvals: APPROVALS, tex: TEX });
     quiet.press("aside-tab-tex");
     expect(quiet.find("aside-tab-meetings")?.getAttribute("aria-label")).toBe("Meetings");
@@ -355,7 +257,7 @@ describe("a meeting, while you are looking elsewhere", () => {
 
 describe("what a running meeting shows", () => {
   test("its name, its clock and its controls, and none of what its page is for", () => {
-    mockLive = recording();
+    live = recording();
     const panel = mount();
 
     expect(panel.find("aside-live-meeting")!.textContent).toContain("Pricing sync");
@@ -366,7 +268,7 @@ describe("what a running meeting shows", () => {
   });
 
   test("its name is the way back to its page", () => {
-    mockLive = recording();
+    live = recording();
     const opened: string[] = [];
     const panel = mount({ route: { openMeeting: (id) => opened.push(id) } });
     panel.press("aside-live-open");
@@ -375,7 +277,7 @@ describe("what a running meeting shows", () => {
 
   test("one that carries on a note goes back to that note", () => {
     const path = "0-inbox/meetings/2026-09-18-leads-call.md";
-    mockLive = { ...recording(), continues: { path, meetingId: "m0", offsetMs: 0, part: 2 } };
+    live = recording("recording", { continues: { path, meetingId: "m0", offsetMs: 0, previousEndedAt: null, part: 2 } });
     const opened: string[] = [];
     const panel = mount({ onOpenNote: (href) => opened.push(href), route: { openMeeting: () => opened.push("the page") } });
     panel.press("aside-live-open");
@@ -384,8 +286,8 @@ describe("what a running meeting shows", () => {
   });
 
   test("on the meeting's own page the card stands down, and the list stays", () => {
-    mockLive = recording();
-    mockRecords = [filed()];
+    live = recording();
+    records = [filed()];
     const Page = ({ shows }: { shows: boolean }) => (useShowsMeeting(shows), null);
     const page = createRoot(document.createElement("div"));
     act(() => page.render(createElement(Page, { shows: true })));
@@ -397,24 +299,24 @@ describe("what a running meeting shows", () => {
   });
 
   test("ending is one press, and it is the controller's own end", () => {
-    mockLive = recording();
+    live = recording();
     const panel = mount();
     panel.press("aside-meeting-stop");
-    expect(mockCalls).toContainEqual({ name: "end", args: [] });
+    expect(calls).toContain("end");
   });
 
   test("Pause pauses, and a paused meeting offers Resume and says it is paused", () => {
-    mockLive = recording();
+    live = recording();
     const running = mount();
     running.press("aside-meeting-pause");
-    expect(mockCalls).toContainEqual({ name: "pause", args: [] });
+    expect(calls).toContain("pause");
 
-    mockLive = recording("paused");
+    live = recording("paused");
     const panel = mount();
     expect(panel.find("aside-live-meeting")!.textContent).toContain("Paused");
     expect(panel.find("aside-meeting-pause")?.getAttribute("aria-label")).toBe("Resume recording");
     panel.press("aside-meeting-pause");
-    expect(mockCalls).toContainEqual({ name: "resume", args: [] });
+    expect(calls).toContain("resume");
   });
 });
 
@@ -429,7 +331,7 @@ describe("asking for a meeting is what takes the tab", () => {
     const options: Parameters<typeof mount>[0] = { approvals: APPROVALS, tex: TEX, started: null };
     const panel = mount(options);
     panel.press("aside-tab-tex");
-    mockLive = recording();
+    live = recording();
     options.started = 1;
     panel.rerender();
     expect(panel.find("aside-meetings")).not.toBeNull();
@@ -439,7 +341,7 @@ describe("asking for a meeting is what takes the tab", () => {
   test("and a meeting that merely starts still only marks the tab", () => {
     const panel = mount({ approvals: APPROVALS, tex: TEX });
     panel.press("aside-tab-tex");
-    mockLive = recording();
+    live = recording();
     panel.rerender();
     expect(panel.find("aside-tex")).not.toBeNull();
     expect(panel.find("aside-tab-meetings-dot")).not.toBeNull();
@@ -448,7 +350,7 @@ describe("asking for a meeting is what takes the tab", () => {
 
 describe("meetings that have already been recorded", () => {
   test("they are listed, and one opens its note", () => {
-    mockRecords = [filed()];
+    records = [filed()];
     const opened: string[] = [];
     const panel = mount({ onOpenNote: (href) => opened.push(href), route: { openMeeting: () => opened.push("the page") } });
     panel.press("aside-meeting-row-m0");
@@ -463,17 +365,17 @@ describe("meetings that have already been recorded", () => {
    * (`meetingsScreens/savedClaims.test.ts`).
    */
   test("one that never reached the bucket opens its page instead", () => {
-    mockRecords = [stranded()];
+    records = [stranded()];
     const opened: string[] = [];
     const panel = mount({ onOpenNote: () => opened.push("a note"), route: { openMeeting: (id) => opened.push(id) } });
-    expect(panel.find("aside-meeting-row-m0")!.getAttribute("aria-label")).toContain("Not filed yet");
+    expect(panel.find("aside-meeting-row-m0")!.getAttribute("aria-label")).toContain("Not saved yet");
     panel.press("aside-meeting-row-m0");
     expect(opened).toEqual(["m0"]);
   });
 
   test("and so does one whose note this device cannot address", () => {
     // `noteEditorHref` refuses to guess a context for a record from before `destination` existed.
-    mockRecords = [stranded({ destination: null }, { state: "complete", notePath: "0-inbox/meetings/a.md" })];
+    records = [stranded({ destination: null }, { state: "complete", notePath: "0-inbox/meetings/a.md" })];
     const opened: string[] = [];
     const panel = mount({ onOpenNote: () => opened.push("a note"), route: { openMeeting: (id) => opened.push(id) } });
     panel.press("aside-meeting-row-m0");
@@ -497,7 +399,7 @@ describe("the Meetings panel's own starts", () => {
   });
 
   test("neither shows while a meeting is live, because the panel is about that meeting", () => {
-    mockLive = recording();
+    live = recording();
     const panel = mount({
       onNewMeeting: () => {},
       resume: { path: "meetings/design-review.md", slug: null, onResume: () => {} },

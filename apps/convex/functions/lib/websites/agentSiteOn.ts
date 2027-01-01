@@ -29,12 +29,10 @@
 import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
-import type { ActionCtx, QueryCtx } from "../../../_generated/server";
+import type { ActionCtx } from "../../../_generated/server";
 import { siteAppLinks } from "./agentSite";
 import { ensureWebsitePublicationRule } from "./publication";
 import { formSiteStartFor } from "./siteNotes";
-import { realSitePath, siteRoot } from "./siteRoot";
-import { nodePaths } from "../nodes/paths";
 
 /** A form's page, as the site names it: one Markdown note under `website/`. */
 const FORM_PAGE = /^website\/[^\0]{1,300}\.md$/;
@@ -48,29 +46,6 @@ export interface SiteOnAnswer {
   addresses: string[];
   settingsUrl: string | null;
   message?: string;
-}
-
-/**
- * What the website folder holds beside `form`, at the folder doing the
- * website's job now: whether the form's page is there, and how many other
- * live files are (counting stops at the first).
- */
-export async function formSiteStartHandler(
-  ctx: QueryCtx,
-  args: { workspaceId: Id<"workspaces">; form: string },
-): Promise<{ formFound: boolean; others: number }> {
-  const root = await siteRoot(ctx.db, args.workspaceId);
-  const formAt = realSitePath(root, args.form);
-  const paths = await nodePaths(ctx.db, args.workspaceId);
-  const page = await paths.liveAt(formAt);
-  const formFound = page !== null && page.kind !== "folder";
-  let others = 0;
-  await paths.below(root, (row) => {
-    if (row.goneAt !== undefined || row.kind === "folder" || row.path === formAt) return;
-    others += 1;
-    return false;
-  });
-  return { formFound, others };
 }
 
 function codeOf(error: unknown): string | null {

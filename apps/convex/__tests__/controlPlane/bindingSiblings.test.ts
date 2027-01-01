@@ -1,6 +1,6 @@
 /**
  * The binding answer's siblings in one query (`functions/bindingSiblings.ts`, Convex overage cut 2026-12-02): the same
- * answers the six queries it replaced gave, and each read still failing on its own terms.
+ * answers a query for each gives, and each read still failing on its own terms.
  *
  * ## Sabotage record
  *
@@ -12,7 +12,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/api";
-import { createUser, createWorkspace, gatewayPost, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
+import { createUser, createWorkspace, gatewayPost, seedAppSecret, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { managedBucketName } from "../../functions/lib/managedStorage";
 import { CLIENT_A, bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 
@@ -29,7 +29,6 @@ async function connected(t: TestConvex, slug: string) {
 async function oneByOne(t: TestConvex, workspaceId: Id<"workspaces">) {
   const rotation = await t.query(internal.functions.encryptionKeys.getActiveWorkspaceKeyRotation, { workspaceId });
   return {
-    projection: await t.query(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId }),
     meaningOn: await t.query(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId }),
     rotation: rotation === null ? null : { fromGeneration: rotation.fromGeneration, toGeneration: rotation.toGeneration },
     noteCap: await t.query(internal.functions.billing.noteCap, { workspaceId }),
@@ -47,7 +46,7 @@ function values(read: Record<string, { ok: boolean; value?: unknown }>) {
 }
 
 describe("the binding answer's siblings, in one query", () => {
-  test("the same answers the six queries gave: a plain workspace, then one encrypting with a rotation under way", async () => {
+  test("the same answers a query each gives: a plain workspace, then one encrypting with a rotation under way", async () => {
     const t = setupTest();
     const { workspaceId } = await connected(t, "siblings");
     expect(values(await t.query(internal.functions.bindingSiblings.forWorkspace, { workspaceId }))).toEqual(await oneByOne(t, workspaceId));
@@ -63,6 +62,20 @@ describe("the binding answer's siblings, in one query", () => {
     expect(after).toEqual(await oneByOne(t, workspaceId));
     expect(after.encryptionMode).toBe("migrating");
     expect(after.rotation).toEqual({ fromGeneration: "k1", toGeneration: "k2" });
+  });
+
+  test("an old search database is never named to the gateway, nor the platform's token for it sent", async () => {
+    const t = setupTest();
+    const { workspaceId, accessToken } = await connected(t, "old-database");
+    await seedAppSecret(t, "SEARCH_D1_API_TOKEN", "d1_operator_obviously_fake");
+    await seedAppSecret(t, "SEARCH_D1_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
+    await t.run((ctx) => ctx.db.insert("searchIndexes", {
+      workspaceId, generation: "premium-v1", optedIn: true, optedInAt: 1, status: "ready",
+      databaseId: "db-storage", createdAt: 1, updatedAt: 1,
+    }));
+    const text = await (await gatewayPost(t, "/gateway/binding", { accessToken, expectedWorkspaceId: workspaceId })).text();
+    expect(JSON.parse(text).binding).toBeTruthy();
+    for (const kept of ["searchIndex", "db-storage", "d1_operator_obviously_fake", "0123456789abcdef"]) expect(text).not.toContain(kept);
   });
 
   test("a note cap that cannot be read is no cap, and the binding still opens", async () => {

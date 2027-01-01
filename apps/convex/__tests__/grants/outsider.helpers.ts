@@ -1,5 +1,5 @@
 /**
- * Shared setup for the outsider read path (`functions/lib/grants/outsider.ts`,
+ * Shared setup for the outsider read path (`functions/lib/grants/fromObject.ts`,
  * `functions/lib/shares/grantedRead.ts`).
  *
  * An outsider is an account that is **not** a member of the workspace and holds
@@ -34,7 +34,7 @@ import {
   setupTest,
   type TestConvex,
 } from "../fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { setList } from "../rowAccess.helpers";
 
 export const PLAN = "1-projects/plan.md";
@@ -58,7 +58,7 @@ export interface World {
   kola: Id<"users">;
   /** A member of `ws`. */
   bob: Id<"users">;
-  /** A member of `ws` who is later removed (`outsiderRemoval.test.ts`). */
+  /** A member of `ws`. */
   mia: Id<"users">;
   /** Neither a member nor granted anything. */
   carol: Id<"users">;
@@ -125,12 +125,8 @@ export async function world(extra: Record<string, string> = {}): Promise<World> 
   );
   await copyTree(t, ws);
   // Production's shape: the access rows are the authority the engine judges notes by (`nodesPrivacy.heldFor`),
-  // so a grant's token reaches `canSee` inside the bucket read. `files/memberEditRows.helpers.ts` does the same.
+  // so a grant's token reaches `canSee` inside the bucket read.
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db
       .query("nodePrivacy")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", ws))

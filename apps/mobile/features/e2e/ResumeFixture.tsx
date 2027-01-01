@@ -19,7 +19,7 @@ import { PROTOCOL_VERSION } from "../meetings/protocol";
 import { seedSession } from "../meetings/session";
 import { useMeetingsSnapshot } from "../meetings/useMeetings";
 import { continuationFromRecord, resumeRowFor } from "../meetings/resume";
-import { MeetingPage } from "../meetings/page/MeetingPage";
+import { MeetingPage } from "../meetings/host/MeetingPage";
 
 /**
  * Every surface that offers a stopped meeting back, drawn for looking at.

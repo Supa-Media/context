@@ -17,7 +17,7 @@
  *   `logsLast` returning the hits unchanged             → "a bot's runs come after every other note…" fails
  */
 
-import { DESCRIPTOR, answerFromProjection, createD1Backend, createD1Client, createSearchBudget, noteStore, projectPass } from "./fixtures.mjs";
+import { answerFromProjection, filledDatabase } from "./fixtures.mjs";
 
 const transcript = (n) =>
   `# Weekly call ${n}\n\n${Array.from({ length: 40 }, () => "Why I think we started talking about context again, and why it started late. How we position against other AI memory tools. Context context.").join("\n\n")}\n`;
@@ -31,13 +31,7 @@ export async function runNamedChecks(check) {
     "products/positioning.md": "# Context positioning\n\nWho this is for, and how the product is described against Obsidian.\n",
     "products/tools.md": "# Tools\n\nContext has tools. AI memory is one of the things people compare.\n",
   };
-  const backend = createD1Backend();
-  const client = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => backend.handle(url, init) });
-  await projectPass(noteStore(notes), client, {
-    census: new Map(Object.keys(notes).map((path) => [path, "v1"])),
-    visibilityOf: () => "team",
-    budget: createSearchBudget(400),
-  });
+  const { backend, client } = filledDatabase(notes);
   const ask = async (query) => {
     const answer = await answerFromProjection(client, { query, tier: "team", isVisible: () => true, missIsAnswer: true });
     return { answer, paths: answer.hits.map((hit) => hit.key) };
@@ -73,9 +67,7 @@ export async function runNamedChecks(check) {
 /** The closest name first, and logs after every other note (the test-bench runs of 2026-12-30). */
 async function runCloseNameChecks(check) {
   const ask = async (notes, query) => {
-    const backend = createD1Backend();
-    const client = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => backend.handle(url, init) });
-    await projectPass(noteStore(notes), client, { census: new Map(Object.keys(notes).map((path) => [path, "v1"])), visibilityOf: () => "team", budget: createSearchBudget(400) });
+    const { backend, client } = filledDatabase(notes);
     const answer = await answerFromProjection(client, { query, tier: "team", isVisible: () => true, missIsAnswer: true });
     backend.close();
     return answer.hits.map((hit) => hit.key);

@@ -5,7 +5,7 @@ import {
   approvalVote,
   requestAuthority,
   AUTHORITY_TIMEOUT_MS,
-} from "../features/console/settings/organization/projectAuthority";
+} from "../features/console/organization/settings/projectAuthority";
 
 const positions = [
   { id: "engineer", parent: "lead", actor: "agent", kind: "agent", areas: ["speed"] },

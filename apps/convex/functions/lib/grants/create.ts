@@ -48,7 +48,7 @@ export const createGrantArgs = {
   accessTokenExpiresAt: v.optional(v.number()),
 };
 
-/** `grants.ts` `createGrant`'s work, shared with the grant a switched person's object holds (`accessConnections.ts` `createHeld`). */
+/** The grant's row (`accessConnections.ts` `createHeld`). */
 export async function createGrantHandler(ctx: MutationCtx, args: ObjectType<typeof createGrantArgs>): Promise<Id<"oauthGrants">> {
   // Authorization first, before anything about the request is validated:
   // whether a workspace exists must not be inferable from *which* complaint

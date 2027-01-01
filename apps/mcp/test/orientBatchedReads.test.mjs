@@ -131,7 +131,6 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
   const control = {
     privacyAuthority: () => ({ rules: privacy }),
     getStorageBinding: miss,
-    noteIdLookup: miss, noteIdWrote: miss, noteIdAdopt: miss, noteIdRemoved: miss,
     readTreeManifest: miss, readTreeFacts: miss,
     botHooks: async () => ({}),
   };

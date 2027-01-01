@@ -7,8 +7,8 @@
  *    Only the texts travel this way; the pictures are too large for a page an
  *    action answers and a zip the browser holds.
  *  - Delete the backup: every key under `.context/messages/imessage/`, a page
- *    at a time, then the texts index in the context's search database, which
- *    is rebuilt from those keys and so goes last.
+ *    at a time, then the texts index, which is rebuilt from those keys and so
+ *    goes last.
  *
  * Owner only, as the backup is: anyone else's download is the one it always
  * was, and anyone else is refused the delete.
@@ -18,9 +18,8 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { action, internalAction } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { TEXTS_STATE, TEXTS_STATEMENTS } from "../../mcp/src/communications/textsIndex.js";
 import { recordAudit } from "./lib/audit";
-import { searchDatabaseClient } from "./lib/fastSearchFns/client";
+import { consoleTextsErase } from "./lib/searchStoreWipe";
 import { callerId } from "./lib/filesFns/access";
 import type { MessagesErasedPage, MessagesLogPage, MessagesReadsPage } from "./lib/messagesBackup/exportLog";
 
@@ -76,15 +75,7 @@ export const recordDeleteAsked = internalMutation({
   },
 });
 
-/** The index's rows go once the keys they are rebuilt from have. */
-export const TEXTS_ERASE_STATEMENTS: readonly { sql: string; params?: unknown[] }[] = [
-  ...TEXTS_STATEMENTS.map((sql: string) => ({ sql })),
-  { sql: "DELETE FROM texts_records" },
-  { sql: "DELETE FROM texts_fts" },
-  { sql: "DELETE FROM index_state WHERE key IN (?, ?)", params: [TEXTS_STATE.ready, TEXTS_STATE.walkAfter] },
-];
-
-/** Times a page that failed (a bucket or database down) is tried again, a minute and then longer apart. */
+/** Retry a failed page or gateway erasure after a minute and then at longer intervals. */
 export const ERASE_ATTEMPTS = 6;
 
 /** One page of the erasing; the next is scheduled until nothing under the backup is left, then the index is emptied. */
@@ -102,9 +93,10 @@ export const eraseBackupPage = internalAction({
         await ctx.scheduler.runAfter(0, internal.functions.messagesExport.eraseBackupPage, { workspaceId, after: page.next });
         return null;
       }
-      const target = await ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId });
-      const client = target === null ? null : await searchDatabaseClient(ctx, target);
-      if (client !== null) await client.runAll(TEXTS_ERASE_STATEMENTS);
+      // Only erase the workspace's index after every key it could rebuild from is gone.
+      const eraseTexts = consoleTextsErase(ctx, workspaceId);
+      const erased = eraseTexts === null ? false : await eraseTexts().then(() => true, () => false);
+      if (!erased) throw new Error("the gateway did not erase the texts index");
     } catch {
       // Never left half done in silence: the same page again, later. Idempotent, so a page that did land is passed over.
       if (attempt + 1 < ERASE_ATTEMPTS) {

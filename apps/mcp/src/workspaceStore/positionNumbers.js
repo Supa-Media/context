@@ -4,8 +4,8 @@
  * `ws_project_ids`, a table named before it held more than project ids; it stays there so no number is lost.
  */
 
-import { positionNumber } from "../organization/positionIds.js";
-import { POSITIONS_ROOT, positionSlugOf } from "../organization/positionPaths.js";
+import { positionNumber } from "../seats/positionIds.js";
+import { POSITIONS_ROOT, positionSlugOf } from "../seats/positionPaths.js";
 import { atomicCounters } from "./atomicCounters.js";
 import { notePropertiesOf } from "./noteProperties.js";
 

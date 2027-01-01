@@ -4,10 +4,10 @@
  *
  * A person who reaches `@context-lc` through the pin alone reads it as a guest, where the staff-only `team` setup is
  * hidden, so Tex ran on its built-in words for them, and for every group chat. `/gateway/binding` with `setupRead`
- * now answers a Tex client's token for the pin with a member's rules narrowed to `ai/production` and `ai/agents`.
+ * answers a Tex client's token for the pin. What that read may see is the pin's object's to say
+ * (`apps/mcp/src/workspaceStore/setupRules.js`, `apps/mcp/test/setupRulesMembers.test.mjs`).
  *
- * Claims: the setup is visible through it; nothing else in the pin is, a team note beside it included; an AI client's
- * token and any workspace but the pin get no binding at all; and the person's own reading is unchanged.
+ * Claims: an AI client's token and any workspace but the pin get no binding at all.
  *
  * ## Sabotage record
  *
@@ -15,7 +15,6 @@
  *
  *  1. `openStorageBinding` skipping the client check. → "an AI client's token gets no setup read" fails.
  *  2. `openStorageBinding` skipping the pin check. → "no workspace but the pin" fails.
- *  3. `setupRules` keeping every member rule. → "sees the setup and nothing else" fails (a team note outside shows).
  *
  * Every value here is fake. This repository is public.
  */
@@ -24,9 +23,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asUser, gatewayPost, seedStorageBinding } from "./fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
-import { GUIDE, PLAN, migrate, pinnedWorld, setRow, type PinnedWorld } from "./pinnedReaders.helpers";
-import { canSee, PrivacyOverrides, type PrivacyRule, type Visibility } from "../functions/lib/privacy";
-import { setupRules } from "../functions/lib/texSetupRead";
+import { migrate, pinnedWorld, setRow, type PinnedWorld } from "./pinnedReaders.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -43,21 +41,11 @@ const TEX_TOKEN = token("setup_tex");
 const GROUP_TOKEN = token("setup_grp");
 const APP_TOKEN = token("setup_app");
 
-type Held = { folders: Array<{ prefix: string; visibility: string }>; notes: Array<{ path: string; visibility: string }> };
-
-/** Whether a read at `team` with no names sees `path` under the rules the binding carried, as the gateway judges. */
-function seenBy(held: Held, path: string): boolean {
-  const rules: PrivacyRule[] = held.folders.map((rule) => ({ prefix: rule.prefix, vis: rule.visibility as Visibility }));
-  const overrides = new PrivacyOverrides();
-  for (const note of held.notes) overrides.set(note.path, note.visibility as Visibility);
-  return canSee(path, "team", rules, overrides, new Set());
-}
-
 async function world(): Promise<PinnedWorld & { tessOwn: string }> {
   const w = await pinnedWorld();
   const staff = asUser(w.t, w.staff);
   for (const path of [SETUP, SKILL, HELPER, BESIDE]) {
-    await staff.action(api.functions.files.writeNote, { workspaceId: w.pinned, path, text: `# ${path}\n` });
+    await saveNote(staff, { workspaceId: w.pinned, path, text: `# ${path}\n` });
   }
   // The staff folder is members-only `team`, as `ai/` is in production.
   await setRow(w, "ai", "team");
@@ -75,25 +63,17 @@ async function world(): Promise<PinnedWorld & { tessOwn: string }> {
 async function binding(w: PinnedWorld, accessToken: string, workspaceId: string, setupRead: boolean) {
   return (await (
     await gatewayPost(w.t, "/gateway/binding", { accessToken, expectedWorkspaceId: workspaceId, ...(setupRead ? { setupRead: true } : {}) })
-  ).json()) as { binding: { workspaceId: string } | null; privacy?: Held };
+  ).json()) as { binding: { workspaceId: string } | null };
 }
 
 describe("Tex's setup read of the pin", () => {
-  test("sees the setup, its skills and the helper agents, and nothing else, for a person who is not a member", async () => {
+  test("a Tex client opens the pin for a person who is not a member, and is sent no rules to read it by", async () => {
     const w = await world();
     for (const accessToken of [TEX_TOKEN, GROUP_TOKEN]) {
       const opened = await binding(w, accessToken, w.pinned, true);
       expect(opened.binding?.workspaceId).toBe(w.pinned);
-      for (const path of [SETUP, SKILL, HELPER]) expect(seenBy(opened.privacy!, path), path).toBe(true);
-      for (const path of [BESIDE, GUIDE, PLAN, "index.md"]) expect(seenBy(opened.privacy!, path), path).toBe(false);
+      expect(opened).not.toHaveProperty("privacy");
     }
-  });
-
-  test("the person's own reading of the pin is unchanged: the setup stays hidden from them", async () => {
-    const w = await world();
-    const opened = await binding(w, TEX_TOKEN, w.pinned, false);
-    expect(opened.binding?.workspaceId).toBe(w.pinned);
-    expect(seenBy(opened.privacy!, SETUP)).toBe(false);
   });
 
   test("an AI client's token gets no setup read", async () => {
@@ -106,28 +86,5 @@ describe("Tex's setup read of the pin", () => {
     expect((await binding(w, TEX_TOKEN, w.tessOwn, true)).binding).toBeNull();
     // And the same token's ordinary read of its own workspace still works.
     expect((await binding(w, TEX_TOKEN, w.tessOwn, false)).binding?.workspaceId).toBe(w.tessOwn);
-  });
-});
-
-describe("setupRules", () => {
-  test("keeps each setup folder at the visibility a member reads it, its rules beneath, and drops the rest", () => {
-    const member = {
-      rules: [
-        { prefix: "ai", vis: "team" as Visibility },
-        { prefix: "ai/production/private", vis: "private" as Visibility },
-        { prefix: "guides", vis: "team" as Visibility },
-      ],
-      overrides: new Map<string, Visibility>([
-        ["ai/production/held.md", "private"],
-        ["guides/start.md", "team"],
-      ]),
-    };
-    const narrowed = setupRules(member);
-    expect(narrowed.rules).toEqual([
-      { prefix: "ai/production", vis: "team" },
-      { prefix: "ai/production/private", vis: "private" },
-      { prefix: "ai/agents", vis: "team" },
-    ]);
-    expect([...narrowed.overrides]).toEqual([["ai/production/held.md", "private"]]);
   });
 });

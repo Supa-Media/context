@@ -1,59 +1,25 @@
 /**
- * The console map's graph: every note one caller may see, and the links
- * between them — `docs/decisions/search.md`, "The map's graph is read per
- * shard at request time, and stored nowhere".
+ * The console map's graph: every note one caller may see, and the links between them.
  *
- * Where the Convex tree's facts have read every note's links
- * (`lib/nodes/linkTable.ts`), the notes and links come from them instead, in
- * a few queries, and no shard is read; everything below about who may see
- * what applies to those rows exactly as to the shards'.
- *
- * Built from the search index this bucket already keeps, never from a listing
- * or a body read: the docmap names every note and which shard holds it, and
- * each shard stores, per note, the `.md` targets the indexer resolved out of
- * its text (`extractLinks` in `apps/mcp/src/search/indexer.js`).
+ * The workspace's tree says which notes there are, and its object reads every note's links out of the text it holds
+ * (`lib/nodes/linkTable.ts`). Nothing is read from a bucket, and no graph is stored.
  *
  * ## What a caller can and cannot learn here
  *
- * The docmap and the shards hold every note in the bucket, private ones
- * included, regardless of who asks. So everything that leaves this function is
+ * Both hold every note, private ones included, regardless of who asks. So everything that leaves this function is
  * decided from the set of notes the caller may see, and from nothing else:
  *
- *  - a node is a path that passes the caller's own `canSee` and is not
- *    plumbing — the same filter `notePathIndex` applies;
- *  - an edge exists only when **both** of its ends are nodes, so a link to or
- *    from a note the caller cannot see is not drawn, not counted, and not
- *    half-drawn to a placeholder;
- *  - a bare `[[name]]` that the indexer resolved to a path that is not a node
- *    falls back to a unique file-name match **among the nodes**. Never among
- *    the docmap: whether the resolved path exists out of sight must not change
- *    the answer, and with the fallback consulting only visible names it does
- *    not — the same answer comes back whether or not the hidden note is there;
- *  - `truncated` compares visible counts to the caps, and `behind` is the
- *    index's own whole-bucket freshness (the same flag search reports) or a
- *    shard that could not be read **and holds a visible note**. A shard that
- *    holds only notes the caller cannot see is never read at all, so its
- *    health cannot reach them either.
- *
- * ## Memory
- *
- * One shard is parsed at a time and only its `path → links` survives the
- * iteration. The PageRank note in `search/CONTRACT.md` is the reason this is
- * not a global graph built at maintenance time: that needs every shard in
- * memory at once, which is exactly what the v2 format exists to avoid.
+ *  - a node is a path that passes the caller's own `canSee` and is not plumbing, the same filter `notePathIndex`
+ *    applies;
+ *  - an edge exists only when **both** of its ends are nodes, so a link to or from a note the caller cannot see is not
+ *    drawn, not counted, and not half-drawn to a placeholder;
+ *  - a bare `[[name]]` resolves to a file-name match **among the nodes** only, so the same answer comes back whether or
+ *    not a hidden note carries that name;
+ *  - `truncated` compares visible counts to the caps, and `behind` is one bit about the whole workspace.
  */
 
 import { canSee, isPlumbing } from "../privacy";
 import type { Clearance } from "../clearance";
-import { createSearchBudget } from "../../../../mcp/src/search/maintain.js";
-import {
-  MAX_SHARD_COUNT,
-  SHARD_READ_CONCURRENCY,
-  decodeShard,
-  fetchShardBytes,
-  indexIsBehind,
-  loadDocmap,
-} from "../../../../mcp/src/search/shards.js";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
 import { isServedStore, servedKeys } from "../nodes/manifestStore";
 import { linkTableOf, type LinkTable } from "../nodes/linkTable";
@@ -72,9 +38,8 @@ export const GRAPH_EDGE_CAP = 20_000;
  * Every note, in the compact answer (decided by the owner, 2026-10-08: "I
  * want us to show all, but of course if an area is too dense we may not see
  * details until we zoom in"). These are ceilings on what one answer may
- * carry, not a reading choice: the index itself tops out near them (64 shards
- * and a docmap of at most 4MB), and at roughly 60 bytes a path and a few per
- * link they keep the answer to a few megabytes.
+ * carry, not a reading choice: at roughly 60 bytes a path and a few per link
+ * they keep the answer to a few megabytes.
  */
 export const GRAPH_ALL_NODE_CAP = 60_000;
 export const GRAPH_ALL_EDGE_CAP = 150_000;
@@ -84,13 +49,6 @@ export const GRAPH_ALL_EDGE_CAP = 150_000;
  * so a whole workspace travels as arrays of arrays.
  */
 export const GRAPH_CHUNK = 8_000;
-
-/**
- * Store operations one graph read may spend: the privacy manifest, the
- * manifest, the docmap, and every shard there can be. Nothing else — no
- * listing and no note bodies, ever.
- */
-const GRAPH_BUDGET = MAX_SHARD_COUNT + 4;
 
 export interface WorkspaceGraphResult {
   /** Sorted by path. */
@@ -112,21 +70,16 @@ export interface WorkspaceGraphResult {
   pathChunks?: string[][];
   linkChunks?: number[][];
   /**
-   * The index has not caught up with the bucket, or (from the link table) enough
-   * notes are waiting on their links to matter (`linksBehind`): "the map is
-   * catching up".
+   * Nothing says what links to what yet, or enough notes are waiting on their
+   * links to matter (`linksBehind`): "the map is catching up".
    */
   behind: boolean;
   /**
-   * Nothing has indexed this bucket at all. Distinct from an empty workspace
-   * for the reason `notePathIndex` returns `null`: an empty node list here
-   * would tell somebody their notes are not there when nothing looked.
+   * Neither the tree nor the links answered. Distinct from an empty workspace: an empty node list alone would tell
+   * somebody their notes are not there when nothing looked.
    */
   indexMissing: boolean;
 }
-
-type ShardDoc = { notePath?: string; links: string[] };
-type ParsedShard = { docs: Map<string, ShardDoc> };
 
 /** `1-projects/launch.md` → `launch`. Cheap on purpose: no body read. */
 export function titleOf(path: string): string {
@@ -180,17 +133,9 @@ export async function workspaceGraph(
   const compact = options.compact === true;
   const nodeCap = options.nodeCap ?? (compact ? GRAPH_ALL_NODE_CAP : GRAPH_NODE_CAP);
   const edgeCap = options.edgeCap ?? (compact ? GRAPH_ALL_EDGE_CAP : GRAPH_EDGE_CAP);
-  const budget = createSearchBudget(GRAPH_BUDGET);
   const table = linkTableOf(store);
-  // Independent reads, so one round trip rather than three: the time to the
-  // first drawn note is round trips to the bucket, not bytes. Where the tree's
-  // link table has read every note once, it answers both the notes and the
-  // links in two queries and the search index is not read at all.
-  // Where the Convex tree serves (every map the app draws,
-  // `lib/nodes/treeReads.ts`), it says which notes exist and where they are
-  // drawn now, pending moves folded in, and the link table only says what
-  // links to what. Nothing is then read from the bucket, not even the
-  // search index (decided by the owner, 2026-10-13).
+  // The tree says which notes exist and where they are drawn now, pending moves folded in; the link table says what
+  // links to what. Nothing is read from a bucket.
   const served = isServedStore(store);
   const [state, tableRows, treePaths] = await Promise.all([
     loadPrivacyState(store),
@@ -199,24 +144,16 @@ export async function workspaceGraph(
       ? servedKeys(store).then((keys) => keys.filter((key) => isIndexableNote(key)), () => null)
       : Promise.resolve(null),
   ]);
-  const found =
-    tableRows === null && !served
-      ? await loadDocmap(store as unknown as Parameters<typeof loadDocmap>[0], budget, 0)
-      : null;
   const isVisible = (path: string) =>
     !isPlumbing(path) &&
     canSee(path, clearance.scope, state.rules, state.overrides, clearance.names);
 
-  if (treePaths === null && tableRows === null && found === null) {
+  if (treePaths === null && tableRows === null) {
     return { nodes: [], edges: [], truncated: false, noteCount: 0, linksCut: false, behind: true, indexMissing: true };
   }
 
   const visible = new Set<string>();
-  const physicalPaths =
-    treePaths !== null ? [treePaths] : tableRows !== null ? [tableRows.paths] : found!.docsByShard.map((docs) => docs.keys());
-  for (const paths of physicalPaths) {
-    for (const path of paths) if (isVisible(path)) visible.add(path);
-  }
+  for (const path of treePaths ?? tableRows!.paths) if (isVisible(path)) visible.add(path);
   const sorted = [...visible].sort();
   let truncated = sorted.length > nodeCap;
   let linksCut = false;
@@ -237,8 +174,7 @@ export async function workspaceGraph(
     return unique === null ? undefined : unique;
   };
   // A bare `[[name]]` from the table: the note of that name beside the one
-  // linking, as the search index resolved it, else the one drawn note
-  // carrying the name. Both looked up among the nodes only.
+  // linking, else the one drawn note carrying the name. Both looked up among the nodes only.
   const namedTarget = (from: string, name: string): number | undefined => {
     const file = name.endsWith(".md") || /\.[a-z0-9]{1,8}$/i.test(name) ? name : `${name}.md`;
     const folder = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : "";
@@ -269,8 +205,6 @@ export async function workspaceGraph(
       if (source === undefined) continue;
       addEdge(source, kind === "name" ? namedTarget(physical, target) : targetOf(target));
     }
-  } else if (found !== null) {
-    behind = await shardEdges(store, budget, found, { indexOf, mayDraw: isVisible, targetOf, addEdge });
   } else {
     // Notes from the tree, and nothing yet that says what links to what.
     behind = true;
@@ -286,56 +220,6 @@ export async function workspaceGraph(
     linkChunks: chunks(sortedEdges.flat(), GRAPH_CHUNK),
     ...common,
   };
-}
-
-/**
- * The links from the search index's shards, for a context whose link table
- * cannot answer yet. Returns whether the map is behind the bucket.
- */
-async function shardEdges(
-  store: FileStore,
-  budget: ReturnType<typeof createSearchBudget>,
-  found: NonNullable<Awaited<ReturnType<typeof loadDocmap>>>,
-  draw: {
-    indexOf: Map<string, number>;
-    mayDraw: (path: string) => boolean;
-    targetOf: (link: string) => number | undefined;
-    addEdge: (source: number, target: number | undefined) => void;
-  },
-): Promise<boolean> {
-  let behind = indexIsBehind(found.manifest.freshness);
-  const wanted: number[] = [];
-  for (let id = 0; id < found.docsByShard.length; id += 1) {
-    for (const path of found.docsByShard[id].keys()) {
-      if (draw.indexOf.has(path) && draw.mayDraw(path)) {
-        wanted.push(id);
-        break;
-      }
-    }
-  }
-  // Shards are fetched several at a time and parsed one at a time, as the
-  // search query walk does: what a wave holds is bytes, never parsed shards.
-  // One at a time, a big workspace's map waited on fifty round trips in a row.
-  for (let start = 0; start < wanted.length; start += SHARD_READ_CONCURRENCY) {
-    const wave = wanted.slice(start, start + SHARD_READ_CONCURRENCY);
-    const fetched = await Promise.all(
-      wave.map((id) => fetchShardBytes(store as unknown as Parameters<typeof fetchShardBytes>[0], budget, 0, id)),
-    );
-    for (const bytes of fetched) {
-      const shard = (bytes ? decodeShard(bytes) : null) as ParsedShard | null;
-      if (shard === null) {
-        behind = true;
-        continue;
-      }
-      for (const [key, doc] of shard.docs) {
-        const physical = doc.notePath ?? key;
-        const source = draw.mayDraw(physical) ? draw.indexOf.get(physical) : undefined;
-        if (source === undefined) continue;
-        for (const link of doc.links) draw.addEdge(source, draw.targetOf(link));
-      }
-    }
-  }
-  return behind;
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {

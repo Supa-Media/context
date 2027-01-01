@@ -235,11 +235,6 @@ function mockConsoleData(): never {
     },
     endpoint: "https://example.invalid/mcp",
     files,
-    // Required on `ConsoleData`, and read by the status strip and the phone's
-    // tree footer for how much of this context is indexed. `status: null` is
-    // "not answered yet", so neither draws a figure — `indexProgressSurfaces`
-    // is where that is the subject rather than a fixture detail.
-    fastSearch: { status: null, loading: false },
     members: { members: [], loading: false },
     loading: shape.loading ?? false,
     failure: null,

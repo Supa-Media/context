@@ -28,9 +28,9 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { phoneSignInPaused } from "../emailProof";
-import { noteSharedOutside } from "./seatNoteShares";
+import { linkedOutside } from "./seatNoteShares";
 import { getMembership } from "../workspaceAuth";
-import { type BoundSecret, boundKey, type KeptBound, keptBound } from "../accessHandOff/boundMint";
+import { boundKey, type KeptBound, keptBound } from "../accessHandOff/boundMint";
 import { recordAudit } from "../audit";
 import { SCOPE_READ, SCOPE_WRITE } from "../consentScopes";
 import { TEXTS_CLIENT_ID } from "../../textLinks";
@@ -131,9 +131,9 @@ export async function liveSeatAsks(
 export async function mintSeatRunToken(
   ctx: MutationCtx,
   run: Doc<"texMailRuns">,
-  token: BoundSecret,
-): Promise<{ kept?: KeptBound } | null> {
-  if (run.seat === undefined || !TOKEN_HASH_PATTERN.test(token.hashedAccessToken)) return null;
+  secret: string,
+): Promise<KeptBound | null> {
+  if (run.seat === undefined) return null;
   if (await phoneSignInPaused(ctx, run.userId)) return null;
   const grants = await ctx.db
     .query("oauthGrants")
@@ -144,14 +144,12 @@ export async function mintSeatRunToken(
   const workspace = await ctx.db.get(run.workspaceId);
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, run.workspaceId, run.userId)) === null) return null;
-  // No seat run starts when the asking note is shared outside the workspace.
-  try {
-    if (await noteSharedOutside(ctx, run.workspaceId, run.path)) return null;
-  } catch {
-    return null;
-  }
+  // Nor when a link has opened the asking note since. Who its rows name is asked again before the run starts (`http/mailRunDoor.js`).
+  if (await linkedOutside(ctx, run.workspaceId, run.path, run.seat.ids ?? [])) return null;
   const asks = await liveSeatAsks(ctx, run.workspaceId, run.seat.asks);
   if (asks.length === 0) return null;
+  const key = await boundKey(ctx, run.userId, secret);
+  if (key === null) return null;
   const ownerWorkspace = await ctx.db.get(run.ownerWorkspaceId);
   const person = ownerWorkspace === null ? [] : [ownerWorkspace.slug, ...(ownerWorkspace.formerSlugs ?? [])].map((name) => name.toLowerCase()).filter((name, i, all) => name !== "" && all.indexOf(name) === i);
   // The record that this person's Tex was woken to answer for them (Torvalds's review of #1796): who asked, on which
@@ -167,7 +165,6 @@ export async function mintSeatRunToken(
       mailboxId: run.mailboxId,
     },
   });
-  const key = await boundKey(ctx, run.userId, token);
   const expiresAt = Date.now() + SEAT_RUN_TOKEN_TTL_MS;
   const seatRun = {
     workspaceId: run.workspaceId,

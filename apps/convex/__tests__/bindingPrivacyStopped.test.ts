@@ -1,45 +1,16 @@
 /**
- * `/gateway/binding`'s privacy rules (SUPA-93): a workspace not on its object gets Convex's; one on its object never does. A gateway that says it holds the
- * object's rules is told to judge by them, and one that holds none gets none and fails closed.
+ * `/gateway/binding` sends no privacy rules (SUPA-93): they are the workspace object's. A gateway that says it holds
+ * the object's rules is told to judge by them, and one that holds none gets none and fails closed.
  *
- * SABOTAGE (temporary local edit, reverted): drop the `copyStale` check in `authority` → "stopped" fails; make it
- * return null always → "not on the object" fails.
+ * SABOTAGE (temporary local edit, reverted): answer `privacyFrom` whatever was sent → "one holding none" fails.
  */
 
 import { describe, expect, test } from "vitest";
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { CLIENT_A, bodyOf, registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
-import { copyTree, createUser, createWorkspace, gatewayPost, seedStorageBinding, setupTest } from "./fixtures.helpers";
+import { createUser, createWorkspace, gatewayPost, seedStorageBinding, setupTest } from "./fixtures.helpers";
 import { putOnObject } from "./treeCopyStop.helpers";
-import { fixture } from "./website.helpers";
-
-async function ask(f: Awaited<ReturnType<typeof fixture>>) {
-  const plain = await f.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: f.workspaceId });
-  const bound = await f.t
-    .query(internal.functions.nodesPrivacy.authority, { workspaceId: f.workspaceId, failWhenCopyStopped: true })
-    .catch(() => null);
-  return { bound, plain };
-}
-
-describe("authority failWhenCopyStopped", { timeout: 60_000 }, () => {
-  test("not on the object: answers exactly what authority does", async () => {
-    const f = await fixture();
-    await copyTree(f.t, f.workspaceId);
-    const a = await ask(f);
-    expect(a.bound).toEqual(a.plain);
-  });
-
-  test("on the object, no rules are sent (fail closed), authority itself is unchanged", async () => {
-    const f = await fixture();
-    await copyTree(f.t, f.workspaceId);
-    await putOnObject(f.t, f.workspaceId);
-    const a = await ask(f);
-    expect(a.bound).toBeNull();
-    expect(a.plain).not.toBeNull();
-  });
-});
 
 describe("the binding route", () => {
   async function connected(slug: string) {
@@ -55,7 +26,7 @@ describe("the binding route", () => {
     return { t, workspaceId, binding };
   }
 
-  test("on its object, a gateway holding the object's rules is told to judge by them; one holding none gets none", async () => {
+  test("a gateway holding the object's rules is told to judge by them; one holding none gets none", async () => {
     const { t, workspaceId, binding } = await connected("objectjudges");
     await putOnObject(t, workspaceId);
     const held = await binding(true);
@@ -65,12 +36,5 @@ describe("the binding route", () => {
     const none = await binding(false);
     expect(none.privacy).toBeUndefined();
     expect(none.privacyFrom).toBeUndefined();
-  });
-
-  test("a workspace not on its object gets its rules rendered here, whatever the gateway holds", async () => {
-    const { binding } = await connected("onbucket");
-    const body = await binding(true);
-    expect(body.privacy).toMatchObject({ folders: expect.any(Array) });
-    expect(body.privacyFrom).toBeUndefined();
   });
 });

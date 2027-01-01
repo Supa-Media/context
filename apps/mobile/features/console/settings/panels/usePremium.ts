@@ -17,7 +17,7 @@ import { trackButton } from "../../../observability/client";
  *
  * `billing.status` is readable by any member and answers `canManage` itself,
  * so this subscribes for everybody and lets the server decide who is offered a
- * control — the same shape `useFastSearch` has, and deliberately not
+ * control — the same shape `useMeaningSearch` has, and deliberately not
  * `useIngestionSettings`'s, whose read is owner-only because an allow-list is
  * an owner's correspondent list.
  *

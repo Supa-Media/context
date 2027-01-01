@@ -3,7 +3,7 @@
  * granting workspace's object judge the grant (`apps/mcp/src/workspaceStore/grantView.js`). The object
  * holds the grant rows; the person's own facts stay here: their confirmed addresses (an email grant opens by them,
  * `ownedConfirmedEmailsOf`), everyone they have blocked (the object drops grants a blocked person wrote, from the
- * writers its held set carries; a set that carries none leaves such a reader to Convex as before), and whether the
+ * writers its held set carries), and whether the
  * account is the reserved reviewer.
  *
  * Internal only: no gateway route asks this, so no request from outside can ask for a person's facts.
@@ -16,7 +16,6 @@ import { internalQuery } from "./lib/rowWatch/mutations";
 import { accountForEmail, ownedConfirmedEmailsOf } from "./lib/signInEmails";
 import { blockedBy } from "./lib/blocks";
 import { isReservedReviewer } from "./lib/reviewerAccount";
-import { grantJudgeOf } from "./lib/grants/fromObject";
 
 export const readerReturns = v.union(
   v.null(),
@@ -28,15 +27,10 @@ export const readerReturns = v.union(
     blocked: v.array(v.id("users")),
     reviewer: v.boolean(),
     workspace: v.boolean(),
-    /**
-     * Only when asked with `judge` (`lib/grants/fromObject.ts` `resolveGrant`): who judges this workspace's grants,
-     * Convex's rows, or the object alone once its notes live there (`grantJudgeOf`).
-     */
-    judge: v.optional(v.union(v.literal("convex"), v.literal("object"))),
   }),
 );
 
-/** One grantee as an access set names it (`lib/nodes/accessSet.ts`): an account id or an address. */
+/** One grantee as an access set names it (`apps/mcp/src/workspaceStore/accessRows.js`): an account id or an address. */
 const granteeValidator = v.object({ kind: v.union(v.literal("user"), v.literal("email")), id: v.string() });
 
 /** The person's facts the object's grant view takes (`grantView.js`), for a person already named. */
@@ -58,22 +52,16 @@ async function granteeAccount(ctx: QueryCtx, grantee: { kind: "user" | "email"; 
  * The facts of the account a grantee names, or `null` when it names none. `workspace`: whether `workspaceId` names a
  * workspace at all, so no object is ever opened (and so made) for an id that names none.
  *
- * Asked by the granted read through Convex (`lib/grants/fromObject.ts`), for the signed-in caller, with `judge`.
+ * Asked by the granted read (`lib/grants/fromObject.ts`), for the signed-in caller.
  */
 export const readerOf = internalQuery({
   args: {
     grantee: granteeValidator,
     workspaceId: v.string(),
-    /** Add who judges the workspace's grants (`judge` above), for a granted read through Convex. */
-    judge: v.optional(v.literal(true)),
   },
   returns: readerReturns,
-  handler: async (ctx, { grantee, workspaceId, judge }) => {
+  handler: async (ctx, { grantee, workspaceId }) => {
     const userId = await granteeAccount(ctx, grantee);
-    if (userId === null) return null;
-    const facts = await readerFacts(ctx, userId, workspaceId);
-    if (judge !== true) return facts;
-    const id = ctx.db.normalizeId("workspaces", workspaceId);
-    return { ...facts, judge: id === null ? ("convex" as const) : await grantJudgeOf(ctx, id) };
+    return userId === null ? null : await readerFacts(ctx, userId, workspaceId);
   },
 });

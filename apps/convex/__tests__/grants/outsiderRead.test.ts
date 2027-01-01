@@ -7,19 +7,13 @@
  * one means it really did not. The rule each test pins is in its name.
  *
  * Sabotage (run by hand, each must fail a test here):
- *  - trust the candidate grant row instead of re-deriving the caller's names
- *    from the live rows (`outsiderGrantsFor`): "a grant the live rows no
- *    longer name is not listed" fails;
- *  - drop the per-path `canSee` in `authorizeGrantRead`: "a private subfolder"
- *    and "a note held back by name" fail;
- *  - drop the per-entry `visibleGrantedPaths` filter from `listGrantedFolder`:
+ *  - drop the per-entry `visible` filter from `listGrantedFolder`:
  *    "the listing leaves out a private subfolder" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import type { QueryCtx } from "../../_generated/server";
-import { outsiderGrantsFor } from "../../functions/lib/grants/outsider";
 import { grantedNamesFor } from "../../functions/lib/grantedNames";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import {
@@ -47,7 +41,7 @@ import {
   world,
   type World,
 } from "./outsider.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { listFolderAs } from "../listing.helpers";
 
 // Each test builds a whole workspace with a bucket and a copied tree, which takes longer than the default five seconds.
@@ -240,14 +234,11 @@ describe("a grant in another workspace gives nothing here", () => {
     await expectRefused(readByPath(w, w.kola, PLAN));
     // globex's grant id, presented to acme, names no row in acme.
     await expectRefused(readByNoteId(w, w.kola, await noteIdOf(w, PLAN, w.beta)));
-    // And outsiderGrantsFor lists the globex grant under globex only.
-    const grants = await w.t.run((ctx) => outsiderGrantsFor(ctx as unknown as QueryCtx, w.kola));
-    expect(grants.map((grant) => grant.workspaceId)).toEqual([w.beta]);
   });
 });
 
 describe("the candidate row is never trusted on its own", () => {
-  test("a grant row the live rows do not name lists and reads nothing", async () => {
+  test("a grant row the live rows do not name reads nothing", async () => {
     const w = await world();
     // A real grant gives the rows a snapshot to be judged by.
     await grantUser(w, SALARIES, w.bob);
@@ -267,38 +258,15 @@ describe("the candidate row is never trusted on its own", () => {
       });
     });
 
-    const grants = await w.t.run((ctx) => outsiderGrantsFor(ctx as unknown as QueryCtx, w.kola));
-    expect(grants).toEqual([]);
     await expectRefused(readByPath(w, w.kola, PLAN));
   });
 });
 
 describe("a member is not an outsider", () => {
-  test("a member's grant is not listed as an outsider grant, and the member read is refused here", async () => {
+  test("a member's read is refused here", async () => {
     const w = await world();
     await grantUser(w, PLAN, w.bob);
 
-    const grants = await w.t.run((ctx) => outsiderGrantsFor(ctx as unknown as QueryCtx, w.bob));
-    expect(grants).toEqual([]);
     await expectRefused(readByNoteId(w, w.bob, await noteIdOf(w, PLAN)));
-  });
-});
-
-describe("what an outsider is listed as holding", () => {
-  test("a trashed granted note is not listed", async () => {
-    const w = await world();
-    await grantUser(w, GONE, w.kola);
-    await grantUser(w, PLAN, w.kola);
-    await trashNote(w, GONE);
-
-    const grants = await w.t.run((ctx) => outsiderGrantsFor(ctx as unknown as QueryCtx, w.kola));
-    expect(grants.map((grant) => grant.path)).toEqual([PLAN]);
-  });
-
-  test("the outsider's list and the outsider's read name the same grant", async () => {
-    const w = await world();
-    await grantUser(w, PLAN, w.kola);
-    const grants = await w.t.run((ctx) => outsiderGrantsFor(ctx as unknown as QueryCtx, w.kola));
-    expect(grants).toMatchObject([{ workspaceId: w.ws, path: PLAN, kind: "file" }]);
   });
 });

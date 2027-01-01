@@ -14,7 +14,6 @@ import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceSearch } from "../src/workspaceStore/searchIndex.js";
 import { workspaceMeaning, quantized, signBits } from "../src/workspaceStore/meaningIndex.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
@@ -78,7 +77,7 @@ function objectWith() {
   const objects = texObjects(sql, { now: () => 1_000 });
   const rows = workspaceRows(sql);
   const embed = model();
-  const store = { objects, rows, marks: workspaceMarks(sql, { now: () => 1_000 }), search: workspaceSearch(sql, { rows, objects }), meaning: workspaceMeaning(sql, { rows, objects, embed }), sql };
+  const store = { objects, rows, search: workspaceSearch(sql, { rows, objects }), meaning: workspaceMeaning(sql, { rows, objects, embed }), sql };
   const call = async (op, fields = {}) => {
     const response = await serveWorkspaceStore(store, new Request("https://ws/call", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ ...fields, workspaceId: "w1" }) }));
     return { status: response.status, body: await response.json() };
@@ -405,8 +404,7 @@ test("a note changed while the model answers is not written; its change waits fo
   object.store.meaning = inner;
 });
 
-// Sabotage: drop the `store.objectMeaning` test in `snippetsFor` and the search database is asked first.
-test("a note found only by meaning in an object workspace gets its snippet from the object, not the search database", async () => {
+test("a note found only by meaning in an object workspace asks the network nothing for its snippet", async () => {
   const { withMeaning } = await import("../src/search/meaning/serve.js");
   const realFetch = globalThis.fetch;
   let fetched = 0;
@@ -417,11 +415,10 @@ test("a note found only by meaning in an object workspace gets its snippet from 
   try {
     const store = {
       objectMeaning: {},
-      searchIndex: { state: "ready", accountId: "acct", databaseId: "db", apiToken: "token" },
       get: async (path) => (path === "plans/a.md" ? { text: async () => "# A\nthe walnut grove by the river" } : null),
     };
     const merged = await withMeaning(store, { hits: [], matchCount: 0 }, [{ path: "plans/a.md", score: 0.8, chunk: 0 }]);
-    assert.equal(fetched, 0, "the search database was not asked");
+    assert.equal(fetched, 0, "nothing was fetched");
     assert.equal(merged.hits.length, 1);
     assert.match(merged.hits[0].snippets[0], /walnut grove/);
   } finally {

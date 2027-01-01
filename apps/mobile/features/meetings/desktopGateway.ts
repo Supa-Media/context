@@ -51,8 +51,7 @@ import type {
  * A machine with **no grant** is therefore not a fallback to the page's
  * session, it is a queue. `postEntry` answers *"this machine is not connected
  * to a context yet"* and keeps the write; the shell's Settings card is where
- * somebody connects it; and the next drain sends it. That is the same answer
- * `createHttpGateway` has always given, and `classifySyncFailure` already treats
+ * somebody connects it; and the next drain sends it. `classifySyncFailure` treats
  * it as transient, so the meeting is kept on the device with a sentence beside
  * it rather than lost.
  *
@@ -121,15 +120,14 @@ export const SHELL_HOLD_LIMIT_MS = FINALIZE_TIMEOUT_MS;
  * is read against the closed set rather than trusted. Anything else is
  * `invalid`, which is the code that does **not** retry: a refusal nobody
  * understands, retried forever against a customer's gateway, is worse than one
- * parked with a sentence beside it. That is `refusal`'s direction in
- * `gateway.ts`, seen from the other end.
+ * parked with a sentence beside it.
  */
 const KNOWN_CODES: ReadonlySet<string> = new Set(Object.values(ERRORS));
 
 /**
  * A slug the gateway's workspace selector will read as one.
  *
- * The same pattern `createHttpGateway` mirrors, and the shell checks it again
+ * The gateway's own pattern (`splitWorkspacePath`), and the shell checks it again
  * before it builds a URL. Checked here as well so the refusal happens where
  * there is a person to tell: a value this pattern rejects would be *ignored* on
  * the far end and the meeting served by whatever context the credential
@@ -328,7 +326,7 @@ function messageOf(error: unknown): string {
 /**
  * The writer this app should use, given whether it is inside a shell.
  *
- * The one line in the feature that knows there are now three
+ * The one line in the feature that knows there are two
  * (`useMeetingsSetup` calls it, and nothing else does): a browser and a phone
  * keep the writer they had, and a page inside a shell that offers `meetings`
  * hands the meeting to the machine.

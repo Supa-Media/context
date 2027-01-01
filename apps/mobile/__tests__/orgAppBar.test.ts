@@ -8,10 +8,10 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { forgetOrgDrafts } from "../features/console/orgApp/draft";
-import { OrgBar } from "../features/console/orgApp/OrgBar";
-import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
-import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
+import { forgetOrgDrafts } from "../features/console/organization/app/draft";
+import { OrgBar } from "../features/console/organization/app/OrgBar";
+import { ORG_HOME, type OrgAddress } from "../features/console/organization/app/orgAddress";
+import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/organization/app/orgUi";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -3,19 +3,19 @@ import { useWindowDimensions, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { MailApp } from "../console/agentMail/MailApp";
-import { ANSWER_THREADS, FINISHED_PROJECTS } from "../console/agentMail/fake/answers";
-import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
-import { FILED, peopleMail } from "../console/agentMail/fake/pinned";
-import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
-import { fakePorts } from "../console/agentMail/fake/ports";
+import { MailApp } from "../console/mail/app/MailApp";
+import { ANSWER_THREADS, FINISHED_PROJECTS } from "../console/mail/app/fake/answers";
+import { fakeMail, type FakeMail } from "../console/mail/app/fake/api";
+import { FILED, peopleMail } from "../console/mail/app/fake/pinned";
+import { fakeBots, learnFakeBots } from "../console/mail/app/fake/bots";
+import { fakePorts } from "../console/mail/app/fake/ports";
 import { ConsoleGrantSessionContext } from "../agent/useConsoleGrant";
 import { ConsoleFrame } from "../console/ConsoleFrame";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
 import { editorReducer } from "../console/files/editor";
 import { useStaticFileBrowser } from "../console/files/useDemoFileBrowser";
 import type { ConsoleRouter } from "../console/layout/types";
-import type { MailRoute } from "../console/mailPage/MailRouteContext";
+import type { MailRoute } from "../console/mail/page/MailRouteContext";
 import { routeForPath, settingsFromQuery } from "../console/nav";
 import { BrowsePane } from "../console/panes/BrowsePane";
 import { PhoneShell } from "../console/phoneShell/PhoneShell";
@@ -27,13 +27,13 @@ import { OrgAppFixture } from "./OrgAppFixture";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { densityFor } from "../app/frame";
 import { FloatingRecordingPill } from "../meetings/host/RecordingPill";
-import { MeetingsListScreen } from "../meetings/MeetingsListScreen";
-import { MeetingPage } from "../meetings/page/MeetingPage";
+import { MeetingsListScreen } from "../meetings/host/MeetingsListScreen";
+import { MeetingPage } from "../meetings/host/MeetingPage";
 import { meetingRows, recordingFrom, useMadeUpRecording } from "./meetingPageFixture";
 import { layout, space } from "../design/tokens";
 import { PhoneTopSearch } from "../console/phoneShell/phoneTop";
 import { PhoneWorkLead } from "../console/phoneShell/PhoneWorkTop";
-import type { TexBodyProps } from "../console/agentMail/ports";
+import type { TexBodyProps } from "../console/mail/app/ports";
 import { TexChatTab } from "../tex/chat/TexChatTab";
 import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
 import { fixtureFlags } from "./fixtureFlags";
@@ -54,7 +54,7 @@ import { fixtureFlags } from "./fixtureFlags";
  * this Mac, or on a Mac that is awake, asleep or not known about. `host=many` is the cloud with a long list of workspaces.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  * `flags=app.page-return-memory` (comma-separated, fixture allow-list only) adds fixture flags to `myFlags`, so a
- * fixture build can draw the flag-on UI; `fixes=on` still means `mobile.small-page-fixes`. See `fixtureFlags.ts`.
+ * fixture build can draw the flag-on UI. See `fixtureFlags.ts`.
  */
 const WORKSPACE = "harbor-crew";
 
@@ -74,9 +74,9 @@ const clientFor = (count: number | undefined, flags: readonly string[]) => ({
 }) as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at, talk, notes, fixes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; fixes?: string; flags?: string | string[] }>();
+  const { at, talk, notes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; flags?: string | string[] }>();
   const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
-  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ fixes: one(fixes), flags: one(flags) })));
+  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ flags: one(flags) })));
   useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>

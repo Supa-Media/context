@@ -153,7 +153,7 @@ function selfTest() {
     ["none on the design system is false", uiGuideProblem("UI guide: none (refactor only, nothing moves)", design, S).includes("false")],
     ["sections on the design system pass", uiGuideProblem(good, design, S) === ""],
     ["a desktop css file counts", isUiPath("apps/desktop/src/renderer/app.css")],
-    ["an app package's screen counts, and its rules do not", isUiPath("packages/projects/screens/old/RankedList.tsx") && !isUiPath("packages/projects/rules/a.tsx")],
+    ["an app package's screen counts, and its rules do not", isUiPath("packages/projects/screens/ProjectList.tsx") && !isUiPath("packages/projects/rules/a.tsx")],
     ["the gateway does not count", !isUiPath("apps/mcp/src/index.tsx")],
     ["the real guide lists its sections", guideSections().length === 0 || (guideSections().includes("3-components") && guideSections().includes("README"))],
   ];

@@ -36,8 +36,9 @@ export const sdkBindings = [
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
   ...["readNote", "readNotes"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "files/gatewayNoteRead.ts", symbol, "call"] })),
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  { ...sdk.moveNoteAcross, client: [consoleRoot + "files/fileBrowser/moveAcross.ts", "moveNoteAcross", "call"] },
   { ...sdk.hostOnServer, client: [consoleRoot + "storage/serverDoor.ts", "hostOnServer", "call"] },
-  ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "agentMail/live/liveApi.ts", symbol, "call"] })),
+  ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "mail/app/live/liveApi.ts", symbol, "call"] })),
 ];
 // Reads only an app's screens ask for (`agent` in its manifest), and the file that asks.
 export const appReads = {
@@ -95,6 +96,8 @@ export function inventory(definitions = tools) {
       }
     }
     visit(id, inputSchema);
+    // A move between workspaces is the same tool told both ends.
+    if (name === "move_note" && inputSchema.properties?.destination_context) ids.push(id + ".across");
   }
   return ids.sort();
 }

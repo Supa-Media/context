@@ -11,8 +11,9 @@
  */
 
 import { describe, expect, test } from "vitest";
+import type { QueryCtx } from "../../_generated/server";
 import { hashToken } from "../../functions/lib/crypto";
-import { addressable, contextsForGrant, resolveLiveGrant } from "../../functions/lib/controlPlane/liveGrants";
+import { addressable, placesForGrant, resolveLiveGrant, type LiveGrant } from "../../functions/lib/controlPlane/liveGrants";
 import { addMember, createWorkspace, gatewayPost } from "../fixtures.helpers";
 import { ACCESS_A, ACCESS_B, bodyOf, registerClient, removeMembership, seedConnectedClient, token, twoConnectedTenants } from "../controlPlane/fixtures.helpers";
 
@@ -54,12 +55,16 @@ async function world() {
   return { ...w, crew };
 }
 
+/** Every workspace a grant reaches, asked for among all there are. */
+const everyPlace = async (ctx: QueryCtx, live: LiveGrant, options: { withoutNames?: true } = {}) =>
+  await placesForGrant(ctx, live, (await ctx.db.query("workspaces").collect()).map((row) => String(row._id)), options);
+
 /** The fields of a reach row that note mail reads, as mail reads them. */
 async function mailView(t: T, accessToken: string, withoutNames: boolean) {
   return await t.run(async (ctx) => {
     const live = await resolveLiveGrant(ctx, await hashToken(accessToken));
     if (live === null) return null;
-    const rows = addressable(await contextsForGrant(ctx, live, withoutNames ? { withoutNames: true } : {}));
+    const rows = addressable(await everyPlace(ctx, live, withoutNames ? { withoutNames: true } : {}));
     return rows.map(({ workspaceId, role, kind, homeOnly, chatHome, askerOwn }) => ({ workspaceId, role, kind, homeOnly, chatHome, askerOwn }));
   });
 }
@@ -69,7 +74,7 @@ describe("note mail reads no names and answers the same", () => {
     const w = await world();
     const names = await w.t.run(async (ctx) => {
       const live = await resolveLiveGrant(ctx, await hashToken(ACCESS_A));
-      return (await contextsForGrant(ctx, live!)).find((row) => row.workspaceId === w.crew)?.grantedNames;
+      return (await everyPlace(ctx, live!)).find((row) => row.workspaceId === w.crew)?.grantedNames;
     });
     // Alice holds names in crew-co, so the comparison covers a row whose names are really skipped.
     expect(names).toEqual(expect.arrayContaining(["crew-leads"]));

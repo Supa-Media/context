@@ -35,8 +35,18 @@ const mockAudience: Record<string, { visibility: string; exception: boolean }> =
 };
 const mockReadNote = jest.fn(async ({ path }: { path: string }) => ({ path, text: mockNoteText[path] ?? "# Empty\n", etag: `etag-${(mockNoteText[path] ?? "").length}`, readOnly: false, encrypted: false, ...(mockAudience[path] ?? {}) }));
 
+const mockWriteNote = async (args: { path: string; text: string; expectedEtag?: string }) => {
+  mockWrites.push(args);
+  mockNoteText[args.path] = args.text;
+  return { etag: "next", conflictCheck: null };
+};
+
+// `gatewayActions` answers the app's note reads and saves from these.
 jest.mock("convex/react", () => ({
-  useAction: () => mockReadNote,
+  useAction: (ref: never) => {
+    const { getFunctionName } = jest.requireActual<typeof import("convex/server")>("convex/server");
+    return getFunctionName(ref) === "functions/files:writeNote" ? mockWriteNote : mockReadNote;
+  },
   useQuery: () => [],
   useMutation: () => async () => null,
   useConvex: () => ({}),
@@ -45,24 +55,17 @@ jest.mock("convex/react", () => ({
 jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => ({ accessToken: "fake-token" }),
 }));
-jest.mock("../features/console/files/useWriteNote", () => ({
-  useWriteNote: () => async (args: { path: string; text: string; expectedEtag?: string }) => {
-    mockWrites.push(args);
-    mockNoteText[args.path] = args.text;
-    return { etag: "next", conflictCheck: null };
-  },
-}));
 
 import "./gatewayActions";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
-import { mailFromQuery, mailTabLabel, routeMail, takeWantedThread, wantThread, type MailRoute } from "../features/console/mailPage/MailRouteContext";
-import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../features/console/mailPage/model";
-import { END_SLACK, readingAtEnd, withMail } from "../features/console/mailPage/MailThread";
-import { MailPage } from "../features/console/mailPage/MailPage";
-import { forgetMail, mailNotesAnswer } from "../features/console/mailPage/useMailNotes";
+import { mailFromQuery, mailTabLabel, routeMail, takeWantedThread, wantThread, type MailRoute } from "../features/console/mail/page/MailRouteContext";
+import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../features/console/mail/page/model";
+import { END_SLACK, readingAtEnd, withMail } from "../features/console/mail/page/MailThread";
+import { MailPage } from "../features/console/mail/page/MailPage";
+import { forgetMail, mailNotesAnswer } from "../features/console/mail/page/useMailNotes";
 import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
-import { rowFaces } from "../features/console/mailPage/MailPage";
+import { rowFaces } from "../features/console/mail/page/MailPage";
 import { ThemeProvider } from "../features/design/theme";
 import { noteAvatar, resetBotPictures } from "../features/console/faces/botPictures";
 

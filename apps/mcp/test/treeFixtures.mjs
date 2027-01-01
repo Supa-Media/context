@@ -1,7 +1,7 @@
 /**
  * A database that runs real SQL (`node:sqlite`, the engine D1 runs), for the
  * tests of what the search database keeps. It once served the tree table's
- * tests too; those tables were retired in phase 7 (`src/tree/retired.js`).
+ * tests too; those tables were retired in phase 7.
  */
 
 import { DatabaseSync } from "node:sqlite";

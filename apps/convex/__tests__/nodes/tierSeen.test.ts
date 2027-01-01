@@ -13,9 +13,8 @@ import { modules } from "../../test.setup";
 import { addMember, createWorkspace } from "../fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { effectiveVisibility } from "../../functions/lib/privacy";
-import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
+import { scanAccessRows } from "../standIn/accessRows.helpers";
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
-import { renderedRules } from "../../functions/lib/nodes/renderedRules";
 import { storePrivacyAuthority } from "../../functions/lib/nodes/storeAuthority";
 import { withPrivacyAuthority } from "../../../mcp/src/store/privacyAuthority.js";
 
@@ -37,7 +36,6 @@ async function world({ folder, base, named }: Start) {
   const ws = await createWorkspace(t, oz, "acme", { kind: "shared", displayName: "Acme" });
   await addMember(t, ws, kola, "editor", oz);
   await t.run(async (ctx) => {
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     for (const path of [FOLDER, PLAN, OTHER]) {
       await ctx.db.insert("nodes", { workspaceId: ws, path, name: path.slice(path.lastIndexOf("/") + 1), kind: path.endsWith(".md") ? "file" : "folder", observedAt: 1 });
     }
@@ -56,7 +54,7 @@ async function world({ folder, base, named }: Start) {
     });
   /** The gateway's store as one request holds it: the rules as they are now, and Convex's own write. */
   const store = async (role: "owner" | "editor") => {
-    const rules = renderedRules(await t.query(internal.functions.nodesPrivacy.authority, { workspaceId: ws, audience: "member" }));
+    const rules = await t.query(internal.functions.testRows.authority, { workspaceId: ws, audience: "member" });
     return withPrivacyAuthority({} as never, { rules, setAccess: async (change: never) => await set(change, role) } as never) as unknown as {
       rowAccess: { setTier(path: string, tier: Tier): Promise<{ ok: boolean; code?: string }> };
     };

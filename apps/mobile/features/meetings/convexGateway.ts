@@ -23,26 +23,24 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  * It was not. Meeting capture finalized through the **MCP gateway**, which
  * authenticates MCP clients by per-client OAuth grant (non-negotiable #4), and
  * this app holds no such grant — it signs in to the *control plane* with
- * `@convex-dev/auth`. So `authorization()` answered `null`, `createHttpGateway`
- * correctly refused to send rather than sending a request that would be
+ * `@convex-dev/auth`. So `authorization()` answered `null`, the HTTP
+ * writer it had then correctly refused to send rather than sending a request that would be
  * refused, and **every meeting recorded, transcribed, and stopped.** The
  * screens said so honestly, which is why this looked like a deliberate seam
  * rather than a hole — but it meant a person could record a meeting, watch it
  * finish, and never get a note.
  *
  * Meanwhile the app has been writing notes into the customer's bucket the whole
- * time. `apps/convex/functions/files.ts`'s `writeNote` opens the storage
- * binding server-side through `fileOps.writeFile`; that is the path the editor
- * takes on every save. This gateway is a meeting taking it.
+ * time, through the gateway's `POST /files/write` (`useWriteNote`); that is the
+ * path the editor takes on every save. This gateway is a meeting taking it.
  *
  * ## It is a second writer, not a replacement
  *
- * `createHttpGateway` stays and is still the right answer for a client that
- * *does* hold a grant — the desktop app, which is where the gateway's own
- * enhancement, its session records under `.meetings/`, and `list_meetings` live.
- * Which one an app uses is a property of what credential it has, and this app
- * has a control-plane session. `useMeetingsSetup` chooses; nothing else in the
- * feature knows there are two.
+ * A client that *does* hold a grant is the desktop app, which is where the
+ * gateway's own session records under `.meetings/` and `list_meetings` live:
+ * `desktopGateway.ts` hands each write to it. Which one an app uses is a
+ * property of what credential it has, and this app has a control-plane session.
+ * `useMeetingsSetup` chooses; nothing else in the feature knows there are two.
  *
  * What is genuinely given up by taking this path, stated rather than glossed:
  *
@@ -114,7 +112,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *    rename, which was true and is not any more.
  *
  *    What holds it now is a coincidence of two conditions rather than a rule
- *    somebody has to remember: `MeetingTitleField` is drawn **only** on
+ *    somebody has to remember: `TitleField` is drawn **only** on
  *    `MeetingPage`, which draws it for
  *    exactly `recording` and `paused` (`isLive`), and the window this residual
  *    is about opens at the *first finalize* — which is what `end()` queues on
@@ -145,7 +143,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
 /** What the app hands this writer to reach the control plane. */
 export interface ConvexGatewayOptions {
   /**
-   * Run `files.writeNote`. Injected rather than a `ConvexReactClient`, so the
+   * Save the note (`useWriteNote`). Injected, so the
    * whole writer is testable with no client, no socket and no auth — the shape
    * `browser.ts` uses for file operations.
    */
@@ -301,7 +299,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
 
         `docs/decisions/meetings.md` names the asymmetry directly: the desktop
         has a gateway door (`apps/mcp`'s `appendSegments` and `foldLog`) that no
-        client can talk past; this path has none, because `files.writeNote` is
+        client can talk past; this path has none, because `useWriteNote` is
         the same generic write every note save uses and has no idea a meeting
         exists. Routing a meeting through the MCP gateway instead would need
         this app to hold the kind of credential `docs/decisions/meetings.md`'s
@@ -545,4 +543,4 @@ function notePathFor(session: MeetingSession, to: MeetingAddress): string {
 export { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 // The Convex calls a meeting's writer takes, in their own file (`noteCalls.ts`).
-export { trashNoteWith, writeNoteThrough, writeNoteWith } from "./noteCalls";
+export { trashNoteWith, writeNoteWith } from "./noteCalls";

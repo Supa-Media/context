@@ -125,7 +125,7 @@ export function isUnderRoutines(path: string): boolean {
  * `path` as a routine row names it: under `tex/`, wherever the folder doing
  * Tex's job (`texPath`) now sits (owner, 2026-10-18; Tex's folder may be
  * nested). Rows keep the default name because every reader of a `tex/` path
- * is carried to the real folder (`canonicalJobPath`), so a later move of
+ * is carried to the real folder (`jobLens`, `jobHome.js`), so a later move of
  * Tex's folder leaves them right. Any other path is returned as it is.
  */
 export function asTexPath(path: string, texPath: string | null | undefined): string {

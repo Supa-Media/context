@@ -60,7 +60,6 @@ test/globalOrientNote.test.mjs
 test/historyRoute.test.mjs
 test/historyMirrorWrites.test.mjs
 test/historyTable.test.mjs
-test/noteIdResolve.test.mjs
 test/inlineTags.test.mjs
 test/laps.test.mjs
 test/linkScanCost.test.mjs
@@ -77,7 +76,6 @@ test/searchWordsRevamp.test.mjs
 test/appSearch.test.mjs
 test/appTimings.test.mjs
 test/meaningServe.test.mjs
-test/meaningById.test.mjs
 test/meaningWrite.test.mjs
 test/meaningQueryFirst.test.mjs
 test/meaningPackedRead.test.mjs
@@ -110,7 +108,7 @@ test/routineSignal.test.mjs
 test/routines.test.mjs
 test/routinesTexRoot.test.mjs
 test/scopeInfoWorkspaces.test.mjs
-test/searchFollow.test.mjs
+test/searchChangeOf.test.mjs
 test/searchLinkMatch.test.mjs
 test/siteFlags.test.mjs
 test/smallDataHooks.test.mjs
@@ -128,7 +126,7 @@ test/toolTitles.test.mjs
 test/treeFacts.test.mjs
 test/treeHeadAccess.test.mjs
 test/treeLinks.test.mjs
-test/treeRecord.test.mjs
+test/treeTouchOf.test.mjs
 test/treeReferenceInventory.test.mjs
 test/treeServed.test.mjs
 test/treeTouchReporting.test.mjs
@@ -183,7 +181,6 @@ test/keyedMoveAcross.test.mjs
 test/keyedNoteMove.test.mjs
 test/keyedWorkspaceRefusals.test.mjs
 test/managedDecryption.test.mjs
-test/meaningSnippetsFromDatabase.test.mjs
 test/moveWithoutConditionalDelete.test.mjs
 test/searchEverywhere.test.mjs
 test/searchEverywhereBoost.test.mjs
@@ -341,7 +338,6 @@ test/texPageLoad.workerd.test.mjs
 test/texPageNotes.test.mjs
 test/texPageRoutes.test.mjs
 test/texInstructionsNote.test.mjs
-test/workspaceMarks.test.mjs
 test/texPageViews.test.mjs
 test/texAsks.test.mjs
 test/texNotes.test.mjs
@@ -354,8 +350,6 @@ test/tierSeen.test.mjs
 test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
-test/pushBehindObject.test.mjs
-test/refusedAccess.test.mjs
 test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs

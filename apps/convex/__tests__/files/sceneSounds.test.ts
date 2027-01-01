@@ -22,6 +22,7 @@ import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { memoryStore } from "../storeStub.helpers";
 import { fixture, share, type Fixture } from "./fixtures.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { saveNote } from "../saveNote.helpers";
 
 const bytes = (...parts: (string | number[])[]) =>
   new Uint8Array(parts.flatMap((part) => (typeof part === "string" ? [...part].map((c) => c.charCodeAt(0)) : part)));
@@ -101,7 +102,7 @@ describe("uploading a scene's sound from the studio", () => {
 
   async function rewrite(f: Fixture, path: string, text: string): Promise<void> {
     const existing = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path });
-    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+    await saveNote(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path,
       text,

@@ -9,6 +9,7 @@ export const appAsks = objectAsks([]);
 export const appFacts = objectFacts([]);
 export const appMail = folderMail([]);
 export const bundledApps = Object.freeze([]);
+export const chartBindings = {};
 export const copyBindings = {};
 export const decisionBindings = {};
 export const editBindings = {};

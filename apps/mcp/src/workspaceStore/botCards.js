@@ -8,7 +8,7 @@
  * - `ws_bot_card_state`: whether one changed since (`stale`), which build the rows are, and the Areas folder they were
  *   read for.
  *
- * The notes stay the source of truth, and it cannot fall behind unseen, both as `orgTables.js`: triggers on the notes'
+ * The notes stay the source of truth, and it cannot fall behind unseen, both as `organization/object/orgTables.js`: triggers on the notes'
  * rows and text set `stale` in the same statement as the change, a save writes the rows again before it ends
  * (`botCardsSaved`), and a read that finds the mark does so first.
  *

@@ -175,27 +175,6 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   /** A note this person (or an AI client of theirs) read, or the MCP tokens of one call, as a point by account id. */
   store.countPersonUse = (kind, what, n) => countPersonUse(env, { userId: session?.actorUserId, clientId: session?.actorClientId }, kind, what, n);
 
-  /**
-   * How far this context's search projection has got.
-   *
-   * Request-scoped like `store.reportUsage`, and bound to the workspace
-   * *this store reaches* rather than to the connection's default — a
-   * cross-context call projects the context it was routed to, and a
-   * progress figure filed against the wrong tenant is a census of somebody
-   * else's notes on somebody's settings screen.
-   *
-   * Unlike `reportUsage` it is not gated on `store.defer`. The projection
-   * pass is already behind the response wherever it can be, and on a host
-   * that cannot defer it runs inline and awaited — so there is always a
-   * live invocation around this call, and the case `reportUsage` declines
-   * (a fetch nothing keeps alive) does not arise.
-   */
-  store.reportSearchIndexProgress = (progress) =>
-    controlPlane.reportSearchIndexProgress({
-      ...progress,
-      workspaceId: session.workspaceId,
-    });
-
   // That this connection just fetched `tools/list`, against its own grant
   // (the token is the proof, as for the session). Deferred and dropped
   // where it cannot be, the trade `reportUsage` makes: a stamp that is

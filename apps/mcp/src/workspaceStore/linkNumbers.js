@@ -63,11 +63,11 @@ export function placeOf(sql, key) {
 }
 
 /** Put into `record` what is known of one link the new text holds `count` times and the old one held `times`. */
-function carry(record, { held, key, times, count, tip, coming, elsewhere }) {
+function carry(record, { held, key, times, count, tip, elsewhere }) {
   const state = times > 0 ? linkState(held, key) : { since: tip };
   const added = count > times;
   // The same text, written once more: if it would name another note now, neither can be told from the other.
-  const mark = state.mark || (added && (coming || (times > 0 && elsewhere(key, state))));
+  const mark = state.mark || (added && times > 0 && elsewhere(key, state));
   const own = held.links.get(key);
   if (mark) state.mark && own === undefined ? null : record.links.set(key, own?.mark ? own : { mark: true });
   else if (times > 0) own !== undefined && record.links.set(key, own);
@@ -137,14 +137,13 @@ export function recordAfterEdit({ held, before, after, edit = editBetween(before
 
 /**
  * The record a note has once its text is `after`, from the one it had when its text was `before` (`null`: a new note).
- * `coming`: a move is on its way that this object has not heard, so a new link may name what stands there or what is
- * about to, and is left alone. `elsewhere(key, state)`: whether a link already here means another note than the same
+ * `elsewhere(key, state)`: whether a link already here means another note than the same
  * text would mean if written now.
  */
-export function recordAfterSave({ held, before, after, tip, coming, elsewhere }) {
+export function recordAfterSave({ held, before, after, tip, elsewhere }) {
   const now = linkCounts(after);
   if (before === null) {
-    const outcomes = new Map([...now.keys()].map((key) => [key, coming ? { mark: true } : { since: tip }]));
+    const outcomes = new Map([...now.keys()].map((key) => [key, { since: tip }]));
     return recordOf(outcomes, 0, tip);
   }
   const was = linkCounts(before);
@@ -153,7 +152,7 @@ export function recordAfterSave({ held, before, after, tip, coming, elsewhere })
   for (const [key, count] of now) {
     const times = was.get(key) ?? 0;
     if (times > 0) kept = true;
-    carry(record, { held, key, times, count, tip, coming, elsewhere });
+    carry(record, { held, key, times, count, tip, elsewhere });
   }
   // Nothing of the old text is left to lean on its number.
   return kept ? record : recordOf(new Map([...now.keys()].map((key) => [key, linkState(record, key)])), 0, tip);
@@ -234,8 +233,8 @@ export function movedSince(sql, key, since) {
   return rows.length > 0;
 }
 
-/** The save step over one object's `sql`. `coming()` says whether a change of the control plane's is on its way. */
-export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
+/** The save step over one object's `sql`. */
+export function linkNumbers(sql, { store = null } = {}) {
   let replayed = null;
   /** The whole log read once, until it changes. */
   const replayNow = () => {
@@ -285,10 +284,9 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
   const step = (key, bytes, old) => {
     const tip = stateOf(sql, "seq");
     const held = readRecord(sql, key);
-    const gap = coming();
-    if (tip === stateOf(sql, "base") && held.rev === 0 && !gap) return null;
+    if (tip === stateOf(sql, "base") && held.rev === 0) return null;
     const save = {
-      held, tip, coming: gap,
+      held, tip,
       elsewhere: (link, state) => {
         const place = placeOf(sql, key);
         return place === null || meaningOf(replayNow(), place, link, state) !== readFrom(link, place);

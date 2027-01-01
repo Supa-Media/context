@@ -23,7 +23,7 @@ import { servedKeys } from "./manifestStore";
 
 type Ctx = ActionCtx;
 export type FactRows = (request: {
-  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "neighborRows" | "jobs" | "moveLinks";
+  ask: "props" | "links" | "chaos" | "candidates" | "linking" | "jobs" | "moveLinks";
   path?: string;
   paths?: string[];
   sources?: string[];
@@ -33,10 +33,10 @@ export type FactRows = (request: {
 }) => Promise<Record<string, unknown>>;
 
 /** The object's unfiltered facts, or `null` where the workspace's notes do not live in its object. */
-export async function objectFactRows(ctx: Ctx, workspaceId: Id<"workspaces">): Promise<FactRows | null> {
+export async function objectFactRows(ctx: Ctx, workspaceId: Id<"workspaces">, options: { timeoutMs?: number } = {}): Promise<FactRows | null> {
   const home = await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId }).catch(() => null);
   if (home !== "object") return null;
-  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "facts" });
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "facts", ...options });
   if (client === null) return null;
   return async (request) => (await client.factRows(request)) as Record<string, unknown>;
 }
@@ -60,9 +60,18 @@ export async function objectFileKeys(ctx: Ctx, workspaceId: Id<"workspaces">, ro
   return found;
 }
 
+/** The key of the text of each live file the object holds at one of `paths`, unjudged; 500 at most. Throws without an answer. */
+export async function objectKeysAt(ctx: Ctx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<Map<string, string>> {
+  if (paths.length === 0) return new Map();
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "files" });
+  const answer = (await client?.rows.indexKeys({ paths: [...paths] })) as { rows?: { path: string; found: boolean; kind?: string; key?: string | null }[] } | undefined;
+  if (!Array.isArray(answer?.rows)) throw new Error("the workspace object did not answer its files");
+  return new Map(answer.rows.flatMap((row) => (row.found && row.kind === "file" && typeof row.key === "string" ? [[row.path, row.key] as const] : [])));
+}
+
 /**
  * Which of `paths` the object holds a file at, and which a folder, unfiltered, for a write that needs a free name.
- * `writing`: the asker may have opened a mark there itself, and must not wait for its own. `null` without an answer.
+ * `null` without an answer.
  */
 export async function objectNamesTaken(ctx: Ctx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<{ files: string[]; folders: string[] } | null> {
   if (paths.length === 0) return { files: [], folders: [] };
@@ -149,19 +158,19 @@ export async function objectLinkTable(rows: FactRows | null, served: FileStore):
 
 /**
  * These notes' props as the object holds them now, read at their current text: `sealed` and `props` (`propsOf` as
- * JSON) by path. `null` where the object is not asked or does not answer; a path it does not hold is absent, and
+ * JSON) by path, with the note's id. `null` where the object is not asked or does not answer; a path it does not hold is absent, and
  * the caller keeps what the control plane's row says for it.
  */
-export async function objectPropsAt(rows: FactRows | null, paths: readonly string[]): Promise<Map<string, { sealed: boolean; props: string | null }> | null> {
+export async function objectPropsAt(rows: FactRows | null, paths: readonly string[]): Promise<Map<string, { noteId?: string; sealed: boolean; props: string | null }> | null> {
   if (rows === null) return null;
-  const found = new Map<string, { sealed: boolean; props: string | null }>();
+  const found = new Map<string, { noteId?: string; sealed: boolean; props: string | null }>();
   const wanted = [...new Set(paths)];
   try {
     for (let at = 0; at < wanted.length; at += PROPS_AT_PATHS) {
       const answer = await rows({ ask: "props", paths: wanted.slice(at, at + PROPS_AT_PATHS) });
       if (answer.served !== true || !Array.isArray(answer.props)) return null;
-      for (const row of answer.props as Array<{ path: string; sealed: boolean; props: string | null }>) {
-        found.set(row.path, { sealed: row.sealed === true, props: row.props ?? null });
+      for (const row of answer.props as Array<{ path: string; noteId?: string; sealed: boolean; props: string | null }>) {
+        found.set(row.path, { ...(row.noteId ? { noteId: row.noteId } : {}), sealed: row.sealed === true, props: row.props ?? null });
       }
     }
   } catch {
@@ -212,24 +221,4 @@ export async function objectMoveLinks(
   const { pointing, unparsed, shared, areas } = links;
   const lists = [pointing, unparsed, shared, areas];
   return lists.every((list) => Array.isArray(list) && list.every((path) => typeof path === "string")) ? (links as MoveLinks) : null;
-}
-
-/** A note's link rows as the object holds them now (unfiltered). */
-export interface NeighborRows {
-  present: boolean;
-  current: boolean;
-  links: Array<{ kind: "path" | "name"; target: string }>;
-  byPath: string[];
-  byName: string[];
-}
-
-/**
- * One note's neighbor rows from the object: its links, and the notes pointing at it by path and by bare name.
- * `null` where the object is not asked or does not answer.
- */
-export async function objectNeighborRows(rows: FactRows | null, path: string): Promise<NeighborRows | null> {
-  if (rows === null) return null;
-  const answer = await rows({ ask: "neighborRows", path }).catch(() => null);
-  if (answer?.served !== true || answer.rows === null || typeof answer.rows !== "object") return null;
-  return answer.rows as NeighborRows;
 }

@@ -494,11 +494,6 @@ export function useDemoConsoleData(): ConsoleData {
     googleConnections: [],
     googleActions: undefined,
     endpoint: MCP_ENDPOINT,
-    // On, as it is for every workspace: nothing to build, so nothing drawn.
-    fastSearch: {
-      status: { state: "on", canChange: false },
-      loading: false,
-    },
     files,
     /*
       THE ACTIVITY VIEW, SO THE DEMO'S OWN `activity.md` OPENS AS A LIST.

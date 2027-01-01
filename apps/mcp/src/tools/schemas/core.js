@@ -31,7 +31,7 @@ export function coreToolDefinitions() {
             description:
               "Optional. One part of the manual instead of the overview: \"tools\" for every tool and action " +
               "with its arguments, an action's name (e.g. \"move\") for that action in full, \"access\" for " +
-              "what you may write where, \"website\" for building the site, \"pages\" for the .page.md format, \"health\" for how tidy it is, \"roster\" for who holds each area and which bots work here, \"obligations\" for each bot's obligations opened and fulfilled over 24h and 7d with stall flags, \"org\" for your positions, mail rules and where lessons go in this organization.",
+              "what you may write where, \"website\" for building the site, \"pages\" for .page.md, an older note format (a web page is \"website\"), \"health\" for how tidy it is, \"roster\" for who holds each area and which bots work here, \"obligations\" for each bot's obligations opened and fulfilled over 24h and 7d with stall flags, \"org\" for your positions, mail rules and where lessons go in this organization.",
           },
           since: {
             type: "string",

@@ -92,7 +92,7 @@ export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () =>
      */
     seatOf(handle) {
       // A person whose mail power names an assistant in the org chart is cut over: that assistant is the seat,
-      // and their delegate lines are no longer read (`organization/assistantSeat.js`).
+      // and their delegate lines are no longer read (`seats/assistantSeat.js`).
       const assistant = cutOver(handle, directory);
       if (assistant) return assistant;
       if (!seatOn(seats(), handle)) return null;

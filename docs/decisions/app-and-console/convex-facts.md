@@ -78,13 +78,13 @@ counted as unparsed meanwhile; a log too old to reach starts a fresh walk.
 - **The chaos score** in the app and in `orient` reads the long notes and
   contact reviews by index, and "a week ago" from `nodeChaosDays`; the first
   read carries the database's days over once.
-- **A move's link rewrite** in the gateway asks `/gateway/tree/facts` for the
+- **A move's link rewrite** in the gateway asks the workspace's object for the
   notes pointing at what moved (`tree/facts.js`), filtered by `canSee` at the
   grant's clearance.
 - **The gateway's listing tools** (`list_meetings`, `list_channel_days`,
   `list_contacts`, `evaluate_lists`, and `orient`'s folder descriptions) ask
-  the same route for notes' props (`ask: "props"`, up to 100 named paths a
-  request; built 2026-10-13). The route answers only for the paths the
+  it for notes' props (`ask: "props"`; built 2026-10-13, Convex's own
+  answer deleted 2027-01-01). It answers only for the paths the
   grant's clearance may see, and a note whose facts are not read yet is
   absent from the answer.
 
@@ -117,7 +117,7 @@ facts answer what the bucket's answer, at every clearance, a moving folder
 too); `servedChaos.test.ts` (the chaos score from the
 facts); `gatewayFacts.test.ts` (the
 gateway route answers at the grant's clearance, and every refusal is the same
-bytes); `nodesPurge.test.ts`, `nodesMigration.test.ts`; and
+bytes); `nodesPurge.test.ts`; and
 `apps/mcp/test/treeFacts.test.mjs` (the gateway's rewrite and orient read the
 facts), `treeServed.test.mjs` (the listing tools answer as the bucket does
 and open no note) and `listingProps.test.mjs` (what a row says when the props
@@ -156,6 +156,5 @@ the bucket and hide the chaos score in every workspace until the walk ended.
 **Tests.** `apps/convex/__tests__/websiteListsFromTree.test.ts` (a list opens
 none of the notes it lists; a bare `draft` added since Publish takes a note
 off; a row whose props predate the flags is left out and is re-read with the
-fill staying ready); `nodes/nodesMigration.test.ts` (the cron starts a fill
-for a caught-up workspace whose props predate the version);
+fill staying ready);
 `apps/mcp/test/siteFlags.test.mjs` (the flags are as strict as the text check).

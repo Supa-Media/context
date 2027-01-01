@@ -366,23 +366,9 @@ test("ws.search.authorize checks live path, text etag (not ws_rows.etag), access
   })).body;
   assert.equal(noRules.served, false);
   assert.equal(noRules.reason, "no_rules");
-
-  // Open ws_marks fails closed with served: false, behind: true and NO authorized rows returned.
-  ws.store.marks.open("mark-token-123456", 10_000);
-  // Skip the 2s wait by mocking timers? No, just assert directly with a tiny mark helper via store.marks.
-  const savedWait = ws.store.marks.wait;
-  ws.store.marks.wait = async () => true;
-  try {
-    const behind = (await ws.call("ws.search.authorize", { scope: "team", groups: [], audience: "guest", candidates })).body;
-    assert.equal(behind.served, false);
-    assert.equal(behind.behind, true);
-    assert.equal("authorized" in behind, false);
-  } finally {
-    ws.store.marks.wait = savedWait;
-  }
 });
 
-test("ws.search.authorize final synchronous recheck catches mid-authorize revoke, delete, and mark (260 candidates)", async (t) => {
+test("ws.search.authorize final synchronous recheck catches mid-authorize revoke and delete (260 candidates)", async (t) => {
   const build260 = async () => {
     const ws = makeStore(t, { outboxMode: "on" });
     const candidates = [];
@@ -430,25 +416,6 @@ test("ws.search.authorize final synchronous recheck catches mid-authorize revoke
     assert.equal(res.served, true);
     assert.equal(res.authorized.some((r) => r.rowId === firstId), false);
     assert.equal(res.authorized.length, 259);
-  }
-
-  // (c) ws_marks opened mid-authorize (at yield): fails closed with behind: true and no authorized rows.
-  {
-    const { ws, candidates } = await build260();
-    const res = await authorizeSearchCandidates(
-      ws.store,
-      () => judgeFor(ws.store.rows, guestFields, ws.store.members ?? null, ws.store.access ?? null),
-      candidates,
-      {
-        texReady: false,
-        yieldTo: async () => {
-          ws.store.marks.open("mid-authorize-mark-12345", 10_000);
-        },
-      },
-    );
-    assert.equal(res.served, false);
-    assert.equal(res.behind, true);
-    assert.equal("authorized" in res, false);
   }
 });
 

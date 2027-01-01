@@ -16,6 +16,7 @@ import { objectHolding } from "../functions/lib/accessHandOff/heldGrants";
 import { ONE_OFF_RETRY_EVERY_MS } from "../functions/lib/routines/model";
 import { consoleWorld } from "./consoleWorld.helpers";
 import { opOf } from "./workspaceObjectWorld.helpers";
+import { drainScheduled } from "./fixtures.helpers";
 import { AGENT_SECRET, agentPost, due, linkPhone, rowAt } from "./routines.helpers";
 
 const PUT = "person.connections.put";
@@ -141,17 +142,19 @@ test("a routine whose sign-in the object did not take is no run: it is recorded 
 });
 
 test("one person's store that never answers holds up nobody else's routine for longer than Tex waits", async () => {
-  const { t, mallory, others, routine } = await world();
+  const { t, personal, mallory, others, routine } = await world();
   await routine();
   await linkPhone(t, mallory, "+15555550101");
   await routine(others, mallory);
+  await t.action(internal.functions.workspaceObjectsMove.advance, { workspaceId: others });
+  await drainScheduled(t);
   const through = globalThis.fetch;
   vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
-    !isPut(init) ? through(url, init) : new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted")))));
-  // The waits it asks for, run a thousand times faster.
+    !isPut(init) || !new TextDecoder().decode(init.body as ArrayBuffer).includes(personal) ? through(url, init) : new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted")))));
+  // The waits it sits out, run forty times faster.
   const waits: number[] = [];
   const real = globalThis.setTimeout;
-  vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => real(run, ms < 1000 ? ms : (waits.push(ms), ms / 1000)));
+  vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => ms < 1000 ? real(run, ms) : real(() => (waits.push(ms), run()), ms / 40));
   expect(await due(t)).toHaveLength(1);
   expect(waits.length).toBeGreaterThan(0);
   expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(20_000);

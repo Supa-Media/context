@@ -1,6 +1,5 @@
 import { effectivePolicy } from "./decisionDelegation.js";
-import { organizationFiles } from "../organization/organizationFiles.js";
-import { grantsForFiles } from "../organization/authorityBinding.js";
+import { grantsForFiles } from "./authorityBinding.js";
 import { chartView, decisionId, reviewCandidates } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -12,11 +11,10 @@ import { parsePolicy } from "./approvalPolicy.js";
 import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "../botRunner/deliverResume.js";
-import { positionByIdOrAlias } from "../organization/positionIds.js";
+import { positionByIdOrAlias } from "../seats/positionIds.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
-import { positionCards } from "../organization/positionCards.js";
 import { orgRouting } from "../workspaceStore/positionMail.js";
-import { simulateOrganization } from "../organization/orgSim/action.js";
+import { positionCardsHere, positionsHere, simulateHere } from "../seats/positionsHere.js";
 import { factJobs } from "../tree/facts.js";
 
 function seatOf(files, asked) {
@@ -150,7 +148,7 @@ const seatsKey = (positions) => JSON.stringify(positions.map((p) => [p.id, p.kin
  * landing mid-call makes it stale, never a vote by a former holder), and the policy must still be readable.
  */
 async function recheckGrant(ctx, stored, proposal, positions = null) {
-  const fresh = await grantsForFiles(stored, await organizationFiles(ctx));
+  const fresh = await grantsForFiles(stored, await positionsHere(ctx));
   ensure(!fresh.authorityStale && (positions === null || seatsKey(fresh.chart.record.positions) === seatsKey(positions)));
   await loadDecisionPolicy({ client: ctx.client, reader: ctx.reader, ...proposal });
 }
@@ -240,12 +238,15 @@ export async function authorityAction({ store, session, args, markdownReads = fa
     ensure(decision && live && decision.record.proposal.chartRevision === String(live.version));
   }
   // Independent reads: started together, so a slow workspace pays for the slower one, not both in turn.
-  const [files, published] = await Promise.all([organizationFiles(ctx), readRecord(client, "chart")]);
+  const [files, published] = await Promise.all([positionsHere(ctx), readRecord(client, "chart")]);
+  // With no org chart in this build nobody is an approver, the owner included: nothing is published over the grants kept
+  // for its return, opened, voted on or sent on. What was decided can still be read.
+  ensure(files.absent !== true || ["chart", "read", "simulate", "runner_reviews"].includes(action));
   let stored = published;
   if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
   const { chart, authorityStale } = await grantsForFiles(stored, files);
   // The organization simulator reads the same chart and files and changes nothing (`orgSim/action.js`).
-  if (action === "simulate") return simulateOrganization(ctx, { chart, files });
+  if (action === "simulate") return simulateHere(ctx, { chart, files });
   if (action === "chart" || action === "configure" || action === "runner_reviews") {
     const view = await chartView(ctx, chart, present, candidates);
     if (action === "runner_reviews") return { reviews: view.reviews };
@@ -271,7 +272,7 @@ export async function authorityAction({ store, session, args, markdownReads = fa
       // The seat settings panel (Supa HQ): the positions held on today's route, which it shows but never edits, and
       // where each bot position's card is, so it can pause a bot or change how it runs.
       view.held = orgRouting(store?.env, session.workspaceSlug)?.hold ?? [];
-      view.cards = await positionCards({ store, session, positions: files.positions });
+      view.cards = await positionCardsHere({ store, session, positions: files.positions });
     }
     return { ...view, canCreate: files.canCreate, issues: files.issues, ...(files.linkIssues ? { linkIssues: files.linkIssues } : {}), authorityStale };
   }

@@ -1,49 +1,25 @@
 /**
- * `POST /gateway/tree/facts`: the tree's facts (`lib/nodes/objectFacts.ts`)
- * for the gateway, so a move's link rewrite and `orient`'s chaos score stop
- * asking the search database (decided by the owner, 2026-10-13).
+ * `POST /gateway/tree/facts`: the two things about a workspace's tree the gateway still asks the control plane for.
+ * Its listing, and every note's links, front matter, neighbors and folder jobs, are the workspace object's
+ * answer alone (`apps/mcp/src/workspaceStore/facts.js`).
  *
- * The same rules as `/gateway/tree/manifest` (`gatewayManifest.ts`): the
- * gateway secret gets the request in, the person's access token chooses the
- * workspace and the clearance, and every refusal is `{ served: false }`; a
- * reader whose workspace is not served yet is told `{ served: false }`.
- * Every path that comes back has passed `canSee` at that clearance, over the
- * tree's own rules mirror; the gateway filters again with its own engine.
+ * The gateway secret gets the request in, the person's access token chooses the workspace and the clearance
+ * (`gatewayClearance.ts`), and every refusal is `{ served: false }`; a reader whose workspace is not served yet is told
+ * `{ served: false }`. Every path that comes back has passed `canSee` at that clearance, over the tree's own rules; the
+ * gateway filters again with its own engine.
  *
- * - `ask: "links"` with `sources` and `names`: the notes pointing at what a
- *   move renamed, and every note changed since its links were read
- *   (`objectFacts.ts`). `candidates: null` where the facts cannot be
- *   trusted for it, and the rewrite reads every note as before.
  * - `ask: "chaos"`: the long notes and contact reviews the score needs beyond
  *   the keys, and the score a week ago for this reader's audience. With
  *   `today` from an owner reading privately (the only reader whose keys
- *   count both audiences), today's score is kept too.
- * - `ask: "props"` with `paths` (at most `PROPS_REQUEST_PATHS`): each note's
- *   props (`props`, `sealed`, the `version` they were read at), for the notes
- *   the reader may see. One the object does not answer is absent. This is what `orient`'s folder descriptions,
- *   `evaluate_lists`, `list_meetings`, `list_channel_days` and
- *   `list_contacts` show in place of reading note bodies.
- * - `ask: "names"`: a write's "is this name taken?" and the note cap's count,
- *   unfiltered and so for a writer only (`gatewayNames.ts`).
- * - `ask: "jobs"`: which folder does each built-in job (`objectFacts.ts` `objectJobs`), and
- *   the root's folder names, both only where this reader can see the folder.
+ *   count both audiences), today's score is kept too. The extras are read from the workspace object
+ *   (`objectFacts.ts`), unfiltered, and judged here; the history is the control plane's.
  * - `ask: "forwarding"`: the forwarding ledger (`smallData.ledger`), oldest
  *   first, for this reader: an entry whose old path the reader may not see is
  *   left out, and one whose new path they may not see comes back with
  *   `to: null`, "moved out of sight", so a stale path they hold is never
  *   followed somewhere they cannot go and never named to them. A folder
  *   entry is judged by the folder rule a listing uses, a note's by `canSee`.
- *   The ledger lives in Convex since 2026-10-14; nothing reads the bucket's
- *   `.context/forwarding.json`, which is written from it.
- * - `ask: "neighbors"` with `path`: that note's links and backlinks, for
- *   `related_notes` (`neighbors.ts`), every one a note this reader may see.
- *   A seed they may not see answers exactly what an absent one does.
- *   `neighbors: null` where the object does not answer.
- *
- * `links`, `props`, `neighbors` and the chaos extras are read from the
- * workspace object (`objectFacts.ts`), unfiltered, and judged here by the
- * control plane's rules. The control plane keeps no copy of them
- * (`facts-in-objects.md`).
+ *   Asked only where the object has not been handed the ledger.
  */
 
 import { internal } from "../../../_generated/api";
@@ -51,32 +27,18 @@ import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { loadPrivacyState } from "../fileOps";
 import { json } from "../gatewayAuth";
-import { canSee, isPlumbing } from "../privacy";
+import { canSee } from "../privacy";
 import { clearanceOf } from "../clearance";
 import { folderVisibleAtScope } from "../fileOps/listing";
-import { GATEWAY_PATH_LENGTH } from "./gatewayManifest";
-import { MOVE_RENAMES_CAP, PROPS_AT_PATHS, dayOf } from "./facts";
-import { NO_BUCKET, servedKeys, servedNodesStore } from "./manifestStore";
-import { namesFor } from "./gatewayNames";
-import { resolveNeighbors } from "./neighbors";
-import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
-import { objectCandidates, objectChaosSource, objectFactRows, objectJobs, objectNeighborRows, objectPropSource } from "./objectFacts";
+import { dayOf } from "./facts";
+import { NO_BUCKET, servedNodesStore } from "./manifestStore";
+import { objectChaosSource, objectFactRows } from "./objectFacts";
 import { everyAccountNames } from "../workspaceObjects/rowNames";
 
 const NOT_SERVED = { served: false } as const;
 
 /** What a request may ask for. */
-const ASKS = new Set(["links", "chaos", "props", "forwarding", "jobs", "neighbors"]);
-
-/** Notes one props request may name: one `propsAt` query's worth. */
-export const PROPS_REQUEST_PATHS = PROPS_AT_PATHS;
-
-/** A list of paths no longer than `cap`, each one path; `null` for anything else. */
-function pathList(value: unknown, cap: number): string[] | null {
-  if (!Array.isArray(value) || value.length > cap) return null;
-  if (!value.every((entry) => typeof entry === "string" && entry !== "" && entry.length <= GATEWAY_PATH_LENGTH)) return null;
-  return value as string[];
-}
+const ASKS = new Set(["chaos", "forwarding"]);
 
 function totals(value: unknown): { all: number; team: number } | null {
   if (value === null || typeof value !== "object") return null;
@@ -87,8 +49,6 @@ function totals(value: unknown): { all: number; team: number } | null {
 }
 
 export async function gatewayTreeFactsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  // A write's names and the cap's count, which only a writer may ask (`gatewayNames.ts`).
-  if (body.ask === "names") return json(await namesFor(ctx, body));
   return json(await factsFor(ctx, body));
 }
 
@@ -97,11 +57,6 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
   const expected = typeof body.expectedWorkspaceId === "string" ? body.expectedWorkspaceId : null;
   if (expected === null || !ASKS.has(body.ask as string)) return NOT_SERVED;
   if (accessToken === null) return NOT_SERVED;
-  const sources = body.ask === "links" ? pathList(body.sources, MOVE_RENAMES_CAP) : [];
-  const names = body.ask === "links" ? pathList(body.names, MOVE_RENAMES_CAP) : [];
-  const paths = body.ask === "props" ? pathList(body.paths, PROPS_REQUEST_PATHS) : [];
-  const seed = body.ask === "neighbors" ? pathList([body.path], 1)?.[0] : "";
-  if (sources === null || names === null || paths === null || seed === undefined) return NOT_SERVED;
   try {
     const reader = await ctx.runQuery(internal.functions.nodesGateway.readClearance, {
       hashedAccessToken: await hashToken(accessToken),
@@ -116,32 +71,6 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
     const open = reader.audience === "guest" ? ((await everyAccountNames(ctx, reader.workspaceId)) ?? []) : [];
     const clearance = clearanceOf(reader.scope, [...reader.names, ...open]);
     const visible = (path: string) => canSee(path, reader.scope, state.rules, state.overrides, clearance.names);
-    // Where the notes live in their object, it says what they say, read at their text; these rules say who sees it.
-    // The gateway asks here when the object is behind the control plane for this reader, so the paths are judged
-    // by the control plane's rules and never by the object's.
-    const objectRows = body.ask === "links" || body.ask === "props" || body.ask === "neighbors" || body.ask === "chaos" ? await objectFactRows(ctx, reader.workspaceId) : null;
-
-    if (body.ask === "links") {
-      const found = await objectCandidates(objectRows, sources, names);
-      if (found === null) return { served: true, candidates: null };
-      return {
-        served: true,
-        candidates: { pointing: found.pointing.filter(visible), unparsed: found.unparsed.filter(visible) },
-      };
-    }
-
-    if (body.ask === "neighbors") {
-      const rows = await objectNeighborRows(objectRows, seed);
-      if (rows === null) return { served: true, neighbors: null };
-      // Asked either way, so a hidden seed costs what a visible one does.
-      const notes = new Set<string>();
-      for (const key of await servedKeys(served)) {
-        if (isIndexableNote(key) && !isPlumbing(key) && visible(key)) notes.add(key);
-      }
-      if (!notes.has(seed)) return { served: true, neighbors: { links: [], backlinks: [], complete: true } };
-      const found = resolveNeighbors(seed, { links: rows.links, byPath: rows.byPath, byName: rows.byName }, notes);
-      return { served: true, neighbors: { ...found, complete: rows.current && rows.present } };
-    }
 
     if (body.ask === "forwarding") {
       // A workspace whose ledger has not been imported yet starts that; it answers from what Convex holds. A
@@ -158,24 +87,7 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
       return { served: true, forwarding };
     }
 
-    if (body.ask === "jobs") {
-      const sees = (path: string) => folderVisibleAtScope(path, clearance, state.rules, state.overrides);
-      const found = await objectJobs(await objectFactRows(ctx, reader.workspaceId));
-      const jobs: Record<string, string | null> = {};
-      for (const [job, path] of Object.entries(found.jobs)) jobs[job] = path !== null && sees(path) ? path : null;
-      return { served: true, jobs, roots: found.roots.filter(sees) };
-    }
-
-    if (body.ask === "props") {
-      // Filtered before the lookup, so a path the reader may not see is never read.
-      const seen = [...new Set(paths)].filter(visible);
-      const held = seen.length === 0 ? new Map() : await objectPropSource(objectRows).rows(seen);
-      const props = [...held].map(([path, row]) => ({ path, version: row.version, sealed: row.encrypted, props: row.props }));
-      return { served: true, props };
-    }
-
-    const chaos = objectChaosSource(ctx, reader.workspaceId, objectRows);
-    const found = await chaos.extras();
+    const found = await objectChaosSource(ctx, reader.workspaceId, await objectFactRows(ctx, reader.workspaceId)).extras();
     if (found === null) return { served: true, chaos: null };
     const extras = [...found].map(([path, extra]) => ({ path, ...extra }));
     const now = Date.now();

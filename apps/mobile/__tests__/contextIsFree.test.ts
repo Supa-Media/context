@@ -153,9 +153,9 @@ describe("Settings, while Context is free", () => {
     expect(document.body.textContent).not.toMatch(MONEY);
   });
 
-  test("Storage has no fast-search switch, even for an owner whose index is off", () => {
+  test("Storage has no fast-search switch, even for an owner", () => {
     mockBilling = status();
-    const data = liveData({ fastSearch: { status: { state: "off", canChange: true }, loading: false } });
+    const data = liveData();
     mount(() =>
       createElement(SettingsOverlay, { data, section: "storage", onSelect: () => {}, onDismiss: () => {} }),
     );

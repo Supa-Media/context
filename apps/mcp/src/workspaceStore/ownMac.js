@@ -29,7 +29,7 @@ const nodeId = (value) => typeof value === "string" && value.length > 0 && value
 const words = (value) => typeof value === "string";
 const bytes = (value) => new TextEncoder().encode(value).length;
 
-const CHANGES = new Set(["create", "save", "move", "trash", "file_piece", "file_keep", "together_save", "arrange", "sort", "icon"]);
+const CHANGES = new Set(["create", "save", "move", "trash", "file_piece", "file_keep", "together_save", "answers_save", "arrange", "sort", "icon"]);
 /** What the Mac's engine keeps and cuts (`engine/src/files.rs`): a file crosses in pieces, each well inside one command. */
 const LARGEST_FILE = 25 * 1024 * 1024;
 const PIECE = 512 * 1024;
@@ -83,14 +83,20 @@ export function validPersonCommand(command) {
   return Object.keys(command).length === 3 && nodeId(id) && Number.isSafeInteger(expected) && expected > 0;
 }
 
-/** The gateway's own, for a note people type in together (`live/localTyping.js`). No client's command is let in here. */
+const notePath = (value) => words(value) && value.length > 0 && value.length <= 4096;
+/**
+ * The gateway's own, for a note people type in together (`live/localTyping.js`) and for the answers of a form somebody
+ * may read (`tools/localForms.js`). No client's command is let in here.
+ */
 export function validTogetherCommand(command) {
   if (!record(command)) return false;
   const only = (...keys) => Object.keys(command).every((key) => key === "op" || keys.includes(key));
   const { op, id, path, document, brief, expected, from, etag, record: kept, markdown } = command;
   const either = (value, right) => value === undefined || right(value);
   if (op === "together_read") return only("id", "path", "document", "brief") && (id !== undefined || path !== undefined) && either(id, nodeId) &&
-    either(path, (value) => words(value) && value.length > 0 && value.length <= 4096) && either(document, nodeId) && either(brief, (value) => typeof value === "boolean");
+    either(path, notePath) && either(document, nodeId) && either(brief, (value) => typeof value === "boolean");
+  if (op === "answers_read") return only("form", "path") && nodeId(command.form) && notePath(path);
+  if (op === "answers_save") return only("form", "path", "expected", "markdown") && nodeId(command.form) && notePath(path) && Number.isSafeInteger(expected) && expected > 0 && words(markdown);
   return op === "together_save" && only("id", "expected", "from", "etag", "document", "record", "markdown") && nodeId(id) &&
     Number.isSafeInteger(expected) && expected > 0 && Number.isSafeInteger(from) && from >= 0 && nodeId(etag) && nodeId(document) && words(kept) && either(markdown, words);
 }

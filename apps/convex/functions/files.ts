@@ -111,7 +111,6 @@ import {
 } from "./lib/filesFns/images";
 import { listActivityHandler } from "./lib/filesFns/noteReads";
 import { listManagedPluginsHandler, listObsidianPluginsHandler } from "./lib/filesFns/pluginReads";
-import { removeNoteEncryptionHandler, writeNoteHandler } from "./lib/filesFns/noteWrites";
 import { clearVaultImportBatchHandler, importVaultJobBatchHandler } from "./lib/filesFns/vaultImportBatches";
 import {
   runStorageLayoutMigrationHandler,
@@ -164,8 +163,6 @@ export const authorizeFileAccess = internalQuery({
     actorUserId: v.id("users"),
     workspaceId: v.id("workspaces"),
     minimum: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")),
-    // A body write a member may make through an edit grant (`lib/filesFns/memberWrite.ts`).
-    memberWrite: v.optional(v.object({ path: v.string(), formBlocks: v.boolean() })),
   },
   returns: v.object({
     role: v.union(v.literal("owner"), v.literal("editor"), v.literal("member")),
@@ -300,22 +297,6 @@ export const workspaceGraph = action({
   returns: workspaceGraphValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "workspaceGraph" }>> =>
     await workspaceGraphHandler(ctx, args),
-});
-
-/** See `writeNoteHandler` in `lib/filesFns/noteWrites.ts`. */
-export const writeNote = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    text: v.string(),
-    expectedEtag: v.optional(v.string()),
-    /** A link's new note: when it was pressed (SUPA-416). The same on every send, so it is made once. */
-    pressedAt: v.optional(v.number()),
-    onlyCurrent: v.optional(v.literal(true)),
-    expectedNoteId: v.optional(v.string()),
-  },
-  returns: writtenValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "written" }>> => await writeNoteHandler(ctx, args),
 });
 
 /* -------------------------------------------------------------------------- */
@@ -463,18 +444,6 @@ export const importVaultJobBatch = action({
   },
   returns: vaultImportJobStatusValidator,
   handler: async (ctx, args): Promise<VaultImportJobStatus> => await importVaultJobBatchHandler(ctx, args),
-});
-
-/** See `removeNoteEncryptionHandler` in `lib/filesFns/noteWrites.ts`. */
-export const removeNoteEncryption = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    text: v.string(),
-    expectedEtag: v.optional(v.string()),
-  },
-  returns: writtenValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "written" }>> => await removeNoteEncryptionHandler(ctx, args),
 });
 
 /** Create a folder. Requires `editor`. */

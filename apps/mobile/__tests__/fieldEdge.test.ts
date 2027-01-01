@@ -18,8 +18,8 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { FindList } from "../features/console/agentMail/parts/FindList";
-import { PickPeople } from "../features/console/agentMail/parts/PickPeople";
+import { FindList } from "../features/console/mail/app/parts/FindList";
+import { PickPeople } from "../features/console/mail/app/parts/PickPeople";
 import { PlacePicker } from "../features/console/files/PlacePicker";
 import { TagsSheet } from "../features/console/files/TagsSheet";
 import { RoutineEditor } from "../features/e2e/areaPieces";

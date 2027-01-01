@@ -1,26 +1,17 @@
 /**
  * The agent tools' listing (`tree/served.js` `store.treeManifest`), answered by the workspace's object where its notes
- * live there (`workspaceStore/manifest.js`), and by the control plane (`/gateway/tree/manifest`) for everything else.
- *
- * The control plane's answer took about 2.3 s a page in production (2026-11-02): it reads the grant, every live row and
- * the rules mirror in Convex on each call. The object holds the same rows and rules and judges with the same `canSee`,
- * so it answers in one call to the object.
+ * live there (`workspaceStore/manifest.js`). Convex's listing of the same rows is gone (2027-01-01).
  *
  * Which reader goes to the object, and when it may not, is the row lookup's own rule (`objectLookup.js`
  * `objectReader`): notes at home there, and a known scope. The object says itself when a change is on its way,
  * so a share just taken back is never listed from the object's older rows.
  *
- * The control plane still answers:
- * - a reader the object cannot judge (no rules held: `served: false`) and a malformed answer, logged.
- *
- * A failure of the object, or an object still behind after its wait, is `WorkspaceBusy` (decided by the owner,
- * 2026-11-06): the control plane's walk read the same busy object through its door, at about 2.3 s a page.
- *
- * A page the object serves is never asked of the control plane again. The parity check that compared the two answers
- * behind every object page (`tree_manifest_parity`) is retired (2026-11-03): the object's manifest is proven equal to
- * Convex's (`apps/convex/__tests__/workspaceObjectManifest.test.ts`), and the check cost a control-plane walk per page.
+ * A reader the object cannot judge (no rules held, a chat whose names are not known) and a malformed answer are
+ * `served: false`. A failure of the object, or an object still behind after its wait, is `WorkspaceBusy` (decided by
+ * the owner, 2026-11-06).
  */
 
+import { HOMES } from "../workspaceStore/api.js";
 import { objectReader, WorkspaceBusy } from "./objectLookup.js";
 
 /** Whether an object's answer is a listing page the served listing can take. */
@@ -29,27 +20,24 @@ function wellFormed(answer) {
 }
 
 /**
- * `store.treeManifest`, object first. `readControl(page, options)` is the control plane's.
+ * `store.treeManifest`. `readControl(page, options)` lists a workspace whose notes are not at home in an object.
  *
  * @param {(page?: object, options?: object) => Promise<object>} readControl
  * @param {Parameters<typeof objectReader>[0]} options
  */
 export function objectFirstManifest(readControl, options) {
   const reader = objectReader(options);
-  if (reader === null) return readControl;
+  if (reader === null) return options.home === HOMES.OBJECT ? async () => ({ served: false }) : readControl;
   const { client, workspaceId, log, judged, settledBehind } = reader;
 
-  return async (page = {}, readOptions) => {
-    // "What changed since" has no index in the object yet: the asker lists the whole tree instead (`tools/texNotes.js`).
-    if (Number.isFinite(page?.changedSince)) return { served: false };
-    const control = () => (readOptions === undefined ? readControl(page) : readControl(page, readOptions));
+  return async (page = {}) => {
     const started = Date.now();
     let answer;
     try {
       answer = await client.rows.manifest({
         ...(typeof page?.folder === "string" ? { folder: page.folder } : {}),
         ...(typeof page?.cursor === "string" ? { cursor: page.cursor } : {}),
-        // A caller that wants less than the subtree (`tree/level.js` `folderEntries`); the control plane reads past both.
+        // A caller that wants less than the subtree (`tree/level.js` `folderEntries`).
         ...(Number.isInteger(page?.depth) ? { depth: page.depth } : {}),
         ...(typeof page?.only === "string" ? { only: page.only } : {}),
         ...judged,
@@ -61,7 +49,7 @@ export function objectFirstManifest(readControl, options) {
     if (settledBehind(answer)) throw new WorkspaceBusy("manifest behind");
     if (!wellFormed(answer)) {
       log("workspace_object_manifest_unserved", { workspaceId });
-      return await control();
+      return { served: false };
     }
     log("tree_manifest_object", { workspaceId, ms: Date.now() - started, entries: answer.entries.length, paged: typeof page?.cursor === "string" });
     return { served: true, entries: answer.entries, cursor: answer.cursor };

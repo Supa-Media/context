@@ -28,10 +28,9 @@ const chunkOf = (table: AccessTable): number => (table === "connections" ? CONNE
 /** One scope's expected rows. */
 export interface Expected {
   tables: Partial<Record<AccessTable, unknown[]>>;
-  /** Convex rows the contract cannot hold (a member with no personal workspace yet, a share whose note is gone). */
+  /** Convex rows the contract cannot hold (a member with no personal workspace yet). */
   skipped: number;
-  sharedSkipped?: number;
-  /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
+  /** A person's: the workspaces they are in, whose rows may name an address of theirs (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
 }
 
@@ -52,7 +51,6 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
     return {
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
-      sharedSkipped: person.sharedToMe.skipped,
       naming: person.naming,
     };
   }
@@ -88,10 +86,26 @@ export async function writeTable(door: AccessDoor, table: AccessTable, rows: rea
 }
 
 /** The door for one scope: `"unreachable"` without a gateway, `"notReady"` when the object does not offer the scope yet. */
-export function doorFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope): AccessDoor | "unreachable" | "notReady" {
-  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "accessObjects" });
+export function doorFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, until?: number): AccessDoor | "unreachable" | "notReady" {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "accessObjects", until });
   if (client === null) return "unreachable";
   return accessDoor(client, scope) ?? "notReady";
+}
+
+/** Another run is at this workspace's access: waited for, where a failure is not. */
+export class AccessBusy extends Error {}
+
+/** How long a run waits for another push's lease, which lasts a moment, before it says busy. */
+const BUSY_WAITS_MS = [20, 80, 300, 1000] as const;
+
+/** The workspace's push lease, waited for briefly: a new workspace must not open seconds late over one push. */
+async function claimed(ctx: ActionCtx, workspaceId: Id<"workspaces">, until?: number): Promise<boolean> {
+  for (const wait of [...BUSY_WAITS_MS, null]) {
+    if (await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() })) return true;
+    if (wait === null || (until !== undefined && Date.now() + wait >= until)) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  return false;
 }
 
 /** Copies of one scope a run takes before it leaves the rest to its next try. */
@@ -101,19 +115,29 @@ const COPIES_MAX = 5;
  * Puts every scope the workspace's object does not decide yet into it. The run holds the push's lease throughout, so a
  * change made meanwhile (Convex records it once the scope is `dual`) waits in the outbox: it can neither land before an
  * older copy nor be dropped after the switch. The switch happens only in a transaction that finds no such change;
- * otherwise the scope is copied again.
+ * otherwise the scope is copied again. `only`: that scope and no other. `until`: for a
+ * caller somebody waits on, when to give up.
  */
-export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<void> {
+export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, { only, until }: { only?: AccessScope; until?: number } = {}): Promise<void> {
   const found = await scopesOf(ctx, workspaceId);
   if (found === null) return;
-  const left: AccessScope[] = [];
-  for (const scope of found.scopes) {
-    if ((await ctx.runQuery(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope })) !== "object") left.push(scope);
-  }
-  if (left.length === 0) return;
-  if (!(await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() }))) throw new Error("access: a push is running");
+  const undecided = async (): Promise<AccessScope[]> => {
+    const left: AccessScope[] = [];
+    for (const scope of found.scopes) {
+      if (only !== undefined && scope !== only) continue;
+      if ((await ctx.runQuery(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope })) !== "object") left.push(scope);
+    }
+    return left;
+  };
+  if ((await undecided()).length === 0) return;
+  if (!(await claimed(ctx, workspaceId, until))) throw new AccessBusy("access: a push is running");
   try {
-    for (const scope of left) await scopeOntoObject(ctx, workspaceId, scope, found.personId);
+    // Asked again under the lease: another run may have finished since, and an object that decides is never copied over.
+    for (const scope of await undecided()) {
+      await scopeOntoObject(ctx, workspaceId, scope, found.personId, until);
+      // Their sessions carry their flags from the object too, from the first one on.
+      if (scope === "person" && found.personId !== null) await ctx.scheduler.runAfter(0, internal.functions.flagObjects.pushPeople, { userIds: [found.personId] });
+    }
   } finally {
     await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
     // What waited meanwhile: the tables the objects do not decide are still sent.
@@ -121,8 +145,8 @@ export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspac
   }
 }
 
-async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, personId: Id<"users"> | null): Promise<void> {
-  const door = doorFor(ctx, workspaceId, scope);
+async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, personId: Id<"users"> | null, until?: number): Promise<void> {
+  const door = doorFor(ctx, workspaceId, scope, until);
   if (typeof door === "string") throw new Error(`access ${scope}: ${door}`);
   await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home: "dual", now: Date.now() });
   for (let copy = 0; copy < COPIES_MAX; copy += 1) {
@@ -131,7 +155,7 @@ async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, sc
     const now = Date.now();
     const expected = await expectedFor(ctx, workspaceId, scope, personId, now);
     // A listing that left somebody out may not become what decides: Convex goes on deciding until a whole one is read.
-    if (expected.skipped > 0 || (expected.sharedSkipped ?? 0) > 0) throw new Error(`access ${scope}: incomplete`);
+    if (expected.skipped > 0) throw new Error(`access ${scope}: incomplete`);
     for (const table of TABLES_OF[scope]) await writeTable(door, table, expected.tables[table] ?? [], now);
     await door.setHome("object", personId === null ? null : String(personId));
     if (await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home: "object", now: Date.now(), copied: entries.map((entry) => entry.id) })) return;

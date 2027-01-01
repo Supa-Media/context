@@ -42,6 +42,8 @@ type Options = {
   ticketAhead?: (settled: Promise<void>) => void;
   /** Give a call up sooner than `CALL_TIMEOUT_MS`, for a caller somebody waits on. */
   timeoutMs?: number;
+  /** Give every call up at this moment, for a caller with one wait over several of them. */
+  until?: number;
 };
 /** Who in the control plane is calling, a fixed label the gateway counts (`apps/mcp/src/observability/callCounts.js`). */
 const callerLabel = (caller: string | undefined) => (typeof caller === "string" && /^[a-z][a-zA-Z0-9:._-]{0,47}$/.test(caller) ? caller : "convex");
@@ -82,7 +84,7 @@ export function consoleWorkspaceClient(ctx: ActionCtx, workspaceId: Id<"workspac
   const stub = {
     async fetch(request: Request): Promise<Response> {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? CALL_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), Math.max(0, Math.min(options.timeoutMs ?? CALL_TIMEOUT_MS, (options.until ?? Infinity) - Date.now())));
       try {
         return await doFetch(`${origin}${DOOR_PATH}`, {
           method: "POST",

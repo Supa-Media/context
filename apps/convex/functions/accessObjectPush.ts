@@ -16,7 +16,7 @@
  */
 
 import type { ObjectIdentity } from "./lib/workspaces/aliases";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalAction, internalQuery, type ActionCtx } from "../_generated/server";
@@ -31,7 +31,7 @@ import { AUTHORITY_TABLES } from "./lib/accessHandOff/record";
 const homeValidator = v.union(v.literal("convex"), v.literal("dual"), v.literal("object"));
 import { doorFor, expectedFor, writeTable } from "./accessObjects";
 import { failureOf } from "./lib/workspaceObjects/failures";
-import { grantFactsOf } from "./lib/accessObjects/grantFacts";
+import { grantFactsOf, namedValidator } from "./lib/accessObjects/grantFacts";
 import { inviteRow, memberRow } from "./lib/accessObjects/expected";
 import { isPending } from "./lib/invitations/forCaller";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
@@ -82,21 +82,17 @@ export const release = internalMutation({
 
 /** The entries the object took, gone; `true` while more wait (the lease is kept), else the lease goes too. */
 export const ack = internalMutation({
-  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), retryShared: v.optional(v.boolean()), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
+  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
   returns: v.boolean(),
-  handler: async (ctx, { workspaceId, entryIds, now, facts, retryShared }) => {
+  handler: async (ctx, { workspaceId, entryIds, now, facts }) => {
     // Workspaces whose grant facts did not land with this round: each has its own entry and its own retry.
     for (const owed of facts ?? []) {
       await ctx.db.insert("accessObjectOutbox", { workspaceId: owed, tables: ["grantFacts"], at: now });
       await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId: owed });
     }
-    let retried = false;
     for (const id of entryIds) {
       const entry = await ctx.db.get(id);
-      if (entry !== null && entry.workspaceId === workspaceId) {
-        if (entry.sharedRetry) retried = true;
-        await ctx.db.delete(id);
-      }
+      if (entry !== null && entry.workspaceId === workspaceId) await ctx.db.delete(id);
     }
     const next = await ctx.db
       .query("accessObjectOutbox")
@@ -106,13 +102,7 @@ export const ack = internalMutation({
       .query("accessObjectPushLeases")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
       .unique();
-    if (retryShared) {
-      // Keep only the incomplete table outstanding and release the lease.
-      // Let the scheduled retry pick it up instead of spinning in this drain.
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: now, sharedRetry: retried ? "parked" : "waiting" });
-      if (!retried || next !== null) await ctx.scheduler.runAfter(next && !next.sharedRetry ? 0 : RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
-    }
-    if (next === null || retryShared) {
+    if (next === null) {
       if (held !== null) await ctx.db.delete(held._id);
       return false;
     }
@@ -147,7 +137,7 @@ export const stale = internalQuery({
   handler: async (ctx, { before }) => {
     const found = new Set<Id<"workspaces">>();
     for await (const entry of ctx.db.query("accessObjectOutbox")) {
-      if (entry.sharedRetry === "parked" || entry.at >= before) continue;
+      if (entry.at >= before) continue;
       found.add(entry.workspaceId);
       if (found.size >= SWEEP_LIMIT) break;
     }
@@ -158,11 +148,11 @@ export const stale = internalQuery({
 /**
  * The rows a round of joins and invitations puts in the object, as Convex holds them now: each member still in, each
  * invitation still open, and the invitations no longer open (`gone`). A member no longer in Convex is left alone: a
- * removal reaches the object first, so the object already took it. With `facts`, who the groups and addresses on the
- * workspace's rows are too (`lib/accessObjects/grantFacts.ts`).
+ * removal reaches the object first, so the object already took it. With `facts`, who those groups and
+ * addresses are too (`lib/accessObjects/grantFacts.ts`).
  */
 export const addRows = internalQuery({
-  args: { workspaceId: v.id("workspaces"), userIds: v.array(v.string()), inviteIds: v.array(v.string()), now: v.number(), facts: v.optional(v.boolean()) },
+  args: { workspaceId: v.id("workspaces"), userIds: v.array(v.string()), inviteIds: v.array(v.string()), now: v.number(), facts: v.optional(namedValidator) },
   returns: v.any(),
   handler: async (ctx, { workspaceId, userIds, inviteIds, now, facts }) => {
     const workspace = await ctx.db.get(workspaceId);
@@ -186,7 +176,7 @@ export const addRows = internalQuery({
       if (invite !== null && invite.workspaceId === workspaceId && isPending(invite, now)) invites.push(await inviteRow(invite, now));
       else gone.push(raw);
     }
-    return { workspace: objectIdentity(workspace), members, invites, gone, ...(facts === true ? { facts: await grantFactsOf(ctx, workspaceId) } : {}) };
+    return { workspace: objectIdentity(workspace), members, invites, gone, ...(facts === undefined ? {} : { facts: await grantFactsOf(ctx, workspaceId, facts) }) };
   },
 });
 
@@ -194,7 +184,7 @@ export const addRows = internalQuery({
 export interface AddsObject {
   members: { put(rows: unknown[], extra: { workspace: ObjectIdentity }): Promise<unknown> };
   invites: { put(rows: unknown[]): Promise<unknown>; remove(ids: string[], at: number): Promise<unknown> };
-  grantFacts: { put(rows: unknown[], at: number): Promise<unknown> };
+  grantFacts: { named(): Promise<unknown>; put(rows: unknown[], at: number): Promise<unknown> };
 }
 export type OpenAdds = (workspaceId: Id<"workspaces">) => AddsObject | null;
 
@@ -220,15 +210,17 @@ async function pushAdds(ctx: ActionCtx, workspaceId: Id<"workspaces">, adds: { u
 
 /** Send a workspace's object who the groups and addresses on its rows are, as Convex has them now. */
 async function pushFacts(ctx: ActionCtx, workspaceId: Id<"workspaces">, open: OpenAdds): Promise<void> {
-  const readAt = Date.now();
-  const read = (await ctx.runQuery(internal.functions.accessObjectPush.addRows, { workspaceId, userIds: [], inviteIds: [], now: readAt, facts: true })) as { facts: unknown[] } | null;
-  if (read === null) return;
   const object = open(workspaceId);
   if (object === null) throw new Error("access push: the object cannot take grant facts yet");
+  const readAt = Date.now();
+  const facts = (await object.grantFacts.named()) as Infer<typeof namedValidator>;
+  if (refusedAnswer(facts)) throw new Error("access push: the object cannot say who its rows name");
+  const read = (await ctx.runQuery(internal.functions.accessObjectPush.addRows, { workspaceId, userIds: [], inviteIds: [], now: readAt, facts })) as { facts: unknown[] } | null;
+  if (read === null) return;
   if (refusedAnswer(await object.grantFacts.put(read.facts, readAt))) throw new Error("access push: grant facts refused");
 }
 
-/** Before a person's reach is sent: the facts of each workspace that names an address of theirs. Answers those that failed. */
+/** Before a person's reach is sent: the facts of each workspace they are in, whose rows may name an address of theirs. Answers those that failed. */
 async function pushFactsNaming(ctx: ActionCtx, naming: readonly Id<"workspaces">[], open: OpenAdds): Promise<Id<"workspaces">[]> {
   const failed: Id<"workspaces">[] = [];
   for (const workspaceId of naming) {
@@ -275,9 +267,9 @@ export async function drainOnce(
       // Back on `dual`, the object holds a copy again: joins and invitations go as the whole tables.
       const addTables: AccessTable[] = homes.workspace === "dual" ? [...(adds.userIds.length > 0 ? ["members" as const] : []), ...(adds.inviteIds.length > 0 ? ["invites" as const] : [])] : [];
       const named = new Set(entries.flatMap((entry) => entry.tables));
-      const sendFacts = named.delete("grantFacts") && homes.workspace !== "convex";
+      // A list may name the address of somebody who just joined, so a join sends the facts too.
+      const sendFacts = (named.delete("grantFacts") || (homes.workspace === "object" && adds.userIds.length > 0)) && homes.workspace !== "convex";
       const tables = ([...new Set([...named, ...addTables])].sort() as AccessTable[]).filter(sendable);
-      let retryShared = false;
       const owed: Id<"workspaces">[] = [];
       for (const scope of ["workspace", "person"] as const) {
         const sending = tables.filter((table) => scopeOf(table) === scope);
@@ -295,22 +287,24 @@ export async function drainOnce(
         const door = openDoor(workspaceId, scope);
         if (door === null) throw new Error("access push: the object cannot take access tables yet");
         for (const table of sending) {
-          // Never replace the complete listing with a partial snapshot.
-          if (table === "sharedToMe" && expected.sharedSkipped) {
-            retryShared = true;
-            console.warn(JSON.stringify({ event: "access_shared_incomplete", skipped: expected.sharedSkipped }));
-            continue;
-          }
           await writeTable(door, table, expected.tables[table] ?? [], epoch);
         }
       }
       // At `object`, joins and invitations go row by row (`lib/accessHandOff/adds.ts`); at `convex` nothing holds them.
       if (homes.workspace === "object" && (adds.userIds.length > 0 || adds.inviteIds.length > 0)) await pushAdds(ctx, workspaceId, adds, openAdds);
-      // Last, so nothing else in the round waits on it.
-      if (sendFacts) await pushFacts(ctx, workspaceId, openAdds);
+      if (sendFacts) {
+        const rest = tables.length > 0 || adds.userIds.length > 0 || adds.inviteIds.length > 0;
+        try {
+          await pushFacts(ctx, workspaceId, openAdds);
+        } catch (error) {
+          // The rest of the round landed: it is acknowledged, and the facts wait in an entry of their own.
+          if (!rest) throw error;
+          console.warn(JSON.stringify({ event: "grant_facts_push_failed", ...failureOf(error) }));
+          owed.push(workspaceId);
+        }
+      }
       const more = await ctx.runMutation(internal.functions.accessObjectPush.ack, {
         workspaceId,
-        retryShared,
         entryIds: entries.map((entry) => entry.id),
         now: Date.now(),
         ...(owed.length > 0 ? { facts: owed } : {}),

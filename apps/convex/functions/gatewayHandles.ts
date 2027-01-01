@@ -17,7 +17,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { parseInvitee } from "./lib/invitees";
-import { resolveHandle, type Grant } from "./lib/nodes/accessBackfill";
+import { resolveHandle, type Grant } from "./lib/nodes/handles";
 import type { Visibility } from "./lib/privacy";
 import { accountForEmail } from "./lib/signInEmails";
 

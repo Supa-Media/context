@@ -19,7 +19,6 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
@@ -74,7 +73,7 @@ export function workspaceNamespace() {
         const held = { cards: [] };
         const store = {
           sql, objects: bodies, facts: workspaceFacts(sql, bodies), rows: workspaceRows(sql), person: personRows(sql), members: workspaceMembers(sql),
-          binding: bindingRows(sql), marks: workspaceMarks(sql), mirror: mirrorOutbox(sql), transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {},
+          binding: bindingRows(sql), mirror: mirrorOutbox(sql), transact: (fn) => fn(), flushMirror: async () => ({ done: true }), mirrorSoon: async () => {},
           areaRoutines: { bots: { cards: () => held.cards } },
         };
         // The person's Tex kept in the same object: its calls name their owner, and are listed in `texAsked`.
@@ -100,7 +99,7 @@ export const CARDS = [
 export const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [{ path: "bots/ada/hidden/about.md", visibility: "private" }] };
 export const answerFor = (workspaceId) => ({
   binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-folders.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-  searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+  encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
 });
 
 /** Ada owns the shared workspace `wsTeam` and Lin is a member of it; Mallory owns `wsOther`, whose bot is called `ledger` too. */

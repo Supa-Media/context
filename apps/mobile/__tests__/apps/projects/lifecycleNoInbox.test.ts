@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { STEPS_VERSIONS } from "@context/projects/tests/stepsVersions";
+import { LifecycleSteps } from "@context/projects/tests/lifecycleSteps";
 import { noInboxLines, parseLifecycle } from "@context/projects/screens/logic/lifecycle";
 import { appReadOrigin, appReadSend } from "../../../features/console/files/folderPage/appHost/appReadSend";
 import { askUnreached, readUnreached } from "../../../features/console/files/folderPage/appHost/unreachedSteps";
@@ -82,14 +82,14 @@ describe("the gateway's answer", () => {
   });
 });
 
-describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
+describe("the steps", () => {
   async function draw(props: Record<string, unknown>): Promise<HTMLElement> {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
     roots.push(root);
     await act(async () => {
-      root.render(createElement(LifecycleStatus, { me: [], onOpen: () => {}, ...props } as unknown as Parameters<typeof LifecycleStatus>[0]));
+      root.render(createElement(LifecycleSteps, { me: [], onOpen: () => {}, ...props } as unknown as Parameters<typeof LifecycleSteps>[0]));
     });
     return container;
   }

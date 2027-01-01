@@ -39,28 +39,25 @@ read of Projects' own is asked by the host that supplies the sheet
 (`appHost/unreachedSteps.ts`), through the SDK's `readApp`.
 
 Projects' screens live in `packages/projects/screens`. They were moved there as
-they were, into `screens/old`, and are rebuilt on `@context/sdk/screens` one page
-at a time: a page is finished when its old files are deleted. A new page may use
-the rules in `screens/logic` and never a file in `screens/old`. "Next action" and
-"Project controller" (`Checks.tsx`) were the first.
+they were, then rebuilt on `@context/sdk/screens` one page at a time, each beside
+its old version behind a switch until the two drew, opened and read the same
+(SUPA-542). The old files are gone. What a page draws is in `screens`, and the
+rules it draws from are in `screens/logic`.
 
-A rebuilt page is drawn in place of its old one for whoever has
-`projects.rebuilt-pages` on, staff first and now everyone
-(`appHost/eitherPage.tsx`). It has to
-draw, open and read what the old one does; `panelRebuilt.test.ts` compares the
-two element for element. The switch lives a week, so a page goes to everyone, and
-its old files go, within it.
-
-Meetings' pages are rebuilt the same way (SUPA-543). Context's part of each is in
+Meetings' screens were rebuilt the same way (SUPA-543) and live in
+`packages/meetings/screens`; the old ones are gone. Context's part of each is in
 `features/meetings/host/`: the frame, the way back, the keyboard, consent and where
-a press leads. It takes what today's page takes, and `hosted.test.ts` compares the
-two whole pages. Nothing opens them until their switch exists.
+a press leads. `__tests__/apps/meetings/states.ts` lists every state a person can meet.
 
-Meetings also draws over every page: that one is recording, and that one was not
-saved. Those come from `plugins/bundledEverywhere.ts`, which Context
-loads as it opens once those are switched on. An app puts there only what may never be late or missing, since a
-recording with nothing on the screen saying so must not happen, and everybody
-waits for its bytes. `appBoundary.test.ts` lists every file it may reach.
+Meetings also draws on pages that are Context's: the recording pill, the notice
+that a meeting was not saved, the recorder and Resume on a note, Redo summary, the
+questions before a recording, the next meeting's card and its rows in Settings.
+Those come from `plugins/bundledEverywhere.ts`, which Context loads as it opens,
+so none of them is ever late: a recording with nothing on the screen saying so must
+not happen, and a press on New meeting must not wait for a download. Everybody
+waits for its bytes, so Meetings' own pages stay out of it, in the chunk with the
+note and folder views. `appBoundary.test.ts` lists every file it may reach. Deleting
+the old screens took 2.7 KB off the first load, these parts included (2027-01-01).
 
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
@@ -76,8 +73,7 @@ waits for its bytes. `appBoundary.test.ts` lists every file it may reach.
   rows are what the Areas pages use too, and are in the SDK's contract.
 
 `appBoundary.test.ts` fails when a console file outside those two imports the
-package, a Projects screen imports the console, a new page or a rule imports an
-old page, or a file is added to `screens/old`. A check that reads the console's
+package, or a Projects screen imports the console. A check that reads the console's
 source for a rule (type sizes, colours, typed marks, ghost buttons, window
 listeners) reads every app's `screens` too (`scripts/app-screens.cjs`), and `sdk-guard.mjs` refuses a
 raw request anywhere in an app's package but its tests: moving code into the app

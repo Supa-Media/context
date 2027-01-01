@@ -3,15 +3,10 @@
  * (`workspaceStore/rows.js`), and the member and guest rules rendered from them here
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "The object renders its own rules").
  *
- * Until the access writers move onto the object, the control plane still decides every access change and sends
- * the result with its push (`ws.apply` `access`): the whole set of rows that carry a setting, each as its base and
- * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` and `grantedAt` on a person's grant), at the workspace's
- * access version. The object keeps the set, renders the rules from it exactly as
- * `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
- * `renderAccess`, `privacy/rowAccess.js`, and the same overlays: private pending paths, `accounts` only in the pinned
- * workspace, the pinned workspace's sealed chat homes), and records whether its rendering equals the rules the push
- * carried. Nothing serves the rendered rules yet: the pushed rules stay what every read is judged by, so a
- * difference here is a finding, never a wider read.
+ * A new object opens with the set the control plane states (`apps/convex/functions/lib/nodes/firstAccess.ts`),
+ * with the rules it renders to, and `check` compares those with its own rendering (`renderAccess`,
+ * `privacy/rowAccess.js`, and the overlays: private pending paths, `accounts` only in the pinned workspace, the sealed
+ * chat homes). Every setting after that is written here, and every read is judged by what the object renders.
  *
  * Each record is keyed by its token id (the note id a grant's `@#<id>` names; a folder with none, its row id) and
  * kind. Its path is the object's own live row's when it holds one, so a move the object makes carries the rule with
@@ -28,7 +23,7 @@ import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
 /**
  * The pinned workspace's chat homes folder (`@context/shared` `CHAT_HOMES_FOLDER`), written out so the object's own
- * code loads no TypeScript; `apps/convex/__tests__/nodes/objectAccessParity.test.ts` pins the two equal.
+ * code loads no TypeScript; `apps/convex/__tests__/nodes/firstAccess.test.ts` pins the two equal.
  */
 export const CHAT_HOMES_FOLDER = "tex/groups";
 
@@ -103,7 +98,7 @@ const MAX_CHAT_HOMES = 20_000;
 
 /**
  * The chat homes' keys by their words (`{ "kite-willow-rocket": "<64 hex>" }`), as the control plane sends them with the
- * pin's set (`lib/nodes/accessSet.ts`): every home it names a key for, so a home missing here has none there either.
+ * pin's set (`lib/nodes/firstAccess.ts`): every home it names a key for, so a home missing here has none there either.
  * Anything malformed is refused, never half kept.
  */
 function checkChatHomes(homes) {
@@ -144,10 +139,10 @@ export function checkAccessSet(set) {
     // Kept only as sent: a set without the map (an older control plane's) leaves every home's key to it.
     ...(set.sealsChats === true && set.chatHomes !== undefined && set.chatHomes !== null ? { chatHomes: checkChatHomes(set.chatHomes) } : {}),
     moving: Number.isFinite(set.moving) && set.moving > 0 ? set.moving : 0,
-    // Whether every person's grant here carries who wrote it, where its grant names a writer (`accessSet.ts`
+    // Whether every person's grant here carries who wrote it, where its grant names a writer (`firstAccess.ts`
     // `granters`). An older control plane's set says nothing, and is taken as carrying none.
     granters: set.granters === true,
-    // The same for when each was given (`accessSet.ts` `dated`).
+    // The same for when each was given (`firstAccess.ts` `dated`).
     dated: set.dated === true,
   };
 }
@@ -285,8 +280,7 @@ export function workspaceAccess(sql) {
       sql.exec("SELECT r.kind AS kind, r.path AS path, SUM(r.kind = 'file' OR r.note_id IS NOT NULL OR r.id NOT GLOB 'o_*' OR EXISTS (SELECT 1 FROM ws_apart a WHERE a.id = r.id AND a.path <> r.path)) AS count FROM json_each(?) p CROSS JOIN ws_rows r ON r.path = p.value AND r.gone = 0 GROUP BY r.path, r.kind", JSON.stringify([...new Set(paths)])),
     );
   /**
-   * What the object's own rules are settled by (`apartRows.js`): the rows in two places, but for those left to this
-   * object, and the paths the records `rows` speak for where a row with no record stands too.
+   * What the object's own rules are settled by (`apartRows.js`): the rows in two places, and the paths the records `rows` speak for where a row with no record stands too.
    */
   const standing = (rows, live = livePaths()) => {
     const speaking = new Map();
@@ -296,7 +290,7 @@ export function workspaceAccess(sql) {
       speaking.set(key, (speaking.get(key) ?? 0) + (path === null ? 0 : 1));
     }
     const shared = rowsAt(rows.map((row) => live(row) ?? row.path)).filter((at) => Number(at.count) > (speaking.get(`${at.kind}:${at.path}`) ?? Infinity));
-    return { apart: apart.held().filter((row) => !row.stopped), shared: shared.map(({ kind, path }) => ({ kind, path })), gone: apart.gone() };
+    return { apart: apart.held(), shared: shared.map(({ kind, path }) => ({ kind, path })), gone: apart.gone() };
   };
   const judgedOf = (set, now) => {
     const live = livePaths();
@@ -368,7 +362,7 @@ export function workspaceAccess(sql) {
       this.setLeftOut([]);
       return { kept: true, version: set.version };
     },
-    /** Who was added here to a row that the push held does not have them on: `[{token, kind, id, role}]` (`pushBehind.js`). */
+    /** Who was added here to a row that the last set sent here did not have them on: `[{token, kind, id, role}]`. Nothing adds one since 2027-01-01. */
     leftOut() {
       return JSON.parse(meta("access:leftOut") ?? "[]");
     },
@@ -440,27 +434,15 @@ export function workspaceAccess(sql) {
     standsAt(row) {
       return livePath(row) ?? row.path;
     },
-    /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
-    moved() {
-      const live = livePaths();
-      // full-scan-ok: runs once per push, which has just written every one of these rows.
-      return all(sql.exec("SELECT token, kind, path FROM ws_access"))
-        .map((row) => ({ kind: row.kind, sent: row.path, live: live(row) ?? row.path }))
-        .filter((row) => row.live !== row.sent);
-    },
     /** The rows and paths more than one place speaks for (`apartRows.js`), those left to this object too. */
     apart,
     standing,
-    /** Of `paths`, those two live rows of one kind have: `[{kind, path}]`. */
-    twoAt(paths) {
-      return rowsAt(paths).filter((at) => Number(at.count) > 1).map(({ kind, path }) => ({ kind, path }));
-    },
     /** How an access record names the live row `id`: `{token, kind, path}`, or null. */
     rowOf(id) {
       const row = all(sql.exec("SELECT id, note_id, kind, path FROM ws_rows WHERE id = ? AND gone = 0", id))[0];
       return row === undefined ? null : { token: row.note_id ?? row.id, kind: row.kind, path: row.path };
     },
-    /** The held set's rows and waiting entries replaced at the version held (`pushBehind.js`). Inside the caller's transaction. */
+    /** The held set's rows and waiting entries replaced at the version held. Inside the caller's transaction. */
     amend({ rows, pending }) {
       const header = meta("access:set");
       if (header === null) throw new WorkspaceRowRefused("no access set is held yet");
@@ -543,7 +525,7 @@ export function workspaceAccess(sql) {
       const settling = standing(set.rows, live);
       const read = (by) => ({ ...renderedRules(judgedAccessRows(set, live, now, by), "member"), accessVersion: set.version });
       const rules = read(settling);
-      return { rules, lasting: settling.shared.length > 0 || apart.any() ? read(undefined) : rules };
+      return { rules, lasting: settling.shared.length > 0 || apart.count() > 0 ? read(undefined) : rules };
     },
     /**
      * Render from `set` and compare with the control plane's rules for each audience it sent (`{member?, guest?}`).

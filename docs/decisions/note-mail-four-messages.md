@@ -76,7 +76,7 @@ and the first field are the point: an argument on `write` is read after the mess
 ## What the app shows
 
 The gateway says how the reader may end each thread, `ends`, and the app draws that and nothing else
-(`apps/mobile/features/console/agentMail/data/ends.ts`):
+(`apps/mobile/features/console/mail/app/data/ends.ts`):
 
 | `ends` | The key | When |
 | --- | --- | --- |

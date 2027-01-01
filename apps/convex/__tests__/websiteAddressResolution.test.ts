@@ -197,6 +197,39 @@ describe("website-first address resolution", () => {
     ).resolves.toEqual({ owned: false, title: null });
   });
 
+  test("a page with spaces or capitals in its name opens at the address context.lc writes for it too", async () => {
+    // context.lc answers `/atlas/Summer%20Camp` with a 301 to `/atlas/summer-camp` (`infra/router/src/cleanUrls.ts`), which
+    // was "Nothing here": nothing is published under that spelling (a real site, 2027-01-01).
+    const f = await fixture();
+    await writeNote(f, "website/Summer Camp.md", "---\ntitle: Camp\n---\n\nCamp\n");
+    await writeNote(f, "website/Team Only.md", "---\ntitle: Team\naudience: members\n---\n\nTeam\n");
+    await writeNote(f, "website/Open Day.md", "---\ntitle: One\n---\n\nOne\n");
+    await writeNote(f, "website/Open, Day.md", "---\ntitle: Two\n---\n\nTwo\n");
+    await writeNote(f, "website/Big News.md", "---\ntitle: Spaced\n---\n\nSpaced\n");
+    await writeNote(f, "website/big-news.md", "---\ntitle: Dashed\n---\n\nDashed\n");
+    await publish(f);
+
+    const open = (routePath: string) => f.t.action(api.functions.websites.resolveAddress, { handle: "atlas", routePath });
+    for (const address of ["/Summer Camp", "/summer camp", "/summer-camp"]) {
+      await expect(open(address), address).resolves.toMatchObject({ kind: "page", routePath: "/Summer Camp", title: "Camp" });
+    }
+    await expect(open("/team-only")).resolves.toMatchObject({ kind: "authentication_required" });
+    await expect(open("/big-news")).resolves.toMatchObject({ title: "Dashed" }); // its own address wins
+    await expect(open("/open-day")).resolves.toMatchObject({ kind: "unavailable" }); // two pages clean to it: neither is guessed
+    await expect(open("/summer-camps")).resolves.toMatchObject({ kind: "unavailable" });
+  });
+
+  test("a named share keeps its address from a page whose name only cleans to it, for a crawler too", async () => {
+    const f = await fixture();
+    await claimLegacyLink(f, "summer-camp");
+    await writeNote(f, "website/Summer Camp.md", "---\ntitle: Camp\n---\n\nCamp\n");
+    await publish(f);
+    const at = { handle: "atlas", routePath: "/summer-camp" };
+    await expect(f.t.action(api.functions.websites.resolveAddress, at)).resolves.toMatchObject({ kind: "legacy_short_link" });
+    await expect(f.t.action(api.functions.websites.resolvePage, at)).resolves.toMatchObject({ kind: "unavailable" });
+    await expect(f.t.action(api.functions.websites.resolveAddress, { ...at, routePath: "/Summer Camp" })).resolves.toMatchObject({ kind: "page", title: "Camp" });
+  });
+
   test("draft, broken, and stale website claims do not fall through to a named share", async () => {
     const f = await fixture();
     await claimLegacyLink(f, "intake");

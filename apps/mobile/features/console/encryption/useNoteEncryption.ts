@@ -4,11 +4,10 @@
  *
  * Everything in this file runs on the device. The four operations
  * (`protect`, `unlock`, `save`, `changePassphrase`, `remove`) derive a key
- * here, encrypt or decrypt here, and hand only ciphertext to the two Convex
- * actions this hook calls — `writeNote` for everything that writes an
- * envelope, `removeNoteEncryption` for the one door that writes plaintext over
- * an encrypted note. Neither action, and nothing between here and either of
- * them, ever sees a passphrase or a derived key: see `passphraseOps.ts`'s own
+ * here, encrypt or decrypt here, and hand only ciphertext to the app's one save
+ * (`useWriteNote`), but for `remove`, which writes plaintext over an encrypted
+ * note and says so (`unlock`). That save, and nothing between here and it, ever
+ * sees a passphrase or a derived key: see `passphraseOps.ts`'s own
  * header for how that is tested rather than merely true by inspection.
  *
  * ## What this file deliberately does not do
@@ -41,8 +40,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import { useAction } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { toFileError } from "../files/browser";
 import { useWriteNote } from "../files/useWriteNote";
@@ -174,11 +171,11 @@ export function useNoteEncryption(
    */
   derive?: (passphrase: string, kdf: KdfDescriptor) => Uint8Array | Promise<Uint8Array>,
   /**
-   * Where a write actually lands, when it is not `writeNote`/
-   * `removeNoteEncryption` over Convex. The one caller is
+   * Where a write actually lands, when it is not the gateway
+   * (`useWriteNote`). The one caller is
    * `ConsoleData.encryptionWriters` — see its own comment for why: the
-   * WebKit e2e fixture needs these writes to really persist with no Convex
-   * backend behind them. `useAction` below still runs unconditionally either
+   * WebKit e2e fixture needs these writes to really persist with no
+   * backend behind them. `useWriteNote` below still runs unconditionally either
    * way (React's rules of hooks leave no other option), it is simply never
    * called when this is present.
    */
@@ -203,26 +200,22 @@ export function useNoteEncryption(
   const workspaceIdRef = useRef(workspaceId);
   workspaceIdRef.current = workspaceId;
 
-  // Through the gateway (`useWriteNote`). The gateway hands an envelope back
-  // (`noteWriteRoute.js`: `envelope`, `encrypted`), so a locked note's save still lands through the control plane,
-  // which keeps the rule that plaintext never lands over an envelope.
+  // Through the gateway (`useWriteNote`), which keeps the rule that plain words never land over an envelope.
   const writeNoteAction = useWriteNote();
-  const removeEncryptionAction = useAction(api.functions.files.removeNoteEncryption);
 
   // Two writers, deliberately not one with a flag: `ordinary` is every write
   // that produces another envelope (a lock, an edit, a passphrase change);
-  // `removal` is the one door that writes plaintext, and it is a different
-  // Convex action precisely because `writeFile` refuses plaintext over an
-  // encrypted note unconditionally. See `docs/decisions/encryption.md` and
-  // `fileOps.ts`'s own comments on both doors. `writers`, when given,
+  // `removal` is the one door that writes plaintext, and it says so (`unlock`)
+  // because an ordinary save of plaintext over an encrypted note is always
+  // refused. See `docs/decisions/encryption.md`. `writers`, when given,
   // replaces both — see this function's own parameter comment.
   const ordinaryWriter = useMemo(
     () => writers?.write ?? actionWriter(writeNoteAction, workspaceIdRef),
     [writers?.write, writeNoteAction],
   );
   const removalWriter = useMemo(
-    () => writers?.removeEncryption ?? actionWriter(removeEncryptionAction, workspaceIdRef),
-    [writers?.removeEncryption, removeEncryptionAction],
+    () => writers?.removeEncryption ?? actionWriter((args) => writeNoteAction({ ...args, unlock: true }), workspaceIdRef),
+    [writers?.removeEncryption, writeNoteAction],
   );
 
   const ordinaryContext = useCallback(

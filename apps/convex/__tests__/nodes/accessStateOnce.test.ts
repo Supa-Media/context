@@ -9,7 +9,7 @@
 import { describe, expect, test } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { accessRowsOf, accessVersionOf } from "../../functions/lib/nodes/accessRows";
+import { accessRowsOf, accessVersionOf } from "../standIn/accessRows.helpers";
 
 function stubCtx(writable: boolean) {
   let reads = 0;

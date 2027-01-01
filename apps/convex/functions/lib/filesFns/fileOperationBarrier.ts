@@ -28,11 +28,10 @@ import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
 import { encryptedUnreadable, managedEncryptionOption, rethrowUnreadable } from "../managedEncryptionFns/storeOption";
 import type { GatewayCredential } from "../../storage";
 import { clearanceOf } from "../clearance";
-import { messageFor } from "../d1";
-import { type FileStore, loadPrivacyState, type ProjectionClient } from "../fileOps";
+import { type FileStore, loadPrivacyState } from "../fileOps";
 import type { FormNotifyMaterial } from "../formOps";
 import { recordWrites } from "../treeAnnounce";
-import { indexChangeOf, treeChangeOf, treeChangeOfResult } from "./access";
+import { treeChangeOf, treeChangeOfResult } from "./access";
 import { markWebsiteAfterOperation } from "../websites/routeChangeAt";
 import { siteLens } from "../websites/siteLens";
 import { mayTouchNestedRoutines, routinePathsTouched } from "../routines/changes";
@@ -40,8 +39,6 @@ import { texFolderOf } from "../routines/texFolder";
 import { chatHomePaths } from "./chatHomePaths";
 import { executeOperation } from "./executeOperation";
 import { announceTreeChange } from "./treeOps";
-import { searchDatabaseClient } from "../fastSearchFns/client";
-import { recordProjectionOutcome } from "./projectionOutcome";
 import { isNodesOperation, runNodesOperation } from "../nodes/run";
 import { isTreeRead, treeReadAnswer } from "../nodes/treeReads";
 import { TreeUnbound } from "../nodes/treeGate";
@@ -55,9 +52,8 @@ import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
 import { meteredOperation, meterPuts, type EgressMeter } from "./egressMeter";
 import { type ForwardSyncJob, timeoutFetch } from "./forwardSyncSupport";
-import { type FileOperation, IDLE_INDEX_PASS, IDLE_PROJECTION, IDLE_PRUNE, type OperationResult } from "./operationTypes";
+import { type FileOperation, type OperationResult } from "./operationTypes";
 import { operationValidator } from "./operationValidators";
-import { runPrunePass } from "./prunePass";
 import { readTrashedText } from "../fileOps/trashedReading";
 import { readOldCopyTexts } from "../oldCopies/hiding";
 import { isMessagesBackupOperation, runMessagesBackupOperation } from "../messagesBackup/exportLog";
@@ -65,7 +61,7 @@ import { repairLinks } from "../nodes/linkRepair";
 import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
-import { readerAudience } from "./readerAudience";
+import { audienceOfNames } from "../pinnedReaders";
 import { withActorSaver } from "./actorSaver";
 
 export async function runFileOperationHandler(
@@ -89,128 +85,12 @@ export async function runFileOperationHandler(
   // A path under a built-in folder's default name (`inbox/...`) goes to the folder doing that job (`jobLens.ts`).
   const job = await jobLens(ctx, args);
   if (job !== null) return await runFileOperationHandler(ctx, { ...args, operation: job as typeof args.operation }, meter);
-  /*
-   * A PROJECTION PASS ASKS THE ROW BEFORE IT ASKS FOR A CREDENTIAL.
-   *
-   * This link may have been scheduled minutes ago by a chain, a provisioner,
-   * or the sweep, and in that time an owner can have turned fast search off.
-   * A pass that opened the bucket first and then discovered it had nothing
-   * to do would have decrypted a customer's storage secret on the way to
-   * doing nothing — so the order here is the guard. The test that pins it
-   * deletes the storage binding, because "no bucket request was made" cannot
-   * see the mutant: opening a credential makes none.
-   *
-   * `projectionTargetForWorkspace` is the same composed gate that decides
-   * whether a D1 write credential may leave this deployment for the gateway,
-   * and every reason to say no is the same `null`. `backfilling` and nothing
-   * else: a `ready` row is kept current by writes and repaired by the daily
-   * check (`prunePass.ts`), and a chain that kept running against one would
-   * be a full bucket listing per link, forever, for a context with nothing
-   * left to copy.
-   */
-  let projection: ProjectionClient | null = null;
-  let projectionLeaseToken: string | null = null;
-
-  /**
-   * This context's search database, if the row is in the state the caller
-   * needs and this deployment is configured.
-   *
-   * A projection pass may only run against a row that is still
-   * `backfilling`.
-   *
-   * `null` for every way of saying no, and they are deliberately
-   * indistinguishable to the caller: not opted in, not provisioned, wrong
-   * state, or a deployment with no Cloudflare credential.
-   */
-  const projectionTarget = async (required: "backfilling" | "ready") => {
-    const target = await ctx.runQuery(
-      internal.functions.fastSearch.projectionTargetForWorkspace,
-      { workspaceId: args.workspaceId },
-    );
-    return target === null || target.state !== required ? null : target;
-  };
-
-  /**
-   * The client for a target the caller has already accepted.
-   *
-   * Held apart from the lookup above: a wrong state is an ordinary no, and a
-   * missing Cloudflare credential is a reported failure for a pass.
-   */
-  // Both or neither secret, as `provisionIndex` reads them (`fastSearchFns/client.ts`).
-  const clientFor = (target: { databaseId: string; state: string }) => searchDatabaseClient(ctx, target);
-
-  // A change re-indexed behind its operation is followed into a `ready`
-  // projection too, so a rename or move is found at its new path at once
-  // (`search/d1/follow.js`). Silent on every no, as a search is.
-  // So is a queued folder move when its copy lands, and the daily check of a
-  // `ready` database removes rows for notes that are gone (`prunePass.ts`).
-  //
-  // A context with a search database, ready or still filling, keeps no index
-  // in its bucket (decided by the owner, 2026-10-17): its database is the
-  // search, its own scheduled copy fills it, and a bucket-index pass was a
-  // listing and a read of every changed note for an index nothing reads. So
-  // `maintainIndex` stops here, before any credential, and `indexNotes`
-  // follows the change into the database alone.
-  let operation: FileOperation = args.operation as FileOperation;
-  if (args.operation.kind === "maintainIndex" || args.operation.kind === "indexNotes" || args.operation.kind === "pruneIndex") {
-    // Never fails the operation it rides on: a move's copy must not stop over a derivative.
-    const target = await ctx
-      .runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId: args.workspaceId })
-      .catch(() => null);
-    // A database a search can actually open, on the same terms the search
-    // uses above: with no credential to reach it, the bucket's index is still
-    // what answers, so it is still kept.
-    const client = target !== null && (target.state === "ready" || target.state === "backfilling")
-      ? await clientFor(target).catch(() => null)
-      : null;
-    if (args.operation.kind === "maintainIndex" && client !== null) return IDLE_INDEX_PASS;
-    if (args.operation.kind === "indexNotes" && client !== null) operation = { ...args.operation, shardIndex: false };
-    if (target?.state === "ready") projection = client;
-    if (args.operation.kind === "pruneIndex" && projection === null) return IDLE_PRUNE;
-  }
-
-  if (args.operation.kind === "projectIndex") {
-    const target = await projectionTarget("backfilling");
-    if (target === null) return IDLE_PROJECTION;
-    const token = crypto.randomUUID();
-    const claimed = await ctx.runMutation(internal.functions.fastSearch.claimProjection, {
-      workspaceId: args.workspaceId,
-      token,
-    });
-    if (!claimed) return IDLE_PROJECTION;
-    projectionLeaseToken = token;
-
-    try {
-      projection = await clientFor(target);
-      if (projection === null) throw new Error("no D1 credential");
-    } catch {
-      // A deployment nobody has configured is an ordinary state, and the row
-      // has to say so: left `backfilling`, it is a person watching a counter
-      // that will never move with nothing to explain why. The thrown error
-      // can quote the descriptor it was handed, so it is dropped rather than
-      // wrapped.
-      await ctx.runMutation(
-        internal.functions.fastSearch.recordProvisionResult,
-        {
-          workspaceId: args.workspaceId,
-          status: "failed",
-          errorCode: "NOT_CONFIGURED",
-          error: messageFor("NOT_CONFIGURED"),
-        },
-      );
-      await ctx.runMutation(internal.functions.fastSearch.releaseProjection, {
-        workspaceId: args.workspaceId,
-        token,
-      });
-      return IDLE_PROJECTION;
-    }
-  }
+  const operation: FileOperation = args.operation as FileOperation;
 
   /*
    * A FORWARD SYNC PASS ASKS THE ROW BEFORE IT ASKS FOR A CREDENTIAL.
    *
-   * Same ordering, same reason, as the projection pass above. The sweep that
-   * scheduled this holds no decision and ran minutes ago; in between, the
+   * The sweep that scheduled this holds no decision and ran minutes ago; in between, the
    * account can have been disconnected, its product turned off, or its grant
    * refused by Google. Asking first means none of those decrypt a customer's
    * storage secret on the way to doing nothing.
@@ -366,7 +246,6 @@ export async function runFileOperationHandler(
     const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, {
       caller: `file:${args.operation.kind}`,
       links: args.operation.kind === "repairLinks",
-      cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
@@ -405,7 +284,7 @@ export async function runFileOperationHandler(
   // Every read of the rules below goes through this, the console's and the gateway's alike.
   // A row's tier set by the operation itself (a copy narrowed, a move's destination tightened) goes through `setAccess`.
   const opened = store;
-  const underRules = async () => withPrivacyAuthority(opened as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
+  const underRules = async () => withPrivacyAuthority(opened as never, await storePrivacyAuthority(ctx, args.workspaceId, audienceOfNames(args.grantedNames))) as unknown as FileStore;
   try {
     store = await underRules();
   } catch (error) {
@@ -418,15 +297,6 @@ export async function runFileOperationHandler(
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
 
   if (isNodesOperation(args.operation)) return await runNodesOperation(ctx, { ...args, operation: args.operation }, store);
-  if (args.operation.kind === "pruneIndex") {
-    // Its census decides which rows are gone, so it reads the tree's names too: a bucket listing of uuid keys would delete every keyed row.
-    attachTreeListing(ctx, args.workspaceId, store);
-    return await runPrunePass(ctx, { ...args, operation: args.operation }, store, projection);
-  }
-
-  // Non-enumerable, as the gateway attaches it: `searchNotes` asks it, and
-  // no serializer walking the store can carry the token out.
-
   // A read, through the pending moves and nothing after this (`fileOps/trashedReading.ts`).
   if (args.operation.kind === "readTrashed") {
     return await readTrashedText(store, args.operation).catch((error) => rethrowUnreadable(toConvexError(error)));
@@ -484,7 +354,6 @@ export async function runFileOperationHandler(
     clearanceOf(args.scope, args.grantedNames ?? []),
     operation as FileOperation,
     Date.now(),
-    projection,
     // A person acting in the console, for the activity file. `client` is
     // null and stays null: the console is their own hand, and "@seyi's
     // Context" would be the product claiming to be a third party.
@@ -552,26 +421,9 @@ export async function runFileOperationHandler(
       .catch(() => {});
   }
 
-  const indexChange = indexChangeOf(args.operation as FileOperation, result);
   const landedChange = treeChange ?? treeChangeOfResult(args.operation as FileOperation, result);
   await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore);
   await followPlaces();
-
-  /*
-    The notes this operation changed, re-indexed now rather than whenever a
-    search next finds the index's listing a minute old. Scheduled, so the save
-    returns without waiting on it, and caught, because the index is a
-    derivative and a failure here must never read as a failed save.
-  */
-  if (indexChange !== null) {
-    await ctx.scheduler
-      .runAfter(0, internal.functions.files.runFileOperation, {
-        workspaceId: args.workspaceId,
-        scope: args.scope,
-        operation: { kind: "indexNotes", ...indexChange },
-      })
-      .catch(() => {});
-  }
 
   /*
     Stamped after the operation, once, and never inside it: the store is the
@@ -597,23 +449,6 @@ export async function runFileOperationHandler(
         teamVisible: (wroteActivity as { teamVisible: boolean }).teamVisible,
       })
       .catch(() => {});
-  }
-
-  if (result.kind === "indexProjected") {
-    try {
-      await recordProjectionOutcome(ctx, args, result);
-    } finally {
-      if (projectionLeaseToken !== null) {
-        await ctx.runMutation(internal.functions.fastSearch.releaseProjection, {
-          workspaceId: args.workspaceId,
-          token: projectionLeaseToken,
-        });
-      }
-    }
-    // The detail was for the log line; the scheduler keeps return values, and
-    // the validator holds them to the shape every caller already reads.
-    const { failureDetail: _logged, priorities: _recorded, ...answer } = result;
-    return answer;
   }
 
   await afterMaintenance(ctx, args, result);

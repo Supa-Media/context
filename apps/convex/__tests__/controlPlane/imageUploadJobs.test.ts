@@ -68,7 +68,7 @@ describe("/gateway/jobs/* image uploads", () => {
     expect(await mint(t, ACCESS_A, aliceWs, { sha256: "A".repeat(64) })).toEqual({ ticket: null });
     expect(await mint(t, ACCESS_A, aliceWs, { sha256: "a".repeat(63) })).toEqual({ ticket: null });
     expect(await mint(t, ACCESS_A, aliceWs, { bytes: 0 })).toEqual({ ticket: null });
-    expect(await mint(t, ACCESS_A, aliceWs, { bytes: 5_000_001 })).toEqual({ ticket: null });
+    expect(await mint(t, ACCESS_A, aliceWs, { bytes: 11 * 1024 * 1024 + 1 })).toEqual({ ticket: null });
     expect(await mint(t, ACCESS_A, aliceWs, { bytes: 1.5 })).toEqual({ ticket: null });
     expect(await t.run((ctx) => ctx.db.query("gatewayJobs").collect())).toHaveLength(0);
   });
@@ -132,7 +132,6 @@ describe("/gateway/jobs/* image uploads", () => {
     // then 2026-11-25 a large workspace's rows). It reads no rules now.
     const { t, aliceWs } = await twoConnectedTenants();
     await t.run(async (ctx) => {
-      await ctx.db.insert("nodeMigration", { paused: false, privacyAuthority: true, accessSource: "rows", updatedAt: 1 });
       await ctx.db.insert("nodePrivacy", {
         workspaceId: aliceWs as Id<"workspaces">,
         etag: "ctx-1",

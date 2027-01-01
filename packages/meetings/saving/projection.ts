@@ -291,7 +291,7 @@ export function applyMeetingEvent(
 
         This fold used to store `event.title` verbatim, and nothing noticed
         because `controller.setTitle` had no callers — the only title any
-        session ever had was the one `start` was given. `MeetingTitleField` is
+        session ever had was the one `start` was given. `TitleField` is
         the first caller, and it is a text field, so the empty string is now a
         value a person can produce by holding backspace.
 
@@ -405,14 +405,6 @@ export function applyMeetingEvent(
       // version does not understand is not a reason to lose the meeting.
       return projection;
   }
-}
-
-/** Fold a whole log. What a restore from disk and a replay on reconnect both do. */
-export function projectLog(
-  seed: MeetingProjection,
-  events: readonly MeetingEvent[],
-): MeetingProjection {
-  return events.reduce(applyMeetingEvent, seed);
 }
 
 /**

@@ -14,6 +14,7 @@
  *  5. `coverVersion` without the `-w` for a `card-` leaf → "a wide card is named for its shape, and its version says so".
  *  6. `stampFor` not asking for the cover → "a page linked after its cover was drawn unfurls with it".
  *  7. `cardBytes` not asking where the page is → "the cover of a page … is not served".
+ *  8. `writableWorkspace` without its `context:write` check → "the gateway's report is kept …".
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -24,11 +25,12 @@ import { titleFromPath } from "../functions/lib/shareTitle";
 import { coverBytes, MAX_COVER_BYTES } from "../functions/lib/gatewayRoutes/pageCover";
 import { coverLeaf, isWide, newestCoverLeaf } from "../functions/lib/shares/coverPicture";
 import { hashToken } from "../functions/lib/crypto";
-import { FAKE_STORAGE, asUser, gatewayPost, seedGrant, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+import { createUser, createWorkspace, FAKE_STORAGE, asUser, gatewayPost, seedGrant, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
 import { objectMoved, objectTrashed } from "./rowEdits.helpers";
 import { setTier } from "./rowAccess.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 import { scenario, teamLink } from "./teamShare/fixtures.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 const PAGE = "1-projects/trip/plan.page.md";
 const NOTE_ID = "note-page-0001";
@@ -159,7 +161,7 @@ describe("the picture", () => {
     const { ownerId, workspaceId } = await scenario(t);
     vi.stubGlobal("fetch", memoryS3(FAKE_STORAGE.bucket).fetchImpl);
     await seedStorageBinding(t, { workspaceId, boundBy: ownerId, status: "connected" });
-    await asUser(t, ownerId).action(api.functions.files.writeNote, { workspaceId, path: PAGE, text: "# Plan\n" });
+    await saveNote(asUser(t, ownerId), { workspaceId, path: PAGE, text: "# Plan\n" });
     await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
     const noteId = await t.run(async (ctx) => (await ctx.db.query("nodes").collect()).find((row) => row.path === PAGE && row.goneAt === undefined)!.noteId!);
     for (const leaf of [await coverLeaf(workspaceId, noteId, PICTURE), await newestCoverLeaf(workspaceId, noteId)]) {
@@ -182,16 +184,20 @@ describe("the picture", () => {
     await seedStorageBinding(t, { workspaceId, boundBy: ownerId, status: "connected" });
     await pageRow(t, workspaceId);
     const { token } = await linked(t, teamLink(t, ownerId, workspaceId, PAGE));
-    const report = async (who: Id<"users">, path: string) => {
-      const accessToken = `token-${who}`;
-      const grantId = await seedGrant(t, workspaceId, who, `client-${who}-${path}`, `refresh-${who}-${path}`, Date.now() + 60_000);
+    const report = async (who: Id<"users">, path: string, { on = workspaceId, scopes = ["context:read", "context:write"] }: { on?: Id<"workspaces">; scopes?: string[] } = {}) => {
+      const accessToken = `token-${who}-${on}-${scopes.length}-`;
+      const grantId = await seedGrant(t, on, who, `client-${accessToken}-${path}`, `refresh-${accessToken}-${path}`, Date.now() + 60_000);
       await t.run(async (ctx) => {
-        await ctx.db.insert("oauthClients", { clientId: `client-${who}-${path}`, clientName: "Client", redirectUris: [], hashedClientSecret: null, tokenEndpointAuthMethod: "none", grantTypes: [], responseTypes: [], createdAt: Date.now() });
-        await ctx.db.patch(grantId, { scopes: ["context:read", "context:write"], hashedAccessToken: await hashToken(accessToken + path) });
+        await ctx.db.insert("oauthClients", { clientId: `client-${accessToken}-${path}`, clientName: "Client", redirectUris: [], hashedClientSecret: null, tokenEndpointAuthMethod: "none", grantTypes: [], responseTypes: [], createdAt: Date.now() });
+        await ctx.db.patch(grantId, { scopes, hashedAccessToken: await hashToken(accessToken + path) });
       });
       return await (await gatewayPost(t, "/gateway/page-cover", { accessToken: accessToken + path, expectedWorkspaceId: workspaceId, path, png: btoa(String.fromCharCode(...PICTURE)) })).json();
     };
     expect(await report(memberId, PAGE)).toEqual({ recorded: false });
+    // An owner whose connection may only read, and somebody who owns another workspace alone.
+    expect(await report(ownerId, PAGE, { scopes: ["context:read"] })).toEqual({ recorded: false });
+    const stranger = await createUser(t, "stranger@example.invalid");
+    expect(await report(stranger, PAGE, { on: await createWorkspace(t, stranger, "pagecover-stranger") })).toEqual({ recorded: false });
     expect(await report(ownerId, "1-projects/trip/gone.page.md")).toEqual({ recorded: false });
     expect((await shareRow(t, token))?.pageCover).toBeUndefined();
 

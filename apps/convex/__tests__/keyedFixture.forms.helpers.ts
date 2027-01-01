@@ -11,7 +11,6 @@
  */
 
 import { afterEach, vi } from "vitest";
-import { api } from "../_generated/api";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
@@ -28,8 +27,9 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { FORM_BLOCK, FORM_NOTE, type Fixture } from "./forms.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { setTier } from "./rowAccess.helpers";
+import { saveNote } from "./saveNote.helpers";
 
 export { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, rewriteForm, submit } from "./forms.helpers";
 
@@ -102,7 +102,7 @@ export async function fixture(options: MemoryS3Options & { conditionalWrite?: bo
     visibility: "team",
   });
   // The editor's save is what creates the empty response file.
-  await asUser(t, editor).action(api.functions.files.writeNote, {
+  await saveNote(asUser(t, editor), {
     workspaceId,
     path: FORM_NOTE,
     text: FORM_BLOCK,

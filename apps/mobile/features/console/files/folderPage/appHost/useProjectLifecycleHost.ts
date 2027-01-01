@@ -1,5 +1,5 @@
 /**
- * What a project's panel is handed to read and change its lifecycle.csv (`LifecycleStatus.tsx`), for
+ * What a project's panel is handed to read and change its lifecycle.csv (`PanelSteps.tsx`), for
  * everyone (Dev2, 2026-12-07): the file read and saved as the app saves any note, and the viewer's own
  * names and handle to match an approver by, and the gateway's names with no inbox (SUPA-201,
  * `unreachedSteps.ts`) where the open workspace has a gateway to ask. Undefined with no workspace open.

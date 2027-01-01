@@ -1,15 +1,14 @@
 // The app saving a sheet (`.csv`) through the gateway (`src/live/sheetWrite.js`), by the control plane's rules.
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 // In `sheetWrite.js`, each taken out alone fails a sheet case here or in `noteWriteRoute.test.mjs`: the locked, size,
-// memo, twin, etag, Tex's store and team reader's folder checks, `etagMatches`, `recordChange`, and the hand-over to the object. Three are held by a second guard
+// memo, twin, etag and team reader's folder checks, `etagMatches`, `recordChange`, and the hand-over to the object. Three are held by a second guard
 // below them, so taking one out fails nothing: `absent` (a new file has a key of its own), the group folder check
 // (the team reader's comes next) and the tier (the object judges it again).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONFLICT_MESSAGES } from "../src/live/noteWriteRoute.js";
-import { writeSheet } from "../src/live/sheetWrite.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
-import { skip, world, withBucket, save, NOT_SERVED } from "./noteWriteWorld.mjs";
+import { skip, world, withBucket, save, open } from "./noteWriteWorld.mjs";
 
 const sheetIn = (kept) => [...kept].filter(([key]) => key.endsWith(".csv")).map(([, bytes]) => new TextDecoder().decode(bytes));
 
@@ -45,19 +44,15 @@ test("a sheet's save is handed to the workspace object, as an agent's is", { ski
   assert.equal(w.ns.ops.filter((op) => op === "ws.form.saved").length, 1, "a refused save hands nothing over");
 }));
 
-test("a sheet this route does not settle goes to the control plane: locked, too big, twinned, a cell save, a link's press", { skip }, withBucket(async () => {
+test("a sheet too big, twinned, or sent as a cell's or a link's save is refused in words, and nothing is written", { skip }, withBucket(async () => {
   const w = await world();
   await save(w, { path: "areas/mine.csv", text: "id\n" });
-  const envelope = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
-  for (const fields of [
-    { path: "areas/locked.csv", text: envelope },
-    { path: "areas/big.csv", text: "x".repeat(2_000_001) },
-    { path: "areas/Mine.csv", text: "id\n" },
-    { path: "areas/cell.csv", text: "id\n", expectedEtag: "e", onlyCurrent: true, expectedNoteId: "n" },
-    { path: "areas/link.csv", text: "id\n", pressedAt: Date.now() },
-    { path: "tex/mine.csv", text: "id\n" },
-    { path: "areas/memo.csv", text: "---\nread_only: true\n---\nid\n" },
-  ]) assert.deepEqual(await save(w, fields), NOT_SERVED, fields.path);
+  const said = async (fields) => { const { status, body } = await save(w, fields); return [status, body.code ?? body.error]; };
+  assert.deepEqual(await said({ path: "areas/big.csv", text: "x".repeat(2_000_001) }), [413, "CONTENT_TOO_LARGE"]);
+  assert.deepEqual(await said({ path: "areas/Mine.csv", text: "id\n" }), [409, "DESTINATION_EXISTS"]);
+  assert.deepEqual(await said({ path: "areas/cell.csv", text: "id\n", expectedEtag: "e", onlyCurrent: true, expectedNoteId: "n" }), [400, "invalid_path"]);
+  assert.deepEqual(await said({ path: "areas/link.csv", text: "id\n", pressedAt: Date.now() }), [400, "invalid_path"]);
+  for (const path of ["areas/big.csv", "areas/Mine.csv", "areas/cell.csv", "areas/link.csv"]) assert.notEqual((await open(w, path)).status, 200, path);
 }));
 
 test("a locked sheet stays locked, and a sheet changed between the look and the save is not written over", { skip }, withBucket(async (kept, versions) => {
@@ -68,7 +63,8 @@ test("a locked sheet stays locked, and a sheet changed between the look and the 
   const plain = kept.get(key);
   const locked = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
   kept.set(key, new TextEncoder().encode(locked));
-  assert.deepEqual(await save(w, { path, text: "id\nb\n", expectedEtag: made.body.etag }), NOT_SERVED);
+  const plainly = await save(w, { path, text: "id\nb\n", expectedEtag: made.body.etag });
+  assert.deepEqual([plainly.status, plainly.body.code], [409, "NOTE_ENCRYPTED"]);
   assert.deepEqual(sheetIn(kept), [locked]);
   kept.set(key, plain);
   // Somebody else's save lands after this one looked and before it puts.
@@ -99,20 +95,28 @@ test("a locked sheet stays locked, and a sheet changed between the look and the 
   assert.deepEqual(sheetIn(kept), [other, other]);
 }));
 
-test("a sheet whose text is in Tex's own store is handed back, whatever folder its row says", async () => {
-  const said = (name) => (...words) => [name, ...words];
-  const store = {
-    capabilities: { conditionalWrite: true, conditionalCreate: true },
-    get: async () => ({ key: "tex/person:u1/files/0199a000-0000-7000-8000-000000000009.csv", etag: "e1", text: async () => "id\n" }),
-    put: () => assert.fail("nothing is put"),
-  };
-  const answers = { conflict: said("conflict"), written: said("written"), notServed: (_store, why) => ["notServed", why] };
-  assert.deepEqual(await writeSheet(store, { scope: "private" }, [], new Map(), { path: "areas/plan.csv", text: "id\na\n", expectedEtag: "e1" }, answers), ["notServed", "tex"]);
-});
-
 test("a sheet's save is recorded like a note's", { skip }, withBucket(async (kept) => {
   const w = await world();
   await save(w, { path: "areas/plan.csv", text: "id\n" });
   const audited = [...kept].filter(([key]) => key.includes("/.context/audit/")).map(([, bytes]) => new TextDecoder().decode(bytes));
   assert.ok(audited.some((entry) => entry.includes("create_note") && entry.includes("areas/plan.csv")), String(audited.length));
+}));
+
+test("a sheet that reads as a memo is not locked by somebody who may not post in it", { skip }, withBucket(async (kept) => {
+  const w = await world();
+  const { etag } = (await save(w, { path: "areas/memo.csv", text: "id\n" })).body;
+  const KEY = [...kept.keys()].find((key) => key.endsWith(".csv"));
+  const ABOUT = "notes/0199a000-0000-7000-8000-000000000013.md";
+  const memo = "---\nread_only: true\n---\n\n# Memo\n\n```mail\n- 2026-11-30T10:00:00.000Z @bob to everyone: Launch is Monday.\n```\n";
+  w.object.store.rows.put([
+    { id: "f-about", path: "areas/about.md", kind: "file", at: 6, storageKey: ABOUT, noteId: "0199a000-0000-7000-8000-000000000013", etag: "e-about" },
+  ]);
+  await w.object.store.objects.put(ABOUT, '---\nowner: "@bob"\ndelegate: billy\n---\n\n# Areas\n');
+  kept.set(KEY, new TextEncoder().encode(memo));
+  const sealed = renderEncryptedNote({ v: 1, alg: "A256GCM", iv: "aXY", ct: "b25l", aad: "aWQ", recipients: [{ kind: "passphrase", id: "p", alg: "A256GCM", iv: "aXY", wrapped: "a2V5" }] });
+  const reply = `${memo.replace(/```\n$/, "")}- 2026-11-30T11:00:00.000Z @alice to everyone: Can it be Tuesday?\n\`\`\`\n`;
+  for (const text of [reply, sealed]) {
+    const refused = await save(w, { path: "areas/memo.csv", text, expectedEtag: etag });
+    assert.deepEqual([refused.status, refused.body.code], [403, "MAIL_READ_ONLY"], JSON.stringify(refused.body));
+  }
 }));
