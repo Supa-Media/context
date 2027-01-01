@@ -4,7 +4,7 @@
  *
  * The site keeps naming its pages under `website/`, and every read that judges
  * who may see a page is made where the folder doing the website's job is now
- * (`lib/websites/siteRoot.ts`). What must hold:
+ * (`lib/websites/siteNotes.ts` `siteRootFor`). What must hold:
  *
  *  - a nested folder publishes and serves its pages at the same addresses;
  *  - what decides a page is the real folder's privacy, never wider: a page
@@ -120,7 +120,7 @@ describe("a website nested in another folder", () => {
   test("is found past the rows that did the job before it, gone or in the trash", async () => {
     // A row keeps its job when it is tombstoned or trashed, and the index lists the oldest first.
     const f = await nested(6);
-    expect(await f.t.query(internal.functions.websites.siteRootNow, { workspaceId: f.workspaceId })).toBe(ROOT);
+    expect(await f.t.query(internal.functions.testRows.siteRoot, { workspaceId: f.workspaceId })).toBe(ROOT);
     expect(await indexedKeys(f)).toEqual(["website/about.md", "website/index.md"]);
   }, 30_000);
 

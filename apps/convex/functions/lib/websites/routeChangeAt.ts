@@ -14,6 +14,7 @@
  * change could take away; anything it would add waits for Publish.
  */
 
+import { type Infer, v } from "convex/values";
 import { DEFAULT_WEBSITE_ROOT } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
@@ -22,7 +23,6 @@ import type { FileOperation, OperationResult } from "../filesFns/operationTypes"
 import { PRIVACY_KEY, foldPath } from "../privacy";
 import { operationMayRestrictWebsite, operationNamesPaths, operationTouchesWebsite, websiteNarrowingPaths } from "./changes";
 import { siteRootFor } from "./siteNotes";
-import { namesWebsite, siteNameOf, siteRoot } from "./siteRoot";
 import { recordRouteChangeHandler } from "./routes";
 
 /** Whether two paths are one, or one holds the other. */
@@ -39,10 +39,10 @@ export async function routeChangeReaches(
   ctx: Pick<QueryCtx, "db">,
   workspaceId: Id<"workspaces">,
   paths: readonly string[],
+  root: string = DEFAULT_WEBSITE_ROOT,
 ): Promise<boolean> {
   const named = paths.map(normalized).filter((path) => path !== "");
   if (named.length === 0) return false;
-  const root = await siteRoot(ctx.db, workspaceId);
   if (named.some((path) => foldPath(path) === PRIVACY_KEY || pathsOverlap(path, DEFAULT_WEBSITE_ROOT) || pathsOverlap(path, root))) {
     return true;
   }
@@ -53,21 +53,47 @@ export async function routeChangeReaches(
   return rows.some((row) => named.some((path) => pathsOverlap(path, row.objectKey)));
 }
 
-/** Mark the site stale (and, with `unsafe`, withhold its menu) when the change reaches it. */
+/**
+ * What became of a change named by its paths. `elsewhere`: the site is on and nothing here ties the change to it, but its
+ * folder may be nested somewhere only the workspace's object knows (`markNestedSite`).
+ */
+export const routeChangeValidator = v.union(v.literal("marked"), v.literal("elsewhere"), v.literal("none"));
+type RouteChange = Infer<typeof routeChangeValidator>;
+
+/** Mark the site stale (and, with `unsafe`, withhold its menu) when the change reaches it, its folder being at `root`. */
 export async function recordRouteChangeAtHandler(
   ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; paths: string[]; unsafe?: boolean },
-): Promise<boolean> {
+  args: { workspaceId: Id<"workspaces">; paths: string[]; root?: string; unsafe?: boolean },
+): Promise<RouteChange> {
   const state = await ctx.db
     .query("websiteStates")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
     .unique();
-  if (state?.state !== "enabled") return false;
-  if (!(await routeChangeReaches(ctx, args.workspaceId, args.paths))) return false;
-  return await recordRouteChangeHandler(ctx, {
+  if (state?.state !== "enabled") return "none";
+  if (!(await routeChangeReaches(ctx, args.workspaceId, args.paths, args.root))) return args.root === undefined ? "elsewhere" : "none";
+  const marked = await recordRouteChangeHandler(ctx, {
     workspaceId: args.workspaceId,
     ...(args.unsafe === undefined ? {} : { unsafe: args.unsafe }),
   });
+  return marked ? "marked" : "none";
+}
+
+/**
+ * The second look at a change that was `elsewhere`, with the site's folder where the workspace's object says it is. Where
+ * it can't say, or a folder went to the trash (`gone`), perhaps with the site's in it, the site is looked at again.
+ */
+export async function markNestedSite(
+  ctx: ActionCtx,
+  { gone = false, ...args }: { workspaceId: Id<"workspaces">; paths: string[]; unsafe?: boolean; gone?: boolean },
+): Promise<void> {
+  const root = await siteRootFor(ctx, args.workspaceId, { timeoutMs: 2_000 }).catch(() => null);
+  if (root === null || (gone && root === DEFAULT_WEBSITE_ROOT)) await ctx.runMutation(internal.functions.websites.recordRouteChange, { workspaceId: args.workspaceId });
+  else if (root !== DEFAULT_WEBSITE_ROOT) await ctx.runMutation(internal.functions.websites.recordRouteChangeAt, { ...args, root });
+}
+
+/** A change named by its paths, for a caller that can ask the object. */
+export async function markRouteChangeAt(ctx: ActionCtx, args: { workspaceId: Id<"workspaces">; paths: string[]; unsafe?: boolean }): Promise<void> {
+  if ((await ctx.runMutation(internal.functions.websites.recordRouteChangeAt, args)) === "elsewhere") await markNestedSite(ctx, args);
 }
 
 /**
@@ -109,7 +135,7 @@ export async function markWebsiteAfterOperation(
   const paths = websiteNarrowingPaths(operation, result, root);
   if (paths.length > 0) {
     await ctx
-      .runMutation(internal.functions.websites.recordRouteChangeAt, { workspaceId, paths, unsafe: true })
+      .runMutation(internal.functions.websites.recordRouteChangeAt, { workspaceId, paths, root, unsafe: true })
       .catch(() => {});
   }
 }

@@ -93,7 +93,7 @@ export async function siteLens(
   const root = await siteRootFor(ctx, args.workspaceId);
   if (root === DEFAULT_WEBSITE_ROOT) return null;
   const carried = translated(operation, root);
-  // The folder is never under a root folder called `website` (`siteRoot`), so a carried path names it no more.
+  // The folder is never under a root folder called `website` (`siteRootFor`), so a carried path names it no more.
   if (lensPaths(carried).some(namesWebsite)) return null;
   const asked = new Map(paths.filter(namesWebsite).map((path) => [realSitePath(root, path), path]));
   return { operation: carried, relabel: (result) => relabelled(result, root, asked) };

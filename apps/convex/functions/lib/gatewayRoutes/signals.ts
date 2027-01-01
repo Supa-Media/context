@@ -14,6 +14,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { countField, json, nullableStringField, stringField } from "../gatewayAuth";
 import { peopleMarks } from "../../usagePeople";
+import { markRouteChangeAt } from "../websites/routeChangeAt";
 
 /**
  * The gateway telling us how far its projection has got.
@@ -446,7 +447,7 @@ export async function gatewayWebsiteHandler(
   const paths = body.paths === undefined ? [] : touchNames(body.paths);
   try {
     if (paths !== null && paths.length > 0) {
-      await ctx.runMutation(internal.functions.websites.recordRouteChangeAt, {
+      await markRouteChangeAt(ctx, {
         workspaceId: workspaceId as Id<"workspaces">,
         paths,
         unsafe: true,

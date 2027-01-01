@@ -37,7 +37,7 @@ const ROW = "#00000000-0000-7000-8000-0000000000b2";
 const OTHER_ROW = "#00000000-0000-7000-8000-0000000000b3";
 const S3_ENDPOINT = "https://s3.example-egress.test";
 
-/** The chat's rules, as the control plane renders them for the chat whose home is `home` (`chatRules`). */
+/** The chat's rules, as the workspace object renders them for the chat whose home is `home` (`chatRulesFrom`). */
 export function chatRulesFor(home, other) {
   return {
     etag: `rules-${home.split("/").pop()}`,

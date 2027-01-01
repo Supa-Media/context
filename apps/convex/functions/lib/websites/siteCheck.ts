@@ -43,6 +43,7 @@ import {
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { siteLinkCatalog } from "./linkCatalog";
 import { MAX_PUBLISHED_IMAGE_BYTES, MAX_PUBLISHED_IMAGES } from "./images";
 import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "./links";
 import { PUBLICATION_CLEARANCE } from "./publication";
@@ -510,7 +511,7 @@ export async function siteCheckFor(
     };
   }
   const snapshot = await scanWebsiteRoutes(ctx, workspaceId, PUBLICATION_CLEARANCE, { publication: true });
-  const published = await ctx.runQuery(internal.functions.websites.websiteLinkCatalog, { workspaceId });
+  const published = await siteLinkCatalog(ctx, workspaceId);
   const analysis = analyzeSite({
     handle: facts.handle,
     ownedHosts: published.ownedHosts,

@@ -33,10 +33,10 @@ export type FactRows = (request: {
 }) => Promise<Record<string, unknown>>;
 
 /** The object's unfiltered facts, or `null` where the workspace's notes do not live in its object. */
-export async function objectFactRows(ctx: Ctx, workspaceId: Id<"workspaces">): Promise<FactRows | null> {
+export async function objectFactRows(ctx: Ctx, workspaceId: Id<"workspaces">, options: { timeoutMs?: number } = {}): Promise<FactRows | null> {
   const home = await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId }).catch(() => null);
   if (home !== "object") return null;
-  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "facts" });
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "facts", ...options });
   if (client === null) return null;
   return async (request) => (await client.factRows(request)) as Record<string, unknown>;
 }

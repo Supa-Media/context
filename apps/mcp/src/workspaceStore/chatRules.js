@@ -26,12 +26,21 @@ export function withEveryAccount(tokens, everyAccount) {
   return [...new Set([...[...held].filter(own), ...everyAccount])];
 }
 
-/** `held` (the guest rules, `{folders, notes, accessVersion}`) as the chat holding `tokens` reads them. */
+/**
+ * `held` (the guest rules, `{folders, notes, accessVersion}`) as the chat holding `tokens` reads them. `readOnly` names
+ * the rows it holds without their edit name (`@#<id>!edit`), which the store then never changes (`store/readOnlyRows.js`).
+ */
 export function chatRulesFrom(held, tokens) {
-  const read = (visibility) => (typeof visibility === "string" && visibility.startsWith("@#") && tokens.has(visibility) ? "team" : "private");
+  const readOnly = { folders: [], notes: [] };
+  const read = (visibility, at, list) => {
+    if (typeof visibility !== "string" || !visibility.startsWith("@#") || !tokens.has(visibility)) return "private";
+    if (!tokens.has(`${visibility}!edit`)) list.push(at);
+    return "team";
+  };
   return {
     accessVersion: held.accessVersion,
-    folders: held.folders.map((folder) => ({ prefix: folder.prefix, visibility: read(folder.visibility) })),
-    notes: held.notes.map((note) => ({ path: note.path, visibility: read(note.visibility) })),
+    folders: held.folders.map((folder) => ({ prefix: folder.prefix, visibility: read(folder.visibility, folder.prefix, readOnly.folders) })),
+    notes: held.notes.map((note) => ({ path: note.path, visibility: read(note.visibility, note.path, readOnly.notes) })),
+    readOnly,
   };
 }

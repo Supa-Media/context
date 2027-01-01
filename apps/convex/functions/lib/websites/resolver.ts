@@ -38,7 +38,7 @@ import { readableSharePaths } from "./shareReadability";
 import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
 import { pageDesign } from "./bakedDesign";
 import { siteDesignsAllowed, type DesignNote } from "./design";
-import type { WebsiteLinkCatalog } from "./linkCatalog";
+import { siteLinkCatalog, type WebsiteLinkCatalog } from "./linkCatalog";
 import { siteNoteNow } from "./siteNotes";
 
 type SiteShell = {
@@ -655,10 +655,7 @@ export async function renderWebsitePage(
     }
     return { ...args.page, ...assets, markdown: "", design: drawn.design };
   }
-  const catalog = args.catalog ?? await ctx
-    .runQuery(internal.functions.websites.websiteLinkCatalog, {
-      workspaceId: args.workspaceId,
-    })
+  const catalog = args.catalog ?? await siteLinkCatalog(ctx, args.workspaceId)
     .catch(() => ({ entries: [], ownedHosts: [] }));
   const linkOptions: WebsiteLinkOptions = {
     fromPath: args.objectKey,
