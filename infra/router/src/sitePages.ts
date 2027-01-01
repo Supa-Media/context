@@ -110,10 +110,10 @@ async function postJson(url: string, body: unknown, limitMs: number): Promise<un
 
 /**
  * The answer's shape, in the key: a copy kept before pages carried their
- * pictures, design or page icons, is not served in place of
- * one that does.
+ * pictures, design or page icons, or whose layout lost its Instagram post, is
+ * not served in place of one that does.
  */
-const PAGE_FORMAT = "v5";
+const PAGE_FORMAT = "v6";
 
 /** Our own key, built from checked parts; the request's URL never reaches it. */
 export function pageKey(ask: SitePageAsk, revision: string, kind: "copy" | "checked" | "visit" = "copy"): Request {

@@ -24,7 +24,7 @@ account, had a video in the frame. Nothing on our side changes it.
 
 **The browser holds the same line.** The app's page and the finished page name
 `www.instagram.com/p/`, `/reel/` and `/tv/`, and no other address there.
-A shared note and a chat draw a link, "Open on Instagram".
+A shared note, a page on a site with no design and a chat draw a link, "Open on Instagram".
 
 **A page that prints code says so.** A note's other HTML is shown as words, and
 nothing said that: the check found "nothing to fix", Publish said "now live",

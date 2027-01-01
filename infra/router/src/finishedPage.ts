@@ -50,7 +50,7 @@ type Page = Extract<ResolvedWebsitePage, { kind: "page" }>;
 const FINISH_LIMIT_MS = 6_000;
 const HTML_KEPT_SECONDS = 86_400;
 /** Part of the key: raise it when the document below changes, or a page drawn before a deploy stays as it was. */
-const HTML_FORMAT = "v2";
+const HTML_FORMAT = "v3";
 /** Parts of a page the app's code works: a form that sends, and what the address's query picks. */
 const NEEDS_APP = [SITE_FORM_ATTRIBUTE, "data-context-if", "data-context-param"].map((name) => new RegExp(`<[^>]*\\s${name}=`));
 /** The app's own faces, which a site's CSS may name because the app has always had them loaded. */

@@ -106,6 +106,11 @@ describe("/gateway/site", () => {
     expect(after!.pages.filter((page) => page.changed).map((page) => page.path)).toEqual(["website/about.md"]);
     expect(after!.pages.find((page) => page.path === "website/about.md")!.address).toBe("/about");
     expect(after!.publishedRevision).toBe(before!.publishedRevision);
+
+    // Code a page would print as words is named on that page alone, before and after Publish.
+    await writeNote(f, "website/about.md", '---\ntitle: About\nnav: 2\n---\n\n<iframe src="https://x.invalid/y"></iframe>\n');
+    const shown = (await site(f, EDITOR, { action: "status" }))!.pages.filter((page) => "shownAsText" in page);
+    expect(shown).toMatchObject([{ path: "website/about.md", shownAsText: ['<iframe src="https://x.invalid/y">'] }]);
   });
 
   test("status says how often the site was opened, under its own key, and says nothing when nobody can tell", async () => {

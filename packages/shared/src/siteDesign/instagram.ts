@@ -38,9 +38,9 @@ export function isInstagramScriptLine(line: string): boolean {
 export function instagramQuoteLine(line: string): InstagramPost | null {
   const open = /^\s*<blockquote\s([^<>]{1,4000})>/i.exec(line);
   if (open === null || !/(?:^|\s)class="instagram-media"/i.test(open[1]!)) return null;
-  const end = line.toLowerCase().indexOf("</blockquote>", open[0].length);
-  if (end < 0) return null;
-  const after = line.slice(end + "</blockquote>".length);
+  const close = /<\/blockquote>/i.exec(line);
+  if (close === null) return null;
+  const after = line.slice(close.index + close[0].length);
   if (after.trim() !== "" && !isInstagramScriptLine(after)) return null;
   const address = /(?:^|\s)data-instgrm-permalink="([^"]*)"/i.exec(open[1]!)?.[1] ?? "";
   return instagramPost(address.replace(/&amp;/g, "&"));

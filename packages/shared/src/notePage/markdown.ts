@@ -221,7 +221,7 @@ export function parseInline(source: string): Inline[] {
     // A wikilink's label is what a reader sees in Obsidian, so it is what they
     // see here. The target is not a link: it names a note in a bucket this
     // reader reaches through the share, not through a URL.
-    const wiki = /^\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]/.exec(rest);
+    const wiki = /^\[\[([^\]\n|]{1,2000})(?:\|([^\]\n]{1,2000}))?\]\]/.exec(rest);
     if (wiki) {
       flush();
       out.push({ kind: "text", text: wiki[2] ?? wiki[1] });
@@ -325,6 +325,8 @@ export function parseInline(source: string): Inline[] {
 
 /** `<kbd>words</kbd>`, case-insensitive, with nothing but text inside. */
 const KBD_AT = /^<kbd>([^<>\n]+)<\/kbd>/i;
+/** The longest link label or picture description read as one. */
+const MAX_LABEL = 2_000;
 /** Exactly `<u>`…`</u>`, lowercase, on one line: the editor's `underlineGrammar` rule. */
 const UNDERLINE_AT = /^<u>([^<>\n]+)<\/u>/;
 /** A link label that is one `<kbd>` and nothing else. */
@@ -403,8 +405,10 @@ function matchLink(
   const open = image ? "![" : "[";
   if (!rest.startsWith(open)) return null;
 
-  const labelEnd = rest.indexOf("]", open.length);
-  if (labelEnd === -1) return null;
+  // Bounded, or a long run of `[` is read to its end once for every one of them.
+  const labelLength = rest.slice(open.length, open.length + MAX_LABEL).indexOf("]");
+  if (labelLength === -1) return null;
+  const labelEnd = open.length + labelLength;
   const label = rest.slice(open.length, labelEnd);
   if (label.includes("\n")) return null;
   if (rest[labelEnd + 1] !== "(") return null;
@@ -491,12 +495,16 @@ export function parseNote(source: string): ParsedNote {
       continue;
     }
 
+    // Instagram's own code ends in a script, sometimes on a line of its own.
+    if (isInstagramScriptLine(line)) {
+      i += 1;
+      continue;
+    }
+
     const player = sitePlayerLine(line);
     if (player !== null) {
       if (!push({ kind: "player", player })) break;
       i += 1;
-      // Instagram's own code ends in a script, sometimes on a line of its own.
-      if (i < lines.length && isInstagramScriptLine(lines[i]!)) i += 1;
       continue;
     }
 
@@ -598,6 +606,7 @@ function isBlockStart(line: string): boolean {
     /^\s*(`{3,}|~{3,})/.test(line) ||
     parseImageLine(line) !== null ||
     sitePlayerLine(line) !== null ||
+    isInstagramScriptLine(line) ||
     /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/.test(line)
   );
 }

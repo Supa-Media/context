@@ -16,7 +16,7 @@ const SCRIPT = '<script async src="//www.instagram.com/embed.js"></script>';
 const post = { service: "instagram", kind: "reel", id: ID };
 
 test("an iframe of a post, or Instagram's own copied code, is the post in our own words", () => {
-  for (const line of [GUESSED, COPIED, `${COPIED} ${SCRIPT}`]) expect(sitePlayerLine(line), line).toEqual(post);
+  for (const line of [GUESSED, COPIED, `${COPIED.replace("Shared by", "İstanbul İ")} ${SCRIPT}`, `${COPIED} ${SCRIPT}`]) expect(sitePlayerLine(line), line).toEqual(post);
   expect(sitePlayerLine(GUESSED.replace("/reel/", "/some.church/reels/"))).toEqual(post);
   expect(sitePlayerLink(sitePlayerLine(GUESSED)!)).toEqual({ text: "Open on Instagram", href: `${REEL}/` });
   const { html } = sanitizeSiteHtml(`<div>${GUESSED}<p>After</p></div>`);
@@ -63,6 +63,12 @@ test("HTML a page prints as words is named, and code shown on purpose or drawn i
   const youtube = '<iframe width="560" src="https://www.youtube.com/embed/abc"></iframe>';
   expect(rawHtmlShown(`## Film\n\n${youtube}\n\n- <div class="x">hi</div>`)).toEqual([youtube.replace("</iframe>", ""), '<div class="x">']);
   expect(rawHtmlShown(`${GUESSED}\n\n${COPIED}\n${SCRIPT}\n\n\`<div>\`\n\n\`\`\`\n<div>\n\`\`\`\n\n2 < 3 and <kbd>K</kbd> <u>so</u>`)).toEqual([]);
+  expect(rawHtmlShown(`${COPIED}\n\n${SCRIPT}`)).toEqual([]);
+  expect(rawHtmlShown("**use `<div>` here**, [the `<a>` tag](https://a.test) and \\<p> here")).toEqual([]);
+  expect(rawHtmlShown("1<sup>st</sup>\n\n<details>\n<summary>More</summary>\n\n<nav>x</nav>")).toEqual(["<sup>", "<details>", "<nav>"]);
+  const began = Date.now();
+  rawHtmlShown(`<div> ${"[".repeat(100_000)}`);
+  expect(Date.now() - began).toBeLessThan(3_000);
   const found = analyzeSite({
     handle: "atlas",
     ownedHosts: [],

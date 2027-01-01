@@ -17,7 +17,7 @@ export const WEBSITE_GUIDE = [
   "- **Words, links and pictures go in the page's note**, a `##` per section, so people can edit them. HTML only arranges, CSS only styles.",
   "- **`layout.html.md`** is the frame around every page: header, logo, nav, footer, and `{ content }` where the page goes.",
   "- **`<name>.html.md`** is a layout a page picks with `layout: <name>`; one no page names is an all-HTML page at `/<name>`.",
-  "- **`<name>.css.md`** is a stylesheet for every page, scoped for you: `:root`, `html` and `body` mean the site, so never write `.ctx-site`. Colours, fonts go in `:root`; `@import` Google Fonts.",
+  "- **`<name>.css.md`** is a stylesheet for every page, scoped for you: `:root`, `html` and `body` mean the site, so never write `.ctx-site`. Colours, fonts: `:root`; `@import` Google Fonts.",
   "- A base sheet comes first (a `--width: 44rem` column, margins); yours overrides it, and `base: off` in a stylesheet's frontmatter drops it. The page scrolls by itself: no full-height scroll boxes, no `overflow: hidden` on `body`.",
   "- A code note holds one fenced block in its name's language (```html, ```css); other prose isn't published.",
   "- Layout fields: `{ content }`, `{ site.name }`, `{ page.title }`, `{ page.description }`, `{ page.intro }`, and loops `{ each item in site.nav }…{ item.link } { item.title } { item.current }…{ end }`, `{ each s in page.sections }…{ s.heading } { s.text } { s.link } { s.content }…{ end }` (one section per `##`).",

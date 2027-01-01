@@ -178,7 +178,8 @@ the still, script-free preview it always was.
 Every deployed web export has a `frame-src` rule in its page, written after the
 export by `scripts/web-frame-policy.mjs`: the app's own pages, sign-in's check,
 the page runtime on the sites domain (that path only), Spotify's player on a site
-([spotify-player.md](../websites/spotify-player.md)), the live-mock sandbox the build names, and a preview's separate HTML block address
+([spotify-player.md](../websites/spotify-player.md)), an Instagram post on one
+([instagram-posts.md](../websites/instagram-posts.md)), the live-mock sandbox the build names, and a preview's separate HTML block address
 (`EXPO_PUBLIC_HTML_BLOCK_ORIGIN`, [html-blocks.md](./html-blocks.md)). No other page loads in a frame, whether the app or the page
 inside it asks. Until now the list was only in the router's report-only policy.
 

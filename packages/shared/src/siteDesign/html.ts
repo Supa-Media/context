@@ -597,7 +597,7 @@ function droppedElementRefusal(name: string): string {
   if (name === "script" || name === "noscript") return "scripts never run on a site";
   if (name === "svg" || name === "math") return "inline SVG and MathML can run code; attach the picture as a PNG, JPEG, GIF or WebP instead";
   if (name === "template") return "a <template> is never drawn, so nothing inside it shows";
-  if (name === "iframe") return "a site can embed only Spotify's player and an Instagram post or reel: paste the code from Share, Embed in either one";
+  if (name === "iframe") return "a site can embed only Spotify's player and an Instagram post or reel: for Spotify paste the code from Share, Embed; for Instagram write <iframe src=\"https://www.instagram.com/reel/<id>/embed\"></iframe>";
   if (name === "frame" || name === "frameset" || name === "object" || name === "embed" || name === "applet") {
     return "a site cannot embed another page or plugin";
   }
