@@ -195,6 +195,18 @@ describe("images through the file browser", () => {
     },
   );
 
+  test("an answer sent for a note that isn't open goes to that note, and to no other", async () => {
+    actions["functions/forms:submitForm"] = async () => null;
+    unmount = mount();
+    await settle();
+    await act(async () => browser.select(OTHER));
+    await settle();
+    await browser.submitForm({ formId: "f", values: [] }, NOTE);
+    await browser.submitForm({ formId: "f", values: [] });
+    const sent = calls.filter((call) => call.name === "functions/forms:submitForm").map((call) => call.args as { notePath?: string; path?: string });
+    expect(sent.map((args) => args.notePath ?? args.path)).toEqual([NOTE, OTHER]);
+  });
+
   test("once the borrowed note closes, the selected note vouches again", async () => {
     unmount = mount();
     await settle();

@@ -115,11 +115,16 @@ export function mailReader(store, fields, judge) {
     if (!seat) return id;
     return seat.kind === "human" || !text(seat.actor) ? null : seat.actor;
   };
+  /** A sender must resolve to an actual bot card. An app may also sign with a bare name. */
+  const signerOf = (id) => {
+    const name = botAt(id);
+    return name === null ? null : botNamed(name);
+  };
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
   /** Which chat each note is shown in, the reader's own handles known as well as those kept here. */
   const chats = sameChats(store, { seats, cards, person, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
-  return { person, actors, chats, seats, mine, team, directs, yours, forms, ownForms, texForms, texSeats, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, handlesOf, describe };
+  return { person, actors, chats, seats, mine, team, directs, yours, forms, ownForms, texForms, texSeats, me, titled, isMe, isApp, idOf, seatFor, botAt, botNamed, signerOf, handlesOf, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */

@@ -103,7 +103,7 @@ describe("nodesPurge", () => {
     });
 
     await t.run((ctx) => forgetWorkspaceTree(ctx as unknown as MutationCtx, ws));
-    const { refreshSnapshot } = await import("../../functions/lib/nodes/accessBackfill");
+    const { refreshSnapshot } = await import("../standIn/accessBackfill.helpers");
     await t.run(async (ctx) => {
       await refreshSnapshot(ctx as unknown as MutationCtx, ws);
     });

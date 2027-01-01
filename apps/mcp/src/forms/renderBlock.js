@@ -91,6 +91,12 @@ function renderField(field) {
     if (scalar === null) return { error: `"${name}": ${key} may not contain a line break` };
     parts.push(`${key}: ${scalar}`);
   }
+  if (field.ask !== undefined) {
+    if (typeof field.ask !== "string" || !field.ask.trim()) return { error: `"${name}": ask is the question in words` };
+    const scalar = quoteScalar(field.ask);
+    if (scalar === null) return { error: `"${name}": ask may not contain a line break` };
+    parts.push(`ask: ${scalar}`);
+  }
   if (field.required === true) parts.push("required: true");
   for (const bound of ["max", "min"]) {
     if (field[bound] === undefined) continue;

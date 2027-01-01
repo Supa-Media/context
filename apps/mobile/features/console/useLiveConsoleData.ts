@@ -3,6 +3,7 @@ import { knowLocalSlugs } from "./localAddress";
 import { personalGrants } from "@context/sdk/personalGrants";
 import { useObjectAccess } from "../access/useObjectAccess";
 import { personalId, personalLists } from "./liveConsole/personalLists";
+import { grantsKnown } from "./liveConsole/grantsKnown";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import {
@@ -455,6 +456,7 @@ export function useLiveConsoleData(
     ...accountActionsFor({ leaveWorkspace, deleteAccountMutation, authActions }),
     stats: consoleStats(workspaces, notes, contexts, activeGrants),
     clients,
+    clientsKnown: grantsKnown(liveWorkspaces && memberOf(liveWorkspaces).map(w => w.workspaceId), lists, results),
     watchWelcomeConnections,
     storage,
     storageActions,

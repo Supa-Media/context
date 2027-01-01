@@ -20,6 +20,7 @@
 
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { isPersonMember } from "../mail/botGroups.js";
+import { pictureFor } from "./alertPictures.js";
 import { personReader, userOfHandle } from "./commentReach.js";
 import { groupIn, readSides, withOf } from "./mailRows/chatSides.js";
 import { mailReader } from "./mailRows/reader.js";
@@ -60,7 +61,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 const holderOf = (store, seat, now) => (store.members.member(seat.actor) !== null ? seat.actor : typeof seat.handle === "string" ? userOfHandle(store, store.commentPings, seat.handle, now) : null);
 
 /**
- * The people here one mail row is for: `[{ userId, from, ask, viaTex }]`, `from` the sender's name as each may see it, `ask`
+ * The people here one mail row is for: `[{ userId, from, ask, viaTex, picture }]`, `from` the sender's name as each may see it, `ask`
  * whether it waits on them, `viaTex` whether it reached them only by a position Tex holds.
  */
 export function peopleFor(store, row, now = Date.now()) {
@@ -112,16 +113,17 @@ export function peopleFor(store, row, now = Date.now()) {
     // A plain message leaves its thread waiting too, so an earlier line counts only where it was sent as an ask.
     const waits = all(sql.exec(`SELECT t.waiting_on FROM ${T.threads} t WHERE t.id = ? AND t.state = 'waiting' AND EXISTS (SELECT 1 FROM ${T.messages} m WHERE m.thread = t.id AND m.recipient = t.waiting_on AND m.mail_kind = 'ask')`, row.thread))[0]?.waiting_on ?? null;
     // Owed by several positions, the thread waits on the first of them and the line still asks each.
-    people.push({ userId, from: from.name, ask: reader.isMe(waits) || accountOf(waits) === userId || (!toAll && row.mail_kind === "ask"), viaTex });
+    const picture = pictureFor(store, reader.signerOf(row.sender), opens);
+    people.push({ userId, from: from.name, picture, ask: reader.isMe(waits) || accountOf(waits) === userId || (!toAll && row.mail_kind === "ask"), viaTex });
   }
   return people;
 }
 
 /**
  * @param {any} sql the workspace object's SQL
- * @param {{store: any, enabled: () => boolean, arm: () => void, now?: () => number}} deps
+ * @param {{store: any, enabled: () => boolean, arm: () => void, showing?: (picture: object, at: number) => Promise<object | null> | null, now?: () => number}} deps
  */
-export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
+export function phoneAlertWatch(sql, { store, enabled, arm, showing = () => null, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const { rows, members } = store;
 
@@ -134,7 +136,7 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
     return true;
   };
 
-  /** One queued row as the alerts it is now: `[{ userId, from }]`, less anyone who has read it. */
+  /** One queued row as the alerts it is now: `[{ userId, from, picture }]`, less anyone who has read it. */
   function judged(entry) {
     if (isMail(entry)) {
       const handed = entry.kind === HANDED;
@@ -159,17 +161,27 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
     const opens = personReader(store, userId, now());
     if (opens(path) !== true) return [];
     const reader = mailReader(store, { userId, handles: [entry.who] }, { sees: (each) => typeof each?.path === "string" && opens(each.path) === true });
-    return [{ userId, from: typeof item.from === "string" ? reader.describe(reader.idOf(item.from) ?? item.from).name : null }];
+    const picture = pictureFor(store, reader.signerOf(item.from), opens);
+    return [{ userId, picture, from: typeof item.from === "string" ? reader.describe(reader.idOf(item.from) ?? item.from).name : null }];
   }
 
-  async function tell({ entry, person: { userId, from, ask }, count }) {
+  async function tell({ entry, person: { userId, from, ask, picture }, count }) {
     const member = members.member(userId);
     const person = member === null ? null : store.reach(member.personalWorkspaceId);
     if (person === null) return false;
     const kind = ask === true ? "ask" : isMail(entry) ? "mail" : entry.kind;
     const seenAt = isMail(entry) ? mailSeen(sql).at(userId, entry.thread) : 0;
     try {
-      const answer = await person.call("person.phones.alert", { personalWorkspaceId: member.personalWorkspaceId, workspaceId: rows.workspaceId(), noteId: entry.note_id, thread: entry.thread, kind, from, count, seenAt });
+      const workspaceId = rows.workspaceId();
+      let show = null;
+      if (picture) {
+        try {
+          show = await showing({ workspaceId, userId, ...picture }, now());
+        } catch {
+          // A failed seal leaves the ordinary alert intact.
+        }
+      }
+      const answer = await person.call("person.phones.alert", { personalWorkspaceId: member.personalWorkspaceId, workspaceId, noteId: entry.note_id, thread: entry.thread, kind, from, count, seenAt, ...(show ? { show } : {}) });
       // How long a message took to be handed over, for the 30-second goal. No name, note or person.
       if (answer?.sent > 0) console.log(JSON.stringify({ event: "phone_alert_sent", kind, phones: answer.sent, ms: now() - entry.at }));
       return answer?.retry === true;

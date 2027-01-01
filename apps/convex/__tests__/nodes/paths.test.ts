@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Doc, Id } from "../../_generated/dataModel";
-import { nodePaths, treePaths } from "../../functions/lib/nodes/paths";
+import { nodePaths, treePaths } from "../standIn/paths.helpers";
 import { keyedFixture, rowOf } from "./keyedFixture.helpers";
 import { onStoredPaths } from "./treeRows.helpers";
 import type { Fixture } from "./moveFixture.helpers";

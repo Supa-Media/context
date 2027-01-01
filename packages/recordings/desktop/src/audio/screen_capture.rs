@@ -1,9 +1,9 @@
-//! This Mac's own sound on macOS 13.0 to 14.1, which has no process tap.
+//! This Mac's own sound on macOS 13.0 to 14.1, which has no process tap, and on
+//! later Macs whose tap delivers only silence.
 //!
-//! ScreenCaptureKit is the only way there, and macOS files it under Screen
-//! Recording. No picture is asked for beyond the two-pixel one the stream
-//! insists on, and it is thrown away by never being listened for. Later Macs
-//! never reach this file, so they are never asked about their screen.
+//! macOS files ScreenCaptureKit under Screen Recording. No picture is asked for
+//! beyond the two-pixel one the stream insists on, and it is thrown away by
+//! never being listened for. Later Macs come here only when Screen Recording is already allowed (`allowed`).
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -29,6 +29,21 @@ use super::{Health, InputDevice, OpenInput};
 const RATE: u32 = 48_000;
 /// Long enough for a person to answer the system's question.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// For a switch in the middle of a meeting. The microphone's samples wait in a
+/// ring of four seconds meanwhile, and up to three of these waits follow each
+/// other.
+const QUICKLY: Duration = Duration::from_secs(1);
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+}
+
+/// Is Screen Recording already allowed? Looks without asking the person.
+pub fn allowed() -> bool {
+    // SAFETY: takes nothing, and every macOS this app runs on has it.
+    available() && unsafe { CGPreflightScreenCaptureAccess() }
+}
 
 struct Listener {
     samples: Mutex<Producer<f32>>,
@@ -105,6 +120,7 @@ struct Stream {
     stream: Retained<SCStream>,
     /// The stream does not keep its listener alive.
     listener: Retained<AudioListener>,
+    patience: Duration,
 }
 
 impl InputDevice for Stream {
@@ -114,6 +130,12 @@ impl InputDevice for Stream {
         }
         Health::Good
     }
+
+    fn others_playing(&mut self) -> bool {
+        // With no tap this is the only way, and opening it again can take a
+        // minute, so a quiet call is left alone.
+        super::macos::has_tap() && super::macos::another_process_plays()
+    }
 }
 
 impl Drop for Stream {
@@ -121,7 +143,7 @@ impl Drop for Stream {
         // Waited for, so nothing is delivered to a listener that is gone.
         let _ = finish(
             |done| unsafe { self.stream.stopCaptureWithCompletionHandler(Some(done)) },
-            Duration::from_secs(2),
+            self.patience.min(Duration::from_secs(2)),
         );
     }
 }
@@ -150,7 +172,7 @@ fn finish(
 }
 
 /// A filter for sound alone: any display will do, since no picture is kept.
-fn any_display() -> Result<Retained<SCContentFilter>, String> {
+fn any_display(patience: Duration) -> Result<Retained<SCContentFilter>, String> {
     struct Filter(Retained<SCContentFilter>);
     // SAFETY: made on the callback's thread, handed over once, used by one.
     unsafe impl Send for Filter {}
@@ -185,13 +207,22 @@ fn any_display() -> Result<Retained<SCContentFilter>, String> {
     // SAFETY: the block is copied and called once.
     unsafe { SCShareableContent::getShareableContentWithCompletionHandler(&handler) };
     answer
-        .recv_timeout(PATIENCE)
+        .recv_timeout(patience)
         .map_err(|_| "screen capture did not answer".to_owned())?
         .map(|filter| filter.0)
 }
 
 pub fn open() -> Result<OpenInput, String> {
-    let filter = any_display()?;
+    open_within(PATIENCE)
+}
+
+/// Gives up fast, where a question from the system would hold up the recording.
+pub fn open_quickly() -> Result<OpenInput, String> {
+    open_within(QUICKLY)
+}
+
+fn open_within(patience: Duration) -> Result<OpenInput, String> {
+    let filter = any_display(patience)?;
     let (producer, samples) = RingBuffer::new(RATE as usize * 4);
     let listener = AudioListener::new(producer);
     // SAFETY: plain values, and objects that outlive the stream they are given to.
@@ -231,13 +262,19 @@ pub fn open() -> Result<OpenInput, String> {
             })?;
         stream
     };
+    // Held from here on, so a start that is given up on is also stopped.
+    let device = Stream {
+        stream,
+        listener,
+        patience,
+    };
     finish(
-        |done| unsafe { stream.startCaptureWithCompletionHandler(Some(done)) },
-        PATIENCE,
+        |done| unsafe { device.stream.startCaptureWithCompletionHandler(Some(done)) },
+        patience,
     )?;
     Ok(OpenInput {
         rate: RATE,
         samples,
-        device: Box::new(Stream { stream, listener }),
+        device: Box::new(device),
     })
 }

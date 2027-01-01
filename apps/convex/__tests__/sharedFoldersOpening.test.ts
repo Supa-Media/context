@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
+import { refreshSnapshot } from "./standIn/accessBackfill.helpers";
 import { bodyOf, CLIENT_A, registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { gatewayPost } from "./fixtures.helpers";
 import { type Person, sharedFolders } from "./sharedFolders.helpers";

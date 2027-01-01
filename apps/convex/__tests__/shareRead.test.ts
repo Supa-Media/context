@@ -569,9 +569,9 @@ describe("note content does not stay in the control plane", () => {
 });
 
 /**
- * THE READ PATH IS A THIRD PLACE THAT DECIDES WHO MAY REDEEM A SHARE.
+ * THE READ PATH IS ONE MORE PLACE THAT DECIDES WHO MAY REDEEM A SHARE.
  *
- * `resolveShare` answers a link, `listSharedWithMe` is the recipient's inbox,
+ * `resolveShare` answered a link (gone 2027-01-01), `listSharedWithMe` is the recipient's inbox,
  * and `authorizeShareRead` is what stands between a token and the note's bytes.
  * All three were asking the same question — is this share live, and is this
  * caller the identity it names — in three separate copies.

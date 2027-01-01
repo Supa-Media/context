@@ -41,7 +41,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { personalNameFor, resolveFileAccess, resolveFileRole, scopeForRole } from "../../functions/lib/filesFns/access";
 import { grantedNamesFor } from "../../functions/lib/grantedNames";
 import { identifiersForUser, resolveAddressedUser } from "../../functions/lib/identities";
-import { nodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt } from "../standIn/paths.helpers";
 import { setAccessRow, type GranteeInput } from "../standIn/setAccessRow.helpers";
 import { pinReaderNames } from "../../functions/lib/pinnedReaders";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../../functions/lib/workspaceAuth";

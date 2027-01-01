@@ -22,14 +22,14 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import type { FakeMail } from "../../features/console/agentMail/fake/api";
-import type { MailParty } from "../../features/console/agentMail/data/types";
-import { handedTo } from "../../features/console/agentMail/data/words";
-import { chatOf, ME } from "../../features/console/agentMail/fake/people";
-import { peopleMail } from "../../features/console/agentMail/fake/pinned";
-import { fakePorts } from "../../features/console/agentMail/fake/ports";
-import { takers } from "../../features/console/agentMail/parts/HandOver";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import type { FakeMail } from "../../features/console/mail/app/fake/api";
+import type { MailParty } from "../../features/console/mail/app/data/types";
+import { handedTo } from "../../features/console/mail/app/data/words";
+import { chatOf, ME } from "../../features/console/mail/app/fake/people";
+import { peopleMail } from "../../features/console/mail/app/fake/pinned";
+import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { takers } from "../../features/console/mail/app/parts/HandOver";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

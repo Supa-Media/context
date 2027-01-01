@@ -4,7 +4,7 @@ import { decisionRowsProblem } from "../asks/decisionSheet.js";
 import { sheetCatalog } from "./sheetCatalog.js";
 import { checkDeclaredSheet } from "./sheetCheck.js";
 import { phase } from "../mcp/phase.js";
-import { positionNumberForWrite, stampPositionNumberAfterSave } from "../organization/positionNumbering.js";
+import { positionNumberForWrite, stampPositionNumberAfterSave } from "../seats/positionNumbering.js";
 
 const checkSave = (catalog) => (store, { path, previous, content, sheet, sealed, switchOf, options }) => {
   const refusal = sheet && options?.askLead !== true ? decisionRowsProblem(path, previous, content) : null;

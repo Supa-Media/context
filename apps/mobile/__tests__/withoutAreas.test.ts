@@ -9,11 +9,12 @@ import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import type { Position } from "../features/console/settings/organization/projectAuthority";
+import type { Position } from "../features/console/organization/settings/projectAuthority";
 
 jest.mock("../features/console/files/folderPage/areasHere", () => ({ AREAS: null }));
 jest.mock("../features/console/files/folderPage/areaChartHere", () => ({ AREA_CHART: null }));
-for (const gone of readdirSync(join(__dirname, "../features/console/files/folderPage/areas")).map((file) => file.replace(/\.tsx?$/, ""))) {
+const AREAS_FILES = (readdirSync(join(__dirname, "../features/console/files/folderPage/areas"), { recursive: true }) as string[]).filter((file) => /\.tsx?$/.test(file));
+for (const gone of AREAS_FILES.map((file) => file.split("\\").join("/").replace(/\.tsx?$/, ""))) {
   jest.mock(`../features/console/files/folderPage/areas/${gone}`, () => {
     throw new Error("the Areas app is not in this build");
   });
@@ -40,15 +41,15 @@ test("a bot is still listed, holding nothing, and its own mail is still read", (
 });
 
 test("the Organization app's picture has its positions and no areas", () => {
-  const { buildModel } = jest.requireActual<typeof import("../features/console/orgApp/model")>("../features/console/orgApp/model");
+  const { buildModel } = jest.requireActual<typeof import("../features/console/organization/app/model")>("../features/console/organization/app/model");
   const model = buildModel({ positions: POSITIONS as never, root: "areas", notes: NOTES, metrics: [], people: new Map([["acct-1", "@nora"]]), live: null });
   expect(model.seats.map((seat) => [seat.title, seat.holder?.name])).toEqual([["Money", "@nora"]]);
   expect(model.areas).toEqual([]);
 });
 
 test("the org chart draws the position alone", async () => {
-  const { useOrgAreas } = jest.requireActual<typeof import("../features/console/orgPage/useOrgAreas")>("../features/console/orgPage/useOrgAreas");
-  const { OrgChartTree } = jest.requireActual<typeof import("../features/console/orgPage/OrgChartTree")>("../features/console/orgPage/OrgChartTree");
+  const { useOrgAreas } = jest.requireActual<typeof import("../features/console/organization/page/useOrgAreas")>("../features/console/organization/page/useOrgAreas");
+  const { OrgChartTree } = jest.requireActual<typeof import("../features/console/organization/page/OrgChartTree")>("../features/console/organization/page/OrgChartTree");
   const Chart = () => createElement(OrgChartTree, { positions: POSITIONS, compact: false, areas: useOrgAreas(POSITIONS, "areas", NOTES, undefined, undefined) });
   const box = document.body.appendChild(document.createElement("div"));
   const root = createRoot(box);

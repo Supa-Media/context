@@ -3,7 +3,7 @@
  * gateway says which thread it is, to a person who may open it (`apps/mcp/src/live/phonesRoute.js`). Pure.
  */
 
-import { MAIL_HOME, mailHref, mailSlugFrom } from "../../console/mailPage/mailAddress";
+import { MAIL_HOME, mailHref, mailSlugFrom } from "../../console/appDoors/mail/address";
 import type { AskPhones } from "./phoneAlerts";
 
 const ALERT_ID = /^[0-9a-f]{32}$/;

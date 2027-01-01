@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { useAction } from "convex/react";
 import { useEntryMoves } from "../../files/useEntryMoves";
+import { useReadNote } from "../../files/useReadNote";
+import { toFileError } from "../../files/browser/errors";
 import { useWriteNote } from "../../files/useWriteNote";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -12,6 +14,33 @@ import type { ListWriteBack } from "../../../offline/folderListSource";
 import type { TaskHost } from "../../files/folderPage/tasks/taskHost";
 import { taskWriteIO } from "../../files/folderPage/tasks/taskWrites";
 import { copyTargetFor } from "../../files/shareDialog/copyTarget";
+
+type NoteRead = { path: string; encrypted?: boolean; text?: string | null; etag?: string | null };
+
+/** One note changed in place: written back only over the version that was read, or the reason it wasn't. */
+export function noteEdit(
+  read: (at: { path: string }) => Promise<NoteRead>,
+  write: (note: { path: string; text: string; expectedEtag: string }) => Promise<unknown>,
+  told: (path: string) => void,
+) {
+  return async (path: string, change: (text: string) => string | null): Promise<string | null> => {
+    try {
+      const note = await read({ path });
+      if (note.path !== path) return "That note isn’t there any more.";
+      if (note.encrypted || typeof note.text !== "string") return "That note is encrypted, so it can only be changed from inside it.";
+      if (!note.etag) return "The note’s version is missing. Try again.";
+      const text = change(note.text);
+      if (text === null) return "That change couldn’t be made.";
+      if (text !== note.text) {
+        await write({ path, text, expectedEtag: note.etag });
+        told(path);
+      }
+      return null;
+    } catch (error) {
+      return toFileError(error).message;
+    }
+  };
+}
 
 /**
  * What a project's List and its side panel add, nest and move tasks with —
@@ -32,6 +61,7 @@ export function useTaskHost(
   source: (FolderListSource & ListWriteBack) | undefined,
   setDialog: (dialog: Dialog) => void,
 ): TaskHost | undefined {
+  const readNote = useReadNote({ peek: true });
   const writeNote = useWriteNote();
   const { moveEntry, trashEntry } = useEntryMoves();
   const createDirectory = useAction(api.functions.files.createDirectory);
@@ -70,7 +100,10 @@ export function useTaskHost(
     });
     if (io === null) return undefined;
     return {
-      io,
+      io: {
+        ...io,
+        edit: noteEdit(({ path }) => readNote({ workspaceId: id, path }), (write) => writeNote({ workspaceId: id, ...write }), told),
+      },
       say,
       ...(mayMove === undefined ? {} : { mayMove }),
       ...(remember === undefined ? {} : { remember }),
@@ -87,5 +120,5 @@ export function useTaskHost(
           }
         : {}),
     };
-  }, [canEdit, canShare, macSharing, workspaceId, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
+  }, [canEdit, canShare, macSharing, workspaceId, readNote, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
 }

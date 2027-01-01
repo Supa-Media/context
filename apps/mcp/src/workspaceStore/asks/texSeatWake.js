@@ -2,7 +2,7 @@
  * An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254; Seyi, 2026-12-23: "ok, lets
  * have a new ask wake my EA whoever it is, thats important"). Tex holds Sayo's executive assistant seat (pos-12) in
  * @supa, and an ask there from another person's bot (Steve Jobs, under @seyi) woke nobody: mail to a position Tex holds
- * is its person's to answer (`orgChart.js` `withTexSeats`), and `personWake.js` wakes only assistant bots.
+ * is its person's to answer (`seats/texSeats.js`), and `personWake.js` wakes only assistant bots.
  *
  * After each saved mail note, on the object's alarm like `personWake.js`, every line this save brought is read:
  *

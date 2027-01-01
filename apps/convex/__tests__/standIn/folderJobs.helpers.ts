@@ -35,7 +35,7 @@ import {
 import { TRASH_ROOT } from "../../functions/lib/fileOps/store";
 import { newNoteId } from "../../functions/lib/nodes/noteIds";
 import { nameOf } from "../../functions/lib/nodes/table";
-import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
+import { located, nodeAt, nodePaths } from "./paths.helpers";
 
 /** Where meetings land until the setting says otherwise (`packages/meetings/src/paths.js`). */
 const MEETINGS_FOLDER = "inbox/meetings";

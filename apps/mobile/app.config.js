@@ -208,38 +208,6 @@ module.exports = ({ config }) => {
       "@sentry/react-native/expo",
       "./plugins/with-context-widgets",
       "./plugins/with-context-messages",
-      "./plugins/with-context-alerts",
-      [
-        "expo-share-intent",
-        {
-          iosActivationRules: {
-            NSExtensionActivationSupportsText: true,
-            NSExtensionActivationSupportsWebURLWithMaxCount: 1,
-            NSExtensionActivationSupportsWebPageWithMaxCount: 1,
-            NSExtensionActivationSupportsImageWithMaxCount: 20,
-            NSExtensionActivationSupportsFileWithMaxCount: 20,
-            NSExtensionActivationSupportsMovieWithMaxCount: 5,
-          },
-          iosShareExtensionName: "ContextShare",
-          iosAppGroupIdentifier: process.env.APP_ENV === "staging" ? "group.lc.context.staging" : "group.lc.context.mobile",
-        },
-      ],
-      [
-        "@use-voltra/ios-client",
-        {
-          groupIdentifier: process.env.APP_ENV === "staging" ? "group.lc.context.staging" : "group.lc.context.mobile",
-          targetName: "ContextLive",
-          enablePushNotifications: true,
-          widgets: [
-            {
-              id: "home",
-              displayName: "Context",
-              description: "What's next, and one tap to record or write.",
-              supportedFamilies: ["systemSmall", "systemMedium", "accessoryRectangular", "accessoryCircular"],
-            },
-          ],
-        },
-      ],
       "./plugins/with-phone-speech",
       [
         "expo-splash-screen",
@@ -254,7 +222,7 @@ module.exports = ({ config }) => {
           dark: { backgroundColor: "#050506" },
         },
       ],
-      ["expo-notifications", { color: "#3B82F6", enableBackgroundRemoteNotifications: true }],
+      ["expo-notifications", { color: "#3B82F6" }],
       [
         "expo-camera",
         {

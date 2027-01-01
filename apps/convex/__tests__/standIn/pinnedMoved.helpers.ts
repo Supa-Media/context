@@ -6,7 +6,7 @@
  */
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
+import { refreshSnapshot } from "./accessBackfill.helpers";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 const BUGS = "areas/tex-bugs";

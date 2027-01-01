@@ -128,9 +128,9 @@ and keying bytes by path brings back copies on every move.
 
 *Decided by the owner, 2026-10-22* ("make sure that new and current workspaces
 are all notes by id"). A workspace's first notes are written at their id keys.
-Its first storage binding marks its tree ready when it holds nothing yet
-(`lib/noteIds/born.ts`, from `storage.applyBinding`), since nothing else would
-make it serve. Removing it fails `__tests__/noteIds/bornKeyed.test.ts`.
+Its first storage binding records its object as its home and opens it
+(`lib/noteIds/born.ts` `bornOnObject`, from `storage.applyBinding`), and the
+object keeps the rows. Removing it fails `__tests__/workspaceObjectsMove.test.ts`.
 
 ## A storage move keeps a keyed workspace's tree
 
@@ -362,10 +362,8 @@ deployment. It used to read the retired `noteIdLayout` row, which only a
 deployment that ran the migration from the staff console holds. Staging and any
 new self-hosted deployment had none, so the gateway, told `keyed: true` with no
 id layer, refused every one of their workspaces as having no reachable storage
-(the staging Tex check failed this way from 2026-10-22). A staging fixture made
-before notes by id has no tree rows, so `stagingPersonas.prepare` keys it the
-way a new workspace is born (`lib/noteIds/born.ts`) and the seed writes its
-notes again.
+(the staging Tex check failed this way from 2026-10-22). A staging fixture opens
+on its object like any new workspace, and the seed writes its notes there.
 
 What a "simplification" would cost. Reading the row again breaks every
 deployment that never held it. `controlPlane/binding.test.ts` fails ("a context

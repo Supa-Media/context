@@ -27,7 +27,7 @@ import {
   type BehaviourChecks,
   type SwitchSample,
 } from "../features/e2e/pageReturnHarness";
-import { MAIL_HOME, mailHref, sameAddress, type MailAddress } from "../features/console/mailPage/mailAddress";
+import { MAIL_HOME, mailHref, sameAddress, type MailAddress } from "../features/console/mail/page/mailAddress";
 
 const goodChecks: BehaviourChecks = {
   draftKept: true,
@@ -51,7 +51,7 @@ const resultWith = (samples: SwitchSample[], checks: BehaviourChecks = goodCheck
     checks,
     details: null,
     viewport: { width: 390, height: 844, phone: true },
-    flags: [FIXTURE_FLAGS[1]],
+    flags: [FIXTURE_FLAGS[0]],
     trials: 3,
     cycles: 1,
     startedAt: "2026-12-31T00:00:00.000Z",
@@ -59,16 +59,12 @@ const resultWith = (samples: SwitchSample[], checks: BehaviourChecks = goodCheck
     ...(error === undefined ? {} : { error }),
   });
 
-test("fixture flags keep fixes=on and add only allow-listed flags from flags=", () => {
+test("fixture flags add only allow-listed flags from flags=", () => {
   expect(fixtureFlags({})).toEqual([]);
-  expect(fixtureFlags({ fixes: "on" })).toEqual(["mobile.small-page-fixes"]);
   expect(fixtureFlags({ flags: "app.page-return-memory" })).toEqual(["app.page-return-memory"]);
-  expect(fixtureFlags({ fixes: "on", flags: "app.page-return-memory, app.page-return-memory" })).toEqual([
-    "mobile.small-page-fixes",
-    "app.page-return-memory",
-  ]);
+  expect(fixtureFlags({ flags: "app.page-return-memory, app.page-return-memory" })).toEqual(["app.page-return-memory"]);
   expect(fixtureFlags({ flags: "not.a-flag, app.page-return-memory, ,staff.everything" })).toEqual(["app.page-return-memory"]);
-  expect(fixtureFlags({ fixes: "off", flags: "unknown" })).toEqual([]);
+  expect(fixtureFlags({ flags: "unknown" })).toEqual([]);
   expect(FIXTURE_FLAGS).toContain("app.page-return-memory");
 });
 

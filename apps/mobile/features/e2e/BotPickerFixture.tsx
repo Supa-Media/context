@@ -7,6 +7,7 @@ import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
 import { drawRebuiltAreas } from "./areaPieces";
 import { LOGOS } from "./BotsPageFixture";
+import { FEW_NOTES, FEW_READINGS } from "./fewAreas";
 
 /**
  * `screen=bot-picker`: the Areas page of a busy shared workspace, for the area side panel's Owner and Delegate
@@ -15,7 +16,7 @@ import { LOGOS } from "./BotsPageFixture";
  * and a reading for every one but the design area, which says "No metric yet". Fake names only. Writes land in
  * memory; nothing here reaches a gateway. `rebuilt=1` draws the list and the chart as the Areas app does, `areas=none` a
  * workspace with no areas yet, `reader=1` somebody who may only read, and `states=1` what the dense page
- * lacks: an objective at the top, Growth with projects, notes and a rule, a target only proposed and a metric with no reading.
+ * lacks (`areas=few` is a small workspace instead, `fewAreas.ts`): an objective at the top, Growth with projects, notes and a rule, a target only proposed and a metric with no reading.
  */
 const BOTS: [string, string, string, string][] = [
   ["finance", "Finance", "@ada", "grok"],
@@ -96,8 +97,8 @@ const READINGS: [string, string, string, string][] = [
 ];
 
 /** The metrics.csv text of an area folder, or null when it has no readings. */
-function sheetFor(folder: string): string | null {
-  const rows = READINGS.filter(([at]) => at === folder);
+function sheetFor(folder: string, readings: typeof READINGS): string | null {
+  const rows = readings.filter(([at]) => at === folder);
   if (rows.length === 0) return null;
   return ["metric,value,date", ...rows.map(([, metric, value, date]) => `${metric},${value},${date}`)].join("\n");
 }
@@ -158,10 +159,10 @@ const LISTING: FolderListing = {
   manifestUsable: true,
 };
 
-export function BotPickerFixture({ rebuilt = false, none = false, reader = false, states = false }: { rebuilt?: boolean; none?: boolean; reader?: boolean; states?: boolean }) {
+export function BotPickerFixture({ rebuilt = false, none = false, few = false, reader = false, states = false }: { rebuilt?: boolean; none?: boolean; few?: boolean; reader?: boolean; states?: boolean }) {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const [notes, setNotes] = useState(() => (states ? STATES : none ? NOTES.filter((note) => !/^areas\/(?!people)[^/]+\/.*about\.md$/.test(note.path)) : NOTES));
+  const [notes, setNotes] = useState(() => (few ? FEW_NOTES : states ? STATES : none ? NOTES.filter((note) => !/^areas\/(?!people)[^/]+\/.*about\.md$/.test(note.path)) : NOTES));
   const host = useMemo<FolderPageHost>(() => {
     const write = (path: string, changes: readonly (readonly [string, unknown])[]) =>
       setNotes((was) => {
@@ -180,7 +181,7 @@ export function BotPickerFixture({ rebuilt = false, none = false, reader = false
         load: async () => ({ notes, complete: true }),
         readBody: async (path: string) => {
           const folder = path.endsWith("/metrics.csv") ? path.slice(0, -"/metrics.csv".length) : null;
-          const text = folder === null ? null : sheetFor(folder);
+          const text = folder === null ? null : sheetFor(folder, few ? FEW_READINGS : READINGS);
           return text === null ? null : { text, encrypted: false };
         },
         searchOwners: async () => ({
@@ -200,7 +201,7 @@ export function BotPickerFixture({ rebuilt = false, none = false, reader = false
             }),
       },
     } as unknown as FolderPageHost;
-  }, [notes, reader]);
+  }, [notes, reader, few]);
   drawRebuiltAreas(rebuilt);
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 32 }}>

@@ -38,7 +38,7 @@ test("an app's screens import only the SDK, shared helpers, their own package an
   const outside = appScreens.flatMap((folder) =>
     filesOf(folder).flatMap((file) =>
       imports(folder, file)
-        .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/((src|rules)\/)?\w+(\.js)?$|(logic\/)?\w+$)/.test(name))
+        .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/((src|rules)\/)?\w+(\.js)?$|(logic\/|app\/)?\w+$)/.test(name))
         .map((name) => `${relative(join(__dirname, "../../.."), folder)}/${file} imports ${name}`),
     ),
   );

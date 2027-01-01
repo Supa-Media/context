@@ -2,7 +2,6 @@ import { DownloadRow } from "../../settings/DownloadRow";
 import { useEffect } from "react";
 import { useSetupConnections } from "../../../agentSetup/useSetupConnections";
 import { View } from "react-native";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
@@ -70,7 +69,6 @@ export function BrowseNotices({
   storageMigration: BrowseNoticeState["storageMigration"];
   missingFolders: BrowseNoticeState["missingFolders"];
 }) {
-  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
   // The intro, drawn as B2-02's welcome where it can be — see `sharedWelcome`.
   const personal = introVisible && intro != null && intro.kind !== "pinned" && !compact &&
@@ -127,7 +125,7 @@ export function BrowseNotices({
       ) : null;
   };
   return (
-    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, fixesOn && onFolder && !compact && styles.noticesFolder]}>
+    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, onFolder && !compact && styles.noticesFolder]}>
       {/*
         First in the band, and above the privacy warning it is the answer to.
 

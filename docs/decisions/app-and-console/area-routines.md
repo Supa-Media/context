@@ -354,7 +354,7 @@ from Context.
 - **A position routine is a note in the seat's folder**:
   `organization/positions/<slug>/routines/<how often>/<name>.md`, in the same
   format as an area's. The same clock in the workspace object runs it
-  (`workspaceStore/positionRoutines.js` says which notes are position
+  (`organization/object/positionRoutines.js` says which notes are position
   routines; `routineClock.js` runs them).
 - **It goes to whoever holds the seat when it comes due**: the position note's
   `actor:` (its mail name), else `holder:`. A person's seat (`kind: human`, or a

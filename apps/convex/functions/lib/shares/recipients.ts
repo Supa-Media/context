@@ -1,8 +1,7 @@
 /**
- * A share from its recipient's side: resolving a link, the inbox of what was
- * shared with me, and the grant the read path redeems a token for.
+ * The recipient's inbox and the grant the read path redeems a token for.
  *
- * All three answer through `shareStillStands`, and must keep doing so — see
+ * Both answer through `shareStillStands`, and must keep doing so — see
  * its comment in `./standing.ts`. Split out of `functions/shares.ts`, which
  * keeps every registered function and wires these handlers to them; this
  * module registers none.
@@ -18,75 +17,6 @@ import { getMembership, roleAtLeast } from "../workspaceAuth";
 import { grantedItemValidator, itemKey } from "./grantedInbox";
 import { sharerName } from "./inboxTitle";
 import { MAX_SHARES_RETURNED, isLive, shareStillStands } from "./standing";
-
-export const resolveShareArgs = { token: v.string() };
-
-export const resolveShareReturns = v.union(
-  v.null(),
-  v.object({
-    shareId: v.id("noteShares"),
-    workspaceId: v.id("workspaces"),
-    entryPath: v.string(),
-    sharedBy: v.id("users"),
-    createdAt: v.number(),
-  }),
-);
-
-/**
- * Resolve a presented token to the share it addresses to *this* caller.
- *
- * Every refusal is the same `null`, so "never issued", "revoked", "expired" and
- * "addressed to somebody else" are one answer. Revocation in particular must be
- * unobservable: somebody who kept a link and finds out it is now specifically
- * *revoked* has learned that the owner acted, which is not theirs to know.
- *
- * `null` rather than a throw because this is the viewer page's first read and
- * an absence is the ordinary case there — a spent link is not an error, it is a
- * page that says the share is unavailable.
- *
- * Note the order: status and expiry are checked before the identity is
- * resolved, so the lookup that reads other tables never runs for a token that
- * was already dead. Same trade `resolveInvitationForCaller` documents — the
- * timing difference is only reachable by somebody already holding a real token.
- */
-export async function resolveShareHandler(
-  ctx: QueryCtx,
-  args: ObjectType<typeof resolveShareArgs>,
-) {
-  const userId = (await requireAuthId(ctx)) as Id<"users">;
-  const now = Date.now();
-
-  const share = await ctx.db
-    .query("noteShares")
-    .withIndex("by_token", (q) => q.eq("token", args.token))
-    .unique();
-  if (share === null) return null;
-  if ((await shareStillStands(ctx, share, userId, now)) === null) return null;
-
-  // **An unlisted link was sent to nobody, so there is nobody this answers
-  // for.** `shareStillStands` says the link is live and, for an `anyone` row,
-  // says it for every caller — which is right for the *read* and wrong here.
-  // Every other kind required identity or membership before it, so a signed-in
-  // stranger holding a token got `null`; without this they would get the
-  // workspace id, the sharer and the mint time, which correlates two unrelated
-  // unlisted links to one context and one sharer without opening either note.
-  //
-  // The reader loses nothing: `readSharedNote` still hands them the note, and
-  // `entryPath` with it. This withholds the handle, not the thing the link is
-  // for.
-  if (share.recipientKind === "anyone") {
-    const membership = await getMembership(ctx, share.workspaceId, userId);
-    if (membership === null) return null;
-  }
-
-  return {
-    shareId: share._id,
-    workspaceId: share.workspaceId,
-    entryPath: share.entryPath,
-    sharedBy: share.createdBy,
-    createdAt: share.createdAt,
-  };
-}
 
 export const listSharedWithMeArgs = {};
 
@@ -321,15 +251,8 @@ export async function authorizeShareReadHandler(
     .withIndex("by_token", (q) => q.eq("token", args.token))
     .unique();
   if (share === null) return null;
-  // The same predicate the link and the inbox answer. This is the third place
-  // that decides who may redeem a share, and the only one that returns note
-  // **content**, so it must never be the softest of the three — which it was.
-  // The freed-handle and destroyed-context checks went into the other two and
-  // this kept an older, shorter copy; `CLAUDE.md` names the shape for the
-  // gateway ("authority is decided once, never per protocol era"), and a
-  // control plane drifts the same way. Measured before this line existed: a
-  // share whose workspace document is gone, and one whose sharer is no longer
-  // the owner, both returned the note's text.
+  // Use the inbox's predicate here too. An older copy let readers open a
+  // note after its workspace disappeared or its sharer ceased to be owner.
   if ((await shareStillStands(ctx, share, args.actorUserId, now)) === null) return null;
   // Their own membership, and only ever their own. `member` is deliberately
   // not enough: the console is read-only for that role too, so a route

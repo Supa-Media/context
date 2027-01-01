@@ -172,7 +172,7 @@ import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../ma
 import { obligations } from "./obligations.js";
 import { answerBy } from "./asks/answerBy.js";
 import { seatActorAt } from "./orgChart.js";
-import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
+import { isPositionFolder, positionHolderBot } from "../seats/positionHolder.js";
 
 /**
  * A direct conversation: two positions (SUPA-234), two bots (`mail/botPairs.js`) or a named group of three or more
@@ -199,7 +199,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const area = routines?.areaOfRoutine?.(path) ?? null;
     if (area === null) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
-    // A position's routine went to the bot holding the seat (its note's `actor:`, `positionRoutines.js`), which an
+    // A position's routine went to the bot holding the seat (its note's `actor:`, `seats/positionHolder.js`), which an
     // area's `owner:` rule never finds: read it the way the clock sent it, or its answer is never counted.
     const holder = isPositionFolder(area) ? positionHolderBot(about?.props, () => seatActorAt(sql, `${area}/about.md`)) : botOfArea(about?.props, bots);
     if (holder === null || about?.sealed) return;

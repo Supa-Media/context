@@ -3,7 +3,7 @@ import { api, internal } from "../../_generated/api";
 import { addMember, asUser, createUser, setupTest } from "../fixtures.helpers";
 import { stubCloudflare, paidContext, configured } from "./fixtures.helpers";
 
-test.each(["fresh", "adopted", "existing", "chosen", "collision", "duplicate"] as const)(
+test.each(["fresh", "adopted", "existing", "chosen", "duplicate"] as const)(
   "first personal binding with %s storage", async scenario => {
     const t = setupTest();
     stubCloudflare({ bucketTaken: scenario === "adopted" });
@@ -13,10 +13,6 @@ test.each(["fresh", "adopted", "existing", "chosen", "collision", "duplicate"] a
       await t.run(async ctx => {
         if (scenario === "existing") await ctx.db.patch(workspaceId, { meetingsSetupPending: undefined });
         if (scenario === "chosen") await ctx.db.patch(workspaceId, { meetingsFolder: "my-calls" });
-        if (scenario === "collision") await ctx.db.insert("nodes", {
-          workspaceId, name: "Meetings", path: "Meetings", noteId: "n_aaaaaaaaaaaaaaaaaaaa",
-          kind: "folder", observedAt: Date.now(), access: { base: "team" },
-        });
       });
       if (scenario === "duplicate") {
         const record = internal.functions.managedProvisioning.recordManagedProvisioning;

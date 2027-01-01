@@ -62,10 +62,10 @@ import { FOLDERS_PAGE, useHomeView } from "../home/homeView";
 import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import { useMapRoute } from "../map/live/MapRouteContext";
-import { useMailRoute } from "../mailPage/MailRouteContext";
+import { useMailRoute } from "../appDoors/mail/route";
 import { MeetingNoteFrame } from "../../meetings/host/MeetingNoteFrame";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
-import { useOrgRoute } from "../orgPage/OrgRouteContext";
+import { useOrgRoute } from "../appDoors/organization/address";
 
 /**
  * Browse — the note, and nothing between you and it.

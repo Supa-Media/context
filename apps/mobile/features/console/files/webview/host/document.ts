@@ -145,11 +145,32 @@ export function themeVars(
   };
 }
 
+/** Paint as soon as the root exists, even if injection precedes the opening html tag. */
+export function firstFrameScript(vars: Record<string, string>): string {
+  const entries = Object.entries(vars).filter(([name]) => name.startsWith("--lp-"));
+  const data = escapeForScript(JSON.stringify(entries)).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  return `(function () {
+    function paint() {
+      const style = document.documentElement.style;
+      for (const [name, value] of ${data}) style.setProperty(name, value);
+      style.background = "var(--lp-bg)";
+    }
+    if (document.documentElement) return paint();
+    const observer = new MutationObserver(() => {
+      if (!document.documentElement) return;
+      observer.disconnect();
+      paint();
+    });
+    observer.observe(document, { childList: true });
+  })(); true;`;
+}
+
 /**
  * The document the web view loads. A module constant, and that is the point.
  *
  * Nothing note-specific is in here: not the text, not the palette, not the
- * editability. All of it arrives over the bridge after the guest says `ready`.
+ * editability. The first palette is injected separately. The bridge sends
+ * the current values after the guest says `ready`.
  * If the note were baked into the HTML then `source` would change whenever the
  * note did, and react-native-webview reloads on a new `source` — which would
  * mean a full CodeMirror rebuild, and the caret and undo history thrown away,

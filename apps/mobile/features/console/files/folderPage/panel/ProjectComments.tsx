@@ -1,6 +1,6 @@
 /**
  * The Comments section of a project's side panel (the plan, 2026-12-07): the comment threads of the project's front
- * note, drawn as Agent Mail draws a thread (`mailPage/CommentItem.tsx`), with Reply, Resolve and a composer whose
+ * note, drawn as Agent Mail draws a thread (`mail/page/CommentItem.tsx`), with Reply, Resolve and a composer whose
  * @ list is the one the margin shows (`comments/mentions.ts`). The threads are read out of the note and a comment,
  * a reply or a resolve is written into it (`commentThreads.ts`), so a bot's answer shows here with no new
  * store. Read on open, after each write, and every 30 seconds while the panel is up.
@@ -16,9 +16,9 @@ import { layout, pointerType, space, touchType } from "../../../../design/tokens
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { focusFromKeyboard } from "../../../../design/focusModality";
 import { densityFor } from "../../../../app/frame";
-import type { MailNoteIO } from "../../../mailPage/MailThread";
-import { personName } from "../../../mailPage/commentInbox";
-import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
+import type { MailNoteIO } from "../../../appDoors/mail/mailThread";
+import { personName } from "../../../appDoors/mail/comments";
+import { CommentBox, CommentMessage, MentionPicks } from "../../../appDoors/mail/comments";
 import { askLine, mayResolve, NO_ONE_TAGGED, untagged } from "../../comments/askState";
 import { whenLabel } from "../../comments/model";
 import { delegateLabel, filterRows, mentionRows, stepActive, type MentionRow } from "../../comments/mentions";

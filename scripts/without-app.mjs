@@ -32,7 +32,7 @@ export const REMOVALS = {
     registers: { [`${PLUGINS}/bundledApps.ts`]: "./noApps" },
     handedOver: {
       [`${FOLDER_PAGE}/areasHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areaChartHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areaChoicesHere.ts`]: "./noAreas",
-      [`${FOLDER_PAGE}/areaPreloadHere.ts`]: "./noAreas",
+      [`${FOLDER_PAGE}/areaPreloadHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areasSlotHere.ts`]: "./noAreas",
       [`${FOLDER_PAGE}/AreasPage.tsx`]: "./noAreasPage", [`${FIXTURES}/areaPieces.ts`]: "./noAreaPieces",
     },
   },

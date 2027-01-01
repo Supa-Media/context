@@ -13,14 +13,16 @@
  * Projects/app-code-split, S3.
  */
 export { FolderPage } from "./folderPage/FolderPage";
+// The Areas app (`./folderPage/areas/app/AreasAppSlot.tsx`).
+export { WorkspaceAreas } from "./folderPage/AreasPage";
 export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";
-export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
-// The org's Office and Chart (`../orgPage/OrgSlot.tsx`).
-export { OrgViews } from "../orgPage/OrgViews";
-// The Organization app (`../orgApp/OrgAppSlot.tsx`).
-export { OrgApp } from "../orgApp/OrgApp";
+export { LiveAgentMail } from "../appDoors/mail/opened";
+// The org's Office and Chart (`../organization/page/OrgSlot.tsx`).
+export { OrgViews } from "../appDoors/organization/opened";
+// The Organization app (`../organization/app/OrgAppSlot.tsx`).
+export { OrgApp } from "../appDoors/organization/opened";
 // The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
 export { TexChatTab } from "../../tex/chat/TexChatTab";
 // The Tex page draws the same parts as its chat.
@@ -28,10 +30,10 @@ export { TexPageBody } from "../../tex/page/TexPageBody";
 // A meeting where a note would be, the table of them, and the panel's Meetings tab (`../../meetings/MeetingViewsEntry.tsx`).
 export { MeetingPage, MeetingsListScreen, MeetingsTab, MeetingsTable } from "../../meetings/pages";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
-export { liveSender } from "../agentMail/live/mailSender";
+export { liveSender } from "../appDoors/mail/sender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
-// The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
-export { MailPage } from "../mailPage/MailPage";
+// The older Mail page, for a person without the Agent Mail app (`../mail/page/MailPageEntry.tsx`).
+export { MailPage } from "../appDoors/mail/opened";
 // A workspace's keys, on the vault's page and in the panel's Vault tab (`../vault/VaultListEntry.tsx`).
 export { VaultList } from "../vault/VaultList";

@@ -397,7 +397,7 @@ cap and activate its selected Premium entitlements without opening Stripe.
 This is test infrastructure, not a comped customer plan: the exception is
 checked server-side by normalized verified email and remains workspace-scoped.
 Deleting the test account through Settings removes its sole-owned contexts,
-releases their Fast Search databases, empties and deletes only their
+empties and deletes only their
 deterministically named managed R2 buckets, and revokes those buckets' scoped
 tokens. The Premium panel also offers a two-press **Delete this test context**
 action for an unshared context created by this identity, so one CUJ can be torn

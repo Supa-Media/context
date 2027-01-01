@@ -34,7 +34,7 @@ import { bridge } from "../nodes/moveFixture.helpers";
 import { setupTest, createUser, seedTreeFromStore, type TestConvex } from "../fixtures.helpers";
 import type { RawRow } from "../nodes/keyedFixture.helpers";
 import type { PrivacyRule, Visibility } from "../../functions/lib/privacy";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { rowsAsRead } from "../nodes/treeRows.helpers";
 
 export interface KeyedBucket {

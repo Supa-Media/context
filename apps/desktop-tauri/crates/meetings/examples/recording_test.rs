@@ -136,7 +136,7 @@ fn record(options: &Options) -> Result<Outcome, String> {
         &[Channel::Mic, Channel::System],
         Arc::new(move |event| match event {
             RecorderEvent::Frame(frame) => keep.lock().unwrap().push(frame),
-            RecorderEvent::Level(_) => {}
+            RecorderEvent::Level(_) | RecorderEvent::Checkpoint(_) => {}
             other => _ = writeln!(say.lock().unwrap(), "event: {other:?}"),
         }),
     )?;

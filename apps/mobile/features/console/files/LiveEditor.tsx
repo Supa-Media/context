@@ -83,6 +83,7 @@ import {
   coveredHeight,
   createHostBridge,
   editorBox,
+  firstFrameScript,
   themeVars,
 } from "./webview/host";
 import { listSink, useExtras } from "./webview/host/useExtras";
@@ -515,9 +516,12 @@ export function LiveEditor({
     bridge.setEditable(editable);
   }, [bridge, editable]);
 
+  const theme = useMemo(() => themeVars(colors, fonts.mono, compact), [colors, compact]);
+  // Keep the opening script stable. The bridge handles later theme changes.
+  const [firstFrame] = useState(() => firstFrameScript(theme));
   useEffect(() => {
-    bridge.setTheme(themeVars(colors, fonts.mono, compact));
-  }, [bridge, colors, compact]);
+    bridge.setTheme(theme);
+  }, [bridge, theme]);
 
   // Show Markdown (Settings › Writing), followed while the note is open.
   const showMarkdown = useSyncExternalStore(subscribeSpelling, () => getSpelling().showMarkdown);
@@ -706,6 +710,8 @@ export function LiveEditor({
       <WebView
         ref={web}
         source={SOURCE}
+        injectedJavaScriptBeforeContentLoaded={firstFrame}
+        injectedJavaScriptBeforeContentLoadedForMainFrameOnly
         /*
           Both from `host.ts`, and the whitelist is deliberately `["*"]`. That
           is not a loosening: react-native-webview hands a URL that FAILS the

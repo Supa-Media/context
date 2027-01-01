@@ -30,7 +30,7 @@ import { META_PIXEL } from "../functions/lib/metaConversion";
 import type { Id } from "../_generated/dataModel";
 import { visibleGrantedPaths } from "./standIn/outsider.helpers";
 import { guestPhoneHash } from "../functions/lib/guestPhones";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { homeTold } from "./homeTold.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { asUser, createUser, createWorkspace, drainScheduled, seedTreeRows } from "./fixtures.helpers";

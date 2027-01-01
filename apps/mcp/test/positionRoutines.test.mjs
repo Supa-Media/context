@@ -1,11 +1,12 @@
-// A position's routines (`src/workspaceStore/positionRoutines.js`; Dev, 2026-12-21: routines belong to positions now
+// A position's routines (`src/organization/object/positionRoutines.js`; Dev, 2026-12-21: routines belong to positions now
 // that the org chart seats bots, and nothing hardcodes one): a note under the seat's folder goes to whoever holds it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import mail from "../../../packages/shared/src/mail.cjs";
-import { isPositionFolder, positionHolderBot, positionRoutineOf } from "../src/workspaceStore/positionRoutines.js";
+import { positionRoutineOf } from "../src/organization/object/positionRoutines.js";
+import { isPositionFolder, positionHolderBot } from "../src/seats/positionHolder.js";
 
 let DatabaseSync = null;
 try {

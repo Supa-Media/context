@@ -12,14 +12,14 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { OrgAppView } from "../features/console/orgApp/OrgApp";
-import { forgetOrgDrafts, orgDraft, setOrgDraft } from "../features/console/orgApp/draft";
-import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
+import { OrgAppView } from "../features/console/organization/app/OrgApp";
+import { forgetOrgDrafts, orgDraft, setOrgDraft } from "../features/console/organization/app/draft";
+import { ORG_HOME, type OrgAddress } from "../features/console/organization/app/orgAddress";
 import { PhoneShellProvider, type PhoneShellApi, type WorkPage } from "../features/console/phoneShell/PhoneShellContext";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-jest.mock("../features/console/orgApp/chart/ChartCanvas", () => jest.requireActual("../features/console/orgApp/chart/ChartCanvas.web") as object);
+jest.mock("../features/console/organization/app/chart/ChartCanvas", () => jest.requireActual("../features/console/organization/app/chart/ChartCanvas.web") as object);
 jest.mock("../features/console/phoneShell/PushedPage", () => jest.requireActual("../features/console/phoneShell/PushedPage.web") as object);
 
 let host: HTMLElement;

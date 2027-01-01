@@ -78,10 +78,8 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
    *
    * The one write on this hook that does **not** go through
    * `api.functions.files` — see `FileBrowser.submitForm` for why a `member`
-   * needs a path of its own. The note it names is the open one, read here
-   * rather than taken from the widget: the widget knows which *form* was
-   * pressed and this knows which note is on screen, and a widget that carried
-   * a path would be a caller naming the file its submission lands beside.
+   * needs a path of its own. An editor widget only supplies the form. A
+   * folder page also supplies the path of the note it read the form from.
    *
    * Resolves in both directions. A refusal from the server is a sentence
    * somebody wrote for exactly this case — "this form takes responses from
@@ -230,9 +228,9 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
   );
 
   const submitForm = useCallback(
-    async (submission: FormSubmission): Promise<FormOutcome> => {
+    async (submission: FormSubmission, at?: string): Promise<FormOutcome> => {
       if (workspaceId === null) return { ok: false, message: "No context is open." };
-      const path = shownNotePath();
+      const path = at ?? shownNotePath();
       if (path === null) return { ok: false, message: "No note is open." };
       try {
         await submitFormAction({
@@ -246,7 +244,7 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
         return { ok: false, message: toFileError(error).message };
       }
     },
-    [workspaceId, submitFormAction],
+    [workspaceId, submitFormAction, shownNotePath],
   );
 
   return { sendQueued, loadImage, storeImage, submitForm };

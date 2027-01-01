@@ -73,8 +73,9 @@ import * as gatewayBinding from "./lib/storage/gatewayBinding";
 import * as rekeyWorkspace from "./lib/storage/rekeyWorkspaceSecrets";
 import * as rekeyConnectors from "./lib/storage/rekeyConnectorSecrets";
 import * as rekeyPlatform from "./lib/storage/rekeyPlatformSecrets";
+import { disableMeaningHandler } from "./lib/meaningFns/rows";
 import { keepKeyedTreeForStorage } from "./nodesPurge";
-import { bornOnObject, keyIfBornEmpty } from "./lib/noteIds/born";
+import { bornOnObject } from "./lib/noteIds/born";
 import * as bindingView from "./lib/storage/bindingView";
 import * as validators from "./lib/storage/validators";
 import * as bindingActions from "./lib/storage/bindingActions";
@@ -382,22 +383,9 @@ export const applyBinding = internalMutation({
       updatedAt: now,
     };
 
-    /*
-      And the projection of the notes, when the notes have moved.
-
-      Every field cleared above describes the old bucket and costs nothing to
-      recompute. The search index describes it too, and is the one that is
-      neither free nor ours to keep: it is a D1 database holding this context's
-      note text, and pointed at a different bucket it answers searches out of
-      somewhere the person has left.
-
-      `storageMoved` rather than "this row was rewritten", because rotating an
-      access key on the same bucket is a repair and must not cost a
-      re-provision. Before the write, so the comparison is against what was
-      really there.
-    */
+    // A credential repair on the same bucket leaves the owner's switch alone.
     if (storageMoved(existing, fields)) {
-      await ctx.runMutation(internal.functions.fastSearch.releaseForStorage, { workspaceId: args.workspaceId });
+      await disableMeaningHandler(ctx, { workspaceId: args.workspaceId, reason: "storage" });
       // The rows are the notes' only names, and the keys moved with the workspace as they were: they stay.
       await keepKeyedTreeForStorage(ctx, args.workspaceId);
     }
@@ -410,9 +398,6 @@ export const applyBinding = internalMutation({
         ...(args.firstStructure === undefined ? {} : { scaffoldQueuedAt: now }),
         createdAt: now,
       });
-      // A first binding starts keyed, never on path keys: a managed bucket is new and empty, and files
-      // already in a bucket the person brings are not picked up (nothing written outside the app is).
-      const empty = await keyIfBornEmpty(ctx, args.workspaceId);
       // Its notes live in its workspace object from the start (`workspaceObjectsMove.ts`), never here or in the bucket.
       if (await bornOnObject(ctx, args.workspaceId, now)) {
         await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId: args.workspaceId });
@@ -422,7 +407,7 @@ export const applyBinding = internalMutation({
         await ctx.db.patch(args.workspaceId, {
           meetingsSetupPending: undefined,
           meetingsCreatingAt: undefined,
-          meetingsInitialBinding: empty && args.newManagedBucket === true && args.firstStructure?.kind === "personal" && args.provider === "r2" ? bindingId : undefined,
+          meetingsInitialBinding: args.newManagedBucket === true && args.firstStructure?.kind === "personal" && args.provider === "r2" ? bindingId : undefined,
         });
       }
     } else {

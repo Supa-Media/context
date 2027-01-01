@@ -23,12 +23,13 @@ owner-published pages with no feed and no comments.
   `null` a revoked one gets), `invitationForCaller` (their invitation leaves
   the list and cannot be accepted), and `claimInvitationEmail` (it is not
   mailed). Unblocking restores all three, because nothing was deleted.
-- **You block somebody through what they sent you.** `blockPerson` takes a
-  share or invitation token, not a user id: ids are harvestable, and a block
+- **You block somebody through what they sent you.** When `alsoBlock` is
+  set, `submitReport` identifies the sender from the share, grant or
+  invitation the caller reported. A caller could collect user ids from elsewhere, and a block
   list that named whoever an id belonged to would turn a harvested id into a
   handle and a name. The list can only ever name people who already reached
   the blocker.
-- **Report.** `submitReport` takes a target (`share`, `invitation`,
+- **Report.** `submitReport` takes a target (`share`, `grant`, `invitation`,
   `workspace_note`, `public_page`), a reason from a closed list and optional
   words (at most 1,000 characters), resolves the target for the caller through
   the existing checks, and sends it through the feedback pipeline under the

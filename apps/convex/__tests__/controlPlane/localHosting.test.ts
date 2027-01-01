@@ -1,3 +1,4 @@
+import { ask, getWorkspace } from "../standIn/uncalled.helpers";
 import { expect, test, vi } from "vitest";
 import { sessionSaid } from "../tokenSession.helpers";
 import { api, internal } from "../../_generated/api";
@@ -42,7 +43,7 @@ test("one console approval pairs the existing workspace, never creating a cloud 
   expect(await approve()).toEqual(success);
   expect(await link()).toEqual(success);
   expect(await link({ serverId: serverId.replace(/^a/, "b") })).toMatchObject({ ok: false });
-  const summary = await owner.query(api.functions.workspaces.getWorkspace, { workspaceId });
+  const summary = await ask(owner, getWorkspace, { workspaceId });
   expect(summary).toMatchObject({ hosting: "local" });
   const list = await owner.query(api.functions.workspaces.listMyWorkspaces, {});
   const grant = await session();
@@ -70,10 +71,9 @@ test("an OAuth client cannot approve itself or spend another person's approval",
   expect(await link()).toMatchObject({ ok: false });
 });
 
-test.each(["binding", "object", "plan", "note"] as const)("a competing %s after approval prevents the local claim", async (kind) => {
+test.each(["binding", "object", "plan"] as const)("a competing %s after approval prevents the local claim", async (kind) => {
   const { t, workspaceId, alice, approve, link } = await setup();
   expect(await approve()).toMatchObject({ ok: true });
-  if (kind === "note") await t.run(ctx => ctx.db.insert("nodes", { workspaceId, path: "a.md", name: "a.md", kind: "file", observedAt: 1 }));
   if (kind === "binding") await seedStorageBinding(t, { workspaceId, boundBy: alice, bucket: "cloud" });
   if (kind === "object") await t.run(ctx => ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1 }));
   if (kind === "plan") await t.run(ctx => ctx.db.insert("workspacePlans", {

@@ -165,6 +165,11 @@ test("a store with no token to ask with reads an empty ledger, not the bucket's"
   assert.deepEqual(raw.gets, []);
 });
 
+test("a caller that must know is told when nobody served the ledger", async () => {
+  const { store } = heldStore([], { withToken: false });
+  await assert.rejects(readForwarding(store, { known: true }));
+});
+
 test("a trail into a hidden place is not found, exactly as a path that never existed", async () => {
   const { store } = heldStore([
     // As `/gateway/tree/facts` answers a team reader: the end it may not see is null.

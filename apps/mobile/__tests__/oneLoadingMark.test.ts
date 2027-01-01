@@ -11,8 +11,8 @@ import { oneWait, waitBox } from "../features/admin/console/marks";
 import { HASH_STROKES } from "../features/design/components/hashStrokes";
 import { Loading } from "../features/design/components/Loading";
 import { LoadingGroup, useDrawsMark } from "../features/design/components/LoadingGroup";
-import { Shelf } from "../features/console/agentMail/parts/Shelf";
-import type { Upload } from "../features/console/agentMail/data/attachments";
+import { Shelf } from "../features/console/mail/app/parts/Shelf";
+import type { Upload } from "../features/console/mail/app/data/attachments";
 import { AnyBotPanel, type AnyBotPanelProps } from "../features/console/files/folderPage/bots/LiveBotPanel";
 import { motion } from "../features/design/tokens/motion";
 

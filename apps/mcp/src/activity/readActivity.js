@@ -24,7 +24,7 @@ import { toolError, toolText } from "../tools/results.js";
 export async function toolReadActivity(store, scope, rules, overrides, args) {
   const limit = Number.isInteger(args?.limit) ? args.limit : 30;
   if (limit < 1 || limit > 200) return toolError("limit must be between 1 and 200");
-  const object = await getWithLegacyFallback(store, ACTIVITY_PATH);
+  const object = typeof store.ownLog === "function" ? await store.ownLog() : await getWithLegacyFallback(store, ACTIVITY_PATH);
   if (!object) {
     return toolText(
       "(no activity recorded yet — this context's activity file appears once something changes)",
@@ -45,7 +45,14 @@ export async function toolReadActivity(store, scope, rules, overrides, args) {
     it was shared, which is the direction that fails closed. The historical
     path is not lost: `.context/audit/` keeps it, and `list_changes` prints it.
   */
-  const forwarding = await readForwarding(store);
+  let forwarding;
+  try {
+    // Without the ledger a note moved out of this caller's sight can't be told from one that stayed: only the owner,
+    // who sees both, is answered without it.
+    forwarding = await readForwarding(store, { known: scope !== "private" });
+  } catch {
+    return toolError("the workspace couldn't be read just now. Try again in a moment.");
+  }
   const forwarded = parseActivityFile(await object.text()).map((entry) => ({
     ...entry,
     paths: entry.paths.map((path) => forwardPath(forwarding, path)),

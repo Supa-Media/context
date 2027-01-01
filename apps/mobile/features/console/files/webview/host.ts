@@ -30,7 +30,7 @@
  * Re-exported here so no existing import of `./webview/host` needs to change.
  */
 
-export { themeVars, editorDocument, escapeForScript, EDITOR_HTML, NAVIGATION_ORIGINS, allowInitialLoadOnly } from "./host/document";
+export { themeVars, firstFrameScript, editorDocument, escapeForScript, EDITOR_HTML, NAVIGATION_ORIGINS, allowInitialLoadOnly } from "./host/document";
 
 export { bytesFromBase64, LINK_PATHS_CAP, createHostBridge } from "./host/bridge";
 export type { HostSink, HostBridge } from "./host/bridge";

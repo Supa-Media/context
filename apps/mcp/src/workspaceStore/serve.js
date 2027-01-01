@@ -5,6 +5,7 @@
  * The `ws.*` calls carry JSON bodies and answer JSON.
  */
 
+import { ALERT_PICTURE_OP, servePictureCheck } from "./alertPictures.js";
 import { BOT_STATE_OP, serveBotState, serveTexBots } from "./botStates.js";
 import { isBotRowsOp, isOwnSpend, serveBotRows } from "./botSpend.js";
 import { serveMachineCall } from "./serveMachines.js";
@@ -328,6 +329,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
+    if (op === ALERT_PICTURE_OP) return Response.json(servePictureCheck(store, fields));
     if (op === DECISION_OPS.INBOX || op === DECISION_OPS.OWED) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       return Response.json((op === DECISION_OPS.OWED ? serveOwed : positionHistory)(store, fields, path => judge.sees({ path })));

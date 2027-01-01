@@ -19,10 +19,12 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { countOldRows, deleteOldRows } from "./lib/oldRows";
 import { purgeSmallDataBatch, resetSmallDataForStorage } from "./lib/smallData/purge";
 
 /** Rows one batch deletes. */
 const PURGE_BATCH = 1_000;
+const OLD_APART_MS = 1_000;
 
 /** Delete one batch of a workspace's tree rows; schedule the next while any remain. */
 async function purgeBatch(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
@@ -118,13 +120,27 @@ export async function keepKeyedTreeForStorage(ctx: MutationCtx, workspaceId: Id<
   await resetSmallDataForStorage(ctx, workspaceId);
 }
 
-/** The next batch of a purge `forgetWorkspaceTree` started. */
+/**
+ * The next batch of a purge `forgetWorkspaceTree` started.
+ *
+ * `old` is the staff job's (`.github/workflows/old-rows.yml`): the rows nothing reads, in every workspace
+ * (`lib/oldRows.ts`), counted or deleted for good. It has to be said, so a call that lost its workspace id deletes nothing.
+ */
 export const purge = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId }): Promise<null> => {
-    await purgeBatch(ctx, workspaceId);
-    return null;
+  args: { workspaceId: v.optional(v.id("workspaces")), old: v.optional(v.union(v.literal("count"), v.literal("delete"))) },
+  returns: v.union(v.null(), v.record(v.string(), v.number())),
+  handler: async (ctx, { workspaceId, old }): Promise<Record<string, number> | null> => {
+    if ((workspaceId === undefined) === (old === undefined)) throw new Error("Name one workspace, or say old.");
+    if (workspaceId !== undefined) {
+      await purgeBatch(ctx, workspaceId);
+      return null;
+    }
+    if (old === "count") return await countOldRows(ctx);
+    const batch = await deleteOldRows(ctx);
+    if (batch === null) return {};
+    // One a second, so a table of many rows is never a burst.
+    await ctx.scheduler.runAfter(OLD_APART_MS, internal.functions.nodesPurge.purge, { old: "delete" });
+    return { [batch.table]: batch.deleted };
   },
 });
 

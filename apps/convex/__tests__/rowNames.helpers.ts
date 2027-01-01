@@ -6,7 +6,7 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../_generated/server";
-import { accessRowsOf } from "../functions/lib/nodes/accessRows";
+import { accessRowsOf } from "./standIn/accessRows.helpers";
 import { accessNamesFor } from "../functions/lib/nodes/rowAccess";
 import { ownedConfirmedEmailsOf } from "../functions/lib/signInEmails";
 import { getMembership } from "../functions/lib/workspaceAuth";
