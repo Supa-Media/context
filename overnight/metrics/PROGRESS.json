@@ -33,5 +33,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:49:16.203Z"
+  },
+  "metrics-8-whole": {
+    "state": "open",
+    "tries": 1,
+    "failed": "node scripts/precheck-tests.mjs --suite gateway --base $START",
+    "at": "2027-01-01T12:58:21.722Z"
   }
 }
