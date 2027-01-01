@@ -17,7 +17,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import type { ActionCtx } from "../_generated/server";
 import { canSee } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps";
 import { objectPathOf, objectRowAt } from "../functions/lib/nodes/objectFacts";
@@ -28,52 +27,21 @@ import { attachTreeListing } from "../functions/lib/nodes/treeNames";
 import { fileInTree, treeJobs } from "../functions/lib/fileOps/treeChecks";
 import { texFolderOf } from "../functions/lib/routines/texFolder";
 import type { TestConvex } from "./fixtures.helpers";
-import { drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
+import { drainScheduled, seedTreeRows } from "./fixtures.helpers";
 import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { setList } from "./rowAccess.helpers";
+import { PATHS, actionCtx, pushedWorld } from "./objectTreeWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
-/** An action's context over the test deployment: what `servedNodesStore` runs its queries and the door's ticket through. */
-function actionCtx(t: TestConvex): ActionCtx {
-  return {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    runQuery: (ref: any, args: any) => t.query(ref, args),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    runMutation: (ref: any, args: any) => t.mutation(ref, args),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    runAction: (ref: any, args: any) => t.action(ref, args),
-  } as unknown as ActionCtx;
-}
-
 /** What a reader at `scope` is shown by a served store: its keys, each judged by the store's own rules. */
 async function shown(store: Awaited<ReturnType<typeof servedNodesStore>>, scope: "private" | "team") {
   if (store === null) return null;
   const privacy = await loadPrivacyState(store);
   return (await servedKeys(store)).filter((key) => canSee(key, scope, privacy.rules, privacy.overrides));
-}
-
-const PATHS = ["plans/a.md", "plans/b.md", "secret/rates.md", "todo.md", "zeta/deep/one.md"];
-
-/** A workspace on its object, its rows and rules pushed through the real door, with `secret/` private. */
-async function pushedWorld() {
-  const w = await world();
-  const { t, owner, workspaceId, stores } = w;
-  await seedStorageBinding(t, { workspaceId, boundBy: owner, status: "connected" });
-  await seedTreeRows(t, workspaceId, PATHS);
-  await setFolder(t, workspaceId, owner, "plans", "team");
-  await setFolder(t, workspaceId, owner, "secret", "private");
-  await setHome(t, workspaceId, "object");
-  await t.run(async (ctx) => {
-    const ids = (await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId)).collect()).map((row) => row._id);
-    await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: ids, access: true, at: Date.now() });
-  });
-  await drain(t, workspaceId);
-  stores.get(`workspace:${workspaceId}`)!.rows.setHome("object");
-  return w;
 }
 
 /** Convex's own answer, as before this change: the store read with the workspace off its object for the moment. */

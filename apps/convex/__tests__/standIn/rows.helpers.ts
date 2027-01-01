@@ -154,3 +154,11 @@ export const rowAt = internalQuery({
     return row === null || row.goneAt !== undefined ? null : { kind: row.kind, noteId: row.noteId ?? null };
   },
 });
+
+/** A workspace's owner, whose change a file operation's own tier is. */
+export const ownerOf = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.union(v.null(), v.id("users")),
+  handler: async (ctx, { workspaceId }) =>
+    (await ctx.db.query("workspaceMembers").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect()).find((member) => member.role === "owner")?.userId ?? null,
+});

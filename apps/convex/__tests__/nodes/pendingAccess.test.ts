@@ -230,39 +230,3 @@ describe("a private base asked before the row exists", () => {
     expect(await waitingOf(f)).toEqual([]);
   });
 });
-
-describe("a website folder with no row yet", () => {
-  test("takes team as pending, and the folder row is born team", async () => {
-    const f = await keyedFixture();
-    await setRowsMode(f);
-    const answer = await f.t.mutation(internal.functions.nodesAccess.ensureFolderDefault, {
-      workspaceId: f.ws,
-      actorUserId: f.ownerId,
-      path: "3-site",
-    });
-    expect(answer).toEqual({ ok: true, visibility: "team", changed: true });
-    expect(await nodeAt(f, "3-site")).toBeNull();
-
-    await f.t.run(async (ctx) =>
-      convexNodeTable(ctx as MutationCtx, f.ws).insert({ path: "3-site", name: "3-site", kind: "folder", observedAt: Date.now() }),
-    );
-    expect((await nodeAt(f, "3-site"))?.access).toEqual({ base: "team" });
-  });
-
-  test("keeps a base the owner already asked for it, and does not replace it with team", async () => {
-    const f = await keyedFixture();
-    await setRowsMode(f);
-    expect(await askFor(f, "3-keep", "private", "folder")).toMatchObject({ ok: true });
-    const answer = await f.t.mutation(internal.functions.nodesAccess.ensureFolderDefault, {
-      workspaceId: f.ws,
-      actorUserId: f.ownerId,
-      path: "3-keep",
-    });
-    expect(answer).toEqual({ ok: true, visibility: "private", changed: false });
-
-    await f.t.run(async (ctx) =>
-      convexNodeTable(ctx as MutationCtx, f.ws).insert({ path: "3-keep", name: "3-keep", kind: "folder", observedAt: Date.now() }),
-    );
-    expect((await nodeAt(f, "3-keep"))?.access).toEqual({ base: "private" });
-  });
-});

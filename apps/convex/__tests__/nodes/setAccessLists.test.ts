@@ -10,7 +10,7 @@
  *  - make `setAccessRow` treat an absent `grantees` as `[]` again: "a tier change keeps the owner's list" fails;
  *  - drop the `|| base === "inherit"` in `replaces`: "a reset to inherit clears the owner's list" fails;
  *  - drop the `MAX_GRANTEES` check: "101 grantees are refused" fails;
- *  - drop the `normalizeId` check in `nodesAccess.setAccess`: "a malformed id is INVALID" fails;
+ *  - drop the `normalizeId` check in `testAccess.setAccess`: "a malformed id is INVALID" fails;
  *  - drop the `recordAudit` call: "a list change writes one audit row" fails;
  *  - move the audit or the cap check after the first write: "a refused change writes no audit row" fails.
  */
@@ -24,12 +24,7 @@ import type { MutationCtx } from "../../_generated/server";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { setAccessRow } from "../../functions/lib/nodes/setAccess";
-import { gatewayPost } from "../fixtures.helpers";
-import {
-  ACCESS_A,
-  bodyOf,
-  twoConnectedTenants,
-} from "../controlPlane/fixtures.helpers";
+import { twoConnectedTenants } from "../controlPlane/fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
@@ -161,55 +156,14 @@ describe("a tier change keeps the owner's list", () => {
       setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path, base: "private", grantees: [{ kind: "members", role: "view" }], actor: owner(w) }),
     );
     const editor = { userId: w.editor, role: "editor" as const };
-    const tier = (base: "team" | "inherit") => w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: w.ws, path, base, tier: "team", actor: editor });
+    const tier = (base: "team" | "inherit") => w.t.mutation(internal.functions.testAccess.setAccess, { workspaceId: w.ws, path, base, tier: "team", actor: editor });
     expect(await tier("inherit")).toEqual({ ok: false, code: "FORBIDDEN" });
     expect(await tier("team")).toMatchObject({ ok: true });
     expect((await rowAt(w.t, w.ws, path))?.access).toEqual({ base: "team" });
     expect((await grantsOn(w.t, w.ws, path)).map((grant) => grant.granteeKind)).toEqual(["members"]);
   });
 
-  test("the gateway's tier change (no grantees in the body) keeps the owner's list", async () => {
-    const tenants = await twoConnectedTenants();
-    const { t, aliceWs } = tenants;
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
-      const creator = await ctx.db.insert("users", { email: "creator@example.test", emailVerificationTime: now } as never);
-      const group = await ctx.db.insert("workspaceGroups", { workspaceId: aliceWs, name: "alice-leads", createdBy: creator, createdAt: now });
-      const row = await ctx.db.insert("nodes", { workspaceId: aliceWs, path: "1-projects", name: "1-projects", kind: "folder", observedAt: now });
-      await ctx.db.insert("nodeAccess", {
-        workspaceId: aliceWs,
-        nodeId: row,
-        granteeKind: "group",
-        granteeGroupId: group,
-        role: "view",
-        at: now,
-        source: "owner",
-      });
-    });
-    const before = await t.run(async (ctx) => {
-      const row = await treeNodeAt(ctx.db, aliceWs, "1-projects");
-      return await ctx.db
-        .query("nodeAccess")
-        .withIndex("by_node", (q) => q.eq("nodeId", row!._id))
-        .collect();
-    });
-    expect(before).toHaveLength(1);
-    const answer = await bodyOf(
-      await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "team" }),
-    );
-    expect(answer).toEqual({ ok: true, version: 1 });
-    const after = await t.run(async (ctx) => {
-      const row = await treeNodeAt(ctx.db, aliceWs, "1-projects");
-      return await ctx.db
-        .query("nodeAccess")
-        .withIndex("by_node", (q) => q.eq("nodeId", row!._id))
-        .collect();
-    });
-    expect(after).toEqual(before);
-  }, 30_000);
-
-  test("an explicit empty list clears the owner's list, both in the function and on the gateway route", async () => {
+  test("an explicit empty list clears the owner's list", async () => {
     const w = await world();
     const leads = { kind: "group" as const, groupId: w.leads, role: "view" as const };
     await w.t.run(async (ctx) =>
@@ -223,23 +177,6 @@ describe("a tier change keeps the owner's list", () => {
     await w.t.run(async (ctx) =>
       setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path: "1-projects/plan.md", base: "private", grantees: [leads], actor: owner(w) }),
     );
-    const { t, aliceWs } = await twoConnectedTenants();
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
-      await ctx.db.insert("nodes", { workspaceId: aliceWs, path: "1-projects", name: "1-projects", kind: "folder", observedAt: now });
-    });
-    const answer = await bodyOf(
-      await gatewayPost(t, "/gateway/privacy", {
-        accessToken: ACCESS_A,
-        expectedWorkspaceId: aliceWs,
-        op: "setAccess",
-        path: "1-projects",
-        base: "team",
-        grantees: [],
-      }),
-    );
-    expect(answer).toEqual({ ok: true, version: 1 });
   });
 });
 
@@ -250,28 +187,6 @@ describe("a reset to inherit clears the owner's list, and team to private keeps 
       setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path, base: "private", grantees: [leads], actor: owner(w) }),
     );
   }
-
-  test("a gateway reset to inherit clears the owner's list with it", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
-      const creator = await ctx.db.insert("users", { email: "creator@example.test", emailVerificationTime: now } as never);
-      const group = await ctx.db.insert("workspaceGroups", { workspaceId: aliceWs, name: "alice-leads", createdBy: creator, createdAt: now });
-      const row = await ctx.db.insert("nodes", { workspaceId: aliceWs, path: "1-projects", name: "1-projects", kind: "folder", observedAt: now, access: { base: "team" } });
-      await ctx.db.insert("nodeAccess", { workspaceId: aliceWs, nodeId: row, granteeKind: "group", granteeGroupId: group, role: "view", at: now, source: "owner" });
-    });
-    const answer = await bodyOf(
-      await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "inherit" }),
-    );
-    expect(answer).toEqual({ ok: true, version: 1 });
-    const row = await t.run(async (ctx) =>
-      treeNodeAt(ctx.db, aliceWs, "1-projects"),
-    );
-    expect(row?.access).toBeUndefined();
-    const grants = await t.run(async (ctx) => ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", row!._id)).collect());
-    expect(grants).toHaveLength(0);
-  }, 30_000);
 
   test("a change from team to private with no list keeps the owner's list", async () => {
     const w = await world();
@@ -320,66 +235,11 @@ describe("the cap on grantees", () => {
     expect(answer).toMatchObject({ ok: true });
     expect(await grantsOn(w.t, w.ws, "1-projects/plan.md")).toHaveLength(100);
   });
-
-  test("the gateway route refuses 101 as INVALID too", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
-      await ctx.db.insert("nodes", { workspaceId: aliceWs, path: "1-projects", name: "1-projects", kind: "folder", observedAt: now });
-    });
-    const grantees = Array.from({ length: 101 }, (_, i) => ({ kind: "email", email: `user${i}@example.test`, role: "view" }));
-    const answer = await bodyOf(
-      await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "team", grantees }),
-    );
-    expect(answer).toEqual({ ok: false, code: "INVALID" });
-  });
-});
-
-describe("the gateway's ids are validated, not cast", () => {
-  test("a malformed user or group id is INVALID, not an exception, and nothing is written", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
-      await ctx.db.insert("nodes", { workspaceId: aliceWs, path: "1-projects", name: "1-projects", kind: "folder", observedAt: now });
-    });
-    for (const grantee of [
-      { kind: "user", userId: "not-an-id", role: "view" },
-      { kind: "group", groupId: "nope", role: "edit" },
-    ]) {
-      const answer = await bodyOf(
-        await gatewayPost(t, "/gateway/privacy", { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "team", grantees: [grantee] }),
-      );
-      expect(answer).toEqual({ ok: false, code: "INVALID" });
-    }
-    const rows = await t.run(async (ctx) => await ctx.db.query("nodeAccess").collect());
-    expect(rows).toHaveLength(0);
-    const row = await rowAt(t, aliceWs, "1-projects");
-    expect(row?.access).toBeUndefined();
-  });
-
-  test("the internal mutation answers INVALID for a malformed id instead of throwing", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
-    await t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
-      await ctx.db.insert("nodes", { workspaceId: aliceWs, path: "1-projects", name: "1-projects", kind: "folder", observedAt: now });
-    });
-    const answer = await t.mutation(internal.functions.nodesAccess.setAccess, {
-      workspaceId: aliceWs,
-      path: "1-projects",
-      base: "team",
-      grantees: [{ kind: "user", userId: "bogus", role: "view" }],
-      actor: { userId: (await t.run(async (ctx) => (await ctx.db.query("workspaceMembers").first())!.userId)), role: "owner" },
-    });
-    expect(answer).toEqual({ ok: false, code: "INVALID" });
-  });
 });
 
 describe("a user grantee that cannot be addressed", () => {
   test("a missing account and a deleted one give byte-identical refusals, and write nothing", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
+    const { t, aliceWs, alice } = await twoConnectedTenants();
     await t.run(async (ctx) => {
       const now = Date.now();
       await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: now });
@@ -402,16 +262,13 @@ describe("a user grantee that cannot be addressed", () => {
     expect(await t.run(async (ctx) => ctx.db.get(deleted))).toBeNull();
 
     const refuse = async (userId: Id<"users">) =>
-      await bodyOf(
-        await gatewayPost(t, "/gateway/privacy", {
-          accessToken: ACCESS_A,
-          expectedWorkspaceId: aliceWs,
-          op: "setAccess",
-          path: "1-projects",
-          base: "team",
-          grantees: [{ kind: "user", userId, role: "view" }],
-        }),
-      );
+      await t.mutation(internal.functions.testAccess.setAccess, {
+        workspaceId: aliceWs,
+        path: "1-projects",
+        base: "team",
+        grantees: [{ kind: "user", userId, role: "view" }],
+        actor: { userId: alice, role: "owner" },
+      });
     const missingAnswer = await refuse(missing);
     const deletedAnswer = await refuse(deleted);
     expect(JSON.stringify(deletedAnswer)).toBe(JSON.stringify(missingAnswer));

@@ -45,7 +45,7 @@ async function teamFolderInObject() {
 const takeBack = (t: TestConvex, owner: Id<"users">, workspaceId: Id<"workspaces">) =>
   t.action(async (ctx) =>
     await objectFirst(ctx, workspaceId, () =>
-      ctx.runMutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: "plans", grantees: [], base: "private", actor: { userId: owner, role: "owner" } }),
+      ctx.runMutation(internal.functions.testAccess.setAccess, { workspaceId, path: "plans", grantees: [], base: "private", actor: { userId: owner, role: "owner" } }),
     ),
   );
 
@@ -120,7 +120,7 @@ describe("narrowing writes tell the object first", () => {
     expect(await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
     const recorded = await unmarked(t);
     expect(recorded).toHaveLength(1);
-    expect(recorded[0].source).toMatch(/nodesAccess/);
+    expect(recorded[0].source).toMatch(/setAccess/);
     const report = await t.query(internal.functions.workspaceObjectMarks.report, { since: 0 });
     expect(report.unmarked).toBe(1);
     expect(report.bySource[0]).toMatchObject({ writes: 1, workspaces: 1 });

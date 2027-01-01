@@ -199,7 +199,7 @@ describe("a person editing in the console", { timeout: 60_000 }, () => {
       text: BODY,
     });
     // Someone, or a bad change, sets the trail's own row to team.
-    await f.t.mutation(internal.functions.nodesAccess.setAccess, {
+    await f.t.mutation(internal.functions.testAccess.setAccess, {
       workspaceId: f.workspaceId,
       path: ACTIVITY_PATH,
       base: "team",

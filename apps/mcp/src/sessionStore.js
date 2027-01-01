@@ -287,9 +287,9 @@ async function openSessionStore(session, env, controlPlane) {
     typeof controlPlane.privacyAuthority === "function"
       ? controlPlane.privacyAuthority({ accessToken: session.accessToken }, session.workspaceId, opened.privacy ?? null)
       : null;
-  // A tier change, or people added by name or address, in an object-home workspace is decided there first
-  // (`store/objectAccess.js`); the control plane's `setAccess` / `addGrantees` is the fallback, and resolves a handle
-  // the object has not been told. The actor is this request's own grant.
+  // A tier change, or people added by name or address, in an object-home workspace is decided there alone
+  // (`store/objectAccess.js`); the control plane only resolves a handle the object has not been told. The actor is
+  // this request's own grant.
   const objectAccessOptions = {
     client: workspaceClient(env, session.workspaceId),
     home: binding.notesHome ?? null,

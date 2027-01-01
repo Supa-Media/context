@@ -16,5 +16,5 @@ const functions = import.meta.glob([
   "!./*.setup.ts",
 ]);
 
-/** `functions/testRows`: Convex's rows as the test worlds without a workspace object read them (`__tests__/standIn/`). */
-export const modules: Record<string, () => Promise<any>> = { ...functions, "./functions/testRows.ts": () => import("./__tests__/standIn/rows.helpers") };
+/** `functions/testAccess`: access written on those rows. `functions/testRows`: Convex's rows as the test worlds without a workspace object read them (`__tests__/standIn/`). */
+export const modules: Record<string, () => Promise<any>> = { ...functions, "./functions/testRows.ts": () => import("./__tests__/standIn/rows.helpers"), "./functions/testAccess.ts": () => import("./__tests__/standIn/setAccess.helpers") };

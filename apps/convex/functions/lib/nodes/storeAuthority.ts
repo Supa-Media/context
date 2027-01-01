@@ -3,10 +3,9 @@
  * (`apps/mcp/src/store/privacyAuthority.js`): the workspace object's, for the reader, read once per operation
  * (a run of search by meaning's catch-up reads them again for each of its passes).
  */
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { objectRules } from "./objectTreeStore";
+import { objectRules, objectSetTier } from "./objectTreeStore";
 import type { Audience } from "./rowAccess";
 import { notServed } from "./treeGate";
 
@@ -20,7 +19,7 @@ export interface HeldRules {
 
 export interface StorePrivacyAuthority {
   rules: HeldRules;
-  /** One row's tier, set by the operation's own rule (`nodesAccess.setOperationTier`). */
+  /** One row's tier, set by the operation's own rule (`objectSetTier`). */
   setAccess: (change: {
     path: string;
     base: string;
@@ -58,8 +57,7 @@ export async function storePrivacyAuthority(
       if (grantees !== undefined) return { ok: false, code: "INVALID" };
       if (base !== "private" && base !== "team" && base !== "inherit") return { ok: false, code: "INVALID" };
       if (kind !== undefined && kind !== "file" && kind !== "folder") return { ok: false, code: "INVALID" };
-      return await ctx.runMutation(internal.functions.nodesAccess.setOperationTier, {
-        workspaceId,
+      return await objectSetTier(ctx, workspaceId, {
         path,
         base,
         ...(expectedVersion === undefined ? {} : { expectedVersion }),
