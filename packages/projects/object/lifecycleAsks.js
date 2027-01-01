@@ -49,7 +49,8 @@
 
 import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
-import { keepRequests, lastRequests, saidOf, stepsAnswered } from "./stepsAnswered.js";
+import { carryRequests, keepAsked } from "./recordsFilled.js";
+import { keepRequests, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
 import { stepsKept } from "./stepsKept.js";
 import { stepsNow } from "./stepsNow.js";
@@ -218,7 +219,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       mode: retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
       at,
     });
-    remember(noteId, asks);
+    keepAsked(db, noteId, asks);
     behind.delete(noteId);
     stepsHere.changed(noteId);
     check.kept(noteId, project.path, projectParked);
@@ -232,11 +233,6 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     if (!lifecycleProjectParked(propsAt, path)) return false;
     if (held !== undefined && held.mode !== "project-parked") saved({ path, text: "" });
     return true;
-  }
-
-  /** What a save asked, `asks` or as the table has it, kept for the next one (`stepsAnswered.js` `last`). */
-  function remember(noteId, asks = all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId))) {
-    db.lastAsked().keep(noteId, LIFECYCLE_THREAD, asks.map((ask) => ({ thread: `${LIFECYCLE_THREAD}${ask.step}`, bot: ask.bot, since: Number(ask.since), said: saidOf(ask) })));
   }
 
   // Every lifecycle sheet, archived ones too.
@@ -257,10 +253,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
   const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
-    remember(noteId);
-    // The step's name as its save kept it, else as far as the table's words tell it.
-    const named = lastRequests(db, noteId);
-    keepRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)).map((each) => ({ ...each, topic: named.find((had) => had.thread === each.thread && had.person === each.person)?.topic ?? String(each.topic).split(" — ")[0].slice(0, 120) })));
+    keepAsked(db, noteId, all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)));
+    carryRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)));
     read.carry(noteId);
   }, moved: (noteId) => {
     if (on()) moved(noteId);

@@ -17,6 +17,8 @@ export function readHere(db, noteId) {
   return held && { etag: held.etag, mode: held.said };
 }
 
+export const keepRead = (db, noteId, { etag, mode }) => db.lastRead().keep(READER, noteId, { etag, said: mode });
+
 /** @param {{db: any, on: () => boolean}} deps `on`: whether the record answers. */
 export function sheetsRead({ db, on }) {
   const tabled = (noteId) => all(db.exec("SELECT etag, mode FROM ws_lifecycle_files WHERE note_id = ?", noteId))[0];
@@ -25,7 +27,7 @@ export function sheetsRead({ db, on }) {
     if (here === undefined || there === undefined) return here ?? there;
     return here.etag === there.etag && here.mode === there.mode ? here : { etag: null, mode: "" };
   };
-  const record = (noteId, { etag, mode }) => db.lastRead().keep(READER, noteId, { etag, said: mode });
+  const record = (noteId, read) => keepRead(db, noteId, read);
   return {
     /** `{etag, mode}` of a sheet, or undefined for one never read. */
     of: (noteId) => agreed(on() ? readHere(db, noteId) : undefined, tabled(noteId)),

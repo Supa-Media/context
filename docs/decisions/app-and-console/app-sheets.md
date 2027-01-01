@@ -104,6 +104,9 @@ Which save of a sheet was last read, and under which rules, is kept the same way
 Where the record and the table differ, a gateway from before the record wrote the table, so the table's asks are taken and the sheet is
 read again. The same text saved again there, or a project parked and taken up again, leaves the two alike: after such a rollback,
 let one look finish before `"steps"`.
+As a workspace's object wakes, once, both records are filled for every sheet the tables know and the records don't
+(`recordsFilled.js`), in one transaction, so a workspace asleep since before they were kept has them too; `lifecycle_records_filled`
+counts what was copied, and in `left` what still differs.
 
 `CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
 one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. `"on"` reads only the

@@ -13,6 +13,7 @@ import { projectLimitsHere } from "./projectLimits.js";
 import { aboutRowsChanged, aboutSaved } from "./projectSaved.js";
 import { projectsNamed, projectPlaces } from "./projectsNamed.js";
 import { projectStallWatch } from "./projectStalls.js";
+import { filledOnce } from "./recordsFilled.js";
 import { shareWorkHere } from "./shareWork.js";
 import { stepMarks } from "./stepMarks.js";
 import botFolders from "../../shared/src/botFolders.cjs";
@@ -57,6 +58,7 @@ function start(host) {
   // `CONTEXT_LIFECYCLE_PINNED = "on"` pins them: no won't-reply close, an unblock note on each, and a blocked step asks
   // only its owner (off by default). `CONTEXT_LIFECYCLE_WAITING_ON = "on"` honours a step's `waiting_on` column: it
   // leaves its owner's check and shows for whoever it waits on (off by default).
+  filledOnce({ db, together: host.together });
   app.lifecycleAsks = lifecycleAsksWatch(db, {
     rows,
     props,
