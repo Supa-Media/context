@@ -141,8 +141,10 @@ async function walkingRow(t: TestConvex, workspaceId: Id<"workspaces">, phase: "
 
 describe("the encryption walk on the mover", () => {
   test("seals the bucket through the mover, and this deployment never opens an object", async () => {
-    vi.stubEnv("STORAGE_MOVER_ORIGIN", MOVER);
+    // Named after the workspaces are made, so no run to open their objects starts.
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
     const { t, staff, ours, backend } = await fixture();
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", MOVER);
     const [index, plan] = await keyedWorkspace(t, ours, ["index.md", "1-projects/plan.md"]);
     const { outside, opened, doorCalls } = moverBehindFetch(t, backend);
 
@@ -178,8 +180,10 @@ describe("the encryption walk on the mover", () => {
   });
 
   test("the way back opens every object through the mover too", async () => {
-    vi.stubEnv("STORAGE_MOVER_ORIGIN", MOVER);
+    // Named after the workspaces are made, so no run to open their objects starts.
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
     const { t, staff, ours, backend } = await fixture();
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", MOVER);
     const [index, plan] = await keyedWorkspace(t, ours, ["index.md", "1-projects/plan.md"]);
     const { outside, opened } = moverBehindFetch(t, backend);
     await asUser(t, staff).mutation(api.functions.managedEncryption.startRollout, { scope: "ours" });

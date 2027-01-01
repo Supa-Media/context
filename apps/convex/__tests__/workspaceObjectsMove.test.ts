@@ -69,7 +69,7 @@ describe("facts, lease, sweep and census", () => {
     expect(await t.mutation(internal.functions.workspaceObjectsMoveRows.claimMove, { workspaceId, now: 40, until: 2000 })).toBe(true);
   });
 
-  test("the sweep lists one not wholly open, never no storage, one wholly open or one still on its bucket", async () => {
+  test("the sweep lists one not wholly open, a person on no object yet whatever their storage, never one wholly open or one still on its bucket", async () => {
     const t = convexTest(schema, modules);
     const own = await workspace(t, "shared", "own");
     await workspace(t, "shared", "none");
@@ -87,6 +87,9 @@ describe("facts, lease, sweep and census", () => {
       await ctx.db.patch(atHome, { localServerHash: "hash" } as never);
     });
     expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, looked]);
+    const [person, there] = [await workspace(t, "personal", "none"), await workspace(t, "personal", "none")];
+    await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: there, home: "bucket", since: 1, personAccess: "object", texting: "object" } as never));
+    expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, looked, person]);
     expect(await t.query(internal.functions.workspaceObjectsMoveRows.census, {})).toMatchObject({ firstTextsLeft: 2 });
   });
 
@@ -111,6 +114,7 @@ describe("facts, lease, sweep and census", () => {
       notes: { bucket: 2, dual: 0, object: 1 },
       ownNotes: { bucket: 1 },
       texFolders: { none: 4, one: 0, many: 0 },
+      people: { withOwn: 2, withoutOwn: 2 },
     });
     expect(JSON.stringify(census)).not.toContain(String(fresh));
     // Two live folders doing the `tex` job is counted as many, and a gone one is not counted.
@@ -182,6 +186,17 @@ describe("born on its object", () => {
     expect(held.rows.home()).toBe("object");
     expect(held.rows.encryption()).toBe("none");
     expect(held.rows.rules("member")).not.toBeNull();
+    expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "object", access: "object", personAccess: "object", moveNote: "done" });
+  });
+
+  test("a person put on their object before they had storage is opened wholly once they have it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    const w = await newWorkspace("born-first", "personal");
+    await advance(w);
+    expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "bucket", personAccess: "object", texting: "object" });
+    await provision(w);
+    await advance(w);
+    expect(w.stores.get(`workspace:${w.workspaceId}`)!.rows.home()).toBe("object");
     expect(await recordOf(w.t, w.workspaceId)).toMatchObject({ home: "object", access: "object", personAccess: "object", moveNote: "done" });
   });
 
@@ -432,9 +447,10 @@ describe("born on its object", () => {
 
     const old = await newWorkspace("connected-again", "shared");
     await old.t.run((ctx) => ctx.db.insert("nodes", { workspaceId: old.workspaceId, path: "plan.md", name: "plan.md", kind: "file", storageKey: "notes/n1.md", observedAt: 1 } as never));
+    const before = await scheduled(old.t, "workspaceObjectsMove");
     await provision(old);
     expect(await recordOf(old.t, old.workspaceId)).toBeNull();
-    expect(await scheduled(old.t, "workspaceObjectsMove")).toEqual([]);
+    expect(await scheduled(old.t, "workspaceObjectsMove")).toHaveLength(before.length);
   });
 });
 

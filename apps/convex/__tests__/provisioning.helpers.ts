@@ -76,7 +76,11 @@ export async function connectingWithObject(options: ConnectOptions = {}) {
   const { structureTemplate, rootPrefix, bucket = FAKE_STORAGE.bucket, ...bucketOptions } = options;
   const w = await setupWorld(memoryS3(bucket, bucketOptions), { structureTemplate });
   await bindingRow(w, bucket, rootPrefix);
-  await w.t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: w.workspaceId, home: "object", since: Date.now(), backfilledAt: Date.now() }));
+  await w.t.run(async (ctx) => {
+    const record = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique();
+    const opened = { home: "object" as const, since: Date.now(), backfilledAt: Date.now() };
+    await (record === null ? ctx.db.insert("workspaceObjectHomes", { workspaceId: w.workspaceId, ...opened }) : ctx.db.patch(record._id, opened));
+  });
   await w.t.action(internal.functions.workspaceObjectsMove.advance, { workspaceId: w.workspaceId });
   return w;
 }

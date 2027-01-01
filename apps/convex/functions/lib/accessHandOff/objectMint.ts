@@ -15,7 +15,8 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { objectToken } from "../../../../mcp/src/workspaceStore/access.js";
-import { consoleWorkspaceClient } from "../workspaceObjects/door";
+import { AccessBusy, accessOntoObject } from "../../accessObjects";
+import { consoleWorkspaceClient, gatewayReachable } from "../workspaceObjects/door";
 
 /** 32 random bytes, base64url: the secret a token naming its object carries. */
 export function objectSecret(): string {
@@ -25,17 +26,53 @@ export function objectSecret(): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+type Home = { personalWorkspaceId: Id<"workspaces">; access: string };
+/** The waits for a run that is already putting somebody on their object, which takes a second or two. */
+const ARRIVING_MS = [0, 500, 1_000, 1_500];
+/** All of it, waits and calls: the gateway gives a code exchange eight seconds, and the code is spent by then. */
+const ARRIVE_WITHIN_MS = 5_000;
+
+/**
+ * `home` once its object decides this person's connections: a person is put there as their workspace is made, and one who
+ * signs in before that has landed is put there now. Unchanged where it can't be done.
+ */
+async function arrived(ctx: ActionCtx, userId: Id<"users">, home: Home): Promise<Home> {
+  if (home.access === "object" || !gatewayReachable()) return home;
+  const until = Date.now() + ARRIVE_WITHIN_MS;
+  for (const wait of ARRIVING_MS) {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      // Does nothing when the other run has finished meanwhile.
+      await accessOntoObject(ctx, home.personalWorkspaceId, { only: "person", until });
+    } catch (error) {
+      if (error instanceof AccessBusy) continue;
+      break;
+    }
+    const now = await ctx.runQuery(internal.functions.accessConnections.personOf, { userId });
+    if (now !== null && "access" in now && now.access === "object") return now;
+  }
+  console.warn(JSON.stringify({ event: "person_not_on_object", workspaceId: home.personalWorkspaceId }));
+  return home;
+}
+
+/** The person's own workspace and where their connections are decided, or null for somebody with none. */
+export async function personHomeNow(ctx: ActionCtx, userId: Id<"users">): Promise<Home | null> {
+  const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { userId });
+  return person !== null && "access" in person ? await arrived(ctx, userId, person) : null;
+}
+
 /** The person's personal workspace when their connections are decided in its object, else `null`. */
 export async function switchedPerson(ctx: ActionCtx, userId: Id<"users">): Promise<Id<"workspaces"> | null> {
-  const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { userId });
-  return person !== null && "access" in person && person.access === "object" ? person.personalWorkspaceId : null;
+  const home = await personHomeNow(ctx, userId);
+  return home?.access === "object" ? home.personalWorkspaceId : null;
 }
 
 /** Who is signed in, with `switchedPerson`'s answer for them, in one trip. `null` without a live session. */
 export async function signedInPerson(ctx: ActionCtx): Promise<{ userId: Id<"users">; sessionId: Id<"authSessions">; personal: Id<"workspaces"> | null } | null> {
   const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { signedIn: true });
   if (person === null || !("userId" in person)) return null;
-  return { userId: person.userId, sessionId: person.sessionId, personal: person.home !== null && person.home.access === "object" ? person.home.personalWorkspaceId : null };
+  const home = person.home === null ? null : await arrived(ctx, person.userId, person.home);
+  return { userId: person.userId, sessionId: person.sessionId, personal: home?.access === "object" ? home.personalWorkspaceId : null };
 }
 
 /** An access and a refresh token naming `personalWorkspaceId`'s object. */

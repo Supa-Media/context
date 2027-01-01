@@ -312,10 +312,11 @@ describe("a workspace born on its computer", () => {
     const { t, workspaceId, room, bind, jobs } = await born();
     expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(false);
     await room({ start: true });
+    const before = await jobs("workspaceObjectsMove");
     await bind();
     const home = await t.run((ctx) => ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique());
     expect(home?.home).toBe("object");
-    expect(await jobs("workspaceObjectsMove")).toBe(1);
+    expect(await jobs("workspaceObjectsMove")).toBe(before + 1);
   });
 
   test("storage nobody asked to have made is refused, and any found there stays shut even to the jobs", async () => {

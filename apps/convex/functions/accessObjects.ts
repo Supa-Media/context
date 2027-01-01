@@ -88,11 +88,14 @@ export async function writeTable(door: AccessDoor, table: AccessTable, rows: rea
 }
 
 /** The door for one scope: `"unreachable"` without a gateway, `"notReady"` when the object does not offer the scope yet. */
-export function doorFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope): AccessDoor | "unreachable" | "notReady" {
-  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "accessObjects" });
+export function doorFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, until?: number): AccessDoor | "unreachable" | "notReady" {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "accessObjects", until });
   if (client === null) return "unreachable";
   return accessDoor(client, scope) ?? "notReady";
 }
+
+/** Another run is at this workspace's access: waited for, where a failure is not. */
+export class AccessBusy extends Error {}
 
 /** Copies of one scope a run takes before it leaves the rest to its next try. */
 const COPIES_MAX = 5;
@@ -101,19 +104,29 @@ const COPIES_MAX = 5;
  * Puts every scope the workspace's object does not decide yet into it. The run holds the push's lease throughout, so a
  * change made meanwhile (Convex records it once the scope is `dual`) waits in the outbox: it can neither land before an
  * older copy nor be dropped after the switch. The switch happens only in a transaction that finds no such change;
- * otherwise the scope is copied again.
+ * otherwise the scope is copied again. `only`: that scope and no other. `until`: for a
+ * caller somebody waits on, when to give up.
  */
-export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<void> {
+export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, { only, until }: { only?: AccessScope; until?: number } = {}): Promise<void> {
   const found = await scopesOf(ctx, workspaceId);
   if (found === null) return;
-  const left: AccessScope[] = [];
-  for (const scope of found.scopes) {
-    if ((await ctx.runQuery(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope })) !== "object") left.push(scope);
-  }
-  if (left.length === 0) return;
-  if (!(await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() }))) throw new Error("access: a push is running");
+  const undecided = async (): Promise<AccessScope[]> => {
+    const left: AccessScope[] = [];
+    for (const scope of found.scopes) {
+      if (only !== undefined && scope !== only) continue;
+      if ((await ctx.runQuery(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope })) !== "object") left.push(scope);
+    }
+    return left;
+  };
+  if ((await undecided()).length === 0) return;
+  if (!(await ctx.runMutation(internal.functions.accessObjectPush.claim, { workspaceId, now: Date.now() }))) throw new AccessBusy("access: a push is running");
   try {
-    for (const scope of left) await scopeOntoObject(ctx, workspaceId, scope, found.personId);
+    // Asked again under the lease: another run may have finished since, and an object that decides is never copied over.
+    for (const scope of await undecided()) {
+      await scopeOntoObject(ctx, workspaceId, scope, found.personId, until);
+      // Their sessions carry their flags from the object too, from the first one on.
+      if (scope === "person" && found.personId !== null) await ctx.scheduler.runAfter(0, internal.functions.flagObjects.pushPeople, { userIds: [found.personId] });
+    }
   } finally {
     await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
     // What waited meanwhile: the tables the objects do not decide are still sent.
@@ -121,8 +134,8 @@ export async function accessOntoObject(ctx: ActionCtx, workspaceId: Id<"workspac
   }
 }
 
-async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, personId: Id<"users"> | null): Promise<void> {
-  const door = doorFor(ctx, workspaceId, scope);
+async function scopeOntoObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, scope: AccessScope, personId: Id<"users"> | null, until?: number): Promise<void> {
+  const door = doorFor(ctx, workspaceId, scope, until);
   if (typeof door === "string") throw new Error(`access ${scope}: ${door}`);
   await ctx.runMutation(internal.functions.accessObjectsRows.recordAccess, { workspaceId, scope, home: "dual", now: Date.now() });
   for (let copy = 0; copy < COPIES_MAX; copy += 1) {
