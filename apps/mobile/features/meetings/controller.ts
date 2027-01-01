@@ -5,7 +5,6 @@ import { elapsedMs } from "./session";
 import type { MeetingActivityController } from "./activityCore";
 import { meetingActivity } from "./activity";
 import { newActivityControlToken } from "./activityToken";
-import type { MeetingSession } from "./protocol";
 import type { MeetingRecord } from "./record";
 import {
   DEFAULT_EMPTY_REASON,
