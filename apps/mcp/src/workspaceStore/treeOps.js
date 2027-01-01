@@ -252,7 +252,7 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
      *
      * `check`: decide every refusal and write nothing; the answer then names the rows that would move.
      * `judge(path)`: whether the caller may see a path; absent, everything is seen (a caller that judged already).
-     * `includeHidden`: a folder's hidden rows move with it (`files.whole-folder-moves`); they are still never named
+     * `includeHidden`: a folder's hidden rows move with it; they are still never named
      * back by the caller's answer.
      * Nothing crosses the chat homes' seal, in any workspace (`chatHomesMoveRefused`). `meetingsPath`: the meetings
      * setting's folder.

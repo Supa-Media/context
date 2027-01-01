@@ -17,7 +17,6 @@
  */
 
 import { json } from "../http/responses.js";
-import { flagOn } from "../flags.js";
 import { originalsSaid } from "../notes/originalsTold.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
@@ -28,9 +27,6 @@ import { followMove, headingFor, rowVersion } from "./moveFollow.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
 export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/move", "/files/copy", "/files/duplicate"]);
-
-/** The rollback switch for moving a folder with everything in it (`packages/shared/src/texShared/flags.cjs`). */
-export const WHOLE_FOLDER_MOVES_FLAG = "files.whole-folder-moves";
 
 /** Copy and Duplicate: made by the gateway itself (`fileCopy.js`), each copy adopted by the object as a new note. */
 const COPY_PATHS = new Set(["/files/copy", "/files/duplicate"]);
@@ -140,13 +136,12 @@ export async function handleFileOp(request, path, store, session) {
   }
   const version = expectedEtag === undefined ? {} : { expectedEtag: await rowVersion(store, asked.path ?? asked.from, expectedEtag) };
   const heading = followHeading === true ? await headingFor(store, asked.from, asked.to).catch(() => null) : null;
-  // The rollback switch for whole-folder moves: only a move takes it; trash and restore keep their own refusals.
-  const wholeFolder = path === "/files/move" && flagOn(session, WHOLE_FOLDER_MOVES_FLAG);
+  // A folder moves with everything in it. Trash and restore keep their own refusals.
   const answer =
     path === "/files/trash"
       ? await write.trash({ ...named, ...version, ...caller })
       : path === "/files/move"
-      ? await write.move({ ...named, ...version, ...(archive === undefined ? {} : { archive }), ...(wholeFolder ? { wholeFolder: true } : {}), ...caller })
+      ? await write.move({ ...named, ...version, ...(archive === undefined ? {} : { archive }), wholeFolder: true, ...caller })
       : await write.restore({ ...asked, ...caller });
 
   if (answer?.ok === true) {
