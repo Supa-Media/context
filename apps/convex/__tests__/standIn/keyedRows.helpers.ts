@@ -16,7 +16,7 @@ import type { Observation } from "../../functions/lib/nodes/table";
 import { clampAt, entryOf, noteEntryValidator, type NoteEntry } from "./keyedEntry.helpers";
 import { chatHomesOf } from "../../functions/lib/noteIds/texHome";
 import { texKeyFor } from "../../../mcp/src/store/texRouting.js";
-import { canonicalJobPath } from "../../functions/lib/nodes/folderJobs";
+import { canonicalJobPath } from "./folderJobs.helpers";
 import type { DatabaseReader } from "../../_generated/server";
 import { located, nodeAt } from "../../functions/lib/nodes/paths";
 

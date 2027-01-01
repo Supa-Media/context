@@ -17,7 +17,6 @@ import { resolveGroupMembers } from "../../groups";
 import { groupLabelOf } from "../names";
 import { personalWorkspaceOf } from "../faces/people";
 import { getMembership } from "../workspaceAuth";
-import { accessVersionOf } from "./accessRows";
 import { MAX_DOMAINS_PER_WORKSPACE } from "../../workspaceDomains";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
@@ -55,6 +54,7 @@ export const shareEntryValidator = v.union(
 export const shareListValidator = v.union(
   v.null(),
   v.object({
+    /** Always 0: the object judges a write by `row`. An app build from before 2026-12-26 still reads it. */
     version: v.number(),
     kind: v.union(v.literal("file"), v.literal("folder")),
     /** The row's own base, or `null` when it takes its folder's. */
@@ -161,11 +161,11 @@ export type Governing<G> = {
   grantees: G[];
 };
 
-/** The workspace-level facts every list carries: the access version and the domains that let people join. */
-export type ShareFrame = { version: number; domains: string[] };
+/** The workspace-level fact every list carries: the domains that let people join. */
+export type ShareFrame = { domains: string[] };
 
 /**
- * The owner's frame for one workspace: the access version and the enabled domains, or `null` when `userId` does not
+ * The owner's frame for one workspace: the enabled domains, or `null` when `userId` does not
  * own it (or it does not exist). Its workspace comes back with it, for `entriesOf`.
  */
 export async function shareFrameOf(
@@ -177,7 +177,6 @@ export async function shareFrameOf(
   if (membership === null || membership.role !== "owner") return null;
   const workspace = await ctx.db.get(workspaceId);
   if (workspace === null) return null;
-  const version = await accessVersionOf(ctx, workspaceId);
   const domains = (
     await ctx.db
       .query("workspaceDomains")
@@ -186,7 +185,7 @@ export async function shareFrameOf(
   )
     .filter((row) => row.enabled)
     .map((row) => row.domain);
-  return { workspace, version, domains };
+  return { workspace, domains };
 }
 
 /** The list a row's owner is shown, from its frame, its kind and its governing setting (already read). */
@@ -197,7 +196,7 @@ export function shareListOf(
   row?: string,
 ): ShareList {
   return {
-    version: frame.version,
+    version: 0,
     kind,
     base: governing.base,
     tier: governing.tier,

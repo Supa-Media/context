@@ -279,7 +279,7 @@ tier and another for its adoption; `apps/mcp/test/accessPending.test.mjs` fails 
 `ws.write.dropGrantee` (`accessDrop.js`) takes one account's own `user` grants out of every row of an object-home
 workspace in one minted version, with the rules re-rendered once. An owner may do it, and so may the account itself
 when it leaves. `objectAccessMirror.dropGrantee` writes the same audit row as the control plane's own removal. There is no cap: a grant left behind would reach an outsider. Email grants
-stay, as in `removeUserGrants.ts`. `apps/mcp/test/accessDrop.test.mjs` fails if a held grant survives the drop.
+stay. `apps/mcp/test/accessDrop.test.mjs` fails if a held grant survives the drop.
 
 ### A move's narrowing in the object (2026-11-03)
 

@@ -25,13 +25,13 @@ identifying it as a special system thing, using the original names".
   at the root under a job's name and no folder does that job yet, before its
   first move when its name still says the job (rows older than the field), and
   for the meetings folder when it sits where the meetings setting points
-  (`apps/convex/functions/lib/nodes/folderJobs.ts`). Moves keep row ids, so the
+  (the workspace object's `workspaceStore/facts.js`). Moves keep row ids, so the
   job goes wherever the folder goes. It is never cleared.
 - **Finding a folder by job** reads the rows first and names second:
   `folderJobs` gives each job the row that carries it, and a job no row
   carries to the root folder named for it (`0-inbox`, `Projects`).
 - **A default name reaches the folder doing the job** (`jobPath`,
-  `canonicalJobPath`). `0-inbox/memories/a.md` is `Capture/memories/a.md` once
+  `live/jobHome.js`). `0-inbox/memories/a.md` is `Capture/memories/a.md` once
   the Inbox is called Capture. Only the first segment is read, and a root
   folder that really has the name always wins. It is applied where a path
   becomes a row, the id layer's lookup, adopt and record

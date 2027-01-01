@@ -1,7 +1,6 @@
 /**
  * `ws.write.dropGrantee`: one account's own grants taken out of every row of the workspace, decided and committed in
- * the workspace object, when the account leaves or is removed (as `apps/convex/functions/lib/grants/removeUserGrants.ts`
- * `removeUserGrantsIn` does in the control plane; `object-row-writes.md`, "Access writes in the object").
+ * the workspace object, when the account leaves or is removed (`object-row-writes.md`, "Access writes in the object").
  *
  * Only `user` grants: an email grant names an address, not a membership. Every record is changed, with no cap: a grant
  * left behind would reach an outsider the owner thinks was removed. The object mints one version for the whole drop,

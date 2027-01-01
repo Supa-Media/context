@@ -11,7 +11,7 @@
 
 import { v } from "convex/values";
 import type { ObjectType } from "convex/values";
-import type { MutationCtx, QueryCtx } from "../../../_generated/server";
+import type { MutationCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { getMembership } from "../workspaceAuth";

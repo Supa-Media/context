@@ -2,11 +2,11 @@
  * Settings that name a folder follow it when it moves, as pins do
  * (`placesFollow.ts`): where meetings land, where emailed notes land, and
  * where each Google service writes. Built-in folders can be renamed and
- * moved (owner, 2026-10-18; `folderJobs.ts`), so a setting left naming the
+ * moved (owner, 2026-10-18), so a setting left naming the
  * old path would make the next email or meeting recreate the folder there.
  *
  * Only a setting at `from` or under it changes. An unset setting already
- * means "the default under the Inbox", and `canonicalJobPath` carries that
+ * means "the default under the Inbox", and `jobHome` (the gateway) carries that
  * default to wherever the Inbox is now, so it is left unset.
  */
 

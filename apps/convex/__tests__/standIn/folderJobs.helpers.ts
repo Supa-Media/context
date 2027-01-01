@@ -1,4 +1,7 @@
 /**
+ * Convex's old rows, for the worlds without a workspace object: each object answers its own folders' jobs
+ * (`apps/mcp/src/workspaceStore/facts.js`).
+ *
  * Built-in folders found by their job, whatever they are called (decided by
  * the owner, 2026-10-18; `docs/decisions/app-and-console/folder-jobs.md`).
  *
@@ -18,8 +21,8 @@
  * every writer that names a built-in folder keeps landing in it after a rename.
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
-import type { DatabaseReader } from "../../../_generated/server";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { DatabaseReader, MutationCtx } from "../../_generated/server";
 import {
   type FolderJobs,
   type RowRole,
@@ -29,9 +32,13 @@ import {
   isRowRole, jobOfName,
   jobPath,
 } from "@context/shared/src/folderRoles.cjs";
-import { MEETINGS_FOLDER } from "../../../../../packages/meetings/src/paths.js";
-import { TRASH_ROOT } from "../fileOps/store";
-import { located, nodeAt, nodePaths } from "./paths";
+import { TRASH_ROOT } from "../../functions/lib/fileOps/store";
+import { newNoteId } from "../../functions/lib/nodes/noteIds";
+import { nameOf } from "../../functions/lib/nodes/table";
+import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
+
+/** Where meetings land until the setting says otherwise (`packages/meetings/src/paths.js`). */
+const MEETINGS_FOLDER = "inbox/meetings";
 
 function lastSegment(path: string): string {
   const slash = path.lastIndexOf("/");
@@ -185,3 +192,23 @@ export async function roleForNewFolder(
   return undefined;
 }
 
+/** A folder's row. */
+export async function insertFolder(
+  ctx: MutationCtx,
+  ws: Id<"workspaces">,
+  path: string,
+  parentId: Id<"nodes"> | undefined,
+  now: number,
+): Promise<Id<"nodes">> {
+  const role = await roleForNewFolder(ctx.db, ws, { path, kind: "folder", parentId });
+  return await ctx.db.insert("nodes", {
+    workspaceId: ws,
+    noteId: newNoteId(),
+    path,
+    parentId,
+    name: nameOf(path),
+    kind: "folder",
+    observedAt: now,
+    ...(role === undefined ? {} : { role }),
+  });
+}

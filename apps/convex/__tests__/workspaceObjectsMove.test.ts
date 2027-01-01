@@ -88,23 +88,26 @@ describe("facts, lease, sweep and census", () => {
   test("the census counts by storage and home, moved and not, in counts only", async () => {
     const t = convexTest(schema, modules);
     await workspace(t, "shared", "own");
+    const waiting = await workspace(t, "personal", "none");
     await workspace(t, "personal", "none");
     const moved = await workspace(t, "shared", "managed");
     const fresh = await workspace(t, "personal", "managed");
     await t.run(async (ctx) => {
       await ctx.db.insert("workspaceObjectHomes", { workspaceId: moved, home: "object", since: 1, access: "object" } as never);
+      for (const workspaceId of [waiting, moved]) await ctx.db.insert("nodes", { workspaceId, path: "tex", name: "tex", kind: "folder", observedAt: 1 });
     });
     const census = await t.query(internal.functions.workspaceObjectsMoveRows.census, {});
     expect(census).toMatchObject({
-      workspaces: 4,
-      storage: { none: 1, own: 1, managed: 2 },
+      workspaces: 5,
+      oldRowsWaiting: 1,
+      storage: { none: 2, own: 1, managed: 2 },
       moved: 1,
       notMoved: 2,
       next: { notes: 2 },
       lastNote: { never_tried: 2 },
       notes: { bucket: 2, dual: 0, object: 1 },
       ownNotes: { bucket: 1 },
-      people: { withOwn: 2, withoutOwn: 2 },
+      people: { withOwn: 3, withoutOwn: 2 },
     });
     expect(JSON.stringify(census)).not.toContain(String(fresh));
   });

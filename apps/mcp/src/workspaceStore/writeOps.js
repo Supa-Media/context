@@ -126,7 +126,7 @@ function adopt(ctx, body) {
   const folder = parent === "" ? null : ctx.lookupLive(parent);
   if (folder !== null && folder.kind !== "folder") return deferred("parent_file");
   // A missing folder is stood up here, unless the path's first name is a built-in folder's that no root folder has:
-  // Convex reads that name as the folder doing the job now (`folderJobs.ts` `canonicalJobPath`), so it is its to place.
+  // Convex reads that name as the folder doing the job now (`live/jobHome.js`), so it is its to place.
   // `firstLayout`: a new workspace's own first folders (`lib/scaffold/inObject.ts`), which are what will do those jobs.
   if (parent !== "" && folder === null && typeof ctx.sql?.exec !== "function") return deferred("no_sql");
   if (parent !== "" && folder === null && body.firstLayout !== true && reroutedByJob(ctx, path)) return deferred("job_folder");

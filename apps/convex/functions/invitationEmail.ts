@@ -95,7 +95,7 @@ import { MAGIC_LINK_PROVIDER_ID } from "@supa-media/convex/auth";
 import { internal } from "../_generated/api";
 import { internalAction, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import { hashToken } from "./lib/crypto";
 import { handleForUser, resolveAddressedUser } from "./lib/identities";
 import { inviteeBlockedInviter } from "./lib/blocks";

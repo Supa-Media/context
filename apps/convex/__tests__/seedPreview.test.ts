@@ -71,7 +71,7 @@ describe("seed:preview refuses outside an isolated preview", () => {
 describe("seed:preview on an isolated preview", () => {
   beforeEach(() => stubEnvironment(PREVIEW_ENV));
 
-  test("creates the personas, workspaces, members, folders and the alpha phone link", async () => {
+  test("creates the personas, workspaces, members and the alpha phone link", async () => {
     const t = setupTest();
     const result = await t.mutation(internal.functions.seed.preview, {});
 
@@ -87,13 +87,6 @@ describe("seed:preview on an isolated preview", () => {
     const lumio = result.workspaces.find(w => w.slug === "lumio")!;
     const members = await t.run(ctx => ctx.db.query("workspaceMembers").withIndex("by_workspace", q => q.eq("workspaceId", lumio.workspaceId)).collect());
     expect(members.map(m => m.role).sort()).toEqual(["editor", "member", "owner"]);
-
-    const folders = await t.run(ctx => ctx.db.query("nodes").withIndex("by_workspace_path", q => q.eq("workspaceId", lumio.workspaceId)).collect());
-    const paths = folders.filter(f => f.kind === "folder" && f.goneAt === undefined).map(f => f.path).sort();
-    expect(paths).toEqual(["projects", "projects/launch"]);
-    const launch = folders.find(f => f.path === "projects/launch")!;
-    const projects = folders.find(f => f.path === "projects")!;
-    expect(launch.parentId).toBe(projects._id);
 
     const alpha = users.find(u => u.email === "alpha@supa.media")!;
     const links = await t.run(ctx => ctx.db.query("phoneLinks").withIndex("by_user", q => q.eq("userId", alpha._id)).collect());

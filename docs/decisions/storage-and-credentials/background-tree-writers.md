@@ -61,12 +61,9 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 - `accessMirror.apply`: applies the object's member, invite and connection changes. Where the notes live in the object, a member removal no longer deletes that
   person's grants in Convex: it schedules `accessMirrorGrants.drop`, which asks the object to drop them
   (`ws.write.dropGrantee`, with the remover as the actor, so the audit names who acted), and the object's change comes back for
-  its audit row alone (`objectAccessMirror.dropGrantee`). Every answer but
-  an `ok` that dropped some (`NOT_READY`, a refusal, none held there, an object out of reach, no client) takes them out of Convex's old rows too.
-  Only the object's drop takes them from the rows people are judged by, so one that answered anything but `ok` is asked again, for about a day and a half: a grant left behind would still reach someone the owner removed. Each try is booked with a look back at it (`lib/grants/takeGrantsOut.ts`). Between the
-  removal and the drop there is one scheduled call in which the grant still stands. Elsewhere the mirror takes them
-  out itself, as before. Tests: `__tests__/accessMirrorGrants.test.ts` (sabotage-checked: ignoring the home fails the
-  mirror case, taking any answer as the drop fails the fallbacks).
+  its audit row alone (`objectAccessMirror.dropGrantee`). Anything but an `ok` (`NOT_READY`, a refusal, an object out of reach) is asked again, for about a day and a half: a grant left behind would still reach someone the owner removed. Each try is booked with a look back at it (`lib/grants/takeGrantsOut.ts`). Between the
+  removal and the drop there is one scheduled call in which the grant still stands. Convex's own old grant rows are neither cleaned nor read for this since 2027-01-01; a workspace
+  opening for the first time carries no grant of somebody who is not a member (`lib/nodes/firstAccess.ts`). Tests: `__tests__/accessMirrorGrants.test.ts`, `__tests__/firstAccess.test.ts`.
 
 ## What a simplification would cost
 

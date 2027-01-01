@@ -47,7 +47,7 @@ const entryValidator = v.object({
   readOnly: v.boolean(),
   size: v.optional(v.number()),
   updatedAt: v.optional(v.number()),
-  /** A folder's built-in job, under its original name (`lib/nodes/folderJobs.ts`). */
+  /** A folder's built-in job, under its original name (`folderRoles.cjs`). */
   role: v.optional(v.string()),
   /** A row's place among its siblings, once set (`functions/folderOrder.ts`). */
   order: v.optional(v.number()),
