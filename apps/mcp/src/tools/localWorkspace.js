@@ -22,7 +22,7 @@ import { normalizePath, noteUrl } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE, writesAnywhere } from "../session.js";
 import { macStore } from "../store/macStore.js";
-import { MAC_ASLEEP } from "../workspaceStore/ownMac.js";
+import { MAC_ASLEEP, MAC_UNCERTAIN } from "../workspaceStore/ownMac.js";
 import { toolArgumentRefusal } from "./advertised.js";
 import { answerForm, formLines, formProblem, newForm } from "./localForms.js";
 import { checkEtagPlaces, bareEtag, placeAnswerEtags, placeEtag } from "./etagPlace.js";
@@ -39,6 +39,8 @@ const NOTES_AT_ONCE = 20;
 const SNIPPETS = 5;
 const HITS = 25;
 const WORDS = 5;
+/** Where the app's own Delete puts things on a computer (`deviceFiles.ts`). */
+const TRASH = "trash";
 /** Commands in flight for one call: the relay holds few, and another call may be running. */
 const WIDTH = 6;
 
@@ -469,16 +471,21 @@ async function moveSeveral(mac, args, kind) {
   return toolText(`moved ${kind}s: ${checked.length}\n${lines.join("\n")}${NOT_RELINKED}`);
 }
 
+/** The name `path` takes in a folder holding `taken`: its own, or the next numbered one. */
+function freeName(path, taken) {
+  let name = nameOf(path);
+  for (let next = 2; taken.includes(name); next += 1) name = `${titleOf(path)} ${next}.md`;
+  return name;
+}
+
 async function archiveNote(mac, args) {
   const top = await mac.top();
   const root = top.find((node) => node.kind === "folder" && folderRole(node.name) === "archive")?.name ?? DEFAULT_FOLDER.archive;
   const from = notePath(args.path);
   if (from.startsWith(`${root}/`)) return toolText("already archived");
   const folder = top.find((node) => node.name === root);
-  const taken = new Set((folder === undefined ? [] : await mac.ask({ op: "list", parent: folder.id })).map((node) => node.name));
-  const stem = titleOf(from);
-  let name = nameOf(from);
-  for (let next = 2; taken.has(name); next += 1) name = `${stem} ${next}.md`;
+  const taken = (folder === undefined ? [] : await mac.ask({ op: "list", parent: folder.id })).map((node) => node.name);
+  const name = freeName(from, taken);
   const move = await checkMove(mac, { source: from, destination: `${root}/${name}`, expected_source_etag: args.expected_etag }, "note");
   const node = await relocate(mac, move);
   return toolText(`archived: ${from} → ${move.to}\nvisibility: ${reachOf(node)}${NOT_RELINKED}`);
@@ -524,7 +531,6 @@ export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap })
   }
   const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
   if (tool === null) return toolError(`${workspace} is on ${whose}, and that isn't available there. ${WORKS}`);
-  if (given(raw.source_context) || given(raw.destination_context)) return toolError(moveAcrossMacWords(hosted));
   const badArguments = toolArgumentRefusal(name, supplied, target.scope);
   if (badArguments) return toolError(badArguments);
   const { args, refusal } = takePartialEtags(name, Object.fromEntries(Object.entries(raw).filter(([key]) => !PLACE.includes(key))));
@@ -554,9 +560,52 @@ function wordsFor(error, workspace, role) {
   }
 }
 
-/** A move with a Mac on either side. Copying is the person's to ask for, so nothing is done halfway. */
-export function moveAcrossMacWords(hosted) {
-  const name = `@${String(hosted.target.workspaceSlug).toLowerCase()}`;
-  if (!hosted.reachable) return onMacWords(name);
-  return `${name} is on ${hosted.target.role === "owner" ? "your" : "its owner's"} computer, and a note can't be moved between it and another workspace in one step. Read the note, save it where it should go, then archive the old one.`;
+/** What a move between workspaces refuses in, thrown by either end: `uncertain` is a step nobody can say happened. */
+export class MoveRefused extends Error {
+  constructor(words, { uncertain = false } = {}) {
+    super(words);
+    this.uncertain = uncertain;
+  }
+}
+
+/** A computer's workspace as one end of a move to or from another (`moves/acrossComputer.js`). */
+export function computerEnd(hosted) {
+  const { target } = hosted;
+  const name = `@${String(target.workspaceSlug).toLowerCase()}`;
+  const mac = rowsOn(hosted.run, target.role);
+  const step = (run) => async (...given) => {
+    try {
+      return await run(...given);
+    } catch (error) {
+      if (!(error instanceof Refused) && !(error instanceof MacSaidNo)) throw error;
+      throw new MoveRefused(wordsFor(error, name, target.role), { uncertain: error.code === MAC_UNCERTAIN });
+    }
+  };
+  /** As the app's own Delete: into the trash at the top, or, for an owner whose computer it isn't, by a command of its own. */
+  async function trash({ node }) {
+    try {
+      const folder = await mac.folder(TRASH);
+      const held = (await mac.ask({ op: "list", parent: folder })).map((row) => row.name);
+      await mac.ask({ op: "move", id: node.id, expected: node.version, parent: folder, name: freeName(node.path, held) });
+    } catch (error) {
+      if (!(error instanceof MacSaidNo) || error.code !== "forbidden") throw error;
+      await mac.ask({ op: "trash", id: node.id, expected: node.version });
+    }
+  }
+  return {
+    name,
+    read: step(async (path) => {
+      const node = await mac.find(path);
+      if (node === null || node.kind !== "note") refuse("not found");
+      const held = await mac.open(node.id);
+      return { node: held.node, text: held.markdown, etag: etagOf(held.node), tier: reachOf(held.node) };
+    }),
+    taken: step(async (path) => await mac.find(path) !== null),
+    /** Private, as every note made on a computer is. */
+    create: step(async (path, text) => {
+      const node = await mac.create(await mac.folder(parentOf(path)), nameOf(path), "note", text);
+      return { path, etag: etagOf(node), tier: reachOf(node) };
+    }),
+    trash: step(trash),
+  };
 }

@@ -104,7 +104,7 @@ test("moves and archiving", async () => {
   assert.match((await w.tool("manage", { action: "archive", args: { path: "b.md" } })).text, /^archived: b\.md → archive\/b\.md/);
   await w.save({ path: "b.md", content: "b again" });
   assert.match((await w.tool("manage", { action: "archive", args: { path: "b.md" } })).text, /archive\/b 2\.md/);
-  assert.match((await w.move({ source: "x/a.md", destination: "a.md", destination_context: "@cloud" })).text, /can't be moved between it and another workspace/);
+  assert.match((await w.move({ source: "x/a.md", destination: "b 3.md", destination_context: "@studio" })).text, /^moved: x\/a\.md → b 3\.md/);
 });
 
 test("what a computer can't do is said, and nothing is asked of it", async () => {
