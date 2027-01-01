@@ -136,8 +136,8 @@ describe("an MCP session covers the pinned context", () => {
       kind: "shared",
     });
     // The pinned fallback is reachable for ordinary OAuth grants, but it
-    // never inherits the console grant's live group clearance.
-    expect(covered!.grantedNames).toBeUndefined();
+    // never inherits the console grant's live group clearance: it holds the mark its workspace reads a guest by, and no name.
+    expect(covered!.grantedNames).toEqual(["#reads-as-guest"]);
   });
 
   test("the grant's own context is still first, and the pin is last", async () => {
@@ -318,14 +318,14 @@ describe("a pinned reader may read and may not write", () => {
         workspaceId: pinnedId,
         minimum: "member",
       }),
-      // `grantedNames` is empty and that is the pin's own decision rather
-      // than an accident of this fixture: the pin is *reach* rather than
+      // `grantedNames` names nobody, only the mark its workspace reads a
+      // guest by, and that is the pin's own decision rather than an accident of this fixture: the pin is *reach* rather than
       // membership, and `grantedNamesFor` answers from `workspaceMembers`,
       // which a pinned reader has no row in. So a folder named to a group is
       // absent to them exactly as a private one is.
     )// `actorName` is null at `member`: it is resolved only for a caller who
     // could write, and this one cannot. See `personalNameFor`.
-    .toEqual({ role: "member", scope: "team", grantedNames: [], actorName: null });
+    .toEqual({ role: "member", scope: "team", grantedNames: ["#reads-as-guest"], actorName: null });
   });
 
   test("`team` scope, so a private note of ours stays private", async () => {
