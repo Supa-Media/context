@@ -7,8 +7,8 @@
  *    Only the texts travel this way; the pictures are too large for a page an
  *    action answers and a zip the browser holds.
  *  - Delete the backup: every key under `.context/messages/imessage/`, a page
- *    at a time, then the texts index in the context's search database, which
- *    is rebuilt from those keys and so goes last.
+ *    at a time, then the texts index, which is rebuilt from those keys and so
+ *    goes last.
  *
  * Owner only, as the backup is: anyone else's download is the one it always
  * was, and anyone else is refused the delete.
@@ -21,6 +21,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { TEXTS_STATE, TEXTS_STATEMENTS } from "../../mcp/src/communications/textsIndex.js";
 import { recordAudit } from "./lib/audit";
 import { searchDatabaseClient } from "./lib/fastSearchFns/client";
+import { consoleTextsErase } from "./lib/searchStoreWipe";
 import { callerId } from "./lib/filesFns/access";
 import type { MessagesErasedPage, MessagesLogPage, MessagesReadsPage } from "./lib/messagesBackup/exportLog";
 
@@ -105,6 +106,9 @@ export const eraseBackupPage = internalAction({
       const target = await ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId });
       const client = target === null ? null : await searchDatabaseClient(ctx, target);
       if (client !== null) await client.runAll(TEXTS_ERASE_STATEMENTS);
+      // The index itself is in the workspace's own tables (`apps/mcp/src/workspaceTables.js`); the database above holds
+      // the one from before 2027-01-01.
+      await consoleTextsErase(ctx, workspaceId)?.();
     } catch {
       // Never left half done in silence: the same page again, later. Idempotent, so a page that did land is passed over.
       if (attempt + 1 < ERASE_ATTEMPTS) {

@@ -1,7 +1,7 @@
 /**
  * The history table: what happened in a context — the lines of `activity.md`,
  * the change records under `.context/audit/` that fell off its end, and the
- * reads under `.context/reads/` — kept in that context's own search database
+ * reads under `.context/reads/` — kept in that context's own tables (`workspaceTables.js`)
  * so a replay is one query rather than a walk of the bucket.
  *
  * ## Why it exists
@@ -23,16 +23,15 @@
  *
  * It is a disposable derivative (CLAUDE.md, "Plain files stay canonical"):
  * every row is rebuilt from the bucket by `backfill.js`, and deleting the
- * database loses nothing. It lives in the per-context database, never a shared
- * one, for the reason the notes table does: one database per context
- * is the tenancy boundary.
+ * table loses nothing. It lives in the workspace's own object, never a shared
+ * one: one object per workspace is the tenancy boundary.
  *
  * ## Three sources, one row shape
  *
  *  - `activity`: a line of `activity.md`, mirrored. A line changes while it is
  *    near the top of the file (a merge moves it and rewrites its time), so from
  *    the file's oldest line onward the mirror makes the rows the file's lines,
- *    writing only what differs (D1 charges by the row written). Lines that fell
+ *    writing only what differs (a row written is what costs). Lines that fell
  *    off the file's end stay.
  *  - `audit`: one change record, only from before the first mirror began
  *    (`activityFrom`) — after that, the file already says it. Built with the
@@ -40,11 +39,10 @@
  *  - `read`: one stored read, keyed by its object's key.
  *
  * Every value reaches SQL through a placeholder; a batch travels as one JSON
- * parameter read back with `json_each` (D1 binds at most a hundred).
+ * parameter read back with `json_each`.
  */
 
 import { MAX_ENTRIES } from "../../../../packages/shared/src/activity.cjs";
-import { createD1Client } from "../search/d1/client.js";
 
 /** The tables. Created by the first write or pass, so an existing database needs no migration. */
 export const HISTORY_STATEMENTS = Object.freeze([
@@ -96,19 +94,11 @@ export const HISTORY_STATE = Object.freeze({
 /** Rows one statement's JSON parameter carries. */
 export const HISTORY_WRITE_ROWS = 400;
 
-/** Rows one read returns. A row is a few hundred bytes; D1's answer is capped at 1MB here. */
+/** Rows one read returns. A row is a few hundred bytes. */
 export const HISTORY_PAGE_ROWS = 1_500;
 
-/** This context's database, or null where it has none (fast search off, a self-host). */
-export function historyClientOf(store) {
-  const descriptor = store?.searchIndex;
-  if (!descriptor || typeof descriptor !== "object") return null;
-  try {
-    return createD1Client(descriptor);
-  } catch {
-    return null;
-  }
-}
+/** The workspace's own tables (`workspaceTables.js`), or null where its store has none. */
+export const historyClientOf = (store) => store?.tables ?? null;
 
 function chunks(list, size) {
   const out = [];

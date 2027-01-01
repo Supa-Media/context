@@ -17,6 +17,8 @@ import { storageMoverOrigin } from "./storageMover";
 
 /** Keep in step with `SEARCH_STORE_WIPE_PATH` in `apps/mcp/src/searchStoreDoor.js`. */
 const SEARCH_STORE_WIPE_PATH = "/internal/search-store/wipe";
+/** Keep in step with `TEXTS_ERASE_PATH` there: the Messages backup's index alone. */
+const TEXTS_ERASE_PATH = "/internal/search-store/texts-erase";
 /** One call, as long as a Durable Object wipe may take. */
 const CALL_TIMEOUT_MS = 30_000;
 
@@ -36,6 +38,7 @@ export function consoleSearchStoreWipe(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   options: Options = {},
+  path: string = SEARCH_STORE_WIPE_PATH,
 ): (() => Promise<SearchStoreWipeAnswer>) | null {
   const env = options.env ?? process.env;
   const origin = storageMoverOrigin(env);
@@ -58,7 +61,7 @@ export function consoleSearchStoreWipe(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
     try {
-      const response = await doFetch(`${origin}${SEARCH_STORE_WIPE_PATH}`, {
+      const response = await doFetch(`${origin}${path}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${secret}`,
@@ -76,4 +79,9 @@ export function consoleSearchStoreWipe(
       clearTimeout(timer);
     }
   };
+}
+
+/** Empties the index of a deleted Messages backup, on the same terms; `null` when no gateway can be reached. */
+export function consoleTextsErase(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: Options = {}): (() => Promise<SearchStoreWipeAnswer>) | null {
+  return consoleSearchStoreWipe(ctx, workspaceId, options, TEXTS_ERASE_PATH);
 }

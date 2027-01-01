@@ -1,16 +1,15 @@
 /**
  * The Messages backup's index: the records under `.context/messages/imessage/`
- * folded into the context's own search database, so "what did my sister text
+ * folded into the workspace's own tables (`workspaceTables.js`), so "what did my sister text
  * me about the flight" is one query rather than a walk of the bucket
  * (`docs/decisions/communications/messages-backup.md`).
  *
  * ## A disposable derivative
  *
  * Every row is rebuilt from the bucket (`textsCatchUp`), and dropping the
- * tables loses nothing. It lives in the per-context database, never a shared
- * one, for the reason the notes table does: one database per context is the
- * tenancy boundary. Where a context has no database (a self-host without
- * fast search) there is no index, and the texts tools say so.
+ * tables loses nothing. It lives in the workspace's own object, never a shared
+ * one: one object per workspace is the tenancy boundary. A deployment with no
+ * `SEARCH_STORE` has no index, and the texts tools say so.
  *
  * ## Later wins, whatever order rows arrive in
  *
@@ -32,7 +31,6 @@
  */
 
 import { BACKUP_PREFIX, recordKey } from "../../../../packages/communications/src/backup.js";
-import { createD1Client } from "../search/d1/client.js";
 
 export const TEXTS_LOG = `${BACKUP_PREFIX}log/`;
 export const TEXTS_PENDING = `${BACKUP_PREFIX}pending/`;
@@ -70,16 +68,8 @@ const WRITE_ROWS = 300;
 /** Log objects one read may project before it answers. */
 export const CATCH_UP_OBJECTS = 20;
 
-/** This context's database, or null where it has none. */
-export function textsClientOf(store) {
-  const descriptor = store?.searchIndex;
-  if (!descriptor || typeof descriptor !== "object") return null;
-  try {
-    return createD1Client(descriptor);
-  } catch {
-    return null;
-  }
-}
+/** The workspace's own tables (`workspaceTables.js`), or null where its store has none. */
+export const textsClientOf = (store) => store?.tables ?? null;
 
 function chunks(list, size) {
   const out = [];

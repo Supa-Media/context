@@ -4,7 +4,7 @@
  * `texts`.
  *
  * Wired end to end: the worker, the control plane's contract, a bucket that
- * answers as S3 does, and a database per context that runs real SQL. A text is
+ * answers as S3 does, and a tables object per context that runs real SQL. A text is
  * the most private thing this product holds, so most of these are about who is
  * *not* answered:
  *
@@ -36,14 +36,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createTables } from "./tablesWorld.mjs";
 import {
   CONTROL_PLANE_ORIGIN,
-  DATABASE_ID,
-  DESCRIPTOR,
   GATEWAY_SECRET,
   S3_ENDPOINT,
   createControlPlaneStub,
-  createD1Backend,
   createS3Backend,
   createWorkerCtx,
   s3Binding,
@@ -55,7 +53,6 @@ import { TEXTS_LOG, TEXTS_PENDING } from "../src/communications/textsIndex.js";
 import { BACKUP_READS_PREFIX } from "../../../packages/communications/src/backupReads.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
-const DB_OTHER = "db-3333-3333-3333-333333333333";
 const tok = (name) => `cat_texts_${name}_`.padEnd(40, "0");
 const T = {
   owner: tok("owner"),
@@ -80,14 +77,14 @@ const BATCH = {
   ],
 };
 
-async function setUp() {
+async function setUp({ tables: withTables = true } = {}) {
   const s3 = createS3Backend(S3_ENDPOINT);
-  const d1 = createD1Backend();
+  const tables = createTables();
   const controlPlane = createControlPlaneStub();
-  const restores = [s3.install(), d1.install(), controlPlane.install()];
-  controlPlane.addWorkspace("ws_t_mine", "tmine", s3Binding("t-mine", { ...DESCRIPTOR, state: "ready" }));
-  controlPlane.addWorkspace("ws_t_other", "tother", s3Binding("t-other", { ...DESCRIPTOR, databaseId: DB_OTHER, state: "ready" }));
-  controlPlane.addWorkspace("ws_t_shared", "tshared", s3Binding("t-shared", { ...DESCRIPTOR, databaseId: "db-4444", state: "ready" }), { kind: "shared" });
+  const restores = [s3.install(), controlPlane.install()];
+  controlPlane.addWorkspace("ws_t_mine", "tmine", s3Binding("t-mine"));
+  controlPlane.addWorkspace("ws_t_other", "tother", s3Binding("t-other"));
+  controlPlane.addWorkspace("ws_t_shared", "tshared", s3Binding("t-shared"), { kind: "shared" });
   controlPlane.addWorkspace("ws_t_plain", "tplain", s3Binding("t-plain"));
   const all = ["context:read", "context:write", "context:private"];
   const grant = (accessToken, workspaceId, role, scopes, userId) =>
@@ -98,15 +95,14 @@ async function setUp() {
   await grant(T.sharedOwner, "ws_t_shared", "owner", all, "user_mine");
   await grant(T.other, "ws_t_other", "owner", all, "user_other");
   await grant(T.plain, "ws_t_plain", "owner", all, "user_plain");
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, ...(withTables ? { SEARCH_STORE: tables.namespace } : {}) };
   controlPlane.serveTreesFrom(env, { s3 });
   return {
     env,
-    d1,
+    tables,
     bucket: (name) => s3.bucketFor(name),
     restore: () => {
       for (const restore of restores.reverse()) restore();
-      d1.close();
     },
   };
 }
@@ -213,9 +209,9 @@ test("nobody but the owner on a private connection is answered, and no other con
     }
     const other = await search(world, T.other, "flight");
     assert.doesNotMatch(other.text, /lands at six|hotel/);
-    assert.equal(world.d1.rowsIn(DB_OTHER, "SELECT name FROM sqlite_master WHERE name = 'texts_records'").length === 0 ||
-      world.d1.rowsIn(DB_OTHER, "SELECT count(*) AS n FROM texts_records")[0].n === 0, true);
-    assert.ok(world.d1.rowsIn(DATABASE_ID, "SELECT count(*) AS n FROM texts_records")[0].n > 0);
+    assert.equal(world.tables.rows("ws_t_other", "SELECT name FROM sqlite_master WHERE name = 'texts_records'").length === 0 ||
+      world.tables.rows("ws_t_other", "SELECT count(*) AS n FROM texts_records")[0].n === 0, true);
+    assert.ok(world.tables.rows("ws_t_mine", "SELECT count(*) AS n FROM texts_records")[0].n > 0);
   } finally {
     world.restore();
   }
@@ -243,21 +239,21 @@ test("a batch the write path could not index is found by the next read, and a ne
     assert.notEqual(world.bucket("t-mine").get(`${TEXTS_PENDING}2026/10/1999999999999-aaaaaaaaaaaa.jsonl`)?.etag, "mark", "the marker is cleared");
 
     // The tables dropped, as a fresh database would be: the next read walks the log.
-    for (const table of ["texts_records", "texts_fts"]) world.d1.rowsIn(DATABASE_ID, `DROP TABLE ${table}`);
-    world.d1.rowsIn(DATABASE_ID, "DELETE FROM index_state WHERE key LIKE 'texts_%'");
+    for (const table of ["texts_records", "texts_fts"]) world.tables.rows("ws_t_mine", `DROP TABLE ${table}`);
+    world.tables.rows("ws_t_mine", "DELETE FROM index_state WHERE key LIKE 'texts_%'");
     assert.match((await search(world, T.owner, "hotel")).text, /hotel booked/);
   } finally {
     world.restore();
   }
 });
 
-test("a workspace without a search database leaves markers, and says so rather than answering nothing", async () => {
-  const world = await setUp();
+test("a gateway without the tables object leaves markers, and says so rather than answering nothing", async () => {
+  const world = await setUp({ tables: false });
   try {
     assert.equal(await post(world, T.plain, BATCH), 200);
     assert.ok([...world.bucket("t-plain").keys()].some((key) => key.startsWith(TEXTS_PENDING)), "a marker is left for when it has one");
     const answer = await search(world, T.plain, "flight");
-    assert.match(answer.text, /no search database/);
+    assert.match(answer.text, /keeps no index of them/);
   } finally {
     world.restore();
   }

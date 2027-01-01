@@ -24,7 +24,7 @@
  *
  * ## Where the answer comes from
  *
- * From the history table (`table.js`) where the context has a database, with
+ * From the history table (`table.js`) where the workspace has its tables, with
  * `activity.md` read beside it on every ask: its lines are the newest truth
  * (the console writes the file without passing through the gateway), they
  * replace the table's copy of the same span, and a version the table has not
@@ -32,7 +32,7 @@
  * back to `history_since` a backfill pass runs first, within the search
  * budget, and an answer it could not finish says `complete: false`.
  *
- * Without a database — fast search off, a self-hosted gateway — or when it
+ * Without the tables (a deployment with no `SEARCH_STORE`) or when it
  * fails, the same answer is built from the bucket the way a replay always was:
  * the file's lines and at most eight days of reads, and `complete` says when
  * that is short of what was asked.

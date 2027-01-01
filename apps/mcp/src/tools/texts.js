@@ -23,7 +23,7 @@ export { TEXTS_ID_PREFIX };
 
 export const TEXTS_REFUSED = {
   not_allowed: "This connection cannot read the person's texts: only their own personal workspace's owner, with private access, and never from a group chat.",
-  no_index: "Their texts can't be searched on this deployment: it has no search database.",
+  no_index: "Their texts can't be searched on this deployment: it keeps no index of them.",
   unavailable: "Their texts could not be read just now.",
 };
 

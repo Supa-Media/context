@@ -76,6 +76,10 @@ sees the moves both of whose ends they can see, and no other"
 
 ### A replay is served from a history index in the context's own database (2026-10-09)
 
+_Since 2027-01-01 the table is in the workspace's own **tables object**, not its D1 search database
+([messages-backup](../communications/messages-backup.md#the-macs-texts-index-and-the-replays-history-have-an-object-of-their-own-2027-01-01)).
+Nothing was copied: it is rebuilt from the bucket as somebody asks._
+
 A replay used to cost three round trips per workspace — `files.listActivity`
 reading `activity.md`, a console grant, and a gateway walk of
 `.context/reads/` one UTC day at a time for at most eight days — and was cut

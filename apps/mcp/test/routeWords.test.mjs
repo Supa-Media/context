@@ -33,7 +33,7 @@ import { FILE_OP_PATHS } from "../src/live/fileOpsRoute.js";
 import { MEETING_SUMMARY_PATH } from "../src/meetings/summarize.js";
 import { MOVER_PAGE_PATH } from "../src/moves/mover.js";
 import { TEX_STORE_PATH } from "../src/texStore/door.js";
-import { SEARCH_STORE_WIPE_PATH } from "../src/searchStoreDoor.js";
+import { SEARCH_STORE_WIPE_PATH, TEXTS_ERASE_PATH } from "../src/searchStoreDoor.js";
 import { THREADS_BACKFILL_PATH } from "../src/http/threadsBackfillDoor.js";
 import { TRY_IT_PATH } from "../src/http/tryItDoor.js";
 import { FEEDBACK_SHARING_PATH, LINE_ROUTES_PATH, STAFF_DATA_PATH } from "../src/http/texStaffDataDoor.js";
@@ -81,6 +81,7 @@ const ROUTE_SETS = {
   MOVER_PAGE_PATH: [MOVER_PAGE_PATH],
   TEX_STORE_PATH: [TEX_STORE_PATH],
   SEARCH_STORE_WIPE_PATH: [SEARCH_STORE_WIPE_PATH],
+  TEXTS_ERASE_PATH: [TEXTS_ERASE_PATH],
   THREADS_BACKFILL_PATH: [THREADS_BACKFILL_PATH],
   TRY_IT_PATH: [TRY_IT_PATH],
   STAFF_DATA_PATH: [STAFF_DATA_PATH],

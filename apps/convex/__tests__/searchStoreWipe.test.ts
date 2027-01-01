@@ -40,7 +40,7 @@ function durableSql() {
 }
 
 function searchStore(sql: ReturnType<typeof durableSql>, env: Record<string, unknown> = {}) {
-  return new SearchStore({ storage: { sql }, id: { toString: () => "search-object" } } as never, env);
+  return new SearchStore({ storage: { sql, transactionSync: (work: () => void) => work() }, id: { toString: () => "search-object" } } as never, env);
 }
 
 async function world() {
@@ -51,12 +51,15 @@ async function world() {
   const sql = durableSql();
   const store = searchStore(sql, { CONTEXT_SEARCH_SPLIT_SHADOW: "off" });
   store.ensure();
+  // The workspace's derived tables, in an instance of their own (`apps/mcp/src/workspaceTables.js`).
+  const tables = searchStore(durableSql());
   const env = {
     GATEWAY_SECRET: TEST_GATEWAY_SECRET,
     SEARCH_STORE: {
       idFromName: (name: string) => name,
       get: (name: string) => ({
         fetch: (request: Request) => {
+          if (name === `tables:${workspaceId}`) return tables.fetch(request);
           if (name !== `search:${workspaceId}`) return Promise.resolve(new Response(JSON.stringify({ error: "bad_request" }), { status: 400 }));
           return store.fetch(request);
         },
