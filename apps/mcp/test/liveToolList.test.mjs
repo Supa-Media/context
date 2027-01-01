@@ -5,6 +5,7 @@
  * otherwise.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -226,6 +227,7 @@ before(async () => {
   s3.bucketFor("live-tools").set("index.md", { body: "# Front page", etag: "i0" });
   // A copied tree for each workspace, so orient can draw its map.
   controlPlane.serveTreesFrom(undefined, { s3 });
+  notesOnObjects(controlPlane, env);
   const longAgo = Date.parse(`${OLDEST.date}T00:00:00Z`) - 30 * DAY;
   const grant = (accessToken, extra) => controlPlane.addGrant({ workspaceId: "ws_live", accessToken, ...extra });
   await grant(STALE, { toolsListedAt: longAgo });

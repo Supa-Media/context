@@ -163,6 +163,9 @@ export function createControlPlaneStub(options = {}) {
     };
   }
 
+  /** Whether every workspace here keeps its notes in its own object (`objectHomes.mjs`). */
+  let onObjects = false;
+
   /** Every call the worker made, for assertions about what was sent. */
   const calls = [];
 
@@ -462,7 +465,8 @@ export function createControlPlaneStub(options = {}) {
         const { encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
         const privacy = (setupRead ? setupRules.get(served) : heldRules.get(served)) ?? (await tree.rulesFor(served));
         const envelope = (workspaceId) => ({
-          binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage },
+          binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage, ...(onObjects ? { notesHome: "object", notesBackfilledAt: 1 } : {}) },
+          ...(onObjects ? { idLayout: "keys" } : {}),
           ...(noteCap ? { noteCap } : {}), ...(ownerTimeZone !== undefined ? { ownerTimeZone } : {}),
           ...(encryptionKey ? { encryptionKey } : {}),
           ...(rotation ? { rotation } : {}),
@@ -920,6 +924,8 @@ export function createControlPlaneStub(options = {}) {
     gatewayCalls,
     // serveTree, serveTreesFrom, stopServing, resumeServing, and the ledger and icon moves held.
     ...tree.controls,
+    onObjects: () => { onObjects = true; },
+    kindOf: (workspaceId) => workspaces.get(workspaceId)?.kind ?? null,
     treeRequests: tree.requests,
     /** Whether the stub's tree routes are reading the bucket right now (so a test counting the gateway's reads can leave them out). */
     treeReading: () => tree.reading > 0,

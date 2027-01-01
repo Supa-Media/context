@@ -1,3 +1,4 @@
+test/gatewayObjectsOnly.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/dataSyncStatusLine.test.mjs
 test/localTyping.test.mjs

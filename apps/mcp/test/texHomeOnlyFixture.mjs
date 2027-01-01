@@ -15,6 +15,7 @@
  * loadable here, so the pieces these checks need are set up directly.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { TexMcp } from "../src/index.js";
 import { createControlPlaneStub, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createS3Backend } from "./controlPlaneStub.mjs";
 import { BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
@@ -87,7 +88,8 @@ export async function homeOnlyWorld() {
   const restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   const restoreControlPlane = controlPlane.install();
-  controlPlane.serveTreesFrom(null, { s3 }); // a write asks the tree whether the note exists
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, null); // a write asks the tree whether the note exists
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, TEX_STORE: texStoreNamespace().namespace, DAY_SUMMARIES: "off" };
   controlPlane.addWorkspace("ws_egress_team", "egress-team", binding("tenant-egress-team"), { kind: "shared" });
   controlPlane.addWorkspace("ws_home_pin", "context-lc", binding("tenant-home-pin"), { kind: "shared" });

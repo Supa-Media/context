@@ -24,6 +24,7 @@
  * fresh.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   BUGS_NOTE,
   EDITOR_TOKEN,
@@ -578,6 +579,7 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
     };
     weakBucket.seed("privacy.md", MANIFEST);
     controlPlane.serveTreesFrom(weakEnv);
+    notesOnObjects(controlPlane, weakEnv);
     await call(weakEnv, WEAK_TOKEN, "write_note", {
       path: "3-resources/bugs.md",
       content: BUGS_NOTE,

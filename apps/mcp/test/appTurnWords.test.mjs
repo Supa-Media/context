@@ -32,6 +32,7 @@
  *       what was sent …" fail
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -152,6 +153,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_appwords_ana", "appwordsana", storage("appwords-ana"));
   controlPlane.addWorkspace("ws_appwords_ben", "appwordsben", storage("appwords-ben"));
   controlPlane.addWorkspace("ws_appwords_grp", "appwordsgrp", storage("appwords-grp"));

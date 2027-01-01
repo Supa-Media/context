@@ -4,6 +4,7 @@
  * the module overview and the sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { R2Store } from "../../src/store/r2.js";
 import {
@@ -330,6 +331,7 @@ export async function createSearchIntegrationHarness() {
   };
   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 
   return { controlPlane, restore, bucket, big, broken, deep, env };
 }

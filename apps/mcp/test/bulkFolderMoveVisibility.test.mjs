@@ -45,6 +45,7 @@
  *     narrows nothing the owner deliberately widened.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -168,6 +169,7 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
 
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
   const primary = s3.bucketFor("bulk-visibility");
   primary.set("privacy.md", { body: PRIVACY_MANIFEST, etag: "pm1" });

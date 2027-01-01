@@ -4,6 +4,7 @@
  * the module overview and the sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { R2Store } from "../../src/store/r2.js";
 import { withLogicalDelete } from "../../src/store/logicalDelete.js";
@@ -272,6 +273,7 @@ export async function createEncryptionGatewayHarness() {
       BUCKET_B: b.bucket,
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     let id = 0;
     async function call(token, name, args = {}) {

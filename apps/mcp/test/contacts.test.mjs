@@ -63,6 +63,7 @@
  *    rule that kept drawings out of that list.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -223,6 +224,7 @@ export async function runContactsChecks(check) {
       CONTACTS_BUCKET: bucket,
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     bucket.seed("privacy.md", PRIVACY_MANIFEST);
     bucket.seed("index.md", "# The front page");

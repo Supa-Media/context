@@ -45,6 +45,7 @@
  *   `wrote` not carried, so the catch-up re-reads the walk's own output      1
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { encryptNote } from "../src/encryption.js";
 import { R2Store } from "../src/store/r2.js";
@@ -93,6 +94,7 @@ async function fixture(id) {
   };
   // The walk names the tree's notes, never the bucket's listing: serve the tree from it.
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
   const logical = withLogicalDelete(new R2Store(a.bucket));
   let seq = 0;
   const call = async (name, args = {}) => {

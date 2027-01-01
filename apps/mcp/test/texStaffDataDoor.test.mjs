@@ -6,6 +6,7 @@
  * switch on a grant that is not the console's, or a body naming someone else, never reach Tex with more than the
  * contract allows; and whatever Tex's Worker answers, only the contract's shapes come back.
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
@@ -112,6 +113,7 @@ describe("through the gateway", () => {
     const controlPlane = createControlPlaneStub();
     restore.push(controlPlane.install());
     controlPlane.serveTreesFrom(null, { s3 });
+    notesOnObjects(controlPlane, env);
     const storage = { provider: "s3", endpoint: S3_ENDPOINT, region: "auto", bucket: "sdata", accessKeyId: "AKIAEXAMPLEEXAMPLESD", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLESD", forcePathStyle: true, capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" }, status: "active" };
     controlPlane.addWorkspace("ws_sdata", "sdatauser", storage);
     const scopes = ["context:read", "context:write", "context:private"];

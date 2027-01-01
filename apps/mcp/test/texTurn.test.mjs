@@ -20,6 +20,7 @@
  *     → "another grant of the same person naming the turn is refused ..." fails
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -114,6 +115,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texturn_dev", "texturndev", storage("texturn-dev"));
   controlPlane.addWorkspace("ws_texturn_eve", "texturneve", storage("texturn-eve"));
   const dev = s3.bucketFor("texturn-dev");

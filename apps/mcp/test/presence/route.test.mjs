@@ -17,6 +17,7 @@
  * room-namespace stub, and request helpers.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   CONTROL_PLANE_ORIGIN,
   GATEWAY_SECRET,
@@ -206,7 +207,8 @@ export async function runPresenceRouteChecks(check) {
       PRESENCE_ROOM: rooms,
       LIVE_TICKET: ticketNamespace(),
     };
-    controlPlane.serveTreesFrom(env); // the tree, and so the access rules, come from these buckets
+    controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env); // the tree, and so the access rules, come from these buckets
 
     /* -- the production room performs the whole live authorization path ---- */
 

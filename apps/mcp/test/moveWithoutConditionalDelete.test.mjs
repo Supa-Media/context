@@ -72,6 +72,7 @@
  * Every value here is obviously fake. This repository is public.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -247,6 +248,7 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
     GATEWAY_SECRET,
   };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
   /* ------------------------------ 1. one note ----------------------------- */
 

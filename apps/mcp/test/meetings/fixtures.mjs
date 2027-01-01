@@ -4,6 +4,7 @@
  * sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -429,6 +430,7 @@ export async function createMeetingHarness() {
 
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
   harness.recorder = recorder;
   harness.neighbour = neighbour;

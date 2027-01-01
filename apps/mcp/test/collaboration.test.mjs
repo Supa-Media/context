@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { moveDocument } from "@context/collaboration";
 import {
@@ -188,6 +189,7 @@ export async function runCollaborationChecks(check) {
     };
     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
     const read = await request(env, ownerToken, { path: "team/open.md" });
     const readBody = await read.json();
     check("collaboration reader receives the engine snapshot", read.status === 200 &&

@@ -7,6 +7,7 @@
  * root of the bucket on every call.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   ACTIVITY_PATH,
   CONTROL_PLANE_ORIGIN,
@@ -114,6 +115,7 @@ export async function runActivityWiredChecks(check) {
   };
   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 
   let id = 0;
   async function call(token, name, args = {}) {

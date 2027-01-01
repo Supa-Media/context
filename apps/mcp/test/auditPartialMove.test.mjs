@@ -26,6 +26,7 @@
  * concurrent writer produces.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -158,6 +159,7 @@ export async function runAuditPartialMoveChecks(check) {
   };
   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
   /*
     A known etag per seeded note, because `move_notes` requires

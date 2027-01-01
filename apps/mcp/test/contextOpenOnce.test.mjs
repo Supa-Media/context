@@ -1,6 +1,7 @@
 // Opening the other contexts one request reaches: each opened at most once,
 // a named one opened beside the default, and the small helpers behind both
 // (`onceEach`, `namedContextsOf`, `attachPinnedDoors`).
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import worker from "../src/index.js";
@@ -42,6 +43,7 @@ before(async () => {
     return inner(input, init);
   };
   cp.serveTreesFrom(undefined, { s3 });
+  notesOnObjects(cp, env);
   const alsoMemberOf = [];
   for (let i = 0; i < N; i++) {
     const id = i === 0 ? "ws_mine" : i === 1 ? "ws_pinned" : `ws_w${i}`;

@@ -90,6 +90,7 @@
  *    the mark is held from both sides, and by more than one file.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { withServedTree } from "./servedTree.mjs";
 import worker from "../src/index.js";
 import { R2Store } from "../src/store/r2.js";
@@ -122,6 +123,7 @@ export async function runSearchV2IntegrationChecks(check) {
     const { main, wide, env } = await seedV2World(controlPlane);
     // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`), so the tree serves these buckets.
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     // -- (a) the first search builds `.context/search/v2/` and answers from it --------
     //

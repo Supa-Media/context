@@ -20,6 +20,7 @@
  *    store's" fails.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -70,6 +71,7 @@ before(async () => {
   controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texnight_ana", "texnightana", storage("texnight-ana"));
   controlPlane.addWorkspace("ws_texnight_bee", "texnightbee", storage("texnight-bee"));
   for (const bucket of ["texnight-ana", "texnight-bee"]) s3.bucketFor(bucket).set("index.md", { body: "# Home", etag: "i0" });

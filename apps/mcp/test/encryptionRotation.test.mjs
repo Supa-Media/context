@@ -72,6 +72,7 @@
  * behind-cursor catch-up) depends on that one line letting the walk move on.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { isEncryptedNote, parseEncryptedNote } from "../src/encryption.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
@@ -192,6 +193,7 @@ export async function runEncryptionRotationChecks(check) {
     };
     // The walk names the tree's notes, never the bucket's listing: serve the tree from it.
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     let id = 0;
     async function call(name, args = {}) {

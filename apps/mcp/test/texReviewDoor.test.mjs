@@ -27,6 +27,7 @@
  *     → "a quiet 1:1 is reviewed in Tex's Worker" fails (1: no usage report on Dev's workspace)
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -104,6 +105,7 @@ before(async () => {
   };
   restore.push(() => (globalThis.fetch = stubbed));
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texreview_dev", "texreviewdev", storage("texreview-dev"));
   controlPlane.addWorkspace("ws_texreview_eve", "texrevieweve", storage("texreview-eve"));
   s3.bucketFor("texreview-dev").set("index.md", { body: "# Dev", etag: "d0" });

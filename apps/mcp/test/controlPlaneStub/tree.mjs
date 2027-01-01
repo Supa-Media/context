@@ -415,7 +415,34 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
     },
   };
   /** What the stub hands a test: serving trees, and the small data held. */
+  /** The notes a test keeps by name, for `objectHomes.mjs`: listed, read and written without counting as a request. */
+  function ledgerOfNotes(workspaceId) {
+    if (sources.has(workspaceId) && sources.get(workspaceId) === null) return null;
+    const binding = bindings.get(workspaceId);
+    const source = sources.get(workspaceId) ?? boundSource(workspaceId);
+    if (!source) return null;
+    const backend = binding?.provider === "s3" ? backends.find((candidate) => binding.endpoint === candidate.endpoint) : null;
+    const map = backend?.bucketFor(binding.bucket) ?? null;
+    const strip = binding?.rootPrefix ?? "";
+    const bytesOf = (body) => (typeof body === "string" ? new TextEncoder().encode(body) : new Uint8Array(body));
+    return {
+      list: async () => (await allKeys(source)).map((object) => ({ key: object.key, etag: object.etag, uploaded: object.uploaded instanceof Date ? object.uploaded.valueOf() : undefined })),
+      read: async (path) => (map !== null ? bytesOf(map.get(`${strip}${path}`).body) : new Uint8Array(await (await source.get(path)).arrayBuffer())),
+      write: async (path, bytes) => {
+        if (map === null) return (await source.put(path, bytes)).etag;
+        const etag = `mirror-${(mirrored += 1)}`;
+        map.set(`${strip}${path}`, { body: isText(path) ? new TextDecoder().decode(bytes) : bytes, etag, lastModified: new Date().toISOString() });
+        return etag;
+      },
+      remove: async (path) => void (map !== null ? map.delete(`${strip}${path}`) : await source.delete(path)),
+    };
+  }
+  let mirrored = 0;
+  const isText = (path) => /\.(?:md|csv|json|txt|html)$/i.test(path);
+
   routes.controls = {
+    ledgerOfNotes,
+    rulesOf: rulesFor,
     knownHandles,
     granteesOf: routes.granteesOf,
     serveTree: routes.serveTree,

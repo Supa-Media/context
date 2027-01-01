@@ -60,6 +60,7 @@
  *    check — and the cost of keeping it is a branch.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -135,10 +136,12 @@ export async function runUsageReportingChecks(check) {
 
   // Listing and writing ask the Convex tree (`src/tree/served.js`).
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, null);
   controlPlane.addWorkspace(WS, "usage", s3Binding("usage-bucket", "AA"));
   controlPlane.addWorkspace("ws_other", "other", s3Binding("usage-other", "BB"));
   // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`).
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, null);
   await controlPlane.addGrant({
     accessToken: TOKEN,
     workspaceId: WS,

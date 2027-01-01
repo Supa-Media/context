@@ -4,6 +4,7 @@
  * pacing checks are in searchPacing.test.mjs.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { MANIFEST_KEY, parseManifest, shardKey } from "../src/search/shards.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -57,6 +58,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
     };
     // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`).
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     bucket.resetCounts();
     const logs = await captureLogs(async () => {
@@ -202,6 +204,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
       BARE_BUCKET: bare,
     };
     controlPlane.serveTreesFrom(bareEnv);
+    notesOnObjects(controlPlane, bareEnv);
     const bareText = await callTool(
       bareEnv,
       bareToken,

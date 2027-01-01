@@ -10,6 +10,7 @@
  * fails "with the switch off".
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -126,6 +127,7 @@ before(async () => {
   controlPlane.addWorkspace("ws_subjects", "subjectteam", binding, { kind: "shared" });
   controlPlane.addWorkspace("ws_nora", "nora", { ...binding, bucket: "mail-subjects-nora" }, { kind: "personal" });
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   bucket = s3.bucketFor("mail-subjects");
   bucket.set("privacy.md", {
     body: "---\nrole: privacy-manifest\n---\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n\n```yaml\ndefault_visibility: private\n\nfolder_defaults:\n  1-projects: team\n\nnote_overrides:\n  # none\n```\n\n<!-- END BRAIN PRIVACY RULES -->\n",

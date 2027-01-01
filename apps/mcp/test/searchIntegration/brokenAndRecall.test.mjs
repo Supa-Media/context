@@ -6,6 +6,7 @@
  * sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   BROKEN_TOKEN,
   CONTROL_PLANE_ORIGIN,
@@ -128,6 +129,7 @@ export async function runSearchIntegrationBrokenAndRecallChecks(check, harness) 
     };
     // The census is the tree's names, never the bucket's listing, so the tree must serve this bucket too.
     controlPlane.serveTreesFrom(recallEnv);
+    notesOnObjects(controlPlane, recallEnv);
 
     await searchText(recallEnv, RECALL_OWNER, { query: "teamword" });
     const recallManifest = await loadIndexManifest(recall, createSearchBudget(10), 0);

@@ -19,6 +19,7 @@
  *    written to prevent.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import * as Y from "yjs";
 import { commitUpdate, readDocument } from "@context/collaboration";
@@ -116,6 +117,7 @@ export async function runReferenceRewriteAuditChecks(check) {
   const bucket = s3.bucketFor("ref-rewrite");
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
   // Count the announcements the way the resolver's freshness depends on them:
   // one POST per report, over the stub's own fetch.

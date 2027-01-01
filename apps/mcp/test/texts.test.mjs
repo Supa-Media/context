@@ -34,6 +34,7 @@
  * Fake names, numbers and credentials only.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTables } from "./tablesWorld.mjs";
@@ -98,6 +99,7 @@ async function setUp({ tables: withTables = true } = {}) {
   await grant(T.plain, "ws_t_plain", "owner", all, "user_plain");
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, ...(withTables ? { SEARCH_STORE: tables.namespace } : {}) };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
   return {
     env,
     tables,

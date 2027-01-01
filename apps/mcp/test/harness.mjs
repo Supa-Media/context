@@ -13,6 +13,7 @@
  * comment below for why that discipline is deliberate for the checks that
  * come after it, not for this.
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { approving } from "./egressApproval.mjs";
 import { R2Store } from "../src/store/r2.js";
@@ -317,6 +318,7 @@ const env = {
   NATIVE_BINDINGS: "CONTEXT_BUCKET",
   CONTEXT_BUCKET: bucket,
 };
+notesOnObjects(controlPlane, env);
 
 // seed
 await contextStore.put(

@@ -22,6 +22,7 @@
  *     → "words go in once ..." fails
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -123,6 +124,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texwords_dev", "texwordsdev", storage("texwords-dev"));
   controlPlane.addWorkspace("ws_texwords_eve", "texwordseve", storage("texwords-eve"));
   controlPlane.addWorkspace("ws_texwords_grp", "texwordsgrp", storage("texwords-grp"));

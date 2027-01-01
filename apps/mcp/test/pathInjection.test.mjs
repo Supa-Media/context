@@ -36,6 +36,7 @@
  * comment stripper, a trailing-slash tolerance and a dot-segment rule.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -161,6 +162,7 @@ export async function runPathInjectionChecks(check) {
       INJECT_BUCKET: bucket,
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     bucket.seed("privacy.md", MANIFEST);
     bucket.seed("index.md", "# front page");

@@ -1,7 +1,369 @@
 {
   "thread": "gateway",
   "goal": "The gateway knows one place for a workspace's notes: its own object.",
-  "waitsFor": "the planner is still proving your first steps and will mail you. Every 15 minutes, fetch the planner's branch as RULES.md says under \"When the planner updates this folder\", take `convex-kit/gateway` from it, and run `next` again. Until this message changes, change no file",
-  "owns": [],
-  "steps": []
+  "owns": [
+    "apps/mcp/test/**",
+    "apps/mcp/src/controlPlane/privacy.js",
+    "apps/mcp/src/controlPlane/tree.js",
+    "apps/mcp/src/http/routing.js",
+    "apps/mcp/src/live/fileOpsRoute.js",
+    "apps/mcp/src/live/noteReadRoute.js",
+    "apps/mcp/src/live/noteVisibilityRoute.js",
+    "apps/mcp/src/live/noteWriteRoute.js",
+    "apps/mcp/src/mail/rowsAhead.js",
+    "apps/mcp/src/notes/originalsTold.js",
+    "apps/mcp/src/search/opens.js",
+    "apps/mcp/src/searchRefresh.js",
+    "apps/mcp/src/sessionStore.js",
+    "apps/mcp/src/store/factory.js",
+    "apps/mcp/src/store/objectAccess.js",
+    "apps/mcp/src/store/objectLookup.js",
+    "apps/mcp/src/store/objectManifest.js",
+    "apps/mcp/src/store/privacyAuthority.js",
+    "apps/mcp/src/store/workspaceRouting.js",
+    "apps/mcp/src/tools/convertPages.js",
+    "apps/mcp/src/tools/moves/acrossComputer.js",
+    "apps/mcp/src/tools/moves/objectMove.js",
+    "infra/email-worker/src/*.test.ts",
+    "infra/email-worker/src/objectWorld.helpers.ts",
+    "docs/decisions/routines.md",
+    "docs/decisions/vocabulary-and-workspaces.md",
+    "docs/decisions/gateway-protocol/edit-lookup-body.md",
+    "docs/decisions/identity-and-access/access-in-objects.md",
+    "docs/decisions/privacy-and-sharing/name-rules-and-grants.md",
+    "docs/decisions/storage-and-credentials/background-tree-writers.md",
+    "docs/decisions/storage-and-credentials/facts-in-objects.md",
+    "docs/decisions/storage-and-credentials/files-bucket.md",
+    "docs/decisions/storage-and-credentials/migration-and-absence.md",
+    "docs/decisions/storage-and-credentials/object-row-writes.md",
+    "docs/decisions/storage-and-credentials/privacy-from-the-object.md",
+    "docs/decisions/storage-and-credentials/verification-and-model-key.md",
+    "docs/decisions/storage-and-credentials/workspace-objects.md"
+  ],
+  "steps": [
+    {
+      "id": "fixture",
+      "title": "Gateway tests can keep their notes in the workspace's object",
+      "needs": [],
+      "read": [
+        "convex-kit/gateway/probe.mjs",
+        "apps/mcp/test/frontDoorWorld.mjs",
+        "apps/mcp/test/controlPlaneStub/tree.mjs",
+        "apps/mcp/test/run.mjs"
+      ],
+      "do": "Add `test/gatewayObjectsOnly.test.mjs` to apps/mcp/test/unit.list, one line: it is an agreed test, and it passes only once `answers` is done. Then run `git apply convex-kit/gateway/start/fixture.patch` once. It adds test/objectHomes.mjs, teaches the control plane stand-in to say the notes are in the object, and adds one line to the files that needed nothing else. Read test/objectHomes.mjs whole: every later step leans on it. A test still writes and reads its notes by name in the bucket it made; the gateway reads and writes a real `WorkspaceStore`, and the two are brought level before and after each ask. Correct anything in it that a reader would trip over, but don't change how it works yet. The probe stands in for the deletion: with it loaded, the gateway refuses any workspace whose notes are not in an object.",
+      "breaks": "Applying the patch twice. If it says a file already has the change, the step was begun before: look at `git status` first.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs test/shopifySheetReads.test.mjs test/starterFill.test.mjs test/texControl.test.mjs test/texDoorSessions.test.mjs test/texMcpConsoleReads.test.mjs test/texMcpCreated.test.mjs test/texMcpDoor.test.mjs test/texMcpTestChat.test.mjs test/texModel.test.mjs test/texNightlyDoor.test.mjs test/texReviewDoor.test.mjs test/texRoutineDoor.test.mjs test/texSession.test.mjs test/texSessionCheck.test.mjs test/texStaffDataDoor.test.mjs test/texStateSession.test.mjs test/texTurn.test.mjs test/texTurnMarks.test.mjs test/texTurnWords.test.mjs test/texWorkerSeals.test.mjs test/texts.test.mjs test/textsLive.test.mjs test/wholeSaveComments.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/gatewaySourceGuards.test.mjs"
+      ]
+    },
+    {
+      "id": "files-1",
+      "title": "Gateway tests move to the object, part 1 of 4",
+      "needs": [
+        "fixture"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/answerOnce.test.mjs",
+        "apps/mcp/test/attention.test.mjs",
+        "apps/mcp/test/bulkMove.test.mjs",
+        "apps/mcp/test/bulkNotes.test.mjs",
+        "apps/mcp/test/cards.test.mjs",
+        "apps/mcp/test/chatgptParity.test.mjs",
+        "apps/mcp/test/chatgptSecrets.test.mjs",
+        "apps/mcp/test/checkInTimes.test.mjs",
+        "apps/mcp/test/datePropertiesWrite.test.mjs",
+        "apps/mcp/test/directoryEndpoint.test.mjs",
+        "apps/mcp/test/dreamNow.test.mjs",
+        "apps/mcp/test/globalOrientNote.test.mjs",
+        "apps/mcp/test/historyRoute.test.mjs",
+        "apps/mcp/test/idLayoutKeys.test.mjs",
+        "apps/mcp/test/landing.test.mjs",
+        "apps/mcp/test/machineRunShares.test.mjs"
+      ],
+      "do": "Each of these files is refused because its workspaces have their notes in a bucket. Give it `notesOnObjects(<its control plane>, env)` from test/objectHomes.mjs, right after its `env` and its control plane both exist (look at how `fixture` did it in a file like this one). A file with no `serveTreesFrom` line needs the call too, and sometimes a bucket for the control plane to keep its notes in. Then run the file and read what still fails. Three causes are likely: the call comes before `env` is set; the case reads an old key in the bucket by name, where it should ask the gateway or the fixture; or the fixture itself lacks something real, which you add to test/objectHomes.mjs once for everybody, and then run the earlier steps' files again. Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
+      "breaks": "Making a case pass by loosening it. The runner can't see that; the planner reads every changed assertion.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/answerOnce.test.mjs test/attention.test.mjs test/bulkMove.test.mjs test/bulkNotes.test.mjs test/cards.test.mjs test/chatgptParity.test.mjs test/chatgptSecrets.test.mjs test/checkInTimes.test.mjs test/datePropertiesWrite.test.mjs test/directoryEndpoint.test.mjs test/dreamNow.test.mjs test/globalOrientNote.test.mjs test/historyRoute.test.mjs test/idLayoutKeys.test.mjs test/landing.test.mjs test/machineRunShares.test.mjs",
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs"
+      ]
+    },
+    {
+      "id": "files-2",
+      "title": "Gateway tests move to the object, part 2 of 4",
+      "needs": [
+        "files-1"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/mailBoardPost.test.mjs",
+        "apps/mcp/test/manageUsername.test.mjs",
+        "apps/mcp/test/mcpEntryPoint.test.mjs",
+        "apps/mcp/test/mcpSessions.test.mjs",
+        "apps/mcp/test/messagesBackup.test.mjs",
+        "apps/mcp/test/messagesBackupFiles.test.mjs",
+        "apps/mcp/test/messagesBackupRead.test.mjs",
+        "apps/mcp/test/moveAsksFirst.test.mjs",
+        "apps/mcp/test/oneVersion.test.mjs",
+        "apps/mcp/test/orientOtherWorkspaces.test.mjs",
+        "apps/mcp/test/orientV2.test.mjs",
+        "apps/mcp/test/outcome.test.mjs",
+        "apps/mcp/test/ownAccountContext.test.mjs",
+        "apps/mcp/test/ownPrompts.test.mjs",
+        "apps/mcp/test/pairDevice.test.mjs",
+        "apps/mcp/test/readerNames.test.mjs"
+      ],
+      "do": "Each of these files is refused because its workspaces have their notes in a bucket. Give it `notesOnObjects(<its control plane>, env)` from test/objectHomes.mjs, right after its `env` and its control plane both exist (look at how `fixture` did it in a file like this one). A file with no `serveTreesFrom` line needs the call too, and sometimes a bucket for the control plane to keep its notes in. Then run the file and read what still fails. Three causes are likely: the call comes before `env` is set; the case reads an old key in the bucket by name, where it should ask the gateway or the fixture; or the fixture itself lacks something real, which you add to test/objectHomes.mjs once for everybody, and then run the earlier steps' files again. Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
+      "breaks": "Making a case pass by loosening it. The runner can't see that; the planner reads every changed assertion.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/mailBoardPost.test.mjs test/manageUsername.test.mjs test/mcpEntryPoint.test.mjs test/mcpSessions.test.mjs test/messagesBackup.test.mjs test/messagesBackupFiles.test.mjs test/messagesBackupRead.test.mjs test/moveAsksFirst.test.mjs test/oneVersion.test.mjs test/orientOtherWorkspaces.test.mjs test/orientV2.test.mjs test/outcome.test.mjs test/ownAccountContext.test.mjs test/ownPrompts.test.mjs test/pairDevice.test.mjs test/readerNames.test.mjs",
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs"
+      ]
+    },
+    {
+      "id": "files-3",
+      "title": "Gateway tests move to the object, part 3 of 4",
+      "needs": [
+        "files-2"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/remember.test.mjs",
+        "apps/mcp/test/reportProblem.test.mjs",
+        "apps/mcp/test/runModelWorker.test.mjs",
+        "apps/mcp/test/scopeInfoWorkspaces.test.mjs",
+        "apps/mcp/test/stagingDevelopers.test.mjs",
+        "apps/mcp/test/stagingGroup.test.mjs",
+        "apps/mcp/test/stagingLabGroup.test.mjs",
+        "apps/mcp/test/stagingPersona.test.mjs",
+        "apps/mcp/test/staleEtagWrite.test.mjs",
+        "apps/mcp/test/texDoorChatHome.test.mjs",
+        "apps/mcp/test/texInstructionsNote.test.mjs",
+        "apps/mcp/test/texLine.test.mjs",
+        "apps/mcp/test/texMcpBatch.test.mjs",
+        "apps/mcp/test/texMcpBatchStream.test.mjs",
+        "apps/mcp/test/texMcpHomeOnly.test.mjs",
+        "apps/mcp/test/texPageComputer.test.mjs"
+      ],
+      "do": "Each of these files is refused because its workspaces have their notes in a bucket. Give it `notesOnObjects(<its control plane>, env)` from test/objectHomes.mjs, right after its `env` and its control plane both exist (look at how `fixture` did it in a file like this one). A file with no `serveTreesFrom` line needs the call too, and sometimes a bucket for the control plane to keep its notes in. Then run the file and read what still fails. Three causes are likely: the call comes before `env` is set; the case reads an old key in the bucket by name, where it should ask the gateway or the fixture; or the fixture itself lacks something real, which you add to test/objectHomes.mjs once for everybody, and then run the earlier steps' files again. Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
+      "breaks": "Making a case pass by loosening it. The runner can't see that; the planner reads every changed assertion.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/remember.test.mjs test/reportProblem.test.mjs test/runModelWorker.test.mjs test/scopeInfoWorkspaces.test.mjs test/stagingDevelopers.test.mjs test/stagingGroup.test.mjs test/stagingLabGroup.test.mjs test/stagingPersona.test.mjs test/staleEtagWrite.test.mjs test/texDoorChatHome.test.mjs test/texInstructionsNote.test.mjs test/texLine.test.mjs test/texMcpBatch.test.mjs test/texMcpBatchStream.test.mjs test/texMcpHomeOnly.test.mjs test/texPageComputer.test.mjs",
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs"
+      ]
+    },
+    {
+      "id": "files-4",
+      "title": "Gateway tests move to the object, part 4 of 4",
+      "needs": [
+        "files-3"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/texPageNotes.test.mjs",
+        "apps/mcp/test/texPageRoutes.test.mjs",
+        "apps/mcp/test/texRouting.test.mjs",
+        "apps/mcp/test/texSeatGrant.test.mjs",
+        "apps/mcp/test/texStagingUndo.test.mjs",
+        "apps/mcp/test/toolNews.test.mjs",
+        "apps/mcp/test/treeWriteNames.test.mjs",
+        "apps/mcp/test/v2Actions.test.mjs",
+        "apps/mcp/test/v2SearchFetch.test.mjs",
+        "apps/mcp/test/vaultLaunched.test.mjs",
+        "apps/mcp/test/vaultLinkStub.test.mjs",
+        "apps/mcp/test/workspaceGroups.test.mjs",
+        "apps/mcp/test/workspaceInvite.test.mjs",
+        "apps/mcp/test/workspaceJoin.test.mjs",
+        "apps/mcp/test/workspaceMembers.test.mjs",
+        "apps/mcp/test/workspaceSetup.test.mjs"
+      ],
+      "do": "Each of these files is refused because its workspaces have their notes in a bucket. Give it `notesOnObjects(<its control plane>, env)` from test/objectHomes.mjs, right after its `env` and its control plane both exist (look at how `fixture` did it in a file like this one). A file with no `serveTreesFrom` line needs the call too, and sometimes a bucket for the control plane to keep its notes in. Then run the file and read what still fails. Three causes are likely: the call comes before `env` is set; the case reads an old key in the bucket by name, where it should ask the gateway or the fixture; or the fixture itself lacks something real, which you add to test/objectHomes.mjs once for everybody, and then run the earlier steps' files again. Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
+      "breaks": "Making a case pass by loosening it. The runner can't see that; the planner reads every changed assertion.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/texPageNotes.test.mjs test/texPageRoutes.test.mjs test/texRouting.test.mjs test/texSeatGrant.test.mjs test/texStagingUndo.test.mjs test/toolNews.test.mjs test/treeWriteNames.test.mjs test/v2Actions.test.mjs test/v2SearchFetch.test.mjs test/vaultLaunched.test.mjs test/vaultLinkStub.test.mjs test/workspaceGroups.test.mjs test/workspaceInvite.test.mjs test/workspaceJoin.test.mjs test/workspaceMembers.test.mjs test/workspaceSetup.test.mjs",
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs"
+      ]
+    },
+    {
+      "id": "shared",
+      "title": "The shared suite runs on the object",
+      "needs": [
+        "files-4"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/harness.mjs",
+        "apps/mcp/test/test.mjs"
+      ],
+      "do": "`fixture` already put the harness on the object. With the probe, about 715 of the suite's 795 checks pass and about 80 fail, in four groups: who can see a note after its own setting or its folder's changed (the rules the object holds and the control plane stand-in's are two copies, and the suite changes one: bring a changed rule back the way a changed note is); a folder or archive move; an uploaded picture, which the suite looks for in the bucket by its old key; and the listing caps, which are about walking a bucket. Take the first group first, in the fixture: many of the others follow from it. Then run the file and read what still fails. Three causes are likely: the call comes before `env` is set; the case reads an old key in the bucket by name, where it should ask the gateway or the fixture; or the fixture itself lacks something real, which you add to test/objectHomes.mjs once for everybody, and then run the earlier steps' files again. Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
+      "breaks": "Treating a failure about who can see a note as a fixture detail. Find out which of the two copies said so, and why, before you change either.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/test.mjs",
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs"
+      ]
+    },
+    {
+      "id": "alone-1",
+      "title": "The suites with a world of their own, part 1 of 3",
+      "needs": [
+        "shared"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/isolated.mjs"
+      ],
+      "do": "The same as `shared`, for the suites `node test/isolated.mjs 0 3` runs. `fixture` already gave each of their worlds the object; before `shared` mended the fixture, 52 checks here failed with the probe. Run it first and count again. Keep each suite's output in a file and work through one suite at a time. A suite that says \"threw, so its remaining checks did not run\" hides checks: mend it first. A suite about reading a bucket that has gone wrong (out of reach, cut short, listing without end) keeps its point only if the thing that goes wrong is still reached: notes now come from the object, so make the object fail in the same way and expect the same words.",
+      "breaks": "A suite that stopped early counts as few failures. The count of PASS lines must not go down.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/isolated.mjs 0 3"
+      ]
+    },
+    {
+      "id": "alone-2",
+      "title": "The suites with a world of their own, part 2 of 3",
+      "needs": [
+        "alone-1"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/isolated.mjs"
+      ],
+      "do": "The same as `shared`, for the suites `node test/isolated.mjs 1 3` runs. `fixture` already gave each of their worlds the object; before `shared` mended the fixture, 148 checks here failed with the probe. Run it first and count again. Keep each suite's output in a file and work through one suite at a time. A suite that says \"threw, so its remaining checks did not run\" hides checks: mend it first. A suite about reading a bucket that has gone wrong (out of reach, cut short, listing without end) keeps its point only if the thing that goes wrong is still reached: notes now come from the object, so make the object fail in the same way and expect the same words.",
+      "breaks": "A suite that stopped early counts as few failures. The count of PASS lines must not go down.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/isolated.mjs 1 3"
+      ]
+    },
+    {
+      "id": "alone-3",
+      "title": "The suites with a world of their own, part 3 of 3",
+      "needs": [
+        "alone-2"
+      ],
+      "read": [
+        "apps/mcp/test/objectHomes.mjs",
+        "apps/mcp/test/isolated.mjs"
+      ],
+      "do": "The same as `shared`, for the suites `node test/isolated.mjs 2 3` runs. `fixture` already gave each of their worlds the object; before `shared` mended the fixture, 107 checks here failed with the probe. Run it first and count again. Keep each suite's output in a file and work through one suite at a time. A suite that says \"threw, so its remaining checks did not run\" hides checks: mend it first. A suite about reading a bucket that has gone wrong (out of reach, cut short, listing without end) keeps its point only if the thing that goes wrong is still reached: notes now come from the object, so make the object fail in the same way and expect the same words.",
+      "breaks": "A suite that stopped early counts as few failures. The count of PASS lines must not go down.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/isolated.mjs 2 3"
+      ]
+    },
+    {
+      "id": "bulk",
+      "title": "Large moves run on the object",
+      "needs": [
+        "alone-3"
+      ],
+      "read": [
+        "apps/mcp/test/bulkMoves.mjs",
+        "apps/mcp/src/tools/moves/objectMove.js",
+        "apps/mcp/test/objectHomes.mjs"
+      ],
+      "do": "test/bulkMoves.mjs takes `move` or `folder`. Put both on the object as before. A large move is one change of rows in the object, so a case about the old way, copying every key in the bucket and catching up later, may have nothing left to test. Delete such a case only if the object never does what it describes, and write its name and the reason in PROGRESS.md. A case about what a person sees, who may see the moved notes, or a link that follows, stays.",
+      "breaks": "Calling a case old because it fails. Say what the object does in that case first.",
+      "prove": [
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/bulkMoves.mjs move",
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/bulkMoves.mjs folder"
+      ]
+    },
+    {
+      "id": "mail",
+      "title": "The mail Worker's tests keep their notes in the object",
+      "needs": [
+        "fixture"
+      ],
+      "read": [
+        "infra/email-worker/src/keyedMail.test.ts",
+        "infra/email-worker/src/index.ts",
+        "infra/email-worker/src/worker.test.ts"
+      ],
+      "do": "Four test files hand the Worker a binding that names no home: groupAddress, managedEncryption, noteCap and worker. Give them the workspace's object as keyedMail.test.ts does (put what they share in one helper file, src/objectWorld.helpers.ts), so that the binding says `notesHome: \"object\"`. What each case expects of a message stays. Change no product code of the Worker. The probe can't reach these tests, so the real proof comes in `homes`: try factory.js's refusal by hand first, see that all four files pass with it, and put factory.js back.",
+      "breaks": "A message refused for the wrong reason: \"nothing was written\" passes when the whole store was refused. Check that the cases that expect a write see one.",
+      "prove": [
+        "test -z \"$(cd infra/email-worker/src && grep -L 'objectWorld.helpers' groupAddress.test.ts managedEncryption.test.ts noteCap.test.ts worker.test.ts)\"",
+        "cd infra/email-worker && npx vitest run",
+        "cd infra/email-worker && pnpm -s typecheck"
+      ]
+    },
+    {
+      "id": "homes",
+      "title": "The gateway opens a workspace only on its object",
+      "needs": [
+        "bulk",
+        "mail"
+      ],
+      "read": [
+        "apps/mcp/src/store/workspaceRouting.js",
+        "apps/mcp/src/store/factory.js",
+        "apps/mcp/src/sessionStore.js",
+        "apps/mcp/test/workspaceRouting.test.mjs",
+        "apps/mcp/test/createInObject.test.mjs",
+        "convex-kit/gateway/tests/apps/mcp/test/gatewayObjectsOnly.test.mjs"
+      ],
+      "do": "1. store/factory.js `routingClient`: a binding whose `notesHome` is not \"object\" throws `new StorageUnavailable(\"notes not in their object\")`. It is asked only when the caller passes `workspaceStore`; a caller that passes none still gets the bucket, which Convex relies on.\n  2. sessionStore.js `openSessionStore`: the same refusal, just after the workspace is matched and before the rules are looked at. The condition `binding.notesHome === \"object\"` on the next check then goes.\n  3. store/workspaceRouting.js `withWorkspaceRouting`: delete `held`, `state` and `sides`. The object answers every key `isWorkspaceObjectKey` names and the bucket is the copy behind it; any other key is the bucket's. What is left of `known` is one fact, whether `backfilledAt` is a number: call it `holdsAll`, not `whole`, because `readInObject` has an argument of that name and the two would silently mix. Keep everything that fact guards: copying a note in on first read, listings, answers of `null` and of `{ outcome: \"retry\", reason: \"not_object\" }`.\n  4. Correct the comments at the top of each file that explain three homes.\n  Tests: in workspaceRouting.test.mjs delete the cases about no home on the binding and the two that begin \"dual:\" about pruning and the sweep; the case about a failed copy and the one about the saver were only set up with the old home, so change their setup. In createInObject.test.mjs delete \"a workspace whose notes are not held in the object is never asked\". Any other failing case: RULES.md, the three things.",
+      "breaks": "Deleting a delete's order: the object's copy goes first and its refusal is the caller's answer; the bucket's follows without the condition. And dropping `holdsAll`, which would copy a deleted note back from the bucket.",
+      "prove": [
+        "cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs --test --test-name-pattern='any home but|only wants the bucket|knows of another home' test/gatewayObjectsOnly.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/workspaceRouting.test.mjs test/createInObject.test.mjs test/fileOpsRename.test.mjs test/fileOpsRoute.test.mjs test/fileCopy.test.mjs test/noteWriteRoute.test.mjs test/noteReadRoute.test.mjs test/namesTaken.test.mjs test/objectBinding.test.mjs",
+        "cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/test.mjs",
+        "cd infra/email-worker && npx vitest run",
+        "cd apps/convex && npx vitest run $(grep -rlE 'storeForBinding|consoleWorld|WORKSPACE_STORE|workspaceStore|notesHome' __tests__ --include=*.test.ts)",
+        "node convex-kit/types.mjs"
+      ]
+    },
+    {
+      "id": "answers",
+      "title": "The control plane is no longer asked what the object answers",
+      "needs": [
+        "homes"
+      ],
+      "read": [
+        "apps/mcp/src/store/objectManifest.js",
+        "apps/mcp/src/store/objectAccess.js",
+        "apps/mcp/src/http/routing.js",
+        "apps/mcp/src/controlPlane/tree.js",
+        "apps/mcp/src/controlPlane/privacy.js",
+        "apps/mcp/src/store/privacyAuthority.js",
+        "apps/mcp/src/sessionStore.js",
+        "apps/convex/functions/lib/gatewayRoutes/privacy.ts"
+      ],
+      "do": "1. store/objectManifest.js: `objectFirstManifest(options)` loses `readControl`. With no reader it answers `{ served: false }`. http/routing.js: `readControlManifest` goes, and a store with no `objectReading` answers `{ served: false }` too. controlPlane/tree.js: delete `readTreeManifest` and what only it used. Convex's route for it is already gone.\n  2. store/objectAccess.js: `objectFirstSetAccess(options)` and `objectFirstAddGrantees(controlResolveHandles, options)` lose the function they fell back to, and the `home` check with it. controlPlane/privacy.js: delete `setAccess` and `addGrantees`, which Convex no longer answers. Keep `resolveHandles` and `opening`: both are live. In sessionStore.js the authority always has `setAccess` and `addGrantees` from the object; a caller that looked for `controlAuthority.setAccess` to decide whether there is an authority looks for the authority itself.\n  3. http/routing.js `treeFacts`: only the asks in CONTROL_PLANE_FACTS ever reach Convex. Any other unanswered ask is `{ served: false }`, without looking at the home.\n  4. The `home` field of `objectReading` and `objectAccessOptions`, and each check of it, go: store/objectLookup.js, searchRefresh.js, search/opens.js, notes/originalsTold.js, mail/rowsAhead.js, tools/convertPages.js, tools/moves/objectMove.js, tools/moves/acrossComputer.js, live/fileOpsRoute.js, live/noteReadRoute.js, live/noteVisibilityRoute.js, live/noteWriteRoute.js, sessionStore.js. The check for `client` beside it stays everywhere: a gateway that can't reach the object refuses.\n  Leave alone: everything in src/workspaceStore (an object still says whether it is ready), store/objectBinding.js (it checks what an object handed back) and approvals/decisionPolicy.js.\n  Tests: a case that proves the old fallback is used goes; a case that passes `home` to something only to set it up loses that argument.",
+      "breaks": "A missing `client` turning into an empty listing that reads as \"no notes\", or into \"allowed\". Each one must end in a refusal or `served: false`, as it does today. Write in PROGRESS.md which file you checked for it.",
+      "prove": [
+        "cd apps/mcp && node test/run.mjs unit --only test/gatewaySourceGuards.test.mjs test/objectManifest.test.mjs test/objectAccessWrite.test.mjs test/objectAddGrantees.test.mjs test/objectFacts.test.mjs test/objectLookup.test.mjs test/objectBinding.test.mjs test/tierWrite.test.mjs test/tierSeen.test.mjs test/treeServed.test.mjs test/noteVisibilityRoute.test.mjs test/noteWriteRoute.test.mjs test/noteReadRoute.test.mjs test/fileOpsRoute.test.mjs",
+        "cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs --test test/gatewayObjectsOnly.test.mjs",
+        "cd apps/mcp && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./test/tsRegister.mjs test/test.mjs",
+        "cd infra/email-worker && npx vitest run && pnpm -s typecheck",
+        "node convex-kit/types.mjs"
+      ]
+    },
+    {
+      "id": "whole",
+      "title": "The notes say one home, and everything still passes",
+      "needs": [
+        "answers"
+      ],
+      "read": [
+        "docs/decisions/storage-and-credentials/workspace-objects.md",
+        "docs/decisions/storage-and-credentials/workspace-object-rows.md",
+        "docs/decisions/storage-and-credentials/object-row-writes.md"
+      ],
+      "do": "Search the docs/decisions files listed under `owns` for what you deleted, by function name and by the words `dual` and `notesHome`. Two notes there belong to `tree` and are not yours: say in PROGRESS.md what they still get wrong. Correct each passage in place: what is so now, in a sentence, with \"(2027-01-01)\" where it changed. Delete a passage that only described the old way. Add no new file. Then run everything.",
+      "breaks": "A test that fails only in the whole run. Run its file alone first: if it passes alone, run that slice again with nothing else running.",
+      "prove": [
+        "cd apps/mcp && node test/run.mjs unit 1/3",
+        "cd apps/mcp && node test/run.mjs unit 2/3",
+        "cd apps/mcp && node test/run.mjs unit 3/3",
+        "cd apps/mcp && node test/run.mjs integration",
+        "cd infra/email-worker && npx vitest run",
+        "cd apps/convex && npx vitest run $(grep -rlE 'storeForBinding|consoleWorld|WORKSPACE_STORE|workspaceStore|notesHome' __tests__ --include=*.test.ts)",
+        "pnpm -s architecture",
+        "grep -q gatewayObjectsOnly apps/mcp/test/unit.list"
+      ]
+    }
+  ]
 }

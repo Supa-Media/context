@@ -27,6 +27,7 @@
  *     → "a write may carry its pictures past a call's own size, and nothing else may" fails
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -113,6 +114,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texmcp_dev", "texmcpdev", storage("texmcp-dev"));
   controlPlane.addWorkspace("ws_texmcp_eve", "texmcpeve", storage("texmcp-eve"));
   s3.bucketFor("texmcp-dev").set("index.md", { body: "# Dev", etag: "d0" });

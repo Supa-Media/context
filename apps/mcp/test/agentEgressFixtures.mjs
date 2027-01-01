@@ -11,6 +11,7 @@
  * Nothing here asserts anything. The checks live in the suites that import it.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -143,7 +144,8 @@ export async function createEgressWorld() {
   const restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   const restoreControlPlane = controlPlane.install();
-  controlPlane.serveTreesFrom(null, { s3 }); // write_note asks the tree whether the note exists
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, null); // write_note asks the tree whether the note exists
   const model = fakeModel();
   const withStubs = globalThis.fetch;
   globalThis.fetch = async (input, init) => {

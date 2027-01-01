@@ -26,6 +26,7 @@
  *     → "a texting grant's turn is a text, from the grant alone" and "the asks a call raised go back to Tex's ledger" fail
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -120,6 +121,7 @@ before(async () => {
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texmarks_dev", "texmarksdev", storage("texmarks-dev"));
   controlPlane.addWorkspace("ws_texmarks_grp", "texmarksgrp", storage("texmarks-grp"));
   s3.bucketFor("texmarks-dev").set("index.md", { body: "# Dev", etag: "d0" });

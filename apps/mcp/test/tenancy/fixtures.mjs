@@ -4,6 +4,7 @@
  * sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { createControlPlane } from "../../src/controlPlane.js";
 import {
@@ -368,6 +369,7 @@ export async function createTenancyHarness() {
     UNLISTED_BUCKET: memoryR2({ "secret.md": "UNLISTED-MARKER" }),
   };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
   return {
     s3,

@@ -4,6 +4,7 @@
  * sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { readDocument, replaceText } from "@context/collaboration";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "../controlPlaneStub.mjs";
@@ -377,7 +378,8 @@ export async function createFormsHarness() {
     FORMS_BUCKET: bucket,
     OTHER_BUCKET: otherBucket,
   };
-  controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
+  controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
 
   bucket.seed("privacy.md", MANIFEST);
   bucket.seed("index.md", "# the forms workspace");

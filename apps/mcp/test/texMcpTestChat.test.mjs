@@ -24,6 +24,7 @@
  *     → "a test chat's turn lists asks and rules, and its close, leave and teach are refused" fails
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -98,6 +99,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_tchat_mine", "tchatter", storage("tchat-mine"));
   mine = s3.bucketFor("tchat-mine");
   mine.set("privacy.md", { body: manifest(), etag: "p0" });
