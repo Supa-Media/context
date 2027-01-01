@@ -23,6 +23,7 @@ import { effectiveVisibility, visibilityOf } from "../privacy/engine.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { nameTwinRefusal } from "../tree/twins.js";
+import { hasScope, SCOPE_WRITE } from "../session.js";
 import { lockRefusal, missing, tooLarge, twinned } from "./storedNoteWrite.js";
 
 /** The limit for one sheet, as the control plane's own (`fileOps/store.ts` `MAX_NOTE_BYTES`). */
@@ -31,15 +32,15 @@ const MAX_SHEET_BYTES = 2_000_000;
 /** Whether the storage itself holds a save to its version; where it can't, it was compared just before, and the answer says so. */
 const held = (store, capability) => store.capabilities?.[capability] === true;
 
-/** @param {{conflict: Function, written: Function, refusedSheet: Function, refusedMemo: Function}} answers the route's own */
-export async function writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, written, refusedSheet, refusedMemo }, check = checkDeclaredSheet) {
+/** @param {{conflict: Function, written: Function, refusedSheet: Function, refusedMemo: Function, editorsOnly: Function}} answers the route's own */
+export async function writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, written, refusedSheet, refusedMemo, editorsOnly }, check = checkDeclaredSheet) {
   if (byteSize(text) > MAX_SHEET_BYTES) return tooLarge(MAX_SHEET_BYTES);
   const stored = await getWithLegacyFallback(store, path);
   const before = stored === null ? null : await stored.text();
   const sealed = isEncryptedNote(text);
   const locked = before === null ? null : lockRefusal({ text, unlock: false }, before, stored.etag);
   if (locked) return locked;
-  const memo = sealed ? null : await memoGate(store, { path, stored: before, next: text, who: memoWho(store) });
+  const memo = before !== null && isEncryptedNote(before) ? null : await memoGate(store, { path, stored: before, next: text, who: memoWho(store) });
   if (memo) return refusedMemo(memo);
   if (stored === null && expectedEtag !== undefined) return conflict("gone");
   if (stored !== null && expectedEtag === undefined) return conflict("exists", stored.etag);
@@ -47,6 +48,7 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
 
   const inherited = visibilityOf(path, rules);
   if (stored === null) {
+    if (!hasScope(session, SCOPE_WRITE)) return editorsOnly();
     // As a new note's (`noteWriteRoute.js` `create`): only where the folder is open to them.
     if (session.scope !== "private" && inherited !== "team" && session.grantedGroups?.has(inherited) !== true) return missing();
     const twin = await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => null);

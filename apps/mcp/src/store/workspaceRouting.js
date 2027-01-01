@@ -61,6 +61,9 @@ export function namedRevisions(text) {
 
 const routedPrefix = (prefix) => typeof prefix === "string" && (prefix.startsWith("notes/") || prefix.startsWith(".context/collaboration/"));
 
+/** How often one backup follows a key that keeps changing. The writes that changed it each settle their own. */
+const SETTLE_TRIES = 3;
+
 /** A workspace note's key in its object, the one form `ws.collab.read` serves (`workspaceStore/collabRead.js`). */
 const OBJECT_NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
 
@@ -136,6 +139,35 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     if (home === HOMES.OBJECT) return { primary: object, secondary: store, home, backfilled: typeof backfilledAt === "number" };
     if (home === HOMES.DUAL) return { primary: store, secondary: object, home, backfilled: false };
     return null;
+  };
+
+  /**
+   * A backup written behind a response can land after a later request changed or removed the same key, and would leave old
+   * words in the bucket: a note's from before it was locked, or deleted history. So each looks at the object once it has
+   * landed. Every later change is in the object before it reaches the bucket, so whichever comes last puts this right.
+   */
+  const settleBackup = async (key, etag) => {
+    let landed = typeof etag === "string" ? etag : null;
+    for (let tries = 0; tries < SETTLE_TRIES; tries += 1) {
+      const now = await object.head(key);
+      if (now === null || now === undefined) return void (await store.delete(key));
+      // A write handed back with no version of its own: it is only asked whether the key is still there.
+      if (landed === null || now.etag === landed) return;
+      const found = await object.get(key);
+      if (found === null || found === undefined) continue;
+      const contentType = found.httpMetadata?.contentType ?? found.contentType;
+      await store.put(key, new Uint8Array(await found.arrayBuffer()), contentType ? { contentType } : {});
+      landed = found.etag;
+    }
+    log("workspace_backup_unsettled", { workspaceId, key });
+  };
+
+  /** A write the object made itself and handed back, copied to the bucket behind the answer. */
+  const copyBack = async (write, options) => {
+    await mirror("put", write.key, async () => {
+      await store.put(write.key, write.body, options);
+      await settleBackup(write.key, write.etag);
+    });
   };
 
   /** A saved version the bucket lacks, copied there from the object as it is. Never deletes; never fails the save. */
@@ -290,7 +322,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
           }
         }
         if (readable) {
-          await mirror("put", key, () => routed.secondary.put(key, stored, plainOptions(options)));
+          await mirror("put", key, async () => {
+            await routed.secondary.put(key, stored, plainOptions(options));
+            if (routed.home === HOMES.OBJECT) await settleBackup(key, written.etag);
+          });
           const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
           if (documentId !== null) await pruneAndSweep(key, documentId, stored);
         }
@@ -353,18 +388,22 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   }
 
   /**
-   * The bucket's page of one document's saved versions, each the object also holds under the version the object gives it,
-   * which is the one a read answers and a conditional delete is held to. The bucket's differ where its copies are sealed.
+   * One document's saved versions, from the bucket's page and the object: each the object holds under the version the object
+   * gives it, which is the one a read answers and a conditional delete is held to (the bucket's differ where its copies are
+   * sealed), and with the last page those whose backup has not landed yet. A caller takes a key it meets twice once.
    */
   const withObjectVersions = async (page, prefix) => {
     const held = new Map();
     for (let cursor; ; ) {
       const found = await object.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
-      for (const entry of found?.objects ?? []) held.set(entry.key, entry.etag);
+      for (const entry of found?.objects ?? []) held.set(entry.key, entry);
       if (!found?.truncated || !found.cursor || found.cursor === cursor) break;
       cursor = found.cursor;
     }
-    return { ...page, objects: (page.objects ?? []).map((entry) => (held.has(entry.key) ? { ...entry, etag: held.get(entry.key) } : entry)) };
+    const objects = (page.objects ?? []).map((entry) => (held.has(entry.key) ? { ...entry, etag: held.get(entry.key).etag } : entry));
+    if (page.truncated) return { ...page, objects };
+    const listed = new Set(objects.map(({ key }) => key));
+    return { ...page, objects: [...objects, ...[...held.values()].filter(({ key }) => !listed.has(key))] };
   };
 
   if (typeof store.list === "function") {
@@ -407,7 +446,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       });
     }
     for (const write of handed) {
-      await mirror("put", write.key, () => store.put(write.key, write.body));
+      await copyBack(write);
       const documentId = documentStateId(write.key);
       if (documentId !== null) await pruneAndSweep(write.key, documentId, write.body);
     }
@@ -580,7 +619,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       if (answer?.reason === "seat_read_only") throw new SeatReadOnly(answer.refused?.message);
       for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
         if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
-        await mirror("put", write.key, () => store.put(write.key, write.body, typeof contentType === "string" ? { httpMetadata: { contentType } } : {}));
+        await copyBack(write, typeof contentType === "string" ? { httpMetadata: { contentType } } : {});
       }
       if (answer?.served === true && typeof answer.etag === "string") return answer;
       // Why the note was put from here instead: a short code from the object, never the path.
@@ -603,7 +642,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const answer = await client.collab.createLinked({ ...fields, actor: who.userId, ...withWriter() });
       for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
         if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
-        await mirror("put", write.key, () => store.put(write.key, write.body, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } }));
+        await copyBack(write, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } });
       }
       return answer;
     };

@@ -135,7 +135,10 @@ Each refusal has a code and words, so the app shows them rather than asking anyb
 the app sends the save again. `not_object` is now only for a workspace whose notes are not in its object: the device keeps the words.
 
 A document's saved versions are listed and deleted by the version a read gives (`store/workspaceRouting.js`). The list came from the
-bucket, whose versions differ where its copies are sealed, so locking a note there was refused.
+bucket, whose versions differ where its copies are sealed, so locking a note there was refused. A backup is written behind the answer, so it can land after a later save, lock or
+deletion: each one looks at the object once it has landed, and puts the bucket right if the key has changed or gone.
+
+Somebody named to edit a note or a folder changes the words there. They make no new file, save no form and take no lock off.
 
 `storedNoteWrite.test.mjs` fails if an ordinary save takes a lock off, if another person's envelope replaces a note, if the words
 stay in the history or the backup after a lock, or if somebody outside a group saves into its folder.

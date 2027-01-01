@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { mayReplaceEncrypted } from "../src/encryption/replace.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { PWID, SLUG, TODO_KEY, USER, open, save, skip, stored, withBucket, world } from "./noteWriteWorld.mjs";
+import { PWID, SECRET_KEY, SLUG, TODO_KEY, USER, open, save, skip, stored, withBucket, world } from "./noteWriteWorld.mjs";
 import { orgChartFacts } from "../src/workspaceStore/orgChartFacts.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
@@ -51,17 +51,47 @@ test("a note is locked, edited while locked, and unlocked, each over the version
   assert.deepEqual(said(after), [200, "written"], "an unlocked note is an ordinary one");
 }));
 
+/** The words are nowhere: not in the object, its history included, and not in the backup. */
+function assertGone(w, kept, when = "") {
+  const text = (value) => (typeof value === "string" ? value : value instanceof Uint8Array ? new TextDecoder().decode(value) : value);
+  const rows = w.object.store.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray();
+  const held = rows.flatMap(({ name }) => w.object.store.sql.exec(`SELECT * FROM "${name}"`).toArray());
+  assert.deepEqual(held.filter((row) => Object.values(row).some((value) => /heron/.test(String(text(value))))).map((row) => row.key ?? row.path), [], `in the object ${when}`);
+  assert.deepEqual([...kept].filter(([, bytes]) => /heron/.test(text(bytes))).map(([key]) => key), [], `in the backup ${when}`);
+}
+
 test("a locked note's words leave its editing history with the lock", { skip }, withBucket(async (kept) => {
   const w = await world();
   const first = await open(w, "todo.md");
   const typed = await save(w, { path: "todo.md", text: "# Todo\n\nThe code is heron.\n", expectedEtag: first.body.etag });
   assert.deepEqual(said(await save(w, { path: "todo.md", text: envelope("b25l"), expectedEtag: typed.body.etag })), [200, "written"]);
-  const rows = w.object.store.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray();
-  let left = "";
-  for (const { name } of rows) left += JSON.stringify(w.object.store.sql.exec(`SELECT * FROM "${name}"`).toArray(), (_key, value) => (value instanceof Uint8Array ? new TextDecoder().decode(value) : value));
-  assert.ok(!/heron/.test(left), "the object still holds the words");
-  const notes = [...kept].map(([, bytes]) => new TextDecoder().decode(bytes)).join("");
-  assert.ok(!/heron/.test(notes), "the backup still holds the words");
+  assertGone(w, kept);
+}));
+
+test("the words leave the backup too when it is written behind the answers, slower than the saves come", { skip }, withBucket(async (kept) => {
+  const w = await world({ scopes: WHOLE });
+  const lock = async (etag) => await save(w, { path: "todo.md", text: envelope("b25l"), expectedEtag: etag });
+  w.behind = [];
+  kept.slow = 30;
+  // Opened, which begins its history, then locked at once.
+  await w.object.store.objects.put(SECRET_KEY, "# Secret\n\nheron\n");
+  const opened = await open(w, "areas/secret.md");
+  assert.deepEqual(said(await save(w, { path: "areas/secret.md", text: envelope("b25l"), expectedEtag: opened.body.etag })), [200, "written"]);
+  await Promise.all(w.behind.splice(0));
+  assertGone(w, kept, "after an open and a lock");
+  const first = await open(w, "todo.md");
+  // Saved, then locked before the save's own backup has landed.
+  const typed = await save(w, { path: "todo.md", text: "# Todo\n\nThe code is heron.\n", expectedEtag: first.body.etag });
+  const locked = await lock(typed.body.etag);
+  assert.deepEqual(said(locked), [200, "written"]);
+  await Promise.all(w.behind.splice(0));
+  assertGone(w, kept, "after a save and a lock");
+  // Unlocked and locked again: the history is begun by the lock itself, in the one request.
+  const unlocked = await save(w, { path: "todo.md", text: "# Todo\n\nStill heron.\n", expectedEtag: locked.body.etag, unlock: true });
+  await Promise.all(w.behind.splice(0));
+  assert.deepEqual(said(await lock(unlocked.body.etag)), [200, "written"]);
+  await Promise.all(w.behind.splice(0));
+  assertGone(w, kept, "after locking again");
 }));
 
 test("an ordinary save never takes a lock off, and another person's envelope never replaces it", { skip }, withBucket(async () => {
@@ -144,6 +174,11 @@ test("a group's folder takes a new note from the group and from nobody else", { 
   }
   const linked = await save(w, { path: "leads/linked.md", text: "# Linked\n", pressedAt: Date.now() });
   assert.deepEqual(said(linked), [200, "written"], JSON.stringify(linked.body));
+  const form = await save(w, { path: "leads/form.md", text: FORM.replace("areas/rsvp-answers.md", "leads/answers.md") });
+  assert.deepEqual(form.body.forms, { created: ["leads/answers.md"], occupied: [] }, "the group's form collects in the group's folder");
+  const outside = await save(w, { path: "leads/form-2.md", text: FORM.replace("areas/rsvp-answers.md", "areas/secret.md") });
+  assert.deepEqual(outside.body.forms.created, []);
+  assert.match(outside.body.forms.occupied.join(), /cannot collect responses there/, "a note they may not see is not looked at");
   await asEditor(w, []);
   for (const path of ["leads/other.md", "leads/plan.md", "leads/other.csv"]) assert.deepEqual(said(await save(w, { path, text: "# Mine\n" })), [404, "FILE_NOT_FOUND"], path);
 }));

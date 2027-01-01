@@ -65,6 +65,9 @@ export const NOTE_WRITE_PATH = "/files/write";
 /** The console's client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`). */
 const CONSOLE_CLIENT_ID = "context_console";
 
+/** A name under which Tex's own stores keep things (`tex/<owner>/…`): never a file's, whatever kind it is. */
+const TEX_STORE_NAME = /^tex\/(?:person|chat|bot):/i;
+
 const MAX_PATH = 1024;
 const MAX_ETAG = 512;
 /** The note itself, its JSON quoting, and the two short fields beside it. */
@@ -93,6 +96,8 @@ const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_R
 
 const conflict = (reason, currentEtag) =>
   json({ error: "conflict", code: "CONFLICT", message: CONFLICT_MESSAGES[reason], ...(typeof currentEtag === "string" ? { currentEtag } : {}) }, 409);
+
+const editorsOnly = (message = "Only an editor of this workspace can do that.") => refused(403, "forbidden", "INSUFFICIENT_ROLE", message);
 
 /** This workspace's notes are not in its object, so nothing here can save one. The app keeps the words. */
 function notServed(store) {
@@ -146,7 +151,10 @@ async function seedForms(store, session, { rules, overrides }, path, text) {
   const blocks = isNotePath(path) && !isEncryptedNote(text) ? parseFormBlocks(text) : [];
   if (blocks.length === 0) return {};
   try {
-    return { forms: await ensureFormResponseFiles(store, session.scope, rules, overrides, blocks, path) };
+    return { forms: await ensureFormResponseFiles(store, session.scope, rules, overrides, blocks, path, {
+      // Where this person could make the file themselves: a group's own folder too, which `write_note` leaves out.
+      mayCollect: (at) => canSee(at, session.scope, rules, overrides, session.grantedGroups) && opensTo(session, visibilityOf(at, rules)),
+    }) };
   } catch {
     return {};
   }
@@ -203,7 +211,7 @@ async function saveNote(request, store, session) {
   if (path.toLowerCase() === PRIVACY_KEY) {
     return refused(403, "forbidden", "PRIVACY_MANIFEST_READ_ONLY", "privacy.md is generated from your visibility settings. Change a file or folder's visibility instead of editing it.");
   }
-  if (isPlumbing(path)) return json({ error: "invalid_path" }, 400);
+  if (isPlumbing(path) || TEX_STORE_NAME.test(path)) return json({ error: "invalid_path" }, 400);
   // The same refusal `write_note` gives, in the same words, before anything is read (`htmlMocks.cjs`).
   const mockRefusal = isNotePath(path) ? inlineMockRefusal(text) : null;
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
@@ -222,12 +230,14 @@ async function saveNote(request, store, session) {
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return missing();
   if (!mayEditNote(session, path, rules, overrides)) return refusedView();
   if (byteSize(text) > MAX_COLLABORATION_NOTE_BYTES) return tooLarge(MAX_COLLABORATION_NOTE_BYTES);
-  // A form's answers file is a new file, and somebody only named to edit this note makes none.
-  if (!hasScope(session, SCOPE_WRITE) && parseFormBlocks(text).length > 0) {
-    return refused(403, "forbidden", "INSUFFICIENT_ROLE", "Only an editor of this workspace can save a note with a form in it.");
+  // Somebody only named to edit changes the words there, and nothing else: no lock taken off, no form, whose answers are a
+  // new file, and no new file (`create`).
+  if (!hasScope(session, SCOPE_WRITE)) {
+    if (asked.unlock || asked.pressedAt !== undefined) return editorsOnly();
+    if (parseFormBlocks(text).length > 0) return editorsOnly("Only an editor of this workspace can save a note with a form in it.");
   }
   if (isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined && !asked.unlock) {
-    return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, written, refusedSheet, refusedMemo });
+    return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, written, refusedSheet, refusedMemo, editorsOnly });
   }
   // A link makes a note and a cell edits one; neither is a save of another kind of file.
   if (!isNotePath(path) && (asked.onlyCurrent || asked.pressedAt !== undefined)) return json({ error: "invalid_path" }, 400);
@@ -246,6 +256,7 @@ async function saveNote(request, store, session) {
     if (seatRefused) return refusedSeat(seatRefused);
   }
   if (stored === null && (asked.onlyCurrent || asked.unlock)) return conflict("gone");
+  if (stored === null && !hasScope(session, SCOPE_WRITE)) return editorsOnly();
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
   const storedText = await stored.text();
   const locked = lockRefusal(asked, storedText, stored.etag);

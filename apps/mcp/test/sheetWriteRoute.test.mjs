@@ -101,3 +101,22 @@ test("a sheet's save is recorded like a note's", { skip }, withBucket(async (kep
   const audited = [...kept].filter(([key]) => key.includes("/.context/audit/")).map(([, bytes]) => new TextDecoder().decode(bytes));
   assert.ok(audited.some((entry) => entry.includes("create_note") && entry.includes("areas/plan.csv")), String(audited.length));
 }));
+
+test("a sheet that reads as a memo is not locked by somebody who may not post in it", { skip }, withBucket(async (kept) => {
+  const w = await world();
+  const { etag } = (await save(w, { path: "areas/memo.csv", text: "id\n" })).body;
+  const KEY = [...kept.keys()].find((key) => key.endsWith(".csv"));
+  const ABOUT = "notes/0199a000-0000-7000-8000-000000000013.md";
+  const memo = "---\nread_only: true\n---\n\n# Memo\n\n```mail\n- 2026-11-30T10:00:00.000Z @bob to everyone: Launch is Monday.\n```\n";
+  w.object.store.rows.put([
+    { id: "f-about", path: "areas/about.md", kind: "file", at: 6, storageKey: ABOUT, noteId: "0199a000-0000-7000-8000-000000000013", etag: "e-about" },
+  ]);
+  await w.object.store.objects.put(ABOUT, '---\nowner: "@bob"\ndelegate: billy\n---\n\n# Areas\n');
+  kept.set(KEY, new TextEncoder().encode(memo));
+  const sealed = renderEncryptedNote({ v: 1, alg: "A256GCM", iv: "aXY", ct: "b25l", aad: "aWQ", recipients: [{ kind: "passphrase", id: "p", alg: "A256GCM", iv: "aXY", wrapped: "a2V5" }] });
+  const reply = `${memo.replace(/```\n$/, "")}- 2026-11-30T11:00:00.000Z @alice to everyone: Can it be Tuesday?\n\`\`\`\n`;
+  for (const text of [reply, sealed]) {
+    const refused = await save(w, { path: "areas/memo.csv", text, expectedEtag: etag });
+    assert.deepEqual([refused.status, refused.body.code], [403, "MAIL_READ_ONLY"], JSON.stringify(refused.body));
+  }
+}));

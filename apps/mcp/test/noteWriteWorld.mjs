@@ -164,6 +164,7 @@ export function withBucket(run) {
       if (!url.hostname.endsWith("example-fileops.test")) return await real(input, init);
       const key = url.pathname;
       if (request.method === "PUT") {
+        if (kept.slow) await new Promise((resolve) => setTimeout(resolve, kept.slow));
         const match = request.headers.get("if-match");
         if ((match !== null && match !== versions.get(key)) || (request.headers.get("if-none-match") === "*" && kept.has(key))) {
           return new Response("<Error><Code>PreconditionFailed</Code></Error>", { status: 412 });
@@ -194,16 +195,22 @@ export function withBucket(run) {
   };
 }
 
-export const send = (w, address, body, token = w.token) =>
-  worker.fetch(
+/** What a request leaves for after its answer is waited for, except where a test collects it: `w.behind = []`. */
+export const send = async (w, address, body, token = w.token) => {
+  const { ctx, settle } = createWorkerCtx();
+  const response = await worker.fetch(
     new Request(`https://gateway.test${address}`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     }),
     w.env,
-    createWorkerCtx(),
+    ctx,
   );
+  if (w.behind) w.behind.push(settle());
+  else await settle();
+  return response;
+};
 
 export const answer = async (response) => ({ status: response.status, body: await response.json() });
 export const open = async (w, path) => answer(await send(w, `/@${SLUG}${NOTE_READ_PATH}`, { path }));

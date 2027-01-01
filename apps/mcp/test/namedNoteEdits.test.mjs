@@ -20,12 +20,12 @@ const SECRET_ID = "0199a000-0000-7000-8000-000000000003";
 const SECRET = "areas/secret.md";
 
 /** The person as `role` here, with `grantees` on the private note, and a session that may write only where `scopes` says. */
-async function named(role, grantees, scopes = role === "member" ? ["context:read"] : undefined, accounts = false) {
-  const w = await world({ ...(scopes ? { scopes } : {}) });
+async function named(role, grantees, scopes = role === "member" ? ["context:read"] : undefined, accounts = false, more = {}) {
+  const w = await world({ ...(scopes ? { scopes } : {}), ...more.world });
   const { rows, access, members } = w.object.store;
   members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role, groups: [], groupIds: [], at: 2 }]);
   await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "shared", role, groups: [], at: 2 }]);
-  access.put({ version: 5, rows: [{ token: "d-areas", kind: "folder", path: "areas", base: "team", grantees: [] }, { token: SECRET_ID, kind: "file", path: SECRET, base: "private", grantees }], pending: [], accounts, sealsChats: false, moving: 0 });
+  access.put({ version: 5, rows: [...(more.access ?? []), { token: "d-areas", kind: "folder", path: "areas", base: "team", grantees: [] }, { token: SECRET_ID, kind: "file", path: SECRET, base: "private", grantees }], pending: [], accounts, sealsChats: false, moving: 0 });
   access.recordParity({ version: 5, audiences: { member: { equal: true }, guest: { equal: true } } }, 1);
   keepRules({ rows, access, now: 5 }, 5);
   return w;
@@ -147,6 +147,8 @@ test("a member named to edit changes that note, and nothing else", { skip }, wit
   const form = ["```form", "id: rsvp", "responses: areas/answers.md", "fields:", "  - { name: who, type: line }", "```", ""].join("\n");
   const seeded = await save(w, { path: SECRET, text: form, expectedEtag: (await open(w, SECRET)).body.etag });
   assert.deepEqual([seeded.status, seeded.body.code], [403, "INSUFFICIENT_ROLE"]);
+  const unlock = await save(w, { path: SECRET, text: "# Open\n", unlock: true, expectedEtag: (await open(w, SECRET)).body.etag });
+  assert.deepEqual([unlock.status, unlock.body.code], [403, "INSUFFICIENT_ROLE"], "a lock is an editor's to take off");
   const read = await open(w, SECRET);
   assert.equal(read.status, 200, JSON.stringify(read));
   const done = await save(w, { path: SECRET, text: "# Changed\n", expectedEtag: read.body.etag });
@@ -176,3 +178,23 @@ test("an AI connection without the write scope never writes by a name", () => {
   assert.equal(mayEditNote(session({ actorClientId: "an-ai" }), SECRET, [], overrides), false);
   assert.equal(mayEditNote(session({ actorClientId: "an-ai", scopes: ["context:read", "context:write"] }), SECRET, [], overrides), true);
 });
+
+test("a member named to edit a folder changes what is in it, and makes nothing new there", { skip }, withBucket(async () => {
+  const KEY = "notes/0199a000-0000-7000-8000-000000000009.md";
+  const w = await named("member", [], undefined, false, {
+    access: [{ token: "fstaff000001", kind: "folder", path: "staff", base: "private", grantees: me("edit") }],
+    world: {
+      rows: [
+        { id: "fstaff000001", path: "staff", kind: "folder", at: 5 },
+        { id: "fnote0000001", path: "staff/plan.md", kind: "file", at: 6, storageKey: KEY, noteId: "0199a000-0000-7000-8000-000000000009", etag: "e9" },
+      ],
+      notes: { [KEY]: "# Plan\n" },
+    },
+  });
+  const read = await open(w, "staff/plan.md");
+  assert.equal((await save(w, { path: "staff/plan.md", text: "# Changed\n", expectedEtag: read.body.etag })).status, 200);
+  for (const path of ["staff/new.md", "staff/new.csv", "staff/new.html"]) {
+    const made = await save(w, { path, text: "id\n" });
+    assert.deepEqual([made.status, made.body.code], [403, "INSUFFICIENT_ROLE"], path);
+  }
+}));

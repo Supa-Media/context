@@ -15,6 +15,9 @@ import {
 } from "./storage.js";
 import { readStructural, updateStructural } from "./records.js";
 
+/** Path heads read at once. */
+const HEADS_AT_ONCE = 16;
+
 export async function scrubStructural(store, operationId) {
   const record = await readStructural(store, operationId).catch((error) => {
     if (error?.code === "CORRUPT_STATE") return null;
@@ -79,12 +82,20 @@ export async function purgeDocumentState(store, op) {
 
   // A moved source head is still a generation fence, but must not retain the
   // old note's prose or Yjs seed. Keep only identity and routing metadata.
-  for (const headObject of await listAll(HEAD_PREFIX)) {
-    if (typeof headObject.etag !== "string") throw fail("UNSUPPORTED_STORAGE", "permanent deletion requires etags for collaboration heads");
-    const currentHead = await readObject(store, headObject.key);
-    if (!currentHead) continue;
-    const parsed = parseJson(currentHead.text, "path head");
-    if (parsed.documentId !== op.documentId) continue;
+  const heads = await listAll(HEAD_PREFIX);
+  const ofDocument = [];
+  // One head for each note the workspace ever had, so they are read a few at a time.
+  const reader = async () => {
+    for (let headObject = heads.pop(); headObject; headObject = heads.pop()) {
+      if (typeof headObject.etag !== "string") throw fail("UNSUPPORTED_STORAGE", "permanent deletion requires etags for collaboration heads");
+      const currentHead = await readObject(store, headObject.key);
+      if (!currentHead) continue;
+      const parsed = parseJson(currentHead.text, "path head");
+      if (parsed.documentId === op.documentId) ofDocument.push({ headObject, currentHead, parsed });
+    }
+  };
+  await Promise.all(Array.from({ length: HEADS_AT_ONCE }, reader));
+  for (const { headObject, currentHead, parsed } of ofDocument) {
     const redacted = {
       schemaVersion: SCHEMA_VERSION,
       path: parsed.path,
