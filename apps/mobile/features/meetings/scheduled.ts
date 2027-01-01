@@ -4,6 +4,7 @@ import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
 import type { CalendarEvent } from "./protocol";
+import { showOnHomeWidget } from "./homeWidget/show";
 import { tellShellUpcoming } from "./shellCalendar";
 
 /**
@@ -17,8 +18,8 @@ import { tellShellUpcoming } from "./shellCalendar";
  * surface needs no Convex client to render (the demo console and the render
  * tests have none).
  *
- * Read live from Google on every refresh, never kept: nothing here is written
- * anywhere but memory.
+ * Read live from Google on every refresh. The iPhone widget receives only
+ * the upcoming titles and times it needs for today.
  */
 
 export interface ScheduledMeetings {
@@ -74,11 +75,14 @@ export function setScheduledMeetings(next: ScheduledMeetings): void {
   for (const listener of listeners) listener();
   // The Mac app's menu bar names the same meetings (boards j1-j3).
   tellShellUpcoming(next.meetings);
+  const known = next.status === "ready" && (!next.unavailable || next.meetings.length > 0);
+  showOnHomeWidget(known ? next.meetings : null);
 }
 
 /** Back to nothing known, on sign-out. */
 export function clearScheduledMeetings(): void {
   if (state !== EMPTY) setScheduledMeetings(EMPTY);
+  else showOnHomeWidget(null);
 }
 
 export function useScheduledMeetings(): ScheduledMeetings {
