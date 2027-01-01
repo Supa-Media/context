@@ -33,7 +33,6 @@ import { rememberCreatedCopy, rememberOpDoneCopy, rememberSentCopy } from "./off
 import { drainLiveQueue } from "./offlineNotes/drain";
 import { applyPass } from "./offlineNotes/applyPass";
 import { onQueueReleased, type QueuePass } from "./queuePasses";
-import { useFlagOnceKnown } from "../flags/useFlag";
 
 /**
  * The offline layer, as one object the file browser can hold.
@@ -159,7 +158,6 @@ export function useOfflineNotes(options: {
   const network = useReachability();
   const reachability = options.alwaysReachable === true ? "online" : network;
   const browserCopy = useBrowserCopy();
-  const singleSend = useFlagOnceKnown("files.offline-single-send");
 
   /*
     `null` is "we do not know yet", and it is not the same as `team`. Guessing
@@ -464,10 +462,8 @@ export function useOfflineNotes(options: {
 
   /** See `drainLiveQueue`. */
   const drain = useCallback(() => {
-      // Held until the flag is known, so the first send is made the right way.
-      if (singleSend === undefined || held) return;
+      if (held) return;
       drainLiveQueue({
-        singleSend,
         store,
         typing,
         workspaceId,
@@ -492,7 +488,7 @@ export function useOfflineNotes(options: {
         collaborationOwnedRef,
       });
     },
-    [commit, held, mine, moved, rememberCreated, rememberOpDone, rememberSent, singleSend, store, typing, workspaceId],
+    [commit, held, mine, moved, rememberCreated, rememberOpDone, rememberSent, store, typing, workspaceId],
   );
 
   /* `drainAll` let this queue go: take in what it did, then send what is left. */

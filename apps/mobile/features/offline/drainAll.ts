@@ -109,11 +109,6 @@ export interface DrainAllDeps {
   /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
   stored?: (workspaceId: string, path: string) => Promise<{ text: string; etag: string } | null>;
   /**
-   * Claim each queue before reading it, and fold the result over the queue as
-   * it is at write-back (`queuePasses.ts`). Behind `files.offline-single-send`.
-   */
-  singleSend?: boolean;
-  /**
    * A write this pass made landed: `text` is in the bucket at `etag`, in the
    * context the queue is filed under. For the device's copy of that note to
    * move onto it — the mirror's `moveMirroredBody` — so an edit made offline
@@ -168,7 +163,7 @@ export async function drainOtherContexts(
     if (workspaceId === exceptWorkspaceId || belongsOnThisMac(workspaceId) || onAMac.has(workspaceId)) continue;
     if (!deps.mine() || !maySend(store)) break;
 
-    const release = deps.singleSend === true ? claimQueue(workspaceId) : undefined;
+    const release = claimQueue(workspaceId);
     // Another pass is sending this queue.
     if (release === null) continue;
     let pass: QueuePass | undefined;
@@ -209,7 +204,7 @@ export async function drainOtherContexts(
       pass = { from: outbox, next, report };
       try {
         // Typing saved to the device while this pass was on the wire is kept.
-        const latest = deps.singleSend === true ? reconcile(await getOutbox(store, workspaceId), next, report) : next;
+        const latest = reconcile(await getOutbox(store, workspaceId), next, report);
         if (!deps.mine()) break;
         await putOutbox(store, latest);
       } catch {
@@ -240,7 +235,7 @@ export async function drainOtherContexts(
         stoppedEarly: report.stoppedEarly,
       });
     } finally {
-      release?.({ tell: true, pass: deps.mine() ? pass : undefined });
+      release({ tell: true, pass: deps.mine() ? pass : undefined });
     }
   }
 

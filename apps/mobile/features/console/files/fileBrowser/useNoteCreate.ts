@@ -38,8 +38,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
 import type { SavingValues } from "./useSaving";
-import { useFlag } from "../../../flags/useFlag";
-import { heldToGroup, LINKED_CREATE_FLAG } from "../../../offline/linkedCreate";
+import { savedAsBefore } from "../../../offline/linkedCreate";
 import { classifyWriteFailure } from "../../../offline/sync";
 
 type NoteCreateDeps =
@@ -87,9 +86,6 @@ export function useNoteCreate(deps: NoteCreateDeps) {
     setExpanded, setNotice, unsentCreates, workspaceId, workspaceGenerationRef, writeNote, performSave, editor, editorRef,
     kept: keptNew, onCreateMoved,
   } = deps;
-
-  /** A link's new note is kept on the device until it is stored (`offline/linkedCreate.ts`). */
-  const keepLinked = useFlag(LINKED_CREATE_FLAG);
 
   /**
    * The notes made without a name that have not taken one yet.
@@ -157,7 +153,8 @@ export function useNoteCreate(deps: NoteCreateDeps) {
       const problem = describeNameProblem(name) ?? collision(listings, folder, name);
       if (problem !== null) return setNotice(problem);
       const path = joinPath(folder, name);
-      const linked = keepLinked && opened !== undefined && !isDrawingPath(name) && !isSheetPath(name) && !heldToGroup(listings, folder);
+      // A link's new note is kept on the device until it is stored (`offline/linkedCreate.ts`).
+      const linked = opened !== undefined && !isDrawingPath(name) && !isSheetPath(name) && !savedAsBefore(listings, folder);
       /*
         Offline, the note is made on the device and opened at once — the core
         of taking notes offline. It is a queued create (`baseEtag: null`), so
@@ -295,7 +292,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         },
       );
     },
-    [keepLinked, listings, options.canEdit, run, select, workspaceId, writeNote],
+    [listings, options.canEdit, run, select, workspaceId, writeNote],
   );
 
   /** Returns at once: nobody who names a note waits for its write. */

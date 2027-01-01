@@ -6,8 +6,6 @@
 
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 
-export const LINKED_CREATE_FLAG = "notes.linked-create";
-
 /**
  * How long an untouched press is still sent. A note is erased for good only after 30 days in the trash, so a press
  * older than this is dropped rather than risk bringing an erased note back. Typed words are never dropped.
@@ -25,11 +23,12 @@ export function isUntouchedLink(path: string, text: string): boolean {
 }
 
 /**
- * Whether `folder`, as far as the listings on screen say, is shared with a group. The once-only create writes only
- * private and team notes, so a press there would wait for ever: it saves as before instead. The nearest listed folder
+ * Whether a press in `folder` saves as before, because the once-only create doesn't write there: Tex's folder, and one
+ * that is shared with a group, as far as the listings on screen say. The nearest listed folder
  * answers, since a folder's rule covers what is under it.
  */
-export function heldToGroup(listings: Record<string, { folderDefault?: string } | undefined>, folder: string): boolean {
+export function savedAsBefore(listings: Record<string, { folderDefault?: string } | undefined>, folder: string): boolean {
+  if (/^tex(\/|$)/i.test(folder)) return true;
   for (let at = folder; ; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) {
     const known = listings[at]?.folderDefault;
     if (known !== undefined) return known.startsWith("@");

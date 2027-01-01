@@ -84,7 +84,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "tex", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
 const PWID = "pAlice";
 const USER = "uAlice";
 const SLUG = "alice";
@@ -356,6 +356,15 @@ test("a note for Tex's folder is never written to the workspace's own notes", { 
   assert.deepEqual(await serveCreateLinked(w.object.store, fields), { outcome: "retry", reason: "tex" });
   assert.equal(await stored(w, `notes/${await idOf(fields)}.md`), null);
 });
+
+test("a link pressed in Tex's folder makes its note as an ordinary create does", { skip }, withBucket(async () => {
+  const w = await world({ rows: [{ id: "d-tex", path: "tex", kind: "folder", at: 1 }] });
+  const pressed = await save(w, { ...LINKED, path: "tex/plan.md" });
+  assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+  const again = await save(w, { ...LINKED, path: "tex/plan.md" });
+  assert.equal(again.status, 409);
+  assert.notEqual(again.body.code, "LINKED_RETRY");
+}));
 
 test("the object refuses a create it cannot attribute", { skip }, async () => {
   assert.deepEqual(await serveCreateLinked({}, { workspaceId: PWID, path: "a.md", identityPath: "a.md", pressedAt: PRESS, text: "", tier: "team", at: 1 }), { outcome: "retry", reason: "bad_call" });
