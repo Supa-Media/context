@@ -1,0 +1,1635 @@
+diff --git a/apps/mcp/test/activity/wired.test.mjs b/apps/mcp/test/activity/wired.test.mjs
+index ea9671fb1..ff1fc6fe5 100644
+--- a/apps/mcp/test/activity/wired.test.mjs
++++ b/apps/mcp/test/activity/wired.test.mjs
+@@ -7,6 +7,7 @@
+  * root of the bucket on every call.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import {
+   ACTIVITY_PATH,
+   CONTROL_PLANE_ORIGIN,
+@@ -114,6 +115,7 @@ export async function runActivityWiredChecks(check) {
+   };
+   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+ 
+   let id = 0;
+   async function call(token, name, args = {}) {
+diff --git a/apps/mcp/test/agentActivity.test.mjs b/apps/mcp/test/agentActivity.test.mjs
+index 712d5aeb3..1953678c4 100644
+--- a/apps/mcp/test/agentActivity.test.mjs
++++ b/apps/mcp/test/agentActivity.test.mjs
+@@ -40,6 +40,7 @@
+  * roster never reaches storage either.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker, { PresenceRoom as GatewayPresenceRoom } from "../src/index.js";
+ import { PresenceRoom } from "../src/presenceRoom.js";
+ import {
+@@ -364,6 +365,7 @@ export async function runAgentActivityChecks(check) {
+     };
+     // The tree (and so the access rules) is copied from the buckets above, as production does.
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     // The team agent reads the roadmap and writes it; the owner's agent reads
+     // the private rates note; the console opens a note of its own.
+diff --git a/apps/mcp/test/agentEgressFixtures.mjs b/apps/mcp/test/agentEgressFixtures.mjs
+index 740c54fe7..015ed2232 100644
+--- a/apps/mcp/test/agentEgressFixtures.mjs
++++ b/apps/mcp/test/agentEgressFixtures.mjs
+@@ -11,6 +11,7 @@
+  * Nothing here asserts anything. The checks live in the suites that import it.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { texStoreNamespace } from "./texStoreFixture.mjs";
+ import worker from "../src/index.js";
+ import { createWorkerCtx } from "./workerCtx.mjs";
+@@ -143,7 +144,8 @@ export async function createEgressWorld() {
+   const restoreS3 = s3.install();
+   const controlPlane = createControlPlaneStub();
+   const restoreControlPlane = controlPlane.install();
+-  controlPlane.serveTreesFrom(null, { s3 }); // write_note asks the tree whether the note exists
++  controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, null); // write_note asks the tree whether the note exists
+   const model = fakeModel();
+   const withStubs = globalThis.fetch;
+   globalThis.fetch = async (input, init) => {
+diff --git a/apps/mcp/test/agentMap.test.mjs b/apps/mcp/test/agentMap.test.mjs
+index 6be2564fa..53a6c479d 100644
+--- a/apps/mcp/test/agentMap.test.mjs
++++ b/apps/mcp/test/agentMap.test.mjs
+@@ -32,6 +32,7 @@
+  *   `write_note`'s `created` hint always false (creates read as edits)      1
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import {
+   AGENT_ACTIVITY_MAX_ANSWER_EVENTS,
+   AGENT_ACTIVITY_MAX_ENTRIES_PER_CALL,
+@@ -266,6 +267,7 @@ export async function runAgentMapChecks(check) {
+     };
+     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+     const ask = async (token, params = {}) =>
+       (await activityRequest(env, token, { query: `?${new URLSearchParams(params)}` })).body ?? {};
+ 
+diff --git a/apps/mcp/test/appTurnWords.test.mjs b/apps/mcp/test/appTurnWords.test.mjs
+index a7687b3c6..b2753446d 100644
+--- a/apps/mcp/test/appTurnWords.test.mjs
++++ b/apps/mcp/test/appTurnWords.test.mjs
+@@ -32,6 +32,7 @@
+  *       what was sent …" fail
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -152,6 +153,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_appwords_ana", "appwordsana", storage("appwords-ana"));
+   controlPlane.addWorkspace("ws_appwords_ben", "appwordsben", storage("appwords-ben"));
+   controlPlane.addWorkspace("ws_appwords_grp", "appwordsgrp", storage("appwords-grp"));
+diff --git a/apps/mcp/test/auditPartialMove.test.mjs b/apps/mcp/test/auditPartialMove.test.mjs
+index efdc3e640..827274e2c 100644
+--- a/apps/mcp/test/auditPartialMove.test.mjs
++++ b/apps/mcp/test/auditPartialMove.test.mjs
+@@ -26,6 +26,7 @@
+  * concurrent writer produces.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import {
+   CONTROL_PLANE_ORIGIN,
+@@ -158,6 +159,7 @@ export async function runAuditPartialMoveChecks(check) {
+   };
+   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   /*
+     A known etag per seeded note, because `move_notes` requires
+diff --git a/apps/mcp/test/auditReferenceRewrite.test.mjs b/apps/mcp/test/auditReferenceRewrite.test.mjs
+index 49e8feb35..41eb18c21 100644
+--- a/apps/mcp/test/auditReferenceRewrite.test.mjs
++++ b/apps/mcp/test/auditReferenceRewrite.test.mjs
+@@ -19,6 +19,7 @@
+  *    written to prevent.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import * as Y from "yjs";
+ import { commitUpdate, readDocument } from "@context/collaboration";
+@@ -116,6 +117,7 @@ export async function runReferenceRewriteAuditChecks(check) {
+   const bucket = s3.bucketFor("ref-rewrite");
+   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   // Count the announcements the way the resolver's freshness depends on them:
+   // one POST per report, over the stub's own fetch.
+diff --git a/apps/mcp/test/botRunOnTex.test.mjs b/apps/mcp/test/botRunOnTex.test.mjs
+index 9e98e87c3..3538b4364 100644
+--- a/apps/mcp/test/botRunOnTex.test.mjs
++++ b/apps/mcp/test/botRunOnTex.test.mjs
+@@ -7,6 +7,7 @@
+  * Sabotage record (2026-12-24, temporary local edits, reverted): letting a helper or a group chat pass as a bot's run
+  * fails "nobody but a bot's own run" and "a bot's run learns its own session".
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -153,6 +154,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_botontex", "botontex", { provider: "s3", endpoint: S3, region: "auto", bucket: "bot-on-tex", accessKeyId: "AKIAEXAMPLEEXAMPLEBT", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEBT", forcePathStyle: true, capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" }, status: "active" });
+   s3.bucketFor("bot-on-tex").set("index.md", { body: "# Home", etag: "i0" });
+   const who = { workspaceId: "ws_botontex", role: "owner", userId: "user_botontex" };
+diff --git a/apps/mcp/test/bulkFolderMoveVisibility.test.mjs b/apps/mcp/test/bulkFolderMoveVisibility.test.mjs
+index 9bdc6044d..d26f0bf77 100644
+--- a/apps/mcp/test/bulkFolderMoveVisibility.test.mjs
++++ b/apps/mcp/test/bulkFolderMoveVisibility.test.mjs
+@@ -45,6 +45,7 @@
+  *     narrows nothing the owner deliberately widened.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import {
+   CONTROL_PLANE_ORIGIN,
+@@ -168,6 +169,7 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
+ 
+   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   const primary = s3.bucketFor("bulk-visibility");
+   primary.set("privacy.md", { body: PRIVACY_MANIFEST, etag: "pm1" });
+diff --git a/apps/mcp/test/collaboration.test.mjs b/apps/mcp/test/collaboration.test.mjs
+index 2de6c684b..421ed78f4 100644
+--- a/apps/mcp/test/collaboration.test.mjs
++++ b/apps/mcp/test/collaboration.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { moveDocument } from "@context/collaboration";
+ import {
+@@ -188,6 +189,7 @@ export async function runCollaborationChecks(check) {
+     };
+     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+     const read = await request(env, ownerToken, { path: "team/open.md" });
+     const readBody = await read.json();
+     check("collaboration reader receives the engine snapshot", read.status === 200 &&
+diff --git a/apps/mcp/test/communications.test.mjs b/apps/mcp/test/communications.test.mjs
+index 00d7c47f8..e071b6dfe 100644
+--- a/apps/mcp/test/communications.test.mjs
++++ b/apps/mcp/test/communications.test.mjs
+@@ -54,6 +54,7 @@
+  *    is the case only this guard refuses, and it is now seeded.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+ import { createWorkerCtx } from "./workerCtx.mjs";
+@@ -237,6 +238,7 @@ export async function runCommunicationsChecks(check) {
+       SHARED_COMMS_BUCKET: sharedBucket,
+     };
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     bucket.seed("privacy.md", PRIVACY_MANIFEST);
+     bucket.seed("index.md", "# The front page");
+diff --git a/apps/mcp/test/contacts.test.mjs b/apps/mcp/test/contacts.test.mjs
+index fb215e74d..a60432bbb 100644
+--- a/apps/mcp/test/contacts.test.mjs
++++ b/apps/mcp/test/contacts.test.mjs
+@@ -63,6 +63,7 @@
+  *    rule that kept drawings out of that list.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+ import { createWorkerCtx } from "./workerCtx.mjs";
+@@ -223,6 +224,7 @@ export async function runContactsChecks(check) {
+       CONTACTS_BUCKET: bucket,
+     };
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     bucket.seed("privacy.md", PRIVACY_MANIFEST);
+     bucket.seed("index.md", "# The front page");
+diff --git a/apps/mcp/test/contextOpenOnce.test.mjs b/apps/mcp/test/contextOpenOnce.test.mjs
+index e8de30f54..a08a1bdff 100644
+--- a/apps/mcp/test/contextOpenOnce.test.mjs
++++ b/apps/mcp/test/contextOpenOnce.test.mjs
+@@ -1,6 +1,7 @@
+ // Opening the other contexts one request reaches: each opened at most once,
+ // a named one opened beside the default, and the small helpers behind both
+ // (`onceEach`, `namedContextsOf`, `attachPinnedDoors`).
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { before, test } from "node:test";
+ import worker from "../src/index.js";
+@@ -42,6 +43,7 @@ before(async () => {
+     return inner(input, init);
+   };
+   cp.serveTreesFrom(undefined, { s3 });
++  notesOnObjects(cp, env);
+   const alsoMemberOf = [];
+   for (let i = 0; i < N; i++) {
+     const id = i === 0 ? "ws_mine" : i === 1 ? "ws_pinned" : `ws_w${i}`;
+diff --git a/apps/mcp/test/controlPlaneStub/controlPlane.mjs b/apps/mcp/test/controlPlaneStub/controlPlane.mjs
+index 5398aedf9..c9e3941fd 100644
+--- a/apps/mcp/test/controlPlaneStub/controlPlane.mjs
++++ b/apps/mcp/test/controlPlaneStub/controlPlane.mjs
+@@ -163,6 +163,9 @@ export function createControlPlaneStub(options = {}) {
+     };
+   }
+ 
++  /** Whether every workspace here keeps its notes in its own object (`objectHomes.mjs`). */
++  let onObjects = false;
++
+   /** Every call the worker made, for assertions about what was sent. */
+   const calls = [];
+ 
+@@ -462,7 +465,8 @@ export function createControlPlaneStub(options = {}) {
+         const { encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
+         const privacy = (setupRead ? setupRules.get(served) : heldRules.get(served)) ?? (await tree.rulesFor(served));
+         const envelope = (workspaceId) => ({
+-          binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage },
++          binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage, ...(onObjects ? { notesHome: "object", notesBackfilledAt: 1 } : {}) },
++          ...(onObjects ? { idLayout: "keys" } : {}),
+           ...(noteCap ? { noteCap } : {}), ...(ownerTimeZone !== undefined ? { ownerTimeZone } : {}),
+           ...(encryptionKey ? { encryptionKey } : {}),
+           ...(rotation ? { rotation } : {}),
+@@ -920,6 +924,8 @@ export function createControlPlaneStub(options = {}) {
+     gatewayCalls,
+     // serveTree, serveTreesFrom, stopServing, resumeServing, and the ledger and icon moves held.
+     ...tree.controls,
++    onObjects: () => { onObjects = true; },
++    kindOf: (workspaceId) => workspaces.get(workspaceId)?.kind ?? null,
+     treeRequests: tree.requests,
+     /** Whether the stub's tree routes are reading the bucket right now (so a test counting the gateway's reads can leave them out). */
+     treeReading: () => tree.reading > 0,
+diff --git a/apps/mcp/test/controlPlaneStub/tree.mjs b/apps/mcp/test/controlPlaneStub/tree.mjs
+index e6de7f28b..9c5639a98 100644
+--- a/apps/mcp/test/controlPlaneStub/tree.mjs
++++ b/apps/mcp/test/controlPlaneStub/tree.mjs
+@@ -415,7 +415,34 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
+     },
+   };
+   /** What the stub hands a test: serving trees, and the small data held. */
++  /** The notes a test keeps by name, for `objectHomes.mjs`: listed, read and written without counting as a request. */
++  function ledgerOfNotes(workspaceId) {
++    if (sources.has(workspaceId) && sources.get(workspaceId) === null) return null;
++    const binding = bindings.get(workspaceId);
++    const source = sources.get(workspaceId) ?? boundSource(workspaceId);
++    if (!source) return null;
++    const backend = binding?.provider === "s3" ? backends.find((candidate) => binding.endpoint === candidate.endpoint) : null;
++    const map = backend?.bucketFor(binding.bucket) ?? null;
++    const strip = binding?.rootPrefix ?? "";
++    const bytesOf = (body) => (typeof body === "string" ? new TextEncoder().encode(body) : new Uint8Array(body));
++    return {
++      list: async () => (await allKeys(source)).map((object) => ({ key: object.key, etag: object.etag, uploaded: object.uploaded instanceof Date ? object.uploaded.valueOf() : undefined })),
++      read: async (path) => (map !== null ? bytesOf(map.get(`${strip}${path}`).body) : new Uint8Array(await (await source.get(path)).arrayBuffer())),
++      write: async (path, bytes) => {
++        if (map === null) return (await source.put(path, bytes)).etag;
++        const etag = `mirror-${(mirrored += 1)}`;
++        map.set(`${strip}${path}`, { body: isText(path) ? new TextDecoder().decode(bytes) : bytes, etag, lastModified: new Date().toISOString() });
++        return etag;
++      },
++      remove: async (path) => void (map !== null ? map.delete(`${strip}${path}`) : await source.delete(path)),
++    };
++  }
++  let mirrored = 0;
++  const isText = (path) => /\.(?:md|csv|json|txt|html)$/i.test(path);
++
+   routes.controls = {
++    ledgerOfNotes,
++    rulesOf: rulesFor,
+     knownHandles,
+     granteesOf: routes.granteesOf,
+     serveTree: routes.serveTree,
+diff --git a/apps/mcp/test/crossContext/fixtures.mjs b/apps/mcp/test/crossContext/fixtures.mjs
+index 218c8af87..bd575bc79 100644
+--- a/apps/mcp/test/crossContext/fixtures.mjs
++++ b/apps/mcp/test/crossContext/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * `crossContext.test.mjs` this file used to be part of.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import { gatewaySourceFiles, soleSource } from "../gatewaySource.mjs";
+ 
+ import worker from "../../src/index.js";
+@@ -394,6 +395,7 @@ export async function createCrossContextHarness() {
+     GATEWAY_SECRET,
+   };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   return { hooks, restoreS3, controlPlane, restoreControlPlane, mine, theirs, stranger, env };
+ }
+diff --git a/apps/mcp/test/drawings.test.mjs b/apps/mcp/test/drawings.test.mjs
+index e9f969f4c..1b2013ee3 100644
+--- a/apps/mcp/test/drawings.test.mjs
++++ b/apps/mcp/test/drawings.test.mjs
+@@ -62,6 +62,7 @@
+  * rather than through a query that would pass either way.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { compressToBase64 } from "../../../packages/drawings/src/lzstring.js";
+ import { extractFields } from "../src/search/indexer.js";
+@@ -222,7 +223,8 @@ export async function runDrawingChecks(check) {
+       NATIVE_BINDINGS: "DRAW_BUCKET",
+       DRAW_BUCKET: bucket,
+     };
+-    controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
++    controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
+ 
+     const DRAWING = "1-projects/plan.excalidraw.md";
+     const BIG_DRAWING = "1-projects/big.excalidraw.md";
+diff --git a/apps/mcp/test/encryptionGateway/fixtures.mjs b/apps/mcp/test/encryptionGateway/fixtures.mjs
+index ad200d400..a07a01aa8 100644
+--- a/apps/mcp/test/encryptionGateway/fixtures.mjs
++++ b/apps/mcp/test/encryptionGateway/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * the module overview and the sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import worker from "../../src/index.js";
+ import { R2Store } from "../../src/store/r2.js";
+ import { withLogicalDelete } from "../../src/store/logicalDelete.js";
+@@ -272,6 +273,7 @@ export async function createEncryptionGatewayHarness() {
+       BUCKET_B: b.bucket,
+     };
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     let id = 0;
+     async function call(token, name, args = {}) {
+diff --git a/apps/mcp/test/encryptionRotation.test.mjs b/apps/mcp/test/encryptionRotation.test.mjs
+index d9ed5ab4a..265bc4b40 100644
+--- a/apps/mcp/test/encryptionRotation.test.mjs
++++ b/apps/mcp/test/encryptionRotation.test.mjs
+@@ -72,6 +72,7 @@
+  * behind-cursor catch-up) depends on that one line letting the walk move on.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { isEncryptedNote, parseEncryptedNote } from "../src/encryption.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+@@ -192,6 +193,7 @@ export async function runEncryptionRotationChecks(check) {
+     };
+     // The walk names the tree's notes, never the bucket's listing: serve the tree from it.
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     let id = 0;
+     async function call(name, args = {}) {
+diff --git a/apps/mcp/test/encryptionRotationCursor.test.mjs b/apps/mcp/test/encryptionRotationCursor.test.mjs
+index a24d01161..961b7d4de 100644
+--- a/apps/mcp/test/encryptionRotationCursor.test.mjs
++++ b/apps/mcp/test/encryptionRotationCursor.test.mjs
+@@ -45,6 +45,7 @@
+  *   `wrote` not carried, so the catch-up re-reads the walk's own output      1
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { encryptNote } from "../src/encryption.js";
+ import { R2Store } from "../src/store/r2.js";
+@@ -93,6 +94,7 @@ async function fixture(id) {
+   };
+   // The walk names the tree's notes, never the bucket's listing: serve the tree from it.
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+   const logical = withLogicalDelete(new R2Store(a.bucket));
+   let seq = 0;
+   const call = async (name, args = {}) => {
+diff --git a/apps/mcp/test/forms/fixtures.mjs b/apps/mcp/test/forms/fixtures.mjs
+index 0c3c02f77..99efe30bd 100644
+--- a/apps/mcp/test/forms/fixtures.mjs
++++ b/apps/mcp/test/forms/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import worker from "../../src/index.js";
+ import { readDocument, replaceText } from "@context/collaboration";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "../controlPlaneStub.mjs";
+@@ -377,7 +378,8 @@ export async function createFormsHarness() {
+     FORMS_BUCKET: bucket,
+     OTHER_BUCKET: otherBucket,
+   };
+-  controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
++  controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
+ 
+   bucket.seed("privacy.md", MANIFEST);
+   bucket.seed("index.md", "# the forms workspace");
+diff --git a/apps/mcp/test/forms/targetingConcurrencyAndCreateForm.test.mjs b/apps/mcp/test/forms/targetingConcurrencyAndCreateForm.test.mjs
+index 88742f87e..0938522c5 100644
+--- a/apps/mcp/test/forms/targetingConcurrencyAndCreateForm.test.mjs
++++ b/apps/mcp/test/forms/targetingConcurrencyAndCreateForm.test.mjs
+@@ -24,6 +24,7 @@
+  * fresh.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import {
+   BUGS_NOTE,
+   EDITOR_TOKEN,
+@@ -578,6 +579,7 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
+     };
+     weakBucket.seed("privacy.md", MANIFEST);
+     controlPlane.serveTreesFrom(weakEnv);
++    notesOnObjects(controlPlane, weakEnv);
+     await call(weakEnv, WEAK_TOKEN, "write_note", {
+       path: "3-resources/bugs.md",
+       content: BUGS_NOTE,
+diff --git a/apps/mcp/test/harness.mjs b/apps/mcp/test/harness.mjs
+index f2eae0744..13d1c97a1 100644
+--- a/apps/mcp/test/harness.mjs
++++ b/apps/mcp/test/harness.mjs
+@@ -13,6 +13,7 @@
+  * comment below for why that discipline is deliberate for the checks that
+  * come after it, not for this.
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { approving } from "./egressApproval.mjs";
+ import { R2Store } from "../src/store/r2.js";
+@@ -317,6 +318,7 @@ const env = {
+   NATIVE_BINDINGS: "CONTEXT_BUCKET",
+   CONTEXT_BUCKET: bucket,
+ };
++notesOnObjects(controlPlane, env);
+ 
+ // seed
+ await contextStore.put(
+diff --git a/apps/mcp/test/linkTools.test.mjs b/apps/mcp/test/linkTools.test.mjs
+index b4839ca22..0f65b3fbd 100644
+--- a/apps/mcp/test/linkTools.test.mjs
++++ b/apps/mcp/test/linkTools.test.mjs
+@@ -20,6 +20,7 @@
+  *     answer, and an id from another context is not an oracle.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+ import { createWorkerCtx } from "./workerCtx.mjs";
+@@ -244,7 +245,8 @@ export async function runLinkToolChecks(check) {
+       LINKS_BUCKET: bucket,
+       OTHER_BUCKET: otherBucket,
+     };
+-    controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
++    controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
+     bucket.seed("privacy.md", MANIFEST);
+     bucket.seed("index.md", "# Context\n");
+     bucket.seed(NOTE, "# Plan\n");
+diff --git a/apps/mcp/test/liveToolList.test.mjs b/apps/mcp/test/liveToolList.test.mjs
+index dc79583bf..30c79f453 100644
+--- a/apps/mcp/test/liveToolList.test.mjs
++++ b/apps/mcp/test/liveToolList.test.mjs
+@@ -5,6 +5,7 @@
+  * otherwise.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -226,6 +227,7 @@ before(async () => {
+   s3.bucketFor("live-tools").set("index.md", { body: "# Front page", etag: "i0" });
+   // A copied tree for each workspace, so orient can draw its map.
+   controlPlane.serveTreesFrom(undefined, { s3 });
++  notesOnObjects(controlPlane, env);
+   const longAgo = Date.parse(`${OLDEST.date}T00:00:00Z`) - 30 * DAY;
+   const grant = (accessToken, extra) => controlPlane.addGrant({ workspaceId: "ws_live", accessToken, ...extra });
+   await grant(STALE, { toolsListedAt: longAgo });
+diff --git a/apps/mcp/test/mailSubjects.test.mjs b/apps/mcp/test/mailSubjects.test.mjs
+index 6e6423e67..0a694dedc 100644
+--- a/apps/mcp/test/mailSubjects.test.mjs
++++ b/apps/mcp/test/mailSubjects.test.mjs
+@@ -10,6 +10,7 @@
+  * fails "with the switch off".
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -126,6 +127,7 @@ before(async () => {
+   controlPlane.addWorkspace("ws_subjects", "subjectteam", binding, { kind: "shared" });
+   controlPlane.addWorkspace("ws_nora", "nora", { ...binding, bucket: "mail-subjects-nora" }, { kind: "personal" });
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   bucket = s3.bucketFor("mail-subjects");
+   bucket.set("privacy.md", {
+     body: "---\nrole: privacy-manifest\n---\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n\n```yaml\ndefault_visibility: private\n\nfolder_defaults:\n  1-projects: team\n\nnote_overrides:\n  # none\n```\n\n<!-- END BRAIN PRIVACY RULES -->\n",
+diff --git a/apps/mcp/test/mailThreads.test.mjs b/apps/mcp/test/mailThreads.test.mjs
+index c9674a2b4..b4da66d8a 100644
+--- a/apps/mcp/test/mailThreads.test.mjs
++++ b/apps/mcp/test/mailThreads.test.mjs
+@@ -4,6 +4,7 @@
+  * and the same through the worker.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -225,6 +226,7 @@ before(async () => {
+   };
+   controlPlane.addWorkspace("ws_threads", "threadteam", binding, { kind: "shared" });
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   bucket = s3.bucketFor("mail-threads");
+   bucket.set("privacy.md", { body: manifest(), etag: "p0" });
+   bucket.set("1-projects/caps/about.md", { body: "---\nowner: Capabilities\n---\n\n# Caps\n", etag: "a0" });
+diff --git a/apps/mcp/test/mcpNoteLinks.test.mjs b/apps/mcp/test/mcpNoteLinks.test.mjs
+index 5cdbef943..0a7023f1f 100644
+--- a/apps/mcp/test/mcpNoteLinks.test.mjs
++++ b/apps/mcp/test/mcpNoteLinks.test.mjs
+@@ -16,6 +16,7 @@
+  *     → "a write answers with the note's app link" fails
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -69,6 +70,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_links", "linker", binding("links-bucket"));
+   s3.bucketFor("links-bucket").set(literal, { body: "# Plan\n", etag: "literal" });
+   s3.bucketFor("links-bucket").set("index.md", { body: "# Front page", etag: "i0" });
+diff --git a/apps/mcp/test/meetings/fixtures.mjs b/apps/mcp/test/meetings/fixtures.mjs
+index cf3bf9580..33d8aab3e 100644
+--- a/apps/mcp/test/meetings/fixtures.mjs
++++ b/apps/mcp/test/meetings/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import worker from "../../src/index.js";
+ import {
+   CONTROL_PLANE_ORIGIN,
+@@ -429,6 +430,7 @@ export async function createMeetingHarness() {
+ 
+   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   harness.recorder = recorder;
+   harness.neighbour = neighbour;
+diff --git a/apps/mcp/test/moveWithoutConditionalDelete.test.mjs b/apps/mcp/test/moveWithoutConditionalDelete.test.mjs
+index 03c0aafc4..3ce396108 100644
+--- a/apps/mcp/test/moveWithoutConditionalDelete.test.mjs
++++ b/apps/mcp/test/moveWithoutConditionalDelete.test.mjs
+@@ -72,6 +72,7 @@
+  * Every value here is obviously fake. This repository is public.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import {
+   CONTROL_PLANE_ORIGIN,
+@@ -247,6 +248,7 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
+     GATEWAY_SECRET,
+   };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   /* ------------------------------ 1. one note ----------------------------- */
+ 
+diff --git a/apps/mcp/test/noteMail.test.mjs b/apps/mcp/test/noteMail.test.mjs
+index fcefebeb5..06b3492b0 100644
+--- a/apps/mcp/test/noteMail.test.mjs
++++ b/apps/mcp/test/noteMail.test.mjs
+@@ -4,6 +4,7 @@
+  * when mail is new for it. Format checks first, then through the worker.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -151,6 +152,7 @@ before(async () => {
+   controlPlane.addWorkspace("ws_else", "elsewhere", binding("note-else", "MB"));
+   // Each workspace's tree is copied from its bucket, so the notes and the privacy.md seeded below are what it serves.
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   bucket = s3.bucketFor("note-mail");
+   bucket.set("privacy.md", { body: manifest(), etag: "p0" });
+   bucket.set(PLAN, { body: "# Launch plan\n\nShip on Tuesday.\n", etag: "n0" });
+diff --git a/apps/mcp/test/noteMailDelivery.test.mjs b/apps/mcp/test/noteMailDelivery.test.mjs
+index 1593dd3c6..5d6a21d7b 100644
+--- a/apps/mcp/test/noteMailDelivery.test.mjs
++++ b/apps/mcp/test/noteMailDelivery.test.mjs
+@@ -17,6 +17,7 @@
+  *     interrupting a job).
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -167,6 +168,7 @@ before(async () => {
+     status: "active",
+   }, { kind: "shared" });
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   bucket = s3.bucketFor("note-deliv");
+   bucket.set("privacy.md", {
+     body: "---\nrole: privacy-manifest\n---\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n\n```yaml\ndefault_visibility: private\n\nfolder_defaults:\n  1-projects: team\n\nnote_overrides:\n  # none\n```\n\n<!-- END BRAIN PRIVACY RULES -->\n",
+diff --git a/apps/mcp/test/noteRunWrites.test.mjs b/apps/mcp/test/noteRunWrites.test.mjs
+index 2b43dc186..aa36866e2 100644
+--- a/apps/mcp/test/noteRunWrites.test.mjs
++++ b/apps/mcp/test/noteRunWrites.test.mjs
+@@ -25,6 +25,7 @@
+  *   the batch without the refusal → "a batch follows the same rule" fails
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -117,6 +118,7 @@ before(async () => {
+   restore.push(controlPlane.install());
+   stub = controlPlane;
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_nrun_mine", "nrunner", storage("nrun-mine"));
+   controlPlane.addWorkspace("ws_nrun_pinned", "context-lc", storage("nrun-pinned"), { kind: "shared" });
+   controlPlane.addWorkspace("ws_nrun_reads", "reads-only", storage("nrun-reads"), { kind: "shared" });
+diff --git a/apps/mcp/test/objectHomes.mjs b/apps/mcp/test/objectHomes.mjs
+new file mode 100644
+index 000000000..5b9395b98
+--- /dev/null
++++ b/apps/mcp/test/objectHomes.mjs
+@@ -0,0 +1,131 @@
++/**
++ * A test's workspaces on their own objects, as every real one is, while the test goes on writing and reading its notes
++ * by name in the bucket it made: `notesOnObjects(controlPlane, env)`.
++ *
++ * The bucket is the fixture's ledger, never the gateway's source. Before an object answers, a note the test put in,
++ * changed or took out of the ledger is put into the object, its row beside it; after it answers, what the object now
++ * holds is written back into the ledger under the note's name. The gateway itself reads and writes the real
++ * `WorkspaceStore` over SQLite, and lays its own copies in the same bucket under `notes/<id>.md`, which the ledger skips.
++ */
++import { WorkspaceStore } from "../src/workspaceStore.js";
++import { seedAccess, basesOf } from "../src/benchWorld/access.js";
++import { texKeyFor } from "../src/store/texRouting.js";
++import { callTexStore, texStoreStub } from "../src/texStore/wire.js";
++import { durableSqlite } from "./durableSqlite.mjs";
++import { createHash } from "node:crypto";
++
++const BACKUP = /^(?:notes|files)\/[0-9a-f]{8}-[0-9a-f-]{27}\.[A-Za-z0-9]+$/;
++const plumbing = (key) => key.startsWith(".") || key.includes("/.") || key === "privacy.md" || BACKUP.test(key);
++const noteIdOf = (workspaceId, path) => {
++  const hex = createHash("sha256").update(`${workspaceId}\0${path}`).digest("hex");
++  return `0199a000-${hex.slice(0, 4)}-7${hex.slice(4, 7)}-8${hex.slice(7, 10)}-${hex.slice(10, 22)}`;
++};
++const foldersOf = (path) => path.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"));
++const isNote = (path) => /\.(?:md|csv|json|txt|html)$/i.test(path);
++
++export function notesOnObjects(controlPlane, env) {
++  // A suite that swaps its env in later has none to give yet.
++  if (env === null || env === undefined) return null;
++  const objects = new Map();
++  const ledgers = new Map();
++
++  function open(workspaceId) {
++    if (objects.has(workspaceId)) return objects.get(workspaceId);
++    const { sql, transact } = durableSqlite();
++    const name = `workspace:${workspaceId}`;
++    const held = new Map();
++    const object = new WorkspaceStore({
++      id: { name, toString: () => name },
++      storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {}, get: async (key) => held.get(key), put: async (key, value) => void held.set(key, value), delete: async (key) => held.delete(key) },
++      waitUntil: (work) => void Promise.resolve(work).catch(() => {}),
++      blockConcurrencyWhile: async (run) => await run(),
++      getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {},
++    }, env);
++    const store = object.ready();
++    store.rows.pinWorkspace(workspaceId);
++    store.rows.setHome("object");
++    store.rows.setEncryption("none");
++    store.rows.markBackfilled(1);
++    const made = { object, store, seen: new Map(), rules: null, busy: Promise.resolve() };
++    objects.set(workspaceId, made);
++    return made;
++  }
++
++  async function pull(workspaceId) {
++    const ledger = controlPlane.ledgerOfNotes(workspaceId);
++    if (ledger === null) return;
++    const { store, seen } = open(workspaceId);
++    const now = new Map((await ledger.list()).filter(({ key }) => !plumbing(key)).map((entry) => [entry.key, entry]));
++    for (const [path, entry] of now) {
++      if (seen.get(path)?.ledger === entry.etag) continue;
++      const bytes = await ledger.read(path);
++      const row = store.rows.byPath(path);
++      const noteId = row?.noteId ?? noteIdOf(workspaceId, path);
++      store.rows.put(foldersOf(path).filter((folder) => store.rows.byPath(folder) === null).map((folder) => ({ id: `d-${noteIdOf(workspaceId, folder)}`, path: folder, kind: "folder", ...(folder === "tex" ? { role: "tex" } : {}), at: 1 })));
++      const ext = path.slice(path.lastIndexOf(".") + 1);
++      const own = isNote(path) ? `notes/${noteId}.md` : `files/${noteId}.${ext}`;
++      const tex = controlPlane.kindOf(workspaceId) === "personal" && path.startsWith("tex/") && isNote(path) && env.TEX_STORE;
++      const storageKey = row?.storageKey ?? (tex ? texKeyFor(`person:${workspaceId}`, own) : own);
++      let etag = entry.etag;
++      if (tex) etag = (await callTexStore(texStoreStub(env, { person: workspaceId }), "put", { key: storageKey, options: {} }, bytes))?.etag ?? etag;
++      else if (isNote(path)) ({ etag } = await store.objects.put(storageKey, bytes));
++      else await ledger.write(storageKey, bytes);
++      store.rows.put([{ id: row?.id ?? `f-${noteId}`, path, noteId, kind: "file", storageKey, etag, size: bytes.length, uploaded: entry.uploaded ?? Date.now(), at: Date.now() }]);
++      seen.set(path, { ledger: entry.etag, object: etag });
++    }
++    for (const path of [...seen.keys()]) {
++      if (now.has(path)) continue;
++      const row = store.rows.byPath(path);
++      if (row !== null) { store.rows.remove([row.id], Date.now()); if (row.storageKey?.startsWith("notes/")) await store.objects.delete(row.storageKey); }
++      seen.delete(path);
++    }
++    const rules = await controlPlane.rulesOf(workspaceId);
++    const made = open(workspaceId);
++    if (made.rules !== rules.etag) {
++      made.rules = rules.etag;
++      for (const { prefix } of rules.folders) if (store.rows.byPath(prefix) === null) store.rows.put([{ id: `d-${noteIdOf(workspaceId, prefix)}`, path: prefix, kind: "folder", at: 1 }]);
++      seedAccess(store, { bases: basesOf(rules).filter(({ base }) => base === "private" || base === "team") });
++    }
++  }
++
++  async function push(workspaceId) {
++    const ledger = controlPlane.ledgerOfNotes(workspaceId);
++    if (ledger === null) return;
++    const { store, seen } = open(workspaceId);
++    const held = new Map();
++    for (let after = null; ; ) {
++      const page = store.rows.list({ after, limit: 1000 });
++      for (const row of page.rows) if (row.kind === "file" && !plumbing(row.path)) held.set(row.path, row);
++      if (!page.next && !page.after) break;
++      after = page.next ?? page.after;
++    }
++    for (const [path, row] of held) {
++      if (seen.get(path)?.object === row.etag) continue;
++      const body = row.storageKey?.startsWith("notes/") ? await store.objects.get(row.storageKey) : null;
++      if (body === null) continue;
++      const etag = await ledger.write(path, new Uint8Array(await new Response(body.body).arrayBuffer()));
++      seen.set(path, { ledger: etag, object: row.etag });
++    }
++    for (const path of [...seen.keys()]) if (!held.has(path)) { await ledger.remove(path); seen.delete(path); }
++  }
++
++  const WRITES = /put|delete|create|commit|replace|move|write|access|trash|arrange|apply|batch|save/i;
++  env.WORKSPACE_STORE = {
++    idFromName: (name) => ({ name, toString: () => name }),
++    get(id) {
++      const workspaceId = id.name.replace(/^workspace:/, "");
++      return {
++        async fetch(request) {
++          const made = open(workspaceId);
++          const inTurn = (work) => { const next = made.busy.then(work); made.busy = next.catch(() => {}); return next; };
++          await inTurn(() => pull(workspaceId));
++          const response = await made.object.fetch(request);
++          if (WRITES.test(request.headers?.get("x-tex-call") ?? "")) await inTurn(() => push(workspaceId));
++          return response;
++        },
++      };
++    },
++  };
++  controlPlane.onObjects();
++  return { open, pull, push };
++}
+diff --git a/apps/mcp/test/orientation/fixtures.mjs b/apps/mcp/test/orientation/fixtures.mjs
+index b1f1544f4..1b8b07784 100644
+--- a/apps/mcp/test/orientation/fixtures.mjs
++++ b/apps/mcp/test/orientation/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * overview and the sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import worker from "../../src/index.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "../controlPlaneStub.mjs";
+ import { createWorkerCtx } from "../workerCtx.mjs";
+@@ -215,6 +216,7 @@ export async function createOrientationHarness() {
+     WIDE_BUCKET: wide,
+   };
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+ 
+   return { controlPlane, restore, bucket, dead, wide, env };
+ }
+diff --git a/apps/mcp/test/pathInjection.test.mjs b/apps/mcp/test/pathInjection.test.mjs
+index c5759b3a4..d55beb1ee 100644
+--- a/apps/mcp/test/pathInjection.test.mjs
++++ b/apps/mcp/test/pathInjection.test.mjs
+@@ -36,6 +36,7 @@
+  * comment stripper, a trailing-slash tolerance and a dot-segment rule.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+ import { createWorkerCtx } from "./workerCtx.mjs";
+@@ -161,6 +162,7 @@ export async function runPathInjectionChecks(check) {
+       INJECT_BUCKET: bucket,
+     };
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     bucket.seed("privacy.md", MANIFEST);
+     bucket.seed("index.md", "# front page");
+diff --git a/apps/mcp/test/positionMemoryLive.test.mjs b/apps/mcp/test/positionMemoryLive.test.mjs
+index 70fd533e5..ad21a6005 100644
+--- a/apps/mcp/test/positionMemoryLive.test.mjs
++++ b/apps/mcp/test/positionMemoryLive.test.mjs
+@@ -10,6 +10,7 @@
+  *  3. The check dropped from `noteWriteRoute.js` → "the app's whole-note save refuses…" fails (handed to the control plane).
+  *  4. `signable` dropped from `positionMemoryEdit` → "a sheet in a position's folder…" fails (front matter in the CSV).
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import test from "node:test";
+ import assert from "node:assert/strict";
+ 
+@@ -107,6 +108,7 @@ test("the live editor refuses a position's record to whoever does not act for it
+       CONTEXT_ORG_CORE: "on",
+     };
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     // Reading is unchanged: a position adds no note reach, and an editor who may see the folder reads the lesson.
+     const read = await collaborate(env, editorToken, { path: LESSON });
+diff --git a/apps/mcp/test/presence/route.test.mjs b/apps/mcp/test/presence/route.test.mjs
+index c2713d1ee..2ff0b4bcb 100644
+--- a/apps/mcp/test/presence/route.test.mjs
++++ b/apps/mcp/test/presence/route.test.mjs
+@@ -17,6 +17,7 @@
+  * room-namespace stub, and request helpers.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import {
+   CONTROL_PLANE_ORIGIN,
+   GATEWAY_SECRET,
+@@ -206,7 +207,8 @@ export async function runPresenceRouteChecks(check) {
+       PRESENCE_ROOM: rooms,
+       LIVE_TICKET: ticketNamespace(),
+     };
+-    controlPlane.serveTreesFrom(env); // the tree, and so the access rules, come from these buckets
++    controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env); // the tree, and so the access rules, come from these buckets
+ 
+     /* -- the production room performs the whole live authorization path ---- */
+ 
+diff --git a/apps/mcp/test/privacyGroups.test.mjs b/apps/mcp/test/privacyGroups.test.mjs
+index 7b3ae34a7..ac1800c69 100644
+--- a/apps/mcp/test/privacyGroups.test.mjs
++++ b/apps/mcp/test/privacyGroups.test.mjs
+@@ -50,6 +50,7 @@
+  * computed value rather than `=== "private"` over a literal.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+ import { createWorkerCtx } from "./workerCtx.mjs";
+@@ -248,7 +249,8 @@ export async function runPrivacyGroupChecks(check) {
+       NATIVE_BINDINGS: "GROUPS_BUCKET",
+       GROUPS_BUCKET: bucket,
+     };
+-    controlPlane.serveTreesFrom(env); // writes ask the tree which names are taken (`src/tree/names.js`)
++    controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env); // writes ask the tree which names are taken (`src/tree/names.js`)
+     bucket.seed("privacy.md", MANIFEST);
+     bucket.seed("index.md", "# front page");
+     bucket.seed("1-projects/roadmap.md", "the roadmap, for everyone here");
+diff --git a/apps/mcp/test/redactNote.test.mjs b/apps/mcp/test/redactNote.test.mjs
+index 2fe530421..5f1363159 100644
+--- a/apps/mcp/test/redactNote.test.mjs
++++ b/apps/mcp/test/redactNote.test.mjs
+@@ -8,6 +8,7 @@
+  *  - skip `purgeHistory` and the removed words are still in the history keys;
+  *  - put the phrase in the audit details and the audit check finds it.
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ import * as Y from "yjs";
+@@ -159,6 +160,7 @@ before(async () => {
+     OTHER_BUCKET: other,
+   };
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+ });
+ 
+ after(() => restore?.());
+diff --git a/apps/mcp/test/searchIntegration/brokenAndRecall.test.mjs b/apps/mcp/test/searchIntegration/brokenAndRecall.test.mjs
+index 09666c6a7..62fb3d014 100644
+--- a/apps/mcp/test/searchIntegration/brokenAndRecall.test.mjs
++++ b/apps/mcp/test/searchIntegration/brokenAndRecall.test.mjs
+@@ -6,6 +6,7 @@
+  * sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import {
+   BROKEN_TOKEN,
+   CONTROL_PLANE_ORIGIN,
+@@ -128,6 +129,7 @@ export async function runSearchIntegrationBrokenAndRecallChecks(check, harness)
+     };
+     // The census is the tree's names, never the bucket's listing, so the tree must serve this bucket too.
+     controlPlane.serveTreesFrom(recallEnv);
++    notesOnObjects(controlPlane, recallEnv);
+ 
+     await searchText(recallEnv, RECALL_OWNER, { query: "teamword" });
+     const recallManifest = await loadIndexManifest(recall, createSearchBudget(10), 0);
+diff --git a/apps/mcp/test/searchIntegration/fixtures.mjs b/apps/mcp/test/searchIntegration/fixtures.mjs
+index 234d3a334..dfb3813ad 100644
+--- a/apps/mcp/test/searchIntegration/fixtures.mjs
++++ b/apps/mcp/test/searchIntegration/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * the module overview and the sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import worker from "../../src/index.js";
+ import { R2Store } from "../../src/store/r2.js";
+ import {
+@@ -330,6 +331,7 @@ export async function createSearchIntegrationHarness() {
+   };
+   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+ 
+   return { controlPlane, restore, bucket, big, broken, deep, env };
+ }
+diff --git a/apps/mcp/test/searchPacingControlPlane.test.mjs b/apps/mcp/test/searchPacingControlPlane.test.mjs
+index 85472d5fb..75d6360af 100644
+--- a/apps/mcp/test/searchPacingControlPlane.test.mjs
++++ b/apps/mcp/test/searchPacingControlPlane.test.mjs
+@@ -4,6 +4,7 @@
+  * pacing checks are in searchPacing.test.mjs.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { MANIFEST_KEY, parseManifest, shardKey } from "../src/search/shards.js";
+ import {
+   CONTROL_PLANE_ORIGIN,
+@@ -57,6 +58,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
+     };
+     // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`).
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     bucket.resetCounts();
+     const logs = await captureLogs(async () => {
+@@ -202,6 +204,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
+       BARE_BUCKET: bare,
+     };
+     controlPlane.serveTreesFrom(bareEnv);
++    notesOnObjects(controlPlane, bareEnv);
+     const bareText = await callTool(
+       bareEnv,
+       bareToken,
+diff --git a/apps/mcp/test/searchV2Integration.test.mjs b/apps/mcp/test/searchV2Integration.test.mjs
+index 58bbbb49c..6a1da1e72 100644
+--- a/apps/mcp/test/searchV2Integration.test.mjs
++++ b/apps/mcp/test/searchV2Integration.test.mjs
+@@ -90,6 +90,7 @@
+  *    the mark is held from both sides, and by more than one file.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { withServedTree } from "./servedTree.mjs";
+ import worker from "../src/index.js";
+ import { R2Store } from "../src/store/r2.js";
+@@ -122,6 +123,7 @@ export async function runSearchV2IntegrationChecks(check) {
+     const { main, wide, env } = await seedV2World(controlPlane);
+     // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`), so the tree serves these buckets.
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     // -- (a) the first search builds `.context/search/v2/` and answers from it --------
+     //
+diff --git a/apps/mcp/test/shopifySheetReads.test.mjs b/apps/mcp/test/shopifySheetReads.test.mjs
+index b598a2cc6..0a0310d05 100644
+--- a/apps/mcp/test/shopifySheetReads.test.mjs
++++ b/apps/mcp/test/shopifySheetReads.test.mjs
+@@ -13,6 +13,7 @@
+  * Fake names, paths and credentials only.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+@@ -68,6 +69,7 @@ async function world() {
+     PRESENCE_ROOM: createLiveNamespace(),
+   };
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+   return { env, bucket, restore };
+ }
+ 
+diff --git a/apps/mcp/test/starterFill.test.mjs b/apps/mcp/test/starterFill.test.mjs
+index 700ebc0c4..07297bea1 100644
+--- a/apps/mcp/test/starterFill.test.mjs
++++ b/apps/mcp/test/starterFill.test.mjs
+@@ -12,6 +12,7 @@
+  * and "a web starter is never filled". Removing the `fillsStarters` call in `write.js` failed the first case.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -86,6 +87,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_starters", "starters", BINDING);
+   await controlPlane.addGrant({
+     workspaceId: "ws_starters",
+diff --git a/apps/mcp/test/storedReads.test.mjs b/apps/mcp/test/storedReads.test.mjs
+index abf4e9bce..362b8d2e3 100644
+--- a/apps/mcp/test/storedReads.test.mjs
++++ b/apps/mcp/test/storedReads.test.mjs
+@@ -25,6 +25,7 @@
+  *   console reads recorded as an AI's                                      5
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { READ_LOG_MAX_SPAN_MS, readsBetween, storageBudget } from "../src/live/readLog.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+ import { activityRequest, callTool, createBucket, createLiveNamespace } from "./agentActivityFixtures.mjs";
+@@ -191,6 +192,7 @@ export async function runStoredReadsChecks(check) {
+     };
+     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+     const started = Date.now() - 1000;
+     const ask = async (token, params = {}) =>
+       (await activityRequest(env, token, {
+diff --git a/apps/mcp/test/tenancy/fixtures.mjs b/apps/mcp/test/tenancy/fixtures.mjs
+index 1c8568fb1..9a0bc0741 100644
+--- a/apps/mcp/test/tenancy/fixtures.mjs
++++ b/apps/mcp/test/tenancy/fixtures.mjs
+@@ -4,6 +4,7 @@
+  * sabotage-testing record.
+  */
+ 
++import { notesOnObjects } from "../objectHomes.mjs";
+ import worker from "../../src/index.js";
+ import { createControlPlane } from "../../src/controlPlane.js";
+ import {
+@@ -368,6 +369,7 @@ export async function createTenancyHarness() {
+     UNLISTED_BUCKET: memoryR2({ "secret.md": "UNLISTED-MARKER" }),
+   };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   return {
+     s3,
+diff --git a/apps/mcp/test/texControl.test.mjs b/apps/mcp/test/texControl.test.mjs
+index 73a5d44a7..3f10a6f68 100644
+--- a/apps/mcp/test/texControl.test.mjs
++++ b/apps/mcp/test/texControl.test.mjs
+@@ -20,6 +20,7 @@
+  *    facts as data" fails.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -75,6 +76,7 @@ before(async () => {
+   stub = createControlPlaneStub();
+   restoreControlPlane = stub.install();
+   stub.serveTreesFrom(null, { s3 });
++  notesOnObjects(stub, env);
+   stub.addWorkspace("ws_texctl_dev", "texctldev", storage("texctl-dev"));
+   stub.addWorkspace("ws_texctl_eve", "texctleve", storage("texctl-eve"));
+   for (const bucket of ["texctl-dev", "texctl-eve"]) s3.bucketFor(bucket).set("index.md", { body: "# Home", etag: "i0" });
+diff --git a/apps/mcp/test/texDoorSessions.test.mjs b/apps/mcp/test/texDoorSessions.test.mjs
+index a4466777a..eeb868899 100644
+--- a/apps/mcp/test/texDoorSessions.test.mjs
++++ b/apps/mcp/test/texDoorSessions.test.mjs
+@@ -40,6 +40,7 @@
+  *     → "a kept session is the whole answer" and the two checks after it fail
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -91,6 +92,7 @@ before(async () => {
+   stub = createControlPlaneStub();
+   stub.install();
+   stub.serveTreesFrom(null, { s3 });
++  notesOnObjects(stub, env);
+   stub.addWorkspace("ws_doorsess_dev", "doorsessdev", storage("doorsess-dev"));
+   stub.addWorkspace("ws_doorsess_eve", "doorsesseve", storage("doorsess-eve"));
+   s3.bucketFor("doorsess-dev").set("index.md", { body: "# Dev", etag: "d0" });
+diff --git a/apps/mcp/test/texHomeOnlyFixture.mjs b/apps/mcp/test/texHomeOnlyFixture.mjs
+index ecadcc9a1..ddb968171 100644
+--- a/apps/mcp/test/texHomeOnlyFixture.mjs
++++ b/apps/mcp/test/texHomeOnlyFixture.mjs
+@@ -15,6 +15,7 @@
+  * loadable here, so the pieces these checks need are set up directly.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { TexMcp } from "../src/index.js";
+ import { createControlPlaneStub, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createS3Backend } from "./controlPlaneStub.mjs";
+ import { BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
+@@ -87,7 +88,8 @@ export async function homeOnlyWorld() {
+   const restoreS3 = s3.install();
+   const controlPlane = createControlPlaneStub();
+   const restoreControlPlane = controlPlane.install();
+-  controlPlane.serveTreesFrom(null, { s3 }); // a write asks the tree whether the note exists
++  controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, null); // a write asks the tree whether the note exists
+   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, TEX_STORE: texStoreNamespace().namespace, DAY_SUMMARIES: "off" };
+   controlPlane.addWorkspace("ws_egress_team", "egress-team", binding("tenant-egress-team"), { kind: "shared" });
+   controlPlane.addWorkspace("ws_home_pin", "context-lc", binding("tenant-home-pin"), { kind: "shared" });
+diff --git a/apps/mcp/test/texMcpConsoleReads.test.mjs b/apps/mcp/test/texMcpConsoleReads.test.mjs
+index b53ea6f9c..4c8f2c172 100644
+--- a/apps/mcp/test/texMcpConsoleReads.test.mjs
++++ b/apps/mcp/test/texMcpConsoleReads.test.mjs
+@@ -25,6 +25,7 @@
+  *       the call path, so the read-only rule above does not reach it and the action's own check is what holds
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -115,6 +116,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_cread_mine", "creader", storage("cread-mine"));
+   controlPlane.addWorkspace("ws_cread_pinned", "context-lc", storage("cread-pinned"), { kind: "shared" });
+   mine = s3.bucketFor("cread-mine");
+diff --git a/apps/mcp/test/texMcpCreated.test.mjs b/apps/mcp/test/texMcpCreated.test.mjs
+index bd6239f10..2f6af9cf7 100644
+--- a/apps/mcp/test/texMcpCreated.test.mjs
++++ b/apps/mcp/test/texMcpCreated.test.mjs
+@@ -12,6 +12,7 @@
+  * write that changed a note, the second fails.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -34,6 +35,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texmcp_created", "texmcpcreated", {
+     provider: "s3",
+     endpoint: S3_ENDPOINT,
+diff --git a/apps/mcp/test/texMcpDoor.test.mjs b/apps/mcp/test/texMcpDoor.test.mjs
+index 6a5fc5d76..b256cfafd 100644
+--- a/apps/mcp/test/texMcpDoor.test.mjs
++++ b/apps/mcp/test/texMcpDoor.test.mjs
+@@ -27,6 +27,7 @@
+  *     → "a write may carry its pictures past a call's own size, and nothing else may" fails
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -113,6 +114,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texmcp_dev", "texmcpdev", storage("texmcp-dev"));
+   controlPlane.addWorkspace("ws_texmcp_eve", "texmcpeve", storage("texmcp-eve"));
+   s3.bucketFor("texmcp-dev").set("index.md", { body: "# Dev", etag: "d0" });
+diff --git a/apps/mcp/test/texMcpTestChat.test.mjs b/apps/mcp/test/texMcpTestChat.test.mjs
+index 5244a979b..cd884b6f5 100644
+--- a/apps/mcp/test/texMcpTestChat.test.mjs
++++ b/apps/mcp/test/texMcpTestChat.test.mjs
+@@ -24,6 +24,7 @@
+  *     → "a test chat's turn lists asks and rules, and its close, leave and teach are refused" fails
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -98,6 +99,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_tchat_mine", "tchatter", storage("tchat-mine"));
+   mine = s3.bucketFor("tchat-mine");
+   mine.set("privacy.md", { body: manifest(), etag: "p0" });
+diff --git a/apps/mcp/test/texModel.test.mjs b/apps/mcp/test/texModel.test.mjs
+index b2be80acf..7964e0853 100644
+--- a/apps/mcp/test/texModel.test.mjs
++++ b/apps/mcp/test/texModel.test.mjs
+@@ -28,6 +28,7 @@
+  *     → "each purpose only on its own grant" and "a round's body is checked" fail
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -103,6 +104,7 @@ before(async () => {
+   controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texmodel_dev", "texmodeldev", storage("texmodel-dev"));
+   controlPlane.addWorkspace("ws_texmodel_eve", "texmodeleve", storage("texmodel-eve"));
+   s3.bucketFor("texmodel-dev").set("index.md", { body: "# Dev", etag: "d0" });
+diff --git a/apps/mcp/test/texNightlyDoor.test.mjs b/apps/mcp/test/texNightlyDoor.test.mjs
+index 7511c2788..a41c55590 100644
+--- a/apps/mcp/test/texNightlyDoor.test.mjs
++++ b/apps/mcp/test/texNightlyDoor.test.mjs
+@@ -20,6 +20,7 @@
+  *    store's" fails.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -70,6 +71,7 @@ before(async () => {
+   controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texnight_ana", "texnightana", storage("texnight-ana"));
+   controlPlane.addWorkspace("ws_texnight_bee", "texnightbee", storage("texnight-bee"));
+   for (const bucket of ["texnight-ana", "texnight-bee"]) s3.bucketFor(bucket).set("index.md", { body: "# Home", etag: "i0" });
+diff --git a/apps/mcp/test/texReviewDoor.test.mjs b/apps/mcp/test/texReviewDoor.test.mjs
+index c606bc70d..dc6965529 100644
+--- a/apps/mcp/test/texReviewDoor.test.mjs
++++ b/apps/mcp/test/texReviewDoor.test.mjs
+@@ -27,6 +27,7 @@
+  *     → "a quiet 1:1 is reviewed in Tex's Worker" fails (1: no usage report on Dev's workspace)
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -104,6 +105,7 @@ before(async () => {
+   };
+   restore.push(() => (globalThis.fetch = stubbed));
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texreview_dev", "texreviewdev", storage("texreview-dev"));
+   controlPlane.addWorkspace("ws_texreview_eve", "texrevieweve", storage("texreview-eve"));
+   s3.bucketFor("texreview-dev").set("index.md", { body: "# Dev", etag: "d0" });
+diff --git a/apps/mcp/test/texRoutineDoor.test.mjs b/apps/mcp/test/texRoutineDoor.test.mjs
+index d31b5c181..f4977a3f2 100644
+--- a/apps/mcp/test/texRoutineDoor.test.mjs
++++ b/apps/mcp/test/texRoutineDoor.test.mjs
+@@ -45,6 +45,7 @@
+  *   `texModelAction` reading `background` for a routine → "…never as a job's…" fails.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -136,6 +137,7 @@ before(async () => {
+   stub = createControlPlaneStub();
+   restoreControlPlane = stub.install();
+   stub.serveTreesFrom(null, { s3 });
++  notesOnObjects(stub, env);
+   stub.addWorkspace("ws_rtdoor_ana", "rtdoorana", storage("rtdoor-ana"));
+   stub.addWorkspace("ws_rtdoor_bee", "rtdoorbee", storage("rtdoor-bee"));
+   const ana = s3.bucketFor("rtdoor-ana");
+diff --git a/apps/mcp/test/texSession.test.mjs b/apps/mcp/test/texSession.test.mjs
+index c7aec2b54..f041bc014 100644
+--- a/apps/mcp/test/texSession.test.mjs
++++ b/apps/mcp/test/texSession.test.mjs
+@@ -18,6 +18,7 @@
+  *    a refusal); answering it for any client is sabotage 1.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -74,6 +75,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texsess_dev", "texsessdev", storage("texsess-dev"));
+   controlPlane.addWorkspace("ws_texsess_eve", "texsesseve", storage("texsess-eve"));
+   controlPlane.addWorkspace("ws_texsess_team", "texsessteam", storage("texsess-team"), { kind: "shared" });
+diff --git a/apps/mcp/test/texSessionCheck.test.mjs b/apps/mcp/test/texSessionCheck.test.mjs
+index 32c33ecfa..a30cf91fc 100644
+--- a/apps/mcp/test/texSessionCheck.test.mjs
++++ b/apps/mcp/test/texSessionCheck.test.mjs
+@@ -3,6 +3,7 @@
+  * door with a grant for each role and client. Each case fails without the check it covers (run and reverted, 2026-12-24).
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -58,6 +59,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_ts_own", "tsown", storage("ts-own"));
+   controlPlane.addWorkspace("ws_ts_shared", "tsshared", storage("ts-shared"), { kind: "shared" });
+   for (const [name, login] of Object.entries(LOGINS)) await controlPlane.addGrant({ ...login, userId: OWNERS.includes(name) ? "user_ts_owner" : `user_ts_${name}`, accessToken: token(name) });
+diff --git a/apps/mcp/test/texStaffDataDoor.test.mjs b/apps/mcp/test/texStaffDataDoor.test.mjs
+index 2262177bb..c4ff370e7 100644
+--- a/apps/mcp/test/texStaffDataDoor.test.mjs
++++ b/apps/mcp/test/texStaffDataDoor.test.mjs
+@@ -6,6 +6,7 @@
+  * switch on a grant that is not the console's, or a body naming someone else, never reach Tex with more than the
+  * contract allows; and whatever Tex's Worker answers, only the contract's shapes come back.
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, describe, test } from "node:test";
+ 
+@@ -112,6 +113,7 @@ describe("through the gateway", () => {
+     const controlPlane = createControlPlaneStub();
+     restore.push(controlPlane.install());
+     controlPlane.serveTreesFrom(null, { s3 });
++    notesOnObjects(controlPlane, env);
+     const storage = { provider: "s3", endpoint: S3_ENDPOINT, region: "auto", bucket: "sdata", accessKeyId: "AKIAEXAMPLEEXAMPLESD", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLESD", forcePathStyle: true, capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" }, status: "active" };
+     controlPlane.addWorkspace("ws_sdata", "sdatauser", storage);
+     const scopes = ["context:read", "context:write", "context:private"];
+diff --git a/apps/mcp/test/texStateSession.test.mjs b/apps/mcp/test/texStateSession.test.mjs
+index fc2dfe4be..8df88015f 100644
+--- a/apps/mcp/test/texStateSession.test.mjs
++++ b/apps/mcp/test/texStateSession.test.mjs
+@@ -3,6 +3,7 @@
+  * each role and client. Each case fails without the check it covers (run and reverted, 2026-12-24).
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -82,6 +83,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_tst_own", "tstown", storage("tst-own"));
+   controlPlane.addWorkspace("ws_tst_shared", "tstshared", storage("tst-shared"), { kind: "shared" });
+   for (const [name, login] of Object.entries(LOGINS)) await controlPlane.addGrant({ ...login, userId: OWNERS.includes(name) ? "user_tst_owner" : `user_tst_${name}`, accessToken: token(name) });
+diff --git a/apps/mcp/test/texTurn.test.mjs b/apps/mcp/test/texTurn.test.mjs
+index bf928dab9..392b7cb05 100644
+--- a/apps/mcp/test/texTurn.test.mjs
++++ b/apps/mcp/test/texTurn.test.mjs
+@@ -20,6 +20,7 @@
+  *     → "another grant of the same person naming the turn is refused ..." fails
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -114,6 +115,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texturn_dev", "texturndev", storage("texturn-dev"));
+   controlPlane.addWorkspace("ws_texturn_eve", "texturneve", storage("texturn-eve"));
+   const dev = s3.bucketFor("texturn-dev");
+diff --git a/apps/mcp/test/texTurnMarks.test.mjs b/apps/mcp/test/texTurnMarks.test.mjs
+index 5b96d38c1..16958cd59 100644
+--- a/apps/mcp/test/texTurnMarks.test.mjs
++++ b/apps/mcp/test/texTurnMarks.test.mjs
+@@ -26,6 +26,7 @@
+  *     → "a texting grant's turn is a text, from the grant alone" and "the asks a call raised go back to Tex's ledger" fail
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -120,6 +121,7 @@ before(async () => {
+   controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texmarks_dev", "texmarksdev", storage("texmarks-dev"));
+   controlPlane.addWorkspace("ws_texmarks_grp", "texmarksgrp", storage("texmarks-grp"));
+   s3.bucketFor("texmarks-dev").set("index.md", { body: "# Dev", etag: "d0" });
+diff --git a/apps/mcp/test/texTurnWords.test.mjs b/apps/mcp/test/texTurnWords.test.mjs
+index bd2203c4b..ad34497f0 100644
+--- a/apps/mcp/test/texTurnWords.test.mjs
++++ b/apps/mcp/test/texTurnWords.test.mjs
+@@ -22,6 +22,7 @@
+  *     → "words go in once ..." fails
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -123,6 +124,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texwords_dev", "texwordsdev", storage("texwords-dev"));
+   controlPlane.addWorkspace("ws_texwords_eve", "texwordseve", storage("texwords-eve"));
+   controlPlane.addWorkspace("ws_texwords_grp", "texwordsgrp", storage("texwords-grp"));
+diff --git a/apps/mcp/test/texWorkerSeals.test.mjs b/apps/mcp/test/texWorkerSeals.test.mjs
+index f258da3bb..6e6f8a856 100644
+--- a/apps/mcp/test/texWorkerSeals.test.mjs
++++ b/apps/mcp/test/texWorkerSeals.test.mjs
+@@ -19,6 +19,7 @@
+  * 3. `tex_session` laying the seals on the session as plain fields: "the session the door answers keeps its seals unlisted" fails.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -80,6 +81,7 @@ before(async () => {
+   const controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+   controlPlane.addWorkspace("ws_texseal_ana", "texsealana", storage("texseal-ana"));
+   controlPlane.addWorkspace("ws_texseal_bee", "texsealbee", storage("texseal-bee"));
+   for (const bucket of ["texseal-ana", "texseal-bee"]) s3.bucketFor(bucket).set("index.md", { body: "# Home", etag: "i0" });
+diff --git a/apps/mcp/test/texts.test.mjs b/apps/mcp/test/texts.test.mjs
+index d70d98cd1..00a732a7a 100644
+--- a/apps/mcp/test/texts.test.mjs
++++ b/apps/mcp/test/texts.test.mjs
+@@ -34,6 +34,7 @@
+  * Fake names, numbers and credentials only.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import { createTables } from "./tablesWorld.mjs";
+@@ -98,6 +99,7 @@ async function setUp({ tables: withTables = true } = {}) {
+   await grant(T.plain, "ws_t_plain", "owner", all, "user_plain");
+   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, ...(withTables ? { SEARCH_STORE: tables.namespace } : {}) };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+   return {
+     env,
+     tables,
+diff --git a/apps/mcp/test/textsLive.test.mjs b/apps/mcp/test/textsLive.test.mjs
+index 9216c9b35..90fb46ed6 100644
+--- a/apps/mcp/test/textsLive.test.mjs
++++ b/apps/mcp/test/textsLive.test.mjs
+@@ -13,6 +13,7 @@
+  *
+  * Fake names, numbers and credentials only.
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import {
+@@ -68,6 +69,7 @@ async function setUp() {
+   const macs = new Map(["ws_l_mine", "ws_l_other", "ws_l_shared"].map((id) => [`workspace:${id}`, macWorld()]));
+   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, SEARCH_STORE: createTables().namespace };
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+   env.WORKSPACE_STORE = {
+     idFromName: (name) => name,
+     get: (name) => macs.get(name).env.WORKSPACE_STORE.get(name),
+diff --git a/apps/mcp/test/toolArguments.test.mjs b/apps/mcp/test/toolArguments.test.mjs
+index 5bd740226..722930bdf 100644
+--- a/apps/mcp/test/toolArguments.test.mjs
++++ b/apps/mcp/test/toolArguments.test.mjs
+@@ -91,6 +91,7 @@
+  *    read it.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import {
+   CONTROL_PLANE_ORIGIN,
+   GATEWAY_SECRET,
+@@ -128,7 +129,8 @@ export async function runToolArgumentChecks(check) {
+   const restoreS3 = s3.install();
+   const controlPlane = createControlPlaneStub();
+   const restoreControlPlane = controlPlane.install();
+-  controlPlane.serveTreesFrom(null, { s3 }); // write_note asks the tree whether the note exists
++  controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, null); // write_note asks the tree whether the note exists
+ 
+   try {
+     Object.assign(harness, { env, s3, controlPlane });
+diff --git a/apps/mcp/test/treeHints.test.mjs b/apps/mcp/test/treeHints.test.mjs
+index 839ecffff..e42ad539f 100644
+--- a/apps/mcp/test/treeHints.test.mjs
++++ b/apps/mcp/test/treeHints.test.mjs
+@@ -11,6 +11,7 @@
+  * "a note held back from a shared folder moves without telling the team".
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import { R2Store } from "../src/store/r2.js";
+ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
+@@ -90,6 +91,7 @@ export async function runTreeHintChecks(check) {
+       CONTEXT_BUCKET: bucket,
+     };
+     controlPlane.serveTreesFrom(env);
++    notesOnObjects(controlPlane, env);
+ 
+     let id = 0;
+     async function call(name, args = {}) {
+diff --git a/apps/mcp/test/usageReporting.test.mjs b/apps/mcp/test/usageReporting.test.mjs
+index 69eaa2143..0d950d58a 100644
+--- a/apps/mcp/test/usageReporting.test.mjs
++++ b/apps/mcp/test/usageReporting.test.mjs
+@@ -60,6 +60,7 @@
+  *    check — and the cost of keeping it is a branch.
+  */
+ 
++import { notesOnObjects } from "./objectHomes.mjs";
+ import worker from "../src/index.js";
+ import {
+   CONTROL_PLANE_ORIGIN,
+@@ -135,10 +136,12 @@ export async function runUsageReportingChecks(check) {
+ 
+   // Listing and writing ask the Convex tree (`src/tree/served.js`).
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, null);
+   controlPlane.addWorkspace(WS, "usage", s3Binding("usage-bucket", "AA"));
+   controlPlane.addWorkspace("ws_other", "other", s3Binding("usage-other", "BB"));
+   // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`).
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, null);
+   await controlPlane.addGrant({
+     accessToken: TOKEN,
+     workspaceId: WS,
+diff --git a/apps/mcp/test/wholeSaveComments.test.mjs b/apps/mcp/test/wholeSaveComments.test.mjs
+index 8ba6c0866..659cfbb17 100644
+--- a/apps/mcp/test/wholeSaveComments.test.mjs
++++ b/apps/mcp/test/wholeSaveComments.test.mjs
+@@ -10,6 +10,7 @@
+  * Taking `commentsOwn` from the call's arguments fails none: the tools' schemas refuse an unknown argument first, so the
+  * switch is out of a call's reach twice over. The case for it holds the outcome, whichever of the two is lost.
+  */
++import { notesOnObjects } from "./objectHomes.mjs";
+ import assert from "node:assert/strict";
+ import { after, before, test } from "node:test";
+ 
+@@ -75,6 +76,7 @@ before(async () => {
+   }
+   env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, NATIVE_BINDINGS: "KEEP_BUCKET", KEEP_BUCKET: store };
+   controlPlane.serveTreesFrom(env);
++  notesOnObjects(controlPlane, env);
+ });
+ after(() => restore?.());
+ 
