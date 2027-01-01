@@ -8,5 +8,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T20:06:58.951Z"
+  },
+  "device-first": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:07:44.556Z"
   }
 }
