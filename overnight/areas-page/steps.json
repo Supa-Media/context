@@ -1,7 +1,7 @@
 {
   "thread": "areas-page",
   "goal": "Areas is one flat list, grouped by how each is doing, with all of an area's metrics in its side panel. Staff only.",
-  "waitsFor": "a person hasn't approved this design yet.",
+  "waitsFor": "this design was replaced. The approved one is in overnight/areas-app.",
   "after": [
     "signals"
   ],

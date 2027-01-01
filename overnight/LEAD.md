@@ -33,7 +33,7 @@ Mail real faults to the thread, each with a way to trigger it. One round of fixe
 When all four have finished, or 9 hours after you started, whichever is first:
 
 1. `git fetch origin`, then from the starting commit (`node overnight/run.mjs start`) make the branch `codex/overnight-together`.
-2. Merge, one at a time, each with a merge commit: metrics, organization-server, signals or areas-page (the newer of the two), screens.
+2. Merge, one at a time, each with a merge commit: metrics, organization-server, signals or areas-app (areas-app holds signals too, so take it when it is finished), screens.
 3. A conflict only in imports, or in a list where both sides added a line: keep both. Any other conflict: undo that merge, leave that branch out and write down the two places that clash. Don't choose a side.
 4. After the last merge: `NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck`, then `node scripts/precheck-tests.mjs --base $(node overnight/run.mjs start)`, then `pnpm -s architecture`, one after another. Fix nothing here: mail the thread that broke it.
 5. Push `codex/overnight-together`. Open no pull request.

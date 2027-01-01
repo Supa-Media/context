@@ -1,0 +1,80 @@
+{
+  "thread": "areas-app",
+  "goal": "Areas opens with what is slipping, says why, and asks people how it is going on a schedule. Everything behind it is a note. Staff only. Look at pictures/ first.",
+  "after": [
+    "signals"
+  ],
+  "owns": [
+    "packages/areas/rules/checkIns.js",
+    "packages/areas/rules/standing.js",
+    "apps/mcp/src/forms/grammar.js",
+    "apps/mcp/src/forms/config.js",
+    "apps/mcp/src/forms/renderBlock.js",
+    "apps/mobile/features/console/files/formBlock.ts",
+    "apps/mobile/features/console/files/formComplete.ts",
+    "apps/mobile/features/console/files/webview/bundle.generated.ts",
+    "apps/mcp/test/unit.list",
+    "docs/decisions/forms.md"
+  ],
+  "steps": [
+    {
+      "id": "app-1-check-in-rules",
+      "title": "Read a check-in note, and know who still has to answer",
+      "needs": [],
+      "read": [
+        "packages/areas/rules/checkIns.d.ts",
+        "packages/areas/tests/checkIns.test.mjs",
+        "packages/shared/src/texShared/routines.cjs",
+        "packages/shared/src/areaLines.cjs",
+        "packages/areas/rules/seat.js"
+      ],
+      "do": "Write packages/areas/rules/checkIns.js, every function its .d.ts names (the runner puts that file and the tests in place). Pure: no React, no storage, no import from apps/. 1. checkInOf: `source` must say `check-in`, else null. Check the lines in this order and answer with the first that is wrong, in the words the test has: every, on, at, timezone, remind, the form, the `standing` question, the `area` field. Look `every` up with Object.hasOwn. Use text and list from areaLines.cjs (list with its second argument true, so `a, b` is two), and parseTime, parseMonthDay and nextRunAt through packages/shared/src/routines.cjs. Areas lose slashes at either end and repeats. 2. roundAt: never do date arithmetic of your own. Map every to nextRunAt's cadence ({unit:'week', every:2} for 2 weeks), with settings {at, days:[on]} or {at, monthDay:on}. Start 33 days before now and step with nextRunAt until the next one is after now. 3. answersOf, stillToAnswer, isAsked, whenWords, whenChanges: as the .d.ts says. Names of people compare without @ and without case; a name in `asks` with no @ is a position or a bot and is only matched against `others`.",
+      "prove": [
+        "node --test packages/areas/tests/checkIns.test.mjs",
+        "node --test packages/areas/tests/*.test.mjs"
+      ],
+      "breaks": "Adding 7 times 24 hours to find the next round, which is an hour off when the clocks change. The test crosses that day."
+    },
+    {
+      "id": "app-2-standing",
+      "title": "Say whether an area is slipping, fine, or nobody has said",
+      "needs": [
+        "app-1-check-in-rules"
+      ],
+      "read": [
+        "packages/areas/rules/standing.d.ts",
+        "packages/areas/tests/standing.test.mjs",
+        "packages/areas/rules/checkIns.d.ts"
+      ],
+      "do": "Write packages/areas/rules/standing.js, every function its .d.ts names. Pure. 1. By number: leave out readings with good null, then the area slips when the newest two or more are all false, from the first of that run. One miss is not slipping. 2. By people: for each check-in about the area that isn't paused, take each person's newest answer that has a standing. It counts when it was given since the round before the one open now began (roundAt twice). Slipping from anybody is enough; it began at the first of that person's unbroken run of Slipping, and the earliest person wins. 3. The number's date goes before the people's. A people date is written `Dec 21` in the check-in's own time zone. 4. Else fine when somebody's counted answer is Good, or any reading could be judged. Else quiet: `No check-in` when a running check-in asks about it, otherwise `Nothing to go by yet`. 5. `said` is the newest answer with words, however old and from a paused check-in too. 6. byStanding and homeWords as the test has them; the apostrophe in `it’s` is the curly one.",
+      "prove": [
+        "node --test packages/areas/tests/standing.test.mjs",
+        "node --test packages/areas/tests/*.test.mjs"
+      ],
+      "breaks": "Letting one person's Good undo another's Slipping, or counting an old answer for ever."
+    },
+    {
+      "id": "app-3-question-wording",
+      "title": "Let a form question have its own wording",
+      "needs": [
+        "app-2-standing"
+      ],
+      "read": [
+        "apps/mcp/src/forms/grammar.js",
+        "apps/mcp/src/forms/config.js",
+        "apps/mcp/src/forms/renderBlock.js",
+        "apps/mobile/features/console/files/formBlock.ts",
+        "apps/mobile/features/console/files/formComplete.ts",
+        "apps/mcp/test/formAsk.test.mjs",
+        "docs/decisions/forms.md"
+      ],
+      "do": "A field of a form block may say `ask: \"How many people are away?\"`. `name` stays the column. 1. grammar.js: add `ask` to FIELD_KEYS and export MAX_ASK_LENGTH = 200. 2. config.js, normalizeField: when the key is there it must be a string with words in it (`\"away\": ask is the question in words`) of at most 200 characters (`\"away\": ask may be at most 200 characters`); keep it trimmed as field.ask. Without the key, add no property. 3. renderBlock.js, renderField: write it straight after type, through quoteScalar; refuse an empty one in the same words and a line break with `\"away\": ask may not contain a line break`. 4. formBlock.ts: `ask?: string` on FormField, and the label is the wording when there is one. Keep textContent. 5. formComplete.ts: offer `ask` among the field keys. 6. Add test/formAsk.test.mjs as the last line of apps/mcp/test/unit.list. 7. One paragraph in docs/decisions/forms.md saying what `ask` is and that the column never changes with it. 8. Run `node scripts/build-editor-bundle.mjs`: the phone's editor is built from these files and a test fails when it is out of date. Commit what it writes. Leave the create_form tool and every tool description alone.",
+      "prove": [
+        "node --test apps/mcp/test/formAsk.test.mjs",
+        "pnpm --dir apps/mobile exec jest __tests__/formAsk.test.ts __tests__/formBlock.test.ts __tests__/formComplete.test.ts __tests__/editorBundle.test.ts",
+        "grep -qx 'test/formAsk.test.mjs' apps/mcp/test/unit.list && grep -q '`ask' docs/decisions/forms.md"
+      ],
+      "breaks": "Forgetting to build the editor bundle again after the last edit to these files."
+    }
+  ]
+}
