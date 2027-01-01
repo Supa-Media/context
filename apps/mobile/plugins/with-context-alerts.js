@@ -3,6 +3,7 @@ const path = require("node:path");
 const {
   withDangerousMod,
   withEntitlementsPlist,
+  withInfoPlist,
   withXcodeProject,
 } = require("@expo/config-plugins");
 
@@ -91,6 +92,13 @@ function addAlertsTarget(project, ids, versions = {}) {
 function withContextAlerts(config) {
   const ids = identifiers(config);
   declareEasExtension(config, ids);
+
+  config = withInfoPlist(config, (result) => {
+    const key = "NSUserActivityTypes";
+    const existing = Array.isArray(result.modResults[key]) ? result.modResults[key] : [];
+    result.modResults[key] = [...new Set([...existing, "INSendMessageIntent"])];
+    return result;
+  });
 
   config = withEntitlementsPlist(config, (result) => {
     const key = "com.apple.security.application-groups";
