@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actingLabel, assistantLinkProblems, assistantsWithPower, assistantWithPower } from "../src/organization/assistantPowers.js";
-import { orgCoreOn } from "../src/organization/orgCore.js";
+import { actingLabel, assistantLinkProblems, assistantsWithPower, assistantWithPower } from "../src/seats/assistantPowers.js";
+import { orgCoreOn } from "../src/seats/orgCore.js";
 
 // Invented people and bots only.
 const p = (id, actor, kind = "human", parent = null) => ({ id, parent, actor, kind, areas: [] });

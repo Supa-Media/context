@@ -202,6 +202,7 @@ test/decisionPolicy.test.mjs
 test/policyPaths.test.mjs
 test/authorityAction.test.mjs
 test/authorityIntegration.test.mjs
+test/authorityNoOrganization.test.mjs
 test/decisionLedger.test.mjs
 test/decisionSweep.test.mjs
 test/decisionWriteback.test.mjs
@@ -433,3 +434,4 @@ test/areasApp.test.mjs
 test/sessionFromConvex.test.mjs
 test/objectIdHooks.test.mjs
 test/boundTokens.test.mjs
+test/organizationApart.test.mjs

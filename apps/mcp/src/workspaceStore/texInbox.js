@@ -14,7 +14,7 @@
  * turned off, everything open is on the person's page again at once.
  */
 
-import { orgCoreOn } from "../organization/orgCore.js";
+import { orgCoreOn } from "../seats/orgCore.js";
 
 /** The name Tex signs mail with. Only Tex's own clients may (`texClients.cjs` `MAIL_ROSTER_NAMES`). */
 export const TEX = "tex";

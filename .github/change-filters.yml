@@ -183,6 +183,7 @@ convex:
   - 'apps/mcp/src/searchSplitFlags.js'
   - 'apps/mcp/src/searchStore.js'
   - 'apps/mcp/src/searchStoreClient.js'
+  - 'apps/mcp/src/seats/**'
   - 'apps/mcp/src/searchStoreDoor.js'
   - 'apps/mcp/src/searchStoreOps.js'
   - 'apps/mcp/src/searchStoreParts.js'

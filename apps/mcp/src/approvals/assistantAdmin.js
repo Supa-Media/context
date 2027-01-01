@@ -18,12 +18,12 @@
  * The chart record says who published it and for whom (`publishedBy`), beside the call's own audit record.
  */
 
-import { assistantsWithPower } from "./assistantPowers.js";
+import { assistantsWithPower } from "../seats/assistantPowers.js";
 import { grantsForFiles } from "./authorityBinding.js";
-import { organizationFiles } from "./organizationFiles.js";
+import { positionsHere } from "../seats/positionsHere.js";
 import { objectReader } from "../store/objectLookup.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
-import { orgCoreOn } from "./orgCore.js";
+import { orgCoreOn } from "../seats/orgCore.js";
 
 const named = (value) => typeof value === "string" && value.trim() !== "";
 
@@ -115,7 +115,7 @@ export async function adminAssistantOf(store, session, { now = Date.now() } = {}
     const read = await reader.client.readDecision({ decisionId: "chart" });
     if (read?.ok !== true || !read.decision) return null;
     const stored = read.decision;
-    const files = await organizationFiles({ store, session });
+    const files = await positionsHere({ store, session });
     const { chart, authorityStale } = await grantsForFiles(stored, files);
     if (authorityStale) return null;
     const found = adminAssistantFor({ positions: chart.record.positions, links: chart.record.links, userId: actorUserId, bots, now });

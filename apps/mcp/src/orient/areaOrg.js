@@ -4,7 +4,7 @@
  * its owner, its modes, its metric and its work (`docs/decisions/app-and-console/areas-apart.md`).
  */
 
-import { POLICIES_ROOTS } from "../organization/policyPaths.js";
+import { POLICIES_ROOTS } from "../approvals/policyPaths.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 import { folderEntries, objectLists } from "../tree/level.js";
 import { authorityPreview } from "./authorityPreview.js";
