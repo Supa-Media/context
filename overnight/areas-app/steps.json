@@ -193,7 +193,7 @@
         "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/checkInNote.test.ts",
         "pnpm --dir apps/mobile exec jest __tests__/appBoundary.test.ts",
         "pnpm -s architecture",
-        "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
+        "sh overnight/areas-app/without-kit.sh node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
       ],
       "breaks": "Making it a settings form with labels and boxes instead of a note."
     },
@@ -252,7 +252,7 @@
         "pnpm --dir apps/mobile exec jest __tests__/appBoundary.test.ts __tests__/withoutAreas.test.ts",
         "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
         "pnpm -s architecture",
-        "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
+        "sh overnight/areas-app/without-kit.sh node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
       ],
       "breaks": "Keeping what was open on one area when another is opened, or answering a form in the note that happens to be open."
     },
@@ -280,7 +280,7 @@
         "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app",
         "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
         "grep -q AreasAppFixture apps/mobile/features/e2e/noAreaPieces.ts",
-        "node --test scripts/sdkAppRemoval.test.mjs",
+        "sh overnight/areas-app/without-kit.sh node --test scripts/sdkAppRemoval.test.mjs",
         "test -s overnight/areas-app/PROGRESS.md"
       ],
       "breaks": "Saying the pages match the pictures without having seen them."
