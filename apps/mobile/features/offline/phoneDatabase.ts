@@ -26,16 +26,23 @@ function serialDriver(db: import("expo-sqlite").SQLiteDatabase): SqlDriver {
   };
 }
 
+// Expo SQLite renders SQLITE_CORRUPT and SQLITE_NOTADB in decimal on iOS.
+// Android's native binding appends the code as a single character.
+function damaged(error: unknown): boolean {
+  return error instanceof Error && /Error code (?:11|26|\x0b|\x1a):/.test(error.message);
+}
+
 export function openPhoneDatabase(): Promise<SqlDriver | null>;
-export function openPhoneDatabase<T>(prepare: (driver: SqlDriver) => Promise<T>): Promise<T | null>;
+export function openPhoneDatabase<T>(prepare: (driver: SqlDriver) => Promise<T>, onAvailable?: () => void): Promise<T | null>;
 /** A damaged file may first fail on the first statement, so setup shares the one retry. */
-export async function openPhoneDatabase<T>(prepare?: (driver: SqlDriver) => Promise<T>): Promise<T | SqlDriver | null> {
+export async function openPhoneDatabase<T>(prepare?: (driver: SqlDriver) => Promise<T>, onAvailable?: () => void): Promise<T | SqlDriver | null> {
   try {
     const native = during("list-read", () => {
       const { requireOptionalNativeModule } = require("expo-modules-core") as typeof import("expo-modules-core");
       return requireOptionalNativeModule("ExpoSQLite");
     });
     if (!native) return null;
+    onAvailable?.();
     const sqlite = during("list-read", () => require("expo-sqlite") as typeof import("expo-sqlite"));
     const open = async () => {
       const db = await sqlite.openDatabaseAsync(FILE);
@@ -49,7 +56,8 @@ export async function openPhoneDatabase<T>(prepare?: (driver: SqlDriver) => Prom
     };
     try {
       return await open();
-    } catch {
+    } catch (error) {
+      if (!damaged(error)) return null;
       await sqlite.deleteDatabaseAsync(FILE);
       return await open();
     }

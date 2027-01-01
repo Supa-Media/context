@@ -18,6 +18,7 @@ export const STATEMENTS = Object.freeze({
     SELECT json_group_array(json(r.json)) FROM row r WHERE r.scope = l.scope AND r.ws = l.ws
   ))) AS whole FROM list l WHERE scope = ? AND ws = ?`,
   listed: "SELECT 1 FROM list WHERE scope = ? AND ws = ?",
+  updateList: "UPDATE list SET meta = ? WHERE scope = ? AND ws = ? AND meta <> ?",
   putList: `INSERT INTO list(scope, ws, meta) VALUES (?, ?, ?)
     ON CONFLICT(scope, ws) DO UPDATE SET meta = excluded.meta WHERE list.meta <> excluded.meta`,
   // Joining the list also refuses orphan rows if the list was never started.
@@ -26,13 +27,15 @@ export const STATEMENTS = Object.freeze({
     FROM list l, json_each(?) e WHERE l.scope = ? AND l.ws = ?
     ON CONFLICT(scope, ws, path) DO UPDATE SET json = excluded.json WHERE row.json <> excluded.json`,
   removeRows: `DELETE FROM row WHERE scope = ? AND ws = ?
+    AND EXISTS (SELECT 1 FROM list l WHERE l.scope = row.scope AND l.ws = row.ws)
     AND path IN (SELECT value FROM json_each(?))`,
   pruneRows: `DELETE FROM row WHERE scope = ? AND ws = ?
     AND path NOT IN (SELECT json_extract(value, '$.path') FROM json_each(?))`,
 
   readBody: "SELECT text FROM body WHERE scope = ? AND ws = ? AND slot = ? AND path = ?",
+  hasBody: "SELECT 1 FROM body WHERE scope = ? AND ws = ? AND slot = ? AND path = ?",
   putBody: "INSERT OR REPLACE INTO body(scope, ws, slot, path, text) VALUES (?, ?, ?, ?, ?)",
-  removeBody: "DELETE FROM body WHERE scope = ? AND ws = ? AND slot = ? AND path = ?",
+  removeBody: "DELETE FROM body WHERE scope = ? AND ws = ? AND slot = ? AND path = ? RETURNING 1",
   readNote: `SELECT r.json, b.text FROM row r
     JOIN list l USING (scope, ws)
     JOIN body b USING (scope, ws, path)
@@ -50,21 +53,39 @@ export const STATEMENTS = Object.freeze({
 
 const sql = STATEMENTS;
 
-/** @param {import("./index.js").SqlDriver} driver */
-export async function openSqlNotes(driver) {
+/**
+ * @param {import("./index.js").SqlDriver} driver
+ * @param {() => void} [onDirty] Request a later tidy, outside the transaction.
+ */
+export async function openSqlNotes(driver, onDirty) {
   const one = async (statement, params = []) => (await driver.run([[statement, params]]))[0];
   await one(sql.wal);
   await one(sql.secureDelete);
   await driver.run([[sql.createList, []], [sql.createRow, []], [sql.createBody, []]]);
 
+  let changes = 0;
+  let cleaned = 0;
+  function changed() {
+    changes += 1;
+    onDirty?.();
+  }
+
   async function checkpoint() {
+    const through = changes;
     // A busy reader can leave deleted words in the log even if the statement succeeded.
     const [result] = await one(sql.checkpoint);
     if (result?.busy !== 0) throw new Error("Could not truncate the notes log");
+    cleaned = through;
   }
 
+  // Finish a pending cleanup even if the app stopped before its timer fired.
+  await checkpoint();
   return {
     kind: "files",
+    wholeFirst: true,
+    async tidy() {
+      if (cleaned !== changes) await checkpoint();
+    },
     async readIndex(scope, ws) {
       const [list] = await one(sql.readIndex, [scope, ws]);
       return list?.whole ?? null;
@@ -80,21 +101,27 @@ export async function openSqlNotes(driver) {
       ]);
     },
     async applyIndex(scope, ws, put, remove, meta) {
-      const steps = [meta === null ? [sql.listed, [scope, ws]] : [sql.putList, [scope, ws, meta]]];
+      // The existence check and the guarded changes share a transaction.
+      // A late change cannot recreate a workspace that was just forgotten.
+      const steps = [[sql.listed, [scope, ws]]];
+      if (meta !== null) steps.push([sql.updateList, [meta, scope, ws, meta]]);
       if (put.length) steps.push([sql.putRows, [JSON.stringify(put), scope, ws]]);
       if (remove.length) steps.push([sql.removeRows, [scope, ws, JSON.stringify(remove)]]);
       const [listed] = await driver.run(steps);
-      return meta !== null || listed.length > 0;
+      return listed.length > 0;
     },
     async readBody(scope, ws, slot, path) {
       const [body] = await one(sql.readBody, [scope, ws, slot, path]);
       return body?.text ?? null;
     },
     async writeBody(scope, ws, slot, path, text) {
-      await one(sql.putBody, [scope, ws, slot, path, text]);
+      const key = [scope, ws, slot, path];
+      const [previous] = await driver.run([[sql.hasBody, key], [sql.putBody, [...key, text]]]);
+      if (previous.length) changed();
     },
     async removeBody(scope, ws, slot, path) {
-      await one(sql.removeBody, [scope, ws, slot, path]);
+      const removed = await one(sql.removeBody, [scope, ws, slot, path]);
+      if (removed.length) changed();
     },
     async readNote(scope, ws, path) {
       // Both candidates come from the same snapshot. A team reader asks only for team.

@@ -69,14 +69,16 @@ export interface StoredNote {
 /** The port. Strings in and out; `mirror.ts` owns what they mean. */
 export interface MirrorStore {
   readonly kind: "files" | "indexeddb" | "memory";
+  /** Unlike the desktop bridge, SQLite only applies deltas to existing lists. */
+  readonly wholeFirst?: true;
+  tidy?(): Promise<void>;
   /** Never throws: an index that cannot be read is an index we do not have. */
   readIndex(scope: CacheScope, workspaceId: string): Promise<string | null>;
   /** `false` when the session this write belongs to has ended. */
-  writeIndex(epoch: number, scope: CacheScope, workspaceId: string, json: string): Promise<boolean>;
+  writeIndex(epoch: number, scope: CacheScope, workspaceId: string, json: string, expectedRevision?: number): Promise<boolean>;
   /**
    * Change some rows of an index without sending the rest. `meta`, when given,
-   * is the index without its entries, and starts one where there is none.
-   * Only the desktop app's store in Rust has it. `false` as for `writeIndex`.
+   * is the index without its entries. SQLite refuses a missing list.
    */
   applyIndex?(
     epoch: number,
@@ -85,6 +87,7 @@ export interface MirrorStore {
     put: readonly unknown[],
     remove: readonly string[],
     meta: string | null,
+    expectedRevision?: number,
   ): Promise<boolean>;
   /**
    * Moves whenever this index was written or cleared, so a parsed copy knows
@@ -136,6 +139,8 @@ export type RawMirrorStore = {
   readonly kind: MirrorStore["kind"];
   /** The list cannot be changed by another page. */
   readonly alone?: true;
+  readonly wholeFirst?: true;
+  tidy?(): Promise<void>;
   readIndex: MirrorStore["readIndex"];
   writeIndex(scope: CacheScope, workspaceId: string, json: string): Promise<void>;
   /** Only for a store no other page writes. */
@@ -157,7 +162,7 @@ export type RawMirrorStore = {
   removeBody: MirrorStore["removeBody"];
   readNote?: MirrorStore["readNote"];
   roots: MirrorStore["roots"];
-  carry?(limit: number): Promise<number>;
+  carry?(limit: number, changed?: (scope: CacheScope, workspaceId: string) => void): Promise<number>;
   forgetWorkspace: MirrorStore["forgetWorkspace"];
   clearAll: MirrorStore["clearAll"];
 };
@@ -218,6 +223,8 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
   // One count for every clear and one an index for its writes: both only grow.
   let clears = 0;
   const writes = new Map<string, number>();
+  const revision = (scope: CacheScope, workspaceId: string) =>
+    clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0);
   const wrote = (scope: CacheScope, workspaceId: string) => {
     const key = `${scope}${SEP}${workspaceId}`;
     writes.set(key, (writes.get(key) ?? 0) + 1);
@@ -233,15 +240,17 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
 
   return {
     kind: raw.kind,
+    ...(raw.wholeFirst ? { wholeFirst: true as const } : {}),
+    ...(raw.tidy ? { tidy: () => run(() => raw.tidy!()) } : {}),
     ...(applyIndex !== undefined || raw.alone
-      ? { revision: (scope: CacheScope, workspaceId: string) =>
-            clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0) }
+      ? { revision }
       : {}),
     ...(applyIndex === undefined
       ? {}
       : {
-          applyIndex: (epoch, scope, workspaceId, put, remove, meta) =>
+          applyIndex: (epoch, scope, workspaceId, put, remove, meta, expected) =>
             gated(epoch, () => {
+              if (expected !== undefined && expected !== revision(scope, workspaceId)) return Promise.resolve(false);
               wrote(scope, workspaceId);
               return applyIndex(scope, workspaceId, put, remove, meta);
             }),
@@ -249,7 +258,7 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     ...(raw.carry === undefined ? {} : {
       carry: (epoch: number, limit: number) => run(async () => {
         if (epoch !== currentEpoch()) return null;
-        const left = await raw.carry!(limit).catch((error) => {
+        const left = await raw.carry!(limit, wrote).catch((error) => {
           if (epoch !== currentEpoch()) return null;
           throw error;
         });
@@ -259,8 +268,9 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     ...(raw.readNote === undefined ? {} : { readNote: raw.readNote.bind(raw) }),
     readIndex: (scope, workspaceId) =>
       run(() => raw.readIndex(scope, workspaceId)).catch(() => null),
-    writeIndex: (epoch, scope, workspaceId, json) =>
+    writeIndex: (epoch, scope, workspaceId, json, expected) =>
       gated(epoch, () => {
+        if (expected !== undefined && expected !== revision(scope, workspaceId)) return Promise.resolve(false);
         wrote(scope, workspaceId);
         return raw.writeIndex(scope, workspaceId, json);
       }),

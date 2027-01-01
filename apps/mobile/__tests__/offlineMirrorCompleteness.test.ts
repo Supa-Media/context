@@ -19,7 +19,7 @@ const finished = (at: number) => ({
 });
 
 test.each([false, true])("an interrupted batch forces another walk (existing list: %s)", async (existing) => {
-  const { db } = testDb();
+  const { db, calls } = testDb();
   const raw = await openSqlNotes(db);
   const store = guardMirror(raw);
   if (existing) {
@@ -40,9 +40,24 @@ test.each([false, true])("an interrupted batch forces another walk (existing lis
     if (args[3].length && ++batches === 2) throw new Error("interrupted");
     return apply(...args);
   };
-  await expect(commit()).rejects.toThrow("interrupted");
+  if (existing) {
+    await expect(commit()).rejects.toThrow("interrupted");
+  } else {
+    // Fail pruning after the metadata and rows have been inserted. All three
+    // statements belong to the first writeIndex transaction.
+    calls.statements = 0;
+    calls.failAt = 4; // initial read, metadata, rows, prune
+    await expect(commit()).rejects.toThrow("disk full");
+    calls.failAt = 0;
+    expect(batches).toBe(0);
+  }
   const reopened = guardMirror(await openSqlNotes(db));
   for (const copy of [store, reopened]) {
+    if (!existing) {
+      expect(await readIndex(copy, "team", "ws")).toBeNull();
+      expect(await copy.roots()).toEqual([]);
+      continue;
+    }
     const index = (await readIndex(copy, "team", "ws"))!;
     expect(index.entries.size).toBe(APPLY_ROWS);
     expect(index).toMatchObject({ complete: false, listedComplete: false, incomplete: "interrupted" });

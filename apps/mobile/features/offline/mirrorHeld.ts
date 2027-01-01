@@ -186,11 +186,15 @@ export async function commitDraft(
   workspaceId: string,
   before: MirrorIndex | null,
   draft: MirrorIndex & { entries: DraftEntries },
+  expected?: number,
 ): Promise<boolean> {
   const { put, remove } = during("list-write", () => draft.entries.changes());
   const { entries: _entries, ...rest } = draft;
   const folders = before !== null && sameFolders(before.folders, draft.folders) ? before.folders : draft.folders;
-  if (store.applyIndex !== undefined && !(before && needsReplacement(before))) {
+  // A failed read looks like an absent list. Replace it in full so that a
+  // previously visible row absent from the new manifest cannot survive.
+  const replace = before === null ? store.wholeFirst : needsReplacement(before);
+  if (store.applyIndex !== undefined && !replace) {
     const meta = during("list-write", () => JSON.stringify({ ...rest, folders: [...folders] }));
     // Each apply is atomic. Mark a multi-batch list incomplete alongside the
     // first rows, then publish the sync markers only alongside the last rows.
@@ -205,14 +209,15 @@ export async function commitDraft(
           v: draft.v, folders: [...folders], lastSyncedAt: before?.lastSyncedAt, ...INTERRUPTED_LIST,
         }));
       }
-      if (!(await store.applyIndex(epoch, scope, workspaceId, put.slice(at, end), remove.slice(at, end), state))) return false;
+      if (!(await store.applyIndex(epoch, scope, workspaceId, put.slice(at, end), remove.slice(at, end), state, expected))) return false;
       if (final) break;
+      if (expected !== undefined) expected += 1;
     }
-  } else if (!(await store.writeIndex(epoch, scope, workspaceId, serialiseIndex(draft)))) {
+  } else if (!(await store.writeIndex(epoch, scope, workspaceId, serialiseIndex(draft), expected))) {
     return false;
   }
   const revision = store.revision?.(scope, workspaceId);
-  if (revision === undefined) return true;
+  if (revision === undefined || (expected !== undefined && revision !== expected + 1)) return true;
   // Copied, so whoever is still walking the list it had sees that list whole.
   // The rows themselves are shared: this is a table of pointers.
   // And the same table where no row changed, which says so to what is drawn from it.

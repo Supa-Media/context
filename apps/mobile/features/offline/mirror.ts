@@ -185,13 +185,15 @@ export function updateIndex(
   options: { create: boolean } = { create: true },
 ): Promise<boolean> {
   return withLock(store, `${scope}\u001f${workspaceId}`, async () => {
+    // A clear or a repair by carry can interleave while the draft awaits I/O.
+    const revision = store.wholeFirst ? store.revision?.(scope, workspaceId) : undefined;
     const existing = await readIndex(store, scope, workspaceId);
     if (existing === null && !options.create) return false;
     const from = existing ?? emptyIndex();
     // Changed on the side: an abandoned change must leave the held list alone.
     const draft = { ...from, folders: new Map(from.folders), entries: new DraftEntries(from.entries) };
     if (!(await change(draft))) return false;
-    return commitDraft(store, epoch, scope, workspaceId, existing, draft);
+    return commitDraft(store, epoch, scope, workspaceId, existing, draft, revision);
   });
 }
 
@@ -467,11 +469,12 @@ export async function mirroredAncestor(
   let fallback: { text: string; etag: string } | null = null;
   for (const at of readableAt(scope)) {
     const entry = (await readIndex(store, at, workspaceId))?.entries.get(path);
-    if (entry === undefined || !entry.body) continue;
-    if (baseEtag !== null && entry.base === baseEtag) {
+    // An account's unsent edit can outlive the disposable index.
+    if (baseEtag !== null) {
       const text = await readBody(store, at, workspaceId, "base", path, baseEtag);
       if (text !== null) return { text, etag: baseEtag };
     }
+    if (entry === undefined || !entry.body) continue;
     const text = await readBody(store, at, workspaceId, "current", path, entry.etag);
     if (text === null) continue;
     if (baseEtag !== null && entry.etag === baseEtag) return { text, etag: entry.etag };

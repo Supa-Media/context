@@ -10,8 +10,10 @@ export const STATEMENTS: Readonly<Record<string, string>>;
 type Scope = "private" | "team";
 type Slot = "current" | "base" | "pictures" | "lists";
 
-export function openSqlNotes(driver: SqlDriver): Promise<{
+export function openSqlNotes(driver: SqlDriver, onDirty?: () => void): Promise<{
   readonly kind: "files";
+  readonly wholeFirst: true;
+  tidy(): Promise<void>;
   readIndex(scope: Scope, ws: string): Promise<string | null>;
   writeIndex(scope: Scope, ws: string, json: string): Promise<void>;
   applyIndex(scope: Scope, ws: string, put: readonly unknown[], remove: readonly string[], meta: string | null): Promise<boolean>;

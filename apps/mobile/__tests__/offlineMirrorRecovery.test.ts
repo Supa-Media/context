@@ -9,12 +9,12 @@ const mockFiles = new Map<string, string>();
 jest.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({}) }));
 jest.mock("expo-sqlite", () => ({
   openDatabaseAsync: async () => {
-    if (mockOffline) throw new Error("open failed");
+    if (mockOffline) throw new Error("Error code \x1a: file is not a database");
     return {
       getAllAsync: async (sql: string, params: never[]) => {
         if (mockSetupFailure) {
           mockSetupFailure = false;
-          throw new Error("setup failed");
+          throw new Error("Error code 11: database disk image is malformed");
         }
         return (await mockDb.db.run([[sql, params]]))[0];
       },

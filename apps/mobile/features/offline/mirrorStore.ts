@@ -97,7 +97,7 @@ export function fileMirrorStore(): MirrorStore {
   return guardMirror(rawFiles());
 }
 
-function rawFiles(): RawMirrorStore {
+function rawFiles(afterClear?: () => void): RawMirrorStore {
   return {
     kind: "files",
     alone: true,
@@ -142,9 +142,11 @@ function rawFiles(): RawMirrorStore {
     },
     forgetWorkspace: async (workspaceId) => {
       for (const scope of SCOPES) removeIfThere(workspaceDir(scope, workspaceId));
+      afterClear?.();
     },
     clearAll: async () => {
       removeIfThere(root());
+      afterClear?.();
     },
   };
 }
@@ -190,21 +192,38 @@ export function openMirrorStore(): Promise<MirrorStore | null> {
       // removal. A failed SQLite deletion may leave the old account's rows
       // intact. Never expose that connection until a verified clear succeeds.
       const reset = new File(Paths.document, "offline-notes-reset");
+      let available = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Only a committed replacement or removal schedules cleanup. A busy
+      // checkpoint leaves the log dirty for the next burst or opening.
+      const scheduleTidy = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void store.tidy!().catch(() => {}), 1000);
+      };
       const database = await openPhoneDatabase(async (driver) => {
         const { openSqlNotes } = during("list-read", () =>
           require("@context/offline-store") as typeof import("@context/offline-store"));
-        const notes = await openSqlNotes(driver);
+        const notes = await openSqlNotes(driver, scheduleTidy);
         if (reset.exists) {
           await notes.clearAll();
           reset.delete();
         }
         return notes;
-      });
+      }, () => { available = true; });
       if (database === null) {
-        if (!reset.exists) reset.write("1");
+        const mark = () => {
+          if (!reset.exists) reset.write("1");
+        };
+        try {
+          mark();
+        } catch {
+          // A build without SQLite has no database to invalidate. Otherwise
+          // finish removing files before retrying the marker on each clear.
+          if (available) return guardMirror(rawFiles(mark));
+        }
         return fileMirrorStore();
       }
-      const store = guardMirror(layeredStore(database, rawFiles()));
+      const store: MirrorStore = guardMirror(layeredStore(database, rawFiles()));
       moveFiles(store, epoch);
       return store;
     } catch {

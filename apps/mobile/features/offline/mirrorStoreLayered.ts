@@ -1,9 +1,10 @@
 import type { CacheScope } from "./keys";
-import { emptyIndex, parseIndex, serialiseIndex } from "./mirrorIndex";
+import { emptyIndex, INTERRUPTED_LIST, parseIndex, serialiseIndex } from "./mirrorIndex";
 import type { MirrorRoot, RawMirrorStore } from "./mirrorStoreCore";
 
 interface Pending extends MirrorRoot {
-  bodies: { slot: "current" | "base"; path: string }[];
+  copy: Set<string>;
+  remove: Set<string>;
 }
 
 /** Both stores share the outer guard, so copying a file cannot race a save or a clear. */
@@ -15,24 +16,36 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
+  async function fileIndex(scope: CacheScope, ws: string) {
+    const index = parseIndex(await old.readIndex(scope, ws));
+    return index && serialiseIndex(index);
+  }
+
   async function readIndex(scope: CacheScope, ws: string): Promise<string | null> {
     const saved = await next.readIndex(scope, ws);
     if (saved !== null) return saved;
-    const original = await old.readIndex(scope, ws);
-    const index = parseIndex(original);
-    if (!index) return null;
-    // Only copy rows the mirror understands. A damaged line need not cost the other notes.
-    const json = serialiseIndex(index);
+    const json = await fileIndex(scope, ws);
+    if (json === null) return null;
     try {
       await next.writeIndex(scope, ws, json);
     } catch {
-      // The file still answers this read. The next carry retries the copy.
+      // The files can still answer. A subsequent delta must retry the whole copy.
     }
     return json;
   }
 
-  // The original list remains the restart log until its last named body is safe.
-  // Other files, including ancestors of unsent edits with no list, stay readable.
+  const applyIndex: NonNullable<RawMirrorStore["applyIndex"]> = async (scope, ws, ...delta) => {
+    // SQLite refuses a delta on a missing list. The common path need not
+    // materialize the entire index to check that it exists.
+    if (await next.applyIndex!(scope, ws, ...delta)) return true;
+    const json = await fileIndex(scope, ws);
+    if (json === null) return false;
+    await next.writeIndex(scope, ws, json);
+    return next.applyIndex!(scope, ws, ...delta);
+  };
+
+  // Keep the original list as a restart log until all its bodies are safe.
+  // Only current note bodies migrate. Ancestors and pictures can be irreplaceable.
   async function plan(): Promise<Pending[]> {
     const roots: Pending[] = [];
     for (const { scope, workspaceId } of await old.roots()) {
@@ -41,60 +54,93 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
       if (await next.readIndex(scope, workspaceId) === null) {
         await next.writeIndex(scope, workspaceId, serialiseIndex(index));
       }
-      const bodies: Pending["bodies"] = [];
-      for (const entry of index.entries.values()) {
-        if (entry.body) bodies.push({ slot: "current", path: entry.path });
-        if (entry.base !== undefined) bodies.push({ slot: "base", path: entry.path });
+      const copy = new Set<string>();
+      for (const entry of index.entries.values()) if (entry.body) copy.add(entry.path);
+      if (index.entries.size || index.folders.size || index.listedComplete !== false) {
+        roots.push({ scope, workspaceId, copy, remove: new Set(copy) });
       }
-      if (bodies.length) roots.push({ scope, workspaceId, bodies });
     }
     return roots;
   }
 
-  async function carry(limit: number): Promise<number> {
-    pending ??= await plan();
-    let budget = Math.floor(limit);
-    while (pending.length && budget > 0) {
-      const { scope, workspaceId, bodies } = pending[pending.length - 1]!;
-      while (bodies.length && budget > 0) {
-        const { slot, path } = bodies[bodies.length - 1]!;
-        const text = await old.readBody(scope, workspaceId, slot, path);
-        if (text !== null) {
-          if (await next.readBody(scope, workspaceId, slot, path) === null) {
-            await next.writeBody(scope, workspaceId, slot, path, text);
-          }
-          await old.removeBody(scope, workspaceId, slot, path);
-          budget -= 1;
-        }
-        bodies.pop();
-      }
-      if (!bodies.length) {
-        await old.writeIndex(scope, workspaceId, serialiseIndex(emptyIndex()));
-        pending.pop();
-      }
-    }
-    return pending.reduce((count, root) => count + root.bodies.length, 0);
+  function finished(scope: CacheScope, ws: string, path: string) {
+    const root = pending?.find((item) => item.scope === scope && item.workspaceId === ws);
+    root?.copy.delete(path);
+    root?.remove.delete(path);
   }
+
+  // Consult the latest row, never the old file list. A save or removal may
+  // have landed since the move began. Drop sync shortcuts that skip downloads.
+  async function missing(scope: CacheScope, ws: string, path: string): Promise<boolean> {
+    const index = parseIndex(await next.readIndex(scope, ws));
+    const entry = index?.entries.get(path);
+    if (!index || !entry?.body) return false;
+    const { entries, folders, changes, said, ...rest } = index;
+    const meta = { ...rest, folders: [...folders], complete: false, incomplete: "read-failed" as const };
+    const put = { ...entry, body: false };
+    if (next.applyIndex) return next.applyIndex(scope, ws, [put], [], JSON.stringify(meta));
+    entries.set(path, put);
+    await next.writeIndex(scope, ws, serialiseIndex({ ...meta, folders, entries }));
+    return true;
+  }
+
+  const carry: NonNullable<RawMirrorStore["carry"]> = async (limit, changed) => {
+    pending ??= await plan();
+    let budget = Math.max(0, Math.floor(limit));
+    while (pending.length) {
+      const { scope, workspaceId, copy, remove } = pending[pending.length - 1]!;
+      for (const path of copy) {
+        if (!budget) break;
+        if (await next.readBody(scope, workspaceId, "current", path) === null) {
+          const text = await old.readBody(scope, workspaceId, "current", path);
+          if (text !== null) await next.writeBody(scope, workspaceId, "current", path, text);
+          else {
+            if (await missing(scope, workspaceId, path)) changed?.(scope, workspaceId);
+            remove.delete(path);
+          }
+        }
+        copy.delete(path);
+        budget -= 1;
+      }
+      // No file goes until the entire workspace has been copied.
+      for (const path of remove) {
+        if (!budget) break;
+        await old.removeBody(scope, workspaceId, "current", path);
+        remove.delete(path);
+        budget -= 1;
+      }
+      if (copy.size || remove.size) break;
+      // A zero-body root still needs retiring, even at the batch boundary.
+      await old.writeIndex(scope, workspaceId, serialiseIndex({ ...emptyIndex(), ...INTERRUPTED_LIST }));
+      pending.pop();
+    }
+    return pending.reduce((count, root) => count + root.copy.size + root.remove.size, 0);
+  };
 
   return {
     kind: next.kind,
     alone: true,
+    wholeFirst: true,
     carry,
     readIndex,
     writeIndex: (...args) => next.writeIndex(...args),
-    ...(next.applyIndex ? { applyIndex: next.applyIndex.bind(next) } : {}),
+    ...(next.applyIndex ? { applyIndex } : {}),
+    ...(next.tidy ? { tidy: next.tidy.bind(next) } : {}),
     async readBody(...args) {
-      // A pasted picture and its pending upload record in .index can be the
-      // only copies. Keep the entire slot together outside disposable SQLite.
-      if (args[2] === "pictures") return old.readBody(...args);
+      if (args[2] === "pictures" || args[2] === "base") return old.readBody(...args);
       return (await next.readBody(...args)) ?? old.readBody(...args);
     },
     async writeBody(scope, ws, slot, path, text) {
-      if (slot === "pictures") return old.writeBody(scope, ws, slot, path, text);
+      if (slot === "pictures" || slot === "base") return old.writeBody(scope, ws, slot, path, text);
       await next.writeBody(scope, ws, slot, path, text);
       await old.removeBody(scope, ws, slot, path);
+      if (slot === "current") finished(scope, ws, path);
     },
-    removeBody: (...args) => both((store) => store.removeBody(...args)),
+    async removeBody(scope, ws, slot, path) {
+      if (slot === "pictures" || slot === "base") return old.removeBody(scope, ws, slot, path);
+      await both((store) => store.removeBody(scope, ws, slot, path));
+      if (slot === "current") finished(scope, ws, path);
+    },
     async readNote(scope, ws, path) {
       const finished = pending?.length === 0;
       const found = await next.readNote?.(scope, ws, path);

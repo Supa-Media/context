@@ -8,7 +8,7 @@ jest.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({}) 
 jest.mock("expo-sqlite", () => ({
   openDatabaseAsync: async (file: string) => {
     mockCalls.push(["open", file]);
-    if (mockFailures-- > 0) throw new Error("file is not a database");
+    if (mockFailures-- > 0) throw new Error("Error code 26: file is not a database");
     return {
       getAllAsync: async () => [{ ok: 1 }],
       closeAsync: async () => { mockCalls.push(["close", file]); },
@@ -39,7 +39,7 @@ test("an error during setup closes the handle before replacing the damaged file"
   mockFailures = 0;
   let attempts = 0;
   const result = await openPhoneDatabase(async () => {
-    if (++attempts === 1) throw new Error("unreadable schema");
+    if (++attempts === 1) throw new Error("Error code \x0b: database disk image is malformed");
     return "ready";
   });
   expect(result).toBe("ready");
