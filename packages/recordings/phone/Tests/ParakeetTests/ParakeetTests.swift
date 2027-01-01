@@ -26,6 +26,14 @@ final class ParakeetTests: XCTestCase {
     let silence = [Float](repeating: 0, count: 80000)
     XCTAssertNil(Parakeet.decode(silence, silence.count), "silence is Apple's to judge, or a missed word is deleted")
 
+    // Short recordings load it again and again. That is not a failure.
+    for _ in 0..<4 {
+      Parakeet.unload()
+      Parakeet.warm()
+      while Parakeet.state == .loading { Thread.sleep(forTimeInterval: 0.5) }
+      XCTAssertEqual(Parakeet.state, .ready)
+    }
+
     Parakeet.turn(on: false)
     XCTAssertEqual(Parakeet.state, .off)
     XCTAssertNil(Parakeet.decode(samples, count))

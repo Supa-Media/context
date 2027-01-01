@@ -7,10 +7,12 @@ import UIKit
 // request is the model's own download. Whenever it has no answer the caller goes on to Apple's recognizer, so a
 // missing, loading or failed model costs quality and never words.
 enum Parakeet {
-  enum State: String { case unsupported, off, missing, downloading, loading, ready, failed }
+  enum State: String { case unsupported, off, missing, downloading, idle, loading, ready, failed }
 
   private static let lock = NSLock()
   private static var model: Model?
+  // One that didn't answer in time. It clears itself when its work ends, and no second copy is loaded beside it.
+  private static weak var slow: Model?
   private static var download: Task<Void, Error>?
   private static var busy: State?
   private static var failedAt: Date?
@@ -25,7 +27,6 @@ enum Parakeet {
   private final class Model: @unchecked Sendable {
     let manager: AsrManager
     let turn = DispatchSemaphore(value: 1)
-    var answers = 0
     init(_ manager: AsrManager) { self.manager = manager }
   }
 
@@ -67,7 +68,7 @@ enum Parakeet {
       if let busy { return busy }
       if model != nil { return .ready }
       if failedAt != nil || attempts >= 3 { return .failed }
-      return AsrModels.modelsExist(at: folder, version: .v3) ? .loading : .missing
+      return AsrModels.modelsExist(at: folder, version: .v3) ? .idle : .missing
     }
   }
 
@@ -88,7 +89,7 @@ enum Parakeet {
     guard load || !here else { return }
     let claimed = lock.withLock { () -> Bool in
       let now = Date()
-      guard busy == nil, model == nil, now > restUntil,
+      guard busy == nil, model == nil, slow == nil, now > restUntil,
             failedAt.map({ now.timeIntervalSince($0) > retry }) ?? true else { return false }
       busy = here ? .loading : .downloading
       return true
@@ -102,8 +103,8 @@ enum Parakeet {
       }
       guard load else { finish(nil, failed: false, wait: false); return }
       lock.withLock { busy = .loading }
-      // Counted before, because loading can end the app for lack of memory, and cleared only once it has answered
-      // (`decode`). Three in a row stop it until the next version of the app.
+      // Counted before, because loading can end the app for lack of memory, and cleared once it has run. Three in a row
+      // that fail or end the app stop it until the next version of the app.
       attempts += 1
       do {
         // Never `load` or `downloadAndLoad`: on a failure those delete the files and fetch them again over any network.
@@ -111,6 +112,7 @@ enum Parakeet {
         // The first run is much the slowest. Spend it on silence, not on somebody's words.
         var decoder = try TdtDecoderState()
         _ = try? await manager.transcribe([Float](repeating: 0, count: 32000), decoderState: &decoder)
+        attempts = 0
         finish(Model(manager), failed: false, wait: false)
       } catch {
         // Once, in case the files themselves are damaged. The next copy comes over Wi-Fi as the first did.
@@ -142,7 +144,7 @@ enum Parakeet {
       return model
     }
     guard let current else { warm(); return nil }
-    guard current.turn.wait(timeout: .now() + 1) == .success else { rest(); return nil }
+    guard current.turn.wait(timeout: .now() + 1) == .success else { rest(slow: current); return nil }
     let audio = Array(UnsafeBufferPointer(start: samples, count: count))
     let answer = Answer()
     Task.detached(priority: .userInitiated) {
@@ -153,9 +155,7 @@ enum Parakeet {
       } catch { /* The caller still holds the sound. */ }
     }
     // Too slow for a meeting: give the next pieces straight to Apple, or each would wait here and words fall behind.
-    guard answer.done.wait(timeout: .now() + 8) == .success else { rest(); return nil }
-    current.answers += 1
-    if current.answers == 3 { attempts = 0 }
+    guard answer.done.wait(timeout: .now() + 8) == .success else { rest(slow: current); return nil }
     return answer.text.flatMap(words)
   }
 
@@ -169,12 +169,15 @@ enum Parakeet {
     var text: String?
   }
 
-  static func rest() {
+  private static func rest(slow late: Model? = nil) {
     lock.withLock {
       model = nil
+      if let late { slow = late }
       restUntil = Date().addingTimeInterval(retry)
     }
   }
+
+  static func unload() { lock.withLock { model = nil } }
 
   // A meeting sends a piece at least every ten seconds, silence included, so a quiet model means no meeting.
   private static func expire() {
@@ -229,6 +232,7 @@ enum Parakeet {
     keepOutOfBackups()
     let work = Task { try await ModelHub.download(.parakeetV3, to: folder.deletingLastPathComponent()) }
     lock.withLock { download = work }
+    if UserDefaults.standard.bool(forKey: offKey) { work.cancel() }
     let monitor = NWPathMonitor()
     monitor.pathUpdateHandler = { if !isFree($0) { work.cancel() } }
     monitor.start(queue: DispatchQueue(label: "lc.context.voice-model-network"))

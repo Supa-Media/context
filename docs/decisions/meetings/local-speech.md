@@ -44,13 +44,13 @@ loaded, so a missing model costs quality, never words.
 - **Phones with 4 GB of memory or less keep Apple's recognizer** (iPhone 12 and 13, and older), because running out would
   end the recording. Nobody has measured one yet.
 - **It leaves memory** three minutes after the last piece, and for five minutes after a memory warning or an answer that
-  took over eight seconds. Three loads in a row that fail or end the app, with no answers between, stop it until the
+  took over eight seconds. Three loads in a row that fail or end the app stop it until the
   next app version.
 - **It can be turned off without a new app**: `turnVoiceModel(false)` stops it and deletes the files. No app code calls
   it yet, so that takes an update over the air.
 
 `.github/workflows/phone-speech.yml` compiles the whole app for a phone and hears a sentence in a
-simulator, by hand and after a merge that touches this. A simulator has no Neural Engine, so speed, memory, heat and a locked screen need a real phone.
+simulator; start it by hand on a branch that changes this. A simulator has no Neural Engine, so speed, memory, heat and a locked screen need a real phone.
 
 ## Connection and fallback
 
