@@ -58,18 +58,20 @@ export function fillRecords(db) {
     const there = files.get(noteId)?.[0];
     const here = readHere(db, noteId);
     const differs = there !== undefined && here !== undefined && (here.etag !== there.etag || here.mode !== there.mode);
-    if (there !== undefined && (here === undefined || differs)) {
+    // A record of no save is no newer than the table either, whoever it names.
+    const older = there !== undefined && (here === undefined || differs);
+    if (older) {
       keepRead(db, noteId, differs ? { etag: null, mode: "" } : there);
       count.read += 1;
     }
     const asked = asks.get(noteId) ?? [];
     const last = lastAsks(db, noteId);
-    if (differs || last.some(({ brief }) => brief) || !alike(asked, last, "bot")) {
+    if (older || last.some(({ brief }) => brief) || !alike(asked, last, "bot")) {
       keepAsked(db, noteId, asked);
       count.asked += 1;
     }
     const requests = people.get(noteId) ?? [];
-    if (differs || !alike(requests, lastRequests(db, noteId), "person")) {
+    if (older || !alike(requests, lastRequests(db, noteId), "person")) {
       carryRequests(db, noteId, requests);
       count.people += 1;
     }

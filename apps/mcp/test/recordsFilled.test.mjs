@@ -4,7 +4,7 @@
  *
  * Sabotage, confirmed, each caught here: copy nothing; fill the asks but not the people's; take the record's asks where an
  * older gateway wrote the table since; keep the read as the table has it there; go on after a statement failed without
- * undoing the rest; mark a copy that failed as done; copy again at every wake; expect the columns an old table lacks.
+ * undoing the rest; keep the asks of a record with no read beside it; mark a copy that failed as done; copy again at every wake; expect the columns an old table lacks.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -28,7 +28,7 @@ test("a workspace asleep since before the records wakes with all of them, and as
   const asked = queued(w);
   assert.ok(before[0].length > 4 && before[1].length === 2 && asked.length > 2);
   let next;
-  assert.deepEqual(await w.said("lifecycle_records_filled", async () => (next = await w.wake(...RECORDS))), [{ sheets: 2, read: 2, asked: 2, people: 1, left: 0 }]);
+  assert.deepEqual(await w.said("lifecycle_records_filled", async () => (next = await w.wake(...RECORDS))), [{ sheets: 2, read: 2, asked: 2, people: 2, left: 0 }]);
   assert.deepEqual(records(w), before);
   // A sweep has nothing to hand over, and the same save read again adds and drops nothing.
   const { lifecycleAsks } = next.store.apps.of("projects").app;
@@ -43,7 +43,7 @@ test("tables from before a line's words were kept are filled from too", async (t
   const w = await saved(t);
   const people = w.kept("ws_last_asked").filter(({ thread }) => thread.startsWith("lifecycle-request:"));
   const columns = ["owner", "state", "done_when", "prompt", "step_assigned", "expects"].map((name) => `ALTER TABLE ws_lifecycle_asks DROP COLUMN ${name}`);
-  assert.deepEqual(await w.said("lifecycle_records_filled", () => w.wake(...RECORDS, ...columns, "ALTER TABLE ws_lifecycle_files DROP COLUMN mode")), [{ sheets: 2, read: 2, asked: 2, people: 1, left: 0 }]);
+  assert.deepEqual(await w.said("lifecycle_records_filled", () => w.wake(...RECORDS, ...columns, "ALTER TABLE ws_lifecycle_files DROP COLUMN mode")), [{ sheets: 2, read: 2, asked: 2, people: 2, left: 0 }]);
   assert.deepEqual(w.kept("ws_last_asked").filter(({ thread }) => thread.startsWith("lifecycle-request:")), people);
   // Read under no rules it names, so it is read again.
   assert.deepEqual(w.kept("ws_last_read").map(({ said }) => said), ["", ""]);
@@ -64,6 +64,13 @@ test("a copy that fails leaves nothing half done, never stops the wake, and is t
   const refuse = "CREATE TRIGGER refuse BEFORE INSERT ON ws_last_asked WHEN NEW.note_id LIKE '%42' BEGIN SELECT RAISE(ABORT, 'no room'); END";
   assert.deepEqual(await w.said("lifecycle_records_failed", () => w.wake(...RECORDS, refuse)), [{ error: "Error" }]);
   assert.deepEqual(records(w), [[], []]);
-  assert.deepEqual(await w.said("lifecycle_records_filled", () => w.wake("DROP TRIGGER refuse")), [{ sheets: 2, read: 2, asked: 2, people: 1, left: 0 }]);
+  assert.deepEqual(await w.said("lifecycle_records_filled", () => w.wake("DROP TRIGGER refuse")), [{ sheets: 2, read: 2, asked: 2, people: 2, left: 0 }]);
   assert.deepEqual(records(w), before);
+});
+
+test("asks kept before which save was read was kept too are the table's, though they name the same bots", async (t) => {
+  const w = await saved(t);
+  await w.wake("DELETE FROM ws_last_read", RECORDS[2], "UPDATE ws_lifecycle_asks SET since = 7, state = 'blocked' WHERE path LIKE 'projects/a/%'", "UPDATE ws_step_requests SET expects = 'decision'");
+  assert.deepEqual(w.kept("ws_last_asked").filter(({ since }) => since === 7).map(({ bot, said }) => [bot, JSON.parse(said)[0]]), [["aide", "blocked"], ["keeper", "blocked"]]);
+  assert.deepEqual(w.kept("ws_last_asked").filter(({ thread }) => thread.startsWith("lifecycle-request:")).map(({ said }) => JSON.parse(said)[1]), ["decision", "decision"]);
 });
