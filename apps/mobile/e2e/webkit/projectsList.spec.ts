@@ -227,7 +227,7 @@ for (const [width, query, layout] of [
       await settled(page);
       const row = page.locator('[data-testid="projects-row"], [data-testid="projects-row-open"]').filter({ hasText: "Renew the supplier" });
       const health = row.getByTestId("projects-health");
-      // An on-track row says no health in the middle width, on purpose (`RankedTrail`).
+      // An on-track row says no health in the middle width, on purpose.
       if (lifecycle === "" && layout === "middle") {
         await expect(health).toHaveCount(0);
         return;
@@ -289,20 +289,17 @@ test("open= opens a project's panel at once, with its priority as words and no p
   await expect(page.getByTestId("task-panel-percent")).toHaveCount(0);
 });
 
-// Both versions of the panel's links until the old one goes (SUPA-542). `rebuilt=0` draws the old one.
-for (const version of ["", "&rebuilt=0"]) {
-  test(`the panel lists a project's pull requests, mail and notes, and opens a note${version === "" ? "" : ", old version"}`, async ({ page }) => {
-    // Without GitHub each line says what the note and the sheet say.
-    await page.route("https://api.github.com/**", (route) => route.abort());
-    await page.goto(`${REDESIGN}&view=list&lifecycle=1&open=Harbor${version}`);
-    await expect(page.getByTestId("task-panel-health")).toHaveText("Waiting on Ada and Grace");
-    const pulls = page.getByTestId("task-panel-pr");
-    await expect(pulls).toHaveCount(6);
-    await expect(pulls.nth(1)).toHaveText(/#14\s*Oven placement on the floor plan\s*Live/);
-    await expect(page.getByTestId("task-panel-thread")).toHaveCount(2);
-    const note = page.getByTestId("task-panel-folder-note");
-    await note.scrollIntoViewIfNeeded();
-    await note.click();
-    await expect(page.getByTestId("task-panel-title")).toHaveText(/kitchen plan/i);
-  });
-}
+test("the panel lists a project's pull requests, mail and notes, and opens a note", async ({ page }) => {
+  // Without GitHub each line says what the note and the sheet say.
+  await page.route("https://api.github.com/**", (route) => route.abort());
+  await page.goto(`${REDESIGN}&view=list&lifecycle=1&open=Harbor`);
+  await expect(page.getByTestId("task-panel-health")).toHaveText("Waiting on Ada and Grace");
+  const pulls = page.getByTestId("task-panel-pr");
+  await expect(pulls).toHaveCount(6);
+  await expect(pulls.nth(1)).toHaveText(/#14\s*Oven placement on the floor plan\s*Live/);
+  await expect(page.getByTestId("task-panel-thread")).toHaveCount(2);
+  const note = page.getByTestId("task-panel-folder-note");
+  await note.scrollIntoViewIfNeeded();
+  await note.click();
+  await expect(page.getByTestId("task-panel-title")).toHaveText(/kitchen plan/i);
+});

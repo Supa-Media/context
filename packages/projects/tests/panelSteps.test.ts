@@ -3,11 +3,11 @@
  */
 
 /**
- * The rebuilt lifecycle steps draw what the old ones do, element for element, step by step, and read and save the same
- * files: in the panel, and on a Board card. It goes when the old ones go (SUPA-542).
+ * A project panel's steps, step by step: what they say, which files they read, and what a press saves or opens. A save
+ * must carry the version it read, or it would write over what somebody else saved meanwhile.
  *
- * Sabotage: change a word, a size, a tone, a detail, what a press opens or what is saved in `PanelSteps.tsx`,
- * `StepLine.tsx`, `StepTrack.tsx`, `logic/stepWords.ts` or `logic/useLifecycleSheet.ts` and a case fails.
+ * Sabotage: drop the etag, the second read, a refusal's words or a saved field in `logic/useLifecycleSheet.ts`, or what
+ * a press opens in `PanelSteps.tsx` or `StepLine.tsx`, and a case fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
@@ -16,7 +16,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import type { FolderAppViews, FolderListSource, NoInbox, SheetHost } from "@context/sdk/folder";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { projectsRebuilt, projectsViews } from "../screens";
+import { projectsViews } from "../screens";
 import { parseLifecycle } from "../screens/logic/lifecycle";
 import { forgetFreshLifecycleReads } from "../screens/logic/useNearestLifecycle";
 
@@ -50,7 +50,7 @@ const GRAPH = [
   "first,First cut,work,builder,10,done,,,,,cut.md",
 ].join("\n");
 
-type Steps = FolderAppViews["panel"]["Steps"];
+const Steps: FolderAppViews["panel"]["Steps"] = projectsViews.panel.Steps;
 interface Setting {
   readonly files: Record<string, string>;
   readonly me?: readonly string[];
@@ -67,15 +67,18 @@ interface Setting {
   readonly noHost?: boolean;
 }
 
-/** Everything one version draws, reads, saves and opens while `steps` are taken: a testID pressed (`id=words` the one that says so), `project name` opened in the same panel, `elsewhere state` for the brief saved by somebody else, `wait` for a slow save, or `type words`, `enter` and `escape` in the reason box. */
-async function walked(Steps: Steps, { files, me = ["Lin"], status = "in progress", phone = false, kind = "folder", noInbox, refuse, slow = false, meanwhile, noHost = false }: Setting, steps: readonly string[]) {
+/** What a save changed, in the sheet's own words. */
+const changes = (from: string | undefined, to: string) => (from === undefined ? `${to.split("\n").length} new lines` : to.split("\n").filter((line, at) => line !== "" && line !== from.split("\n")[at]).join(" / "));
+
+/** Everything the panel draws, saves and opens, saves and opens while `steps` are taken: a testID pressed (`id=words` the one that says so), `project name` opened in the same panel, `elsewhere state` for the brief saved by somebody else, `wait` for a slow save, or `type words`, `enter` and `escape` in the reason box. */
+async function walked({ files, me = ["Lin"], status = "in progress", phone = false, kind = "folder", noInbox, refuse, slow = false, meanwhile, noHost = false }: Setting, steps: readonly string[]) {
   forgetFreshLifecycleReads();
-  const asked: unknown[] = [];
+  const asked: string[] = [];
   const read = { ...files };
   const held = { ...files };
   const heard = new Set<() => void>();
   const source = {
-    readBody: async (path: string) => (asked.push(["read", path]), read[path] === undefined ? null : { text: read[path]!, encrypted: false }),
+    readBody: async (path: string) => (read[path] === undefined ? null : { text: read[path]!, encrypted: false }),
     list: async () => ({ notes: [], complete: true }),
     get: async () => null,
     subscribe: (hear: () => void) => (heard.add(hear), () => void heard.delete(hear)),
@@ -84,32 +87,32 @@ async function walked(Steps: Steps, { files, me = ["Lin"], status = "in progress
     me,
     io: {
       read: async (path) => {
-        asked.push(["read fresh", path]);
         Object.assign(held, meanwhile);
         if (held[path] === undefined) throw new Error("There is no such file.");
         return { text: held[path]!, etag: `"${held[path]!.length}"` };
       },
       write: async (path, text, etag) => {
-        asked.push(["saved", path, text, etag]);
+        // As the store does: only over the version that was read, and a new file only where there is none.
+        const over = held[path] === undefined ? undefined : `"${held[path]!.length}"`;
+        asked.push(`${etag === over ? "saved" : "saved over another version of"} ${path}: ${changes(held[path], text)}`);
         if (slow) await new Promise((done) => setTimeout(done, 40));
         if (refuse !== undefined) throw refuse;
         held[path] = text;
       },
     },
-    ...(noInbox === undefined ? {} : { noInbox: async (path: string) => (asked.push(["asked", path]), noInbox) }),
+    ...(noInbox === undefined ? {} : { noInbox: async (path: string) => noInbox }),
   };
   const box = document.createElement("div");
   document.body.appendChild(box);
   const root = createRoot(box);
   const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
-  // One element a line, so a failure names the one that differs; the old section set a gap of nothing.
-  const now = () => box.innerHTML.replaceAll(" r-gap-1jnkns4", "").replaceAll("><", ">\n<");
+  const now = () => box.innerHTML;
   const props = (name: string) => ({
     host: noHost ? undefined : host,
     source,
     item: { path: kind === "folder" ? `projects/${name}` : `projects/${name}.md`, kind, status },
-    onOpen: (path: string) => void asked.push(["opened", path]),
-    onEdit: (path: string) => void asked.push(["edited", path]),
+    onOpen: (path: string) => void asked.push(`opened ${path}`),
+    onEdit: (path: string) => void asked.push(`edited ${path}`),
     phone,
   });
   await act(async () => root.render(createElement(Steps, props("harbor"))));
@@ -145,6 +148,38 @@ async function walked(Steps: Steps, { files, me = ["Lin"], status = "in progress
 
 const EVERY = ["brief", "fields", "mock", "ux", "qa", "live"];
 const LINE: Record<string, string> = { brief: "Write the brief", fields: "Estimate", mock: "Mock", ux: "UX review", qa: "QA", live: "Live" };
+/** What each case saved and opened, in order; a case not here did neither. */
+const DID: Record<string, readonly string[]> = {
+  "a run, every step opened": [
+    "edited projects/harbor/lifecycle.csv",
+    "opened mocks/harbor.md",
+    "opened resources/brief.md",
+  ],
+  "approved by the one asked": ["saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,done,approved by Lin,2026-12-09 12:00 PM ET,projects/harbor/about.md,,Lin,,,,Bo / code,Code complete,blocking,Bo,,,merged,,active,,,,,,,,,,"],
+  "approved, and the save refused": ["saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,done,approved by Lin,2026-12-09 12:00 PM ET,projects/harbor/about.md,,Lin,,,,Bo / code,Code complete,blocking,Bo,,,merged,,active,,,,,,,,,,"],
+  "skipped with a reason": ["saved projects/harbor/lifecycle.csv: ux,UX review,verification,Bo,Lint Bot; Grace; Builder's QA subagent,,85,,skipped,Lin,2026-12-09 12:00 PM ET,mocks/harbor.md (v2),2026-12-09 6:00 PM ET,Lint Bot,No longer needed,,Dev; Lin,Bo,"],
+  "Enter pressed again while it saves": ["saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,blocked,,,projects/harbor/about.md,,,Vendor late,,,Bo"],
+  "marked blocked, then unblocked": [
+    "saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,blocked,,,projects/harbor/about.md,,,Vendor late,,,Bo",
+    "saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,active,,,projects/harbor/about.md,,,,,,Bo",
+  ],
+  "skipped, and the save refused": ["saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,skipped,Lin,2026-12-09 12:00 PM ET,projects/harbor/about.md,,,Not needed,,,Bo / code,Code complete,blocking,Bo,,,merged,,active,,,,,,,,,,"],
+  "started from the folder's steps": [
+    "edited projects/lifecycle.csv",
+    "saved projects/harbor/lifecycle.csv: 8 new lines",
+    "edited projects/harbor/lifecycle.csv",
+  ],
+  "started, and the save refused": ["saved projects/harbor/lifecycle.csv: 8 new lines"],
+  "steps that depend on others": [
+    "opened cut.md",
+    "edited projects/harbor/activity.csv",
+  ],
+  "names with no inbox": ["saved projects/harbor/lifecycle.csv: ux,UX review,verification,Bo,Lint Bot; Grace; Builder's QA subagent,,85,,active,,,mocks/harbor.md (v2),2026-12-09 6:00 PM ET,Lint Bot,,,Dev; Lin,Bo, / qa,QA,verification,Ada,Lin,,passes,,done,approved by Lin,2026-12-09 12:00 PM ET,,2026-12-08 6:00 PM ET,Lin,,,,,"],
+  "another project in the same panel, and back": ["saved projects/quay/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,done,approved by Lin,2026-12-09 12:00 PM ET,projects/harbor/about.md,,Lin,,,,Bo / code,Code complete,blocking,Bo,,,merged,,active,,,,,,,,,,"],
+  "approved, then another project with the very same sheet": ["saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,done,approved by Lin,2026-12-09 12:00 PM ET,projects/harbor/about.md,,Lin,,,,Bo / code,Code complete,blocking,Bo,,,merged,,active,,,,,,,,,,"],
+  "saved by somebody else while it is open": ["saved projects/harbor/lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,active,,,projects/harbor/about.md,,,,,,Bo"],
+  "a project in one note": ["saved projects/harbor.lifecycle.csv: brief,Write the brief,blocking,Ada,Lin,,all,,done,approved by Lin,2026-12-09 12:00 PM ET,projects/harbor/about.md,,Lin,,,,Bo / code,Code complete,blocking,Bo,,,merged,,active,,,,,,,,,,"],
+};
 const CASES: [string, Setting, readonly string[], readonly string[]][] = [
   ["a run, every step opened", { files: { [OWN]: RUN } }, [...EVERY.map((id) => `step=${LINE[id]}`), "lifecycle-edit", "lifecycle-open", "step=Write the brief", "link=resources/brief.md"], ["overdue", "due 6:00 PM ET Dec 9", "side by side", "Lint Bot ✓, Grace", "Why skipped", "FYI", "Self-review", "3 of 6 done"]],
   ["approved by the one asked", { files: { [OWN]: one("active") } }, ["lifecycle-approve"], ["Open brief ↗", "approved by Lin"]],
@@ -177,35 +212,27 @@ const CASES: [string, Setting, readonly string[], readonly string[]][] = [
   ["a project in one note", { files: { "projects/harbor.lifecycle.csv": one("active") }, kind: "note" }, ["lifecycle-approve"], []],
 ];
 
-test.each(CASES)("the panel: %s", async (_name, setting, steps, seen) => {
-  const old = await walked(projectsViews.panel.Steps, setting, steps);
-  expect(seen.filter((words) => !old.drawn.join("").includes(words))).toEqual([]);
-  const rebuilt = await walked(projectsRebuilt.panel.Steps, setting, steps);
-  expect(rebuilt.drawn).toEqual(old.drawn);
-  expect(rebuilt.asked).toEqual(old.asked);
+test.each(CASES)("the panel: %s", async (name, setting, steps, seen) => {
+  const { drawn, asked } = await walked(setting, steps);
+  expect(seen.filter((words) => !drawn.join("").includes(words))).toEqual([]);
+  expect(asked).toEqual(DID[name] ?? []);
 });
 
 test("nothing with no steps anywhere, and nothing with no host", async () => {
   const settings: Setting[] = [{ files: {} }, { files: { [OWN]: "id,step" } }, { files: { [OWN]: RUN }, noHost: true }];
-  for (const setting of settings) {
-    const old = await walked(projectsViews.panel.Steps, setting, []);
-    expect(old.drawn).toEqual([""]);
-    expect(await walked(projectsRebuilt.panel.Steps, setting, [])).toEqual(old);
-  }
+  for (const setting of settings) expect(await walked(setting, [])).toEqual({ drawn: [""], asked: [] });
 });
 
-test("a Board card's track", () => {
-  const drawn = (CardSteps: FolderAppViews["board"]["CardSteps"], card: object | null) => {
+test("a Board card's track says its open step, and nothing with no steps", () => {
+  const drawn = (card: object | null) => {
     const box = document.createElement("div");
     const root = createRoot(box);
-    act(() => root.render(createElement(CardSteps, { card })));
-    const html = box.innerHTML.replaceAll("><", ">\n<");
+    act(() => root.render(createElement(projectsViews.board.CardSteps, { card })));
+    const words = box.textContent;
     act(() => root.unmount());
-    return html;
+    return words;
   };
-  const cards = [RUN, GRAPH, one("blocked", "Vendor late"), one("parked"), one("failed"), sheet("live,Live,blocking,Bo,,,,,done,Bo,,x.md,,,,,,,", "brief,Write the brief,blocking,Bo,,,,,historical,,,x.md,,,,,,,")]
-    .flatMap((text) => [true, false].map((own) => ({ steps: parseLifecycle(text), own })));
-  for (const card of [null, { steps: [], own: true }, ...cards]) expect(drawn(projectsRebuilt.board.CardSteps, card)).toBe(drawn(projectsViews.board.CardSteps, card));
-  expect(drawn(projectsViews.board.CardSteps, cards[0]!)).toContain("UX review");
-  expect(drawn(projectsViews.board.CardSteps, null)).toBe("");
+  expect(drawn({ steps: parseLifecycle(RUN), own: true })).toContain("UX review");
+  expect(drawn({ steps: [], own: true })).toBe("");
+  expect(drawn(null)).toBe("");
 });

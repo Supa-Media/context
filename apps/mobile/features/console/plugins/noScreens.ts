@@ -36,7 +36,7 @@ const views: FolderAppViews = {
   panel: { Health: nothing, Steps: nothing, Links: nothing },
 };
 const Checks: FolderAppItems["Checks"] = nothing;
-export const folderScreens = { Checks, items, rebuilt: views, views };
+export const folderScreens = { Checks, items, views };
 
 /** Takes whatever the app's page would, and draws none of it. */
 const noPage = (_props: Readonly<Record<string, unknown>>) => null;

@@ -37,7 +37,6 @@ import { usePhoneShell } from "../../console/phoneShell/PhoneShellContext";
 import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "./leadsSeed";
 import type { LeadChart, SheetHost } from "@context/sdk/folder";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
-import { rebuiltPages } from "../../console/files/folderPage/appHost/eitherPage";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
 import { rememberView } from "../../console/files/folderPage/viewMemory";
@@ -83,7 +82,6 @@ export function ProjectsFixture({
   member = false,
   slowBodies = 0,
   redesign = false,
-  rebuilt = true,
   leads = false,
   comments = false,
   lifecycle = false,
@@ -96,8 +94,6 @@ export function ProjectsFixture({
   member?: boolean;
   slowBodies?: number;
   redesign?: boolean;
-  /** `rebuilt=0`: the old versions of the pages rebuilt inside the Projects app. */
-  rebuilt?: boolean;
   /** `leads=1`, with `redesign=1`: a workspace with an org chart. */
   leads?: boolean;
   /** `comments=1`: the project panel's Comments section, over the Harbor refit's threads in memory. */
@@ -117,7 +113,6 @@ export function ProjectsFixture({
   const styles = useThemedStyles(makeStyles);
   // Set before the first draw, so every component reads the look it is mocked in.
   setProjectsRedesign(redesign);
-  rebuiltPages.forced = rebuilt;
   const store = useMemo(() => {
     const mock = mockFolder();
     if (mock?.bots !== undefined) setBots(mock.bots);

@@ -2,7 +2,6 @@
 
 import { areaTag, assigneeOf, ownersOf, priorityWord, type FolderItem } from "@context/sdk/folder";
 import type { Column, Sorted } from "@context/sdk/screens";
-import { currentSteps, parseLifecycle, projectPause, trackLabel } from "./lifecycle";
 import {
   foldLowPriorities,
   groupProjects,
@@ -118,20 +117,4 @@ export function writeOf(group: ProjectGroup<FolderItem>, by: ProjectGroupBy): st
   if (by === "owner") return group.key === "" ? null : group.label;
   if (group.label === NO_AREA) return null;
   return areaTag(group.items[0]?.properties ?? {}, null)?.folder ?? null;
-}
-
-/**
- * The words for a project's row, from its own lifecycle.csv's text: the open step as the panel's step track says it
- * ("Write the brief: waiting on Lin and Grace"), side-by-side steps joined with "+", and the strongest mark among
- * them. Null when there is nothing to say.
- */
-export function rowStepOf(text: string | null, status = ""): { kind: "blocked" | "waiting" | "moving"; words: string } | null {
-  const paused = projectPause(status);
-  if (paused !== null) return { kind: "waiting", words: `Project ${paused}` };
-  if (text === null) return null;
-  const open = currentSteps(parseLifecycle(text));
-  if (open.length === 0) return null;
-  const labels = open.map(trackLabel);
-  const kind = labels.some((label) => label.tone === "blocked") ? "blocked" : labels.some((label) => label.tone === "waiting") ? "waiting" : "moving";
-  return { kind, words: labels.map((label) => label.words).join(" + ") };
 }

@@ -5,29 +5,30 @@
 
 import { archiveFolderNow, type AppPage, type AppPlaces, type FolderAppViews, type ListNote } from "@context/sdk/folder";
 import { useMemo } from "react";
-import { CardSteps } from "./old/CardSteps";
 import { useCardLifecycle, type CardLifecycle } from "./logic/cardLifecycle";
 import { BOARD_LOOPS, inBoardLoop, NEW_PROJECT_NAME, waitingOnMeCard, type BoardLoop } from "./logic/boardHead";
 import { columnDropFor } from "./logic/dropPlans";
-import { FocusHead } from "./old/FocusHead";
-import { FocusPage } from "./old/FocusPage";
 import { laneBands } from "./logic/laneBands";
-import { ProjectLifecycle } from "./old/LifecycleStatus";
 import { projectListItems, withAlternateFronts } from "./logic/projectIds";
-import { ProjectHealthLine, ProjectLinks } from "./old/ProjectLinks";
 import { reposOf } from "./logic/prState";
 import { NARROW_BELOW, RANKED_PANEL_WIDTH, RANKED_WIDTH } from "./logic/projectList";
-import { RankedList, type RankedListProps } from "./old/RankedList";
 import { useSheetIndex } from "./logic/sheetPrs";
 import { useDerivedProjectItemsState } from "./logic/useDerivedProjectItems";
 import { useLeadChart } from "./logic/useLeadChart";
 import { useOutsideProjectsState } from "./logic/useOutsideProjects";
 import { useProjectFocus, type ProjectFocus } from "./logic/useProjectFocus";
 import { useProjectsPage } from "./logic/useProjectsPage";
+import { PanelHealth } from "./PanelHealth";
+import { PanelLinks } from "./PanelLinks";
+import { PanelSteps } from "./PanelSteps";
+import { PlaceHead } from "./PlaceHead";
+import { PlacesPage } from "./PlacesPage";
+import { ProjectList, type ProjectListProps } from "./ProjectList";
+import { CardSteps } from "./StepTrack";
 
 interface ProjectsPage extends AppPage {
   readonly leads: ReturnType<typeof useLeadChart>;
-  readonly sheet: RankedListProps["sheet"];
+  readonly sheet: ProjectListProps["sheet"];
 }
 interface ProjectPlaces extends AppPlaces {
   readonly focus: ProjectFocus;
@@ -80,33 +81,25 @@ const views: FolderAppViews<ProjectsPage, ProjectPlaces> = {
     CardSteps: ({ card }) => <CardSteps lifecycle={card as CardLifecycle | null} />,
   },
   widths: { list: RANKED_WIDTH, panel: RANKED_PANEL_WIDTH, narrow: NARROW_BELOW },
-  List: function ProjectsList({ page, workspaceId, folder, settings, source, write, ...props }) {
+  List: function List({ page, workspaceId, folder, settings, source, ...props }) {
+    // As this viewer last left it: its grouping and filter are remembered for the folder.
     const { look, choose } = useProjectsPage(workspaceId, folder);
     const repos = useMemo(() => reposOf(settings), [settings]);
     return (
-      <RankedList
+      <ProjectList
         {...props}
         by={look.by}
         filter={look.filter}
         onState={choose}
-        canWrite={write !== null}
-        write={write}
         repos={repos}
         {...(page.sheet === undefined ? {} : { sheet: page.sheet })}
         {...(source === undefined ? {} : { lifecycleSource: source })}
       />
     );
   },
-  Places: ({ places, work, ...props }) => <FocusPage {...props} focus={places.focus} {...(work === undefined ? {} : { readWork: work })} />,
-  PlacesHead: ({ places, ...props }) => <FocusHead {...props} focus={places.focus} />,
-  panel: {
-    Health: ProjectHealthLine,
-    Steps: ({ item, ...props }) => <ProjectLifecycle {...props} project={item.path} kind={item.kind} status={item.status} />,
-    Links: function Links({ settings, source, ...props }) {
-      const repos = useMemo(() => reposOf(settings), [settings]);
-      return <ProjectLinks {...props} repos={repos} {...(source?.readBody === undefined ? {} : { readSheet: source.readBody })} />;
-    },
-  },
+  Places: ({ places, ...props }) => <PlacesPage {...props} focus={places.focus} />,
+  PlacesHead: ({ places, ...props }) => <PlaceHead {...props} focus={places.focus} />,
+  panel: { Health: PanelHealth, Steps: PanelSteps, Links: PanelLinks },
 };
 
 // The page and place types are this app's own: the host only hands them back.

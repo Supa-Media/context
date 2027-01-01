@@ -16,7 +16,7 @@ import { afterEach, expect, test } from "@jest/globals";
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { projectsRebuilt, projectsViews } from "../screens";
+import { projectsViews } from "../screens";
 import { forgetPrStates } from "../screens/logic/prState";
 import type { FolderItem } from "@context/sdk/folder";
 
@@ -30,7 +30,7 @@ afterEach(() => {
   forgetPrStates();
 });
 
-test.each([["old", projectsViews.panel.Links], ["rebuilt", projectsRebuilt.panel.Links]])("%s page: a private repository's PR shows the note's mark; one with no mark shows no state, never a guess", async (_version, Links) => {
+test("a private repository's PR shows the note's mark; one with no mark shows no state, never a guess", async () => {
   // GitHub refuses every read, as it does a private repository without a key.
   globalThis.fetch = (async () => ({ ok: false, json: async () => ({}) })) as unknown as typeof fetch;
   const item = { path: "projects/shop/about.md", status: "in progress", properties: { prs: "acme/shop#7 (menu screens, staging); acme/shop#8 (lab test chats)" } } as unknown as FolderItem;
@@ -39,7 +39,7 @@ test.each([["old", projectsViews.panel.Links], ["rebuilt", projectsRebuilt.panel
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(Links, { dataFolder: "data", item, notes: [], onOpen: () => undefined, settings: undefined, source: undefined }));
+    root.render(createElement(projectsViews.panel.Links, { dataFolder: "data", item, notes: [], onOpen: () => undefined, settings: undefined, source: undefined }));
   });
   await act(async () => {
     await new Promise((done) => setTimeout(done, 0));
