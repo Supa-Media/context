@@ -145,10 +145,8 @@ describe("/gateway/binding — the meaning index", () => {
     );
     const store = (await storeForSession({ workspaceId: aliceWs, accessToken: ACCESS_A, scope: "private" }, GATEWAY_ENV, controlPlane)) as unknown as {
       meaningOn: boolean;
-      meaningIndex: unknown;
     };
     expect(store.meaningOn).toBe(true);
-    expect(store.meaningIndex).toBeNull();
   });
 
   test("a caller cannot read another tenant's switch or index by naming it", async () => {

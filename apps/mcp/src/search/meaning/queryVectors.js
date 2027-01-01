@@ -19,7 +19,7 @@
  * process (tests) never read each other's.
  */
 
-import { meaningEmbedderFor } from "./store.js";
+import { bindingEmbedder } from "./embed.js";
 import { phaseTook } from "../../mcp/phase.js";
 
 /** How long a fingerprint is kept. */
@@ -38,18 +38,17 @@ async function keyOf(owner, text) {
 }
 
 /**
- * The store's embedder (`meaningEmbedderFor`), answering one query's fingerprint from memory where this person asked
- * the same words within `KEEP_MS`. Anything else (several texts, a store with no model binding or no person) goes to
- * the model as before. A failed call keeps nothing.
+ * The store's embedder (`bindingEmbedder`), answering one query's fingerprint from memory where this person asked
+ * the same words within `KEEP_MS`. Anything else (several texts, a store that names no person) goes to the model. A failed call keeps nothing.
  *
  * @param {object} store
- * @param {{fetchImpl?: Function, now?: () => number}} [options]
+ * @param {{now?: () => number}} [options]
  */
-export function queryEmbedderFor(store, { fetchImpl, now = Date.now } = {}) {
-  const embed = meaningEmbedderFor(store, { fetchImpl });
+export function queryEmbedderFor(store, { now = Date.now } = {}) {
   const ai = store?.ai;
+  const embed = bindingEmbedder(ai);
   const owner = store?.actor?.userId ?? store?.actor?.grantId ?? null;
-  if (!ai || typeof ai !== "object" || typeof owner !== "string" || owner === "") return embed;
+  if (embed === null || typeof owner !== "string" || owner === "") return embed;
   let kept = KEPT.get(ai);
   if (kept === undefined) KEPT.set(ai, (kept = new Map()));
   return async (texts) => {

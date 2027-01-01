@@ -458,12 +458,11 @@ export function createControlPlaneStub(options = {}) {
 
         // `noteCap` is a fifth sibling — the free managed tier's cap — split
         // here for the reason above: a fixture may nest it, the wire never does.
-        // `meaningIndex` is the sixth: search by meaning's descriptor (`storeIndexes.js`), and so is the owner's zone (`credentials.ts`).
-        const { meaningIndex, encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
+        // So is the owner's zone (`credentials.ts`).
+        const { encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
         const privacy = (setupRead ? setupRules.get(served) : heldRules.get(served)) ?? (await tree.rulesFor(served));
         const envelope = (workspaceId) => ({
           binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage },
-          ...(meaningIndex ? { meaningIndex } : {}),
           ...(noteCap ? { noteCap } : {}), ...(ownerTimeZone !== undefined ? { ownerTimeZone } : {}),
           ...(encryptionKey ? { encryptionKey } : {}),
           ...(rotation ? { rotation } : {}),
@@ -641,7 +640,7 @@ export function createControlPlaneStub(options = {}) {
         job.status = "running";
         const binding = bindings.get(job.workspaceId);
         if (!binding) return ok({ job: null });
-        const { meaningIndex, encryptionKey, ...storage } = binding;
+        const { encryptionKey, ...storage } = binding;
         return ok({
           job: {
             job: {
@@ -654,7 +653,6 @@ export function createControlPlaneStub(options = {}) {
               ...(job.kind === "image_upload" ? { imageSha256: job.imageSha256, imageBytes: job.imageBytes } : {}),
             },
             binding: { workspaceId: job.workspaceId, ...storage, status: "active" },
-            ...(meaningIndex ? { meaningIndex } : {}),
             ...(encryptionKey ? { encryptionKey } : {}),
           },
         });

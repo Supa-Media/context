@@ -20,7 +20,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { deferSearchPass, holdSearchPasses } from "../src/search/heldPasses.js";
 import { MEANING_DIMENSIONS } from "../src/search/meaning/embed.js";
-import { attachMeaningIndex } from "../src/search/meaning/store.js";
+import { attachMeaningSearch } from "../src/search/storeIndexes.js";
 import { meaningMatches, withMeaning } from "../src/search/meaning/serve.js";
 
 /** A store whose `defer` records what it was handed. */
@@ -68,11 +68,7 @@ test("no hold on a host that cannot defer, and an outer hold is left to its owne
 
 test("the notes found only by meaning are read at once, in order", async () => {
   const VECTOR = Array.from({ length: MEANING_DIMENSIONS }, () => 0.25);
-  const matches = ["m0.md", "m1.md", "m2.md"].map((path, i) => ({ id: `id-${i}`, score: 0.9 - i / 100, metadata: { path, chunk: 0, tier: "team" } }));
-  const fetchImpl = async () => {
-    const text = JSON.stringify({ success: true, result: { matches } });
-    return { status: 200, headers: { get: () => String(text.length) }, text: async () => text };
-  };
+  const matches = ["m0.md", "m1.md", "m2.md"].map((path, i) => ({ id: `id-${i}`, score: 0.9 - i / 100, path, chunk: 0, tier: "team" }));
   let open = 0;
   let most = 0;
   const store = {
@@ -85,11 +81,13 @@ test("the notes found only by meaning are read at once, in order", async () => {
       return { text: async () => `# ${path}\n\nbody of ${path}\n` };
     },
   };
-  attachMeaningIndex(store, { indexName: "context-meaning-ws1", accountId: "fake-account", apiToken: "fake-token", state: "ready" }, null);
+  // An object that answers the query and not the snippets, so each note is read.
+  store.objectMeaning = { meaningQuery: async () => ({ served: true, waiting: 0, matches }) };
+  attachMeaningSearch(store, { meaningOn: true }, { run: async () => ({ data: [VECTOR] }) });
   const found = await withMeaning(
     store,
     { hits: [{ key: "w.md", title: "W", snippets: [] }], matchCount: 1 },
-    await meaningMatches(store, { query: "q", scope: "private", isVisible: () => true, fetchImpl, embed: async (texts) => texts.map(() => VECTOR) }),
+    await meaningMatches(store, { query: "q", scope: "private", isVisible: () => true }),
   );
   assert.equal(most, 3, "all three reads were out at once");
   assert.deepEqual(found.hits.map((hit) => hit.key), ["w.md", "m0.md", "m1.md", "m2.md"]);

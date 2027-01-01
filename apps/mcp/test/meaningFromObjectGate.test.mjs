@@ -1,27 +1,20 @@
 /**
- * Search by meaning in a workspace whose notes live in its object is gated by
- * the owner's switch, never by the health of the control plane's Vectorize row.
- *
- * Production, 2026-11-02 to 2026-11-04: @nora's Vectorize row stopped saying
- * `ready` (nothing was written to that index after 2026-11-02 20:03 UTC), so
- * `/gateway/binding` sent no `meaningIndex`, and `meaningSearchable` said no to
- * every search there, the object's own index included, which stood built from
- * the notes it holds. Every search in @nora was words only.
+ * Search by meaning is the workspace object's, and is gated by the owner's switch and nothing else. (Production,
+ * 2026-11-02 to 2026-11-04: it also asked the health of a second index the control plane kept, which failed, and every
+ * search there was words only while the object's own index stood ready.)
  *
  * ## Sabotage record
  *
  * Run as temporary local edits and reverted.
  *
- *   `meaningSearchable` back to the Vectorize state alone        → "an object store with the switch on..." fails
  *   `meaningSearchable` ignoring `meaningOn`                     → "the owner's off stays off" fails
- *   the Vectorize fallback asked without a descriptor            → "an object store never asks Vectorize..." fails
  *   `bindingAnswerOf` reading `meaningOn` truthily               → "only a literal true is on" fails
  */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MEANING_DIMENSIONS } from "../src/search/meaning/embed.js";
-import { attachSearchIndexes } from "../src/search/storeIndexes.js";
+import { attachMeaningSearch } from "../src/search/storeIndexes.js";
 import { meaningMatches, meaningSearchable } from "../src/search/meaning/serve.js";
 import { bindingAnswerOf } from "../src/controlPlane/session.js";
 
@@ -44,14 +37,14 @@ function objectWith(matches) {
   return { client, asked };
 }
 
-function objectStore({ meaningOn, meaningIndex = null, object = objectWith([]).client, model = ai } = {}) {
+function objectStore({ meaningOn, object = objectWith([]).client, model = ai } = {}) {
   const store = { actor: { workspaceId: "ws1" } };
-  attachSearchIndexes(store, { meaningIndex, meaningOn }, model);
+  attachMeaningSearch(store, { meaningOn }, model);
   Object.defineProperty(store, "objectMeaning", { value: object, enumerable: false });
   return store;
 }
 
-test("an object store with the switch on is searched by meaning, with no Vectorize row", async () => {
+test("an object store with the switch on is searched by meaning", async () => {
   const { client, asked } = objectWith([{ path: "resources/books/team.md", score: 0.62, chunk: 0, tier: "team" }]);
   const store = objectStore({ meaningOn: true, object: client });
   assert.equal(meaningSearchable(store), true);
@@ -68,9 +61,9 @@ test("the owner's off stays off, even where the object holds an index", async ()
   assert.equal(asked.queries, 0);
 });
 
-test("a store whose notes are not in its object still needs a Vectorize index that takes writes", () => {
+test("a store whose notes are not in an object has no search by meaning", () => {
   const store = { actor: { workspaceId: "ws1" } };
-  attachSearchIndexes(store, { meaningIndex: null, meaningOn: true }, ai);
+  attachMeaningSearch(store, { meaningOn: true }, ai);
   assert.equal(meaningSearchable(store), false);
 });
 
@@ -78,15 +71,15 @@ test("with no model bound there is nothing to embed the query with, so it is not
   assert.equal(meaningSearchable(objectStore({ meaningOn: true, model: null })), false);
 });
 
-test("an object store never asks Vectorize when its own index has not answered and no descriptor came", async () => {
+test("an object that does not answer leaves words only, and nothing outside it is asked", async (t) => {
   const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => (calls.push(url), new Response("{}")));
   const object = { meaningQuery: async () => ({ served: false, waiting: 4 }), meaningBuild: async () => ({ served: true, waiting: 0 }) };
   const store = objectStore({ meaningOn: true, object });
   const found = await meaningMatches(store, {
     query: "anything",
     scope: "private",
     isVisible: everyone,
-    fetchImpl: async (url) => (calls.push(url), new Response("{}")),
   });
   assert.equal(found, null);
   assert.deepEqual(calls, []);

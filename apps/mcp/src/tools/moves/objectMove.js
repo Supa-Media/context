@@ -22,7 +22,6 @@ import { recordChange } from "../../activity/record.js";
 import { readOnlyRow } from "../../store/readOnlyRows.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { recordForwarding } from "../../forwarding.js";
-import { followChangeAfterResponse } from "../../search/writeProjection.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceMoves } from "../../moves/keyedCollaboration.js";
 import { remapIcons } from "../../../../../packages/shared/src/folderIcons.cjs";
@@ -95,7 +94,6 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
   const every = [...carried, ...pairs, ...twins];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      ...(twins.length === 0 ? [] : [followChangeAfterResponse(store, { moved: twins.map((twin) => [twin.from, twin.to]) })]),
       recordForwarding(store, every.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
       remapIcons(store, every),
     ]);

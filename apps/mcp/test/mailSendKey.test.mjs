@@ -198,7 +198,6 @@ const PATH = "projects/plan.md";
 function answerFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-sendkey.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", notesBackfilledAt: 1, status: "active" },
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,

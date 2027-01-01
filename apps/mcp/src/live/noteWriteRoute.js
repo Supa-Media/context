@@ -48,7 +48,6 @@ import { nameTwinRefusal } from "../tree/twins.js";
 import { seatChangeRefusal } from "../tools/notes/personSeat.js";
 import { POSITION_READ_ONLY, positionMemoryEdit } from "../tools/notes/positionMemorySave.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
-import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
@@ -258,7 +257,6 @@ export async function handleNoteWrite(request, store, session) {
       previous_bytes: byteSize(storedText),
       ...(frontMatterChanged(storedText, result.text) ? { front_matter_changed: true } : {}),
     });
-    await projectWrittenNoteAfterResponse(store, { path, content: result.text, version: result.etag, visibility });
   }
   await announceCommittedToPresence(store, path, result);
   if (!asked.onlyCurrent && result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
@@ -344,7 +342,6 @@ async function created(store, session, rules, overrides, path, text, put) {
     team_visible: visibility === "team",
     content_bytes: byteSize(text),
   });
-  await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
   await announceWriteToPresence(store, { path, noteId: put.noteId, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
   afterAppSave(store, session, {
     path, mode: "whole", committed: { text, etag: put.etag }, previous: null,

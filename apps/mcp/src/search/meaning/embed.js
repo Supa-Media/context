@@ -6,19 +6,11 @@
  *
  * `@cf/baai/bge-m3` on Workers AI. Multilingual, because people write notes in
  * more than one language and a search in one should find a note in another;
- * 1,024 dimensions, which fits under Vectorize's 1,536 cap; and it needs no
+ * 1,024 dimensions; and it needs no
  * instruction prefix on the query side, so a search and a note go through the
  * same call. **Changing the model changes every vector's meaning**, so a new
  * model is a new index and a full rebuild, never an in-place swap: the
  * dimension check below is what stops a mixed index from being written.
- *
- * ## Two ways to reach it, one contract
- *
- * The gateway has the Workers AI binding (`env.AI`, `[ai]` in `wrangler.toml`)
- * and uses it: same-colo, no token. The control plane runs in Convex, which has
- * no binding, so the console's own searches reach the same model over the REST
- * API with the search token (`createRestEmbedder`). Both return the same thing
- * or throw the same `MeaningError`, so nothing downstream knows which ran.
  *
  * ## What leaves, and what never does
  *
@@ -28,7 +20,7 @@
  * error. Errors carry a code from `MEANING_ERROR_CODES` and a cause of ours.
  */
 
-import { CLOUDFLARE_API_BASE, MeaningError, providerHint, providerWords } from "./errors.js";
+import { MeaningError, providerHint, providerWords } from "./errors.js";
 
 export const MEANING_MODEL = "@cf/baai/bge-m3";
 export const MEANING_DIMENSIONS = 1024;
@@ -41,9 +33,6 @@ export const EMBED_BATCH = 32;
 
 /** How long one embedding call may take before the caller gives up. */
 const EMBED_TIMEOUT_MS = 10_000;
-
-/** Cap on the REST response: 32 × 1,024 floats as JSON is well under this. */
-const EMBED_RESPONSE_BYTE_CAP = 2_000_000;
 
 /**
  * The fingerprints in a model answer, checked.
@@ -133,8 +122,8 @@ export function bindingEmbedder(ai) {
     } catch (error) {
       if (error instanceof MeaningError) throw error;
       // The binding's error can quote the input, which is a note: only a leading numeric provider code is kept
-      // (Workers AI's "3030: ..." for an input it refused), never the words after it. A refusal reads as the REST
-      // API's does, so both embedders isolate and shorten a refused passage alike (`withInputFallback`).
+      // (Workers AI's "3030: ..." for an input it refused), never the words after it. A refused passage is
+      // isolated and shortened (`withInputFallback`).
       const code = /^\s*(\d{4})\b/.exec(typeof error?.message === "string" ? error.message : "");
       const providerCodes = code ? [Number(code[1])] : [];
       // 8006 is the binding's "invalid data" for a request it could not read: like 3030, about this input.
@@ -157,54 +146,9 @@ export function bindingEmbedder(ai) {
 }
 
 /**
- * An embedder over the REST API, for a caller with no binding (the control
- * plane). The token appears in the `Authorization` header and nowhere else.
- */
-export function createRestEmbedder({ accountId, apiToken, fetchImpl } = {}) {
-  if (typeof accountId !== "string" || !accountId || typeof apiToken !== "string" || !apiToken) {
-    return null;
-  }
-  const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
-  const endpoint = `${CLOUDFLARE_API_BASE}/accounts/${encodeURIComponent(accountId)}/ai/run/${MEANING_MODEL}`;
-  async function request(group) {
-    let response;
-    try {
-      response = await withTimeout(
-        doFetch(endpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiToken}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({ text: group }),
-          redirect: "manual",
-        }),
-      );
-    } catch (error) {
-      if (error instanceof MeaningError) throw error;
-      throw new MeaningError("UNAVAILABLE", { cause: "network" });
-    }
-    const body = await readEnvelope(response, EMBED_RESPONSE_BYTE_CAP, "embed");
-    return vectorsFrom(body.result, group.length);
-  }
-
-  const requestWithInputFallback = withInputFallback(request);
-  return async function embed(texts) {
-    const list = Array.isArray(texts) ? texts : [];
-    if (list.length === 0) return [];
-    const out = [];
-    for (const group of batches(list)) {
-      out.push(...await requestWithInputFallback(group));
-    }
-    return out;
-  };
-}
-
-/**
  * `request` (one model call for a group of passages) with Workers AI's input refusal (3030) isolated: a refused
  * group is split, a refused passage is tried shorter and in other sections, and only a passage the model refuses
- * every way is thrown, as `REFUSED` with the probe's verdict. Shared by both embedders.
+ * every way is thrown, as `REFUSED` with the probe's verdict.
  */
 function withInputFallback(request) {
   async function requestWithInputFallback(raw) {
@@ -267,40 +211,4 @@ function withInputFallback(request) {
     }
   }
   return requestWithInputFallback;
-}
-
-/**
- * A Cloudflare `{success, result}` envelope, or a `MeaningError` saying why
- * not. Shared with `client.js`. Nothing the provider wrote is carried.
- */
-export async function readEnvelope(response, cap, operation) {
-  if (!response) throw new MeaningError("UNAVAILABLE", { cause: "network" });
-  const declared = Number(response.headers?.get?.("content-length"));
-  if (Number.isFinite(declared) && declared > cap) {
-    throw new MeaningError("REFUSED", { cause: "oversize" });
-  }
-  let text;
-  try {
-    text = await response.text();
-  } catch {
-    throw new MeaningError("UNAVAILABLE", { cause: "body_read" });
-  }
-  if (text.length > cap) throw new MeaningError("REFUSED", { cause: "oversize" });
-  let body = null;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    body = null;
-  }
-  if (response.status !== 200 || !body || body.success !== true) {
-    throw MeaningError.fromStatus(
-      response.status,
-      response.status === 200 ? "envelope" : `http_${response.status}`,
-      {
-        operation,
-        providerCodes: Array.isArray(body?.errors) ? body.errors.map((entry) => entry?.code) : [],
-      },
-    );
-  }
-  return body;
 }

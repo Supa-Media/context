@@ -29,7 +29,7 @@ import { ControlPlaneError } from "./controlPlane.js";
 import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from "./session.js";
 import { withPrivacyAuthority } from "./store/privacyAuthority.js";
 import { objectFirstAddGrantees, objectFirstSetAccess } from "./store/objectAccess.js";
-import { attachSearchIndexes } from "./search/storeIndexes.js";
+import { attachMeaningSearch } from "./search/storeIndexes.js";
 import { workspaceTablesClient } from "./workspaceTables.js";
 import { sandboxGateOf } from "./labSandbox/policy.js";
 import { withTestChatApprovals } from "./labSandbox/approvalsOverlay.js";
@@ -237,13 +237,13 @@ async function openSessionStore(session, env, controlPlane) {
     throw new StorageUnavailable("no proof of authorization");
   }
 
-  // The binding's extras (index, key, rotation, cap) come beside it, never inside it. See `getStorageBinding`.
+  // The binding's extras (key, rotation, cap) come beside it, never inside it. See `getStorageBinding`.
   // The request's `ctx.waitUntil` is laid on the store only after it opens (`http/requestStore.js`), so the routing
   // layer, and a binding refresh behind the response, are handed a door to it now.
   const behind = deferDoor();
   const started = Date.now();
   const opened = await openBinding(session, env, controlPlane, (work) => behind.later(work));
-  const { binding, meaningIndex, meaningOn, encryptionKey, rotation, noteCap } = opened;
+  const { binding, meaningOn, encryptionKey, rotation, noteCap } = opened;
 
   if (binding === null) throw unbound(sources.get(opened), Date.now() - started);
   if (!binding || typeof binding !== "object") throw new StorageUnavailable("malformed binding");
@@ -413,9 +413,9 @@ async function openSessionStore(session, env, controlPlane) {
     writable: false,
     configurable: true,
   });
-  // And its search by meaning (`search/meaning/objectMeaning.js`); `MEANING_FROM_OBJECT=off` asks Vectorize as before.
+  // And its search by meaning (`search/meaning/objectMeaning.js`).
   Object.defineProperty(store, "objectMeaning", {
-    value: objectReading.home === "object" && env?.MEANING_FROM_OBJECT !== "off" ? objectReading.client : null,
+    value: objectReading.home === "object" ? objectReading.client : null,
     enumerable: false,
     writable: false,
     configurable: true,
@@ -472,14 +472,13 @@ async function openSessionStore(session, env, controlPlane) {
     configurable: true,
   });
 
-  // Search by meaning's index and its switch: the descriptor carries a token, so it is kept off the store's own keys.
-  attachSearchIndexes(store, { meaningIndex, meaningOn }, env?.AI);
+  attachMeaningSearch(store, { meaningOn }, env?.AI);
   attachTables(store, env, session.workspaceId);
 
   /**
    * The key that opens this context's encrypted notes, for this request only.
    *
-   * **Non-enumerable, for exactly the reason `meaningIndex` is.** `dataKey`
+   * **Non-enumerable.** `dataKey`
    * opens every encrypted note in one context; a store is an object other code
    * spreads, logs the shape of, and hands to helpers, and enumerable would mean
    * one `{...store}` or one `JSON.stringify` away from that key in a log line.
@@ -608,7 +607,7 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
   const store = storeForBinding(binding, env, { managedEncryption: managedEncryptionForStore(opened, binding), texStore: gatewayTexStore(env), workspaceStore: (workspaceId) => workspaceClient(env, workspaceId) });
   store.provider = typeof binding.provider === "string" ? binding.provider : null;
   attachEnv(store, authorityPreviewEnv(env));
-  attachSearchIndexes(store, { meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
+  attachMeaningSearch(store, { meaningOn: opened?.meaningOn }, env?.AI);
   attachTables(store, env, binding.workspaceId);
   Object.defineProperty(store, "encryptionKey", {
     value: readEncryptionKey(opened?.encryptionKey),

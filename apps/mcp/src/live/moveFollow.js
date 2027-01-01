@@ -19,7 +19,6 @@ import { byteSize } from "../notes/format.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
 import { effectiveVisibility } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
-import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { afterObjectMoves } from "../tools/moves/objectMove.js";
 import { currentAfterConflict, replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { announceCommittedToPresence } from "./presence.js";
@@ -111,7 +110,6 @@ async function rewriteHeading(store, session, path, { text, etag, was }, { rules
     content_bytes: byteSize(result.text),
     previous_bytes: byteSize(was),
   });
-  await projectWrittenNoteAfterResponse(store, { path, content: result.text, version: result.etag, visibility });
   await announceCommittedToPresence(store, path, result);
   return result.etag;
 }
