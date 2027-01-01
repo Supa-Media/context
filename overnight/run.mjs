@@ -63,12 +63,12 @@ function strays(folder, plan) {
   const made = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
   const changed = [...git("diff", "--name-only", "--no-renames", "-z", START).split("\0").filter(Boolean), ...made];
   const pathLine = plan.pathLinesOnly ? new RegExp(plan.pathLinesOnly) : null;
-  return changed.filter((file) => {
-    if (mine.some((pattern) => pattern.test(file))) return false;
-    if (pathLine === null || file.startsWith("overnight/") || made.includes(file) || !existsSync(file)) return true;
-    const added = git("diff", "-U0", START, "--", file).split("\n").filter((line) => /^\+(?!\+\+)/.test(line) && line.trim() !== "+");
-    return !added.every((line) => pathLine.test(line));
-  });
+  const others = changed.filter((file) => !mine.some((pattern) => pattern.test(file)));
+  if (pathLine === null) return others;
+  // One diff for all of them: one for each file took minutes on a move of hundreds.
+  const whole = git("-c", "core.quotePath=false", "diff", "-U0", "--no-renames", START);
+  const added = new Map(whole.split(/^diff --git /m).slice(1).map((part) => [/^\+\+\+ b\/(.*)$/m.exec(part)?.[1], part.split("\n").filter((line) => /^\+(?!\+\+ )/.test(line) && line.trim() !== "+")]));
+  return others.filter((file) => file.startsWith("overnight/") || made.includes(file) || !existsSync(file) || !(added.get(file) ?? [""]).every((line) => pathLine.test(line)));
 }
 
 function next(folder) {
@@ -108,7 +108,8 @@ function prove(folder, id) {
     stop(`\nFAILED, try ${tries} of ${TRIES}: ${failed}\n${tries < TRIES ? "Read the first error, find the cause, and try a different way." : `That was the last try. Run: node overnight/run.mjs park ${folder} ${id} "<what you found, in one plain sentence>"`}`);
   }
   // A proof may rewrite a file, so look again at what is about to be committed.
-  if (strays(folder, plan).length) stop(`The proof changed files that aren't yours: ${strays(folder, plan).join(", ")}`);
+  const made = strays(folder, plan);
+  if (made.length) stop(`The proof changed files that aren't yours: ${made.slice(0, 40).join(", ")}`);
   keep(folder, { ...progress, [id]: { state: "done", tries, at: now() } });
   commit(`${step.title}\n\nOvernight step ${folder}/${id}.`);
   console.log(`\nDONE: ${step.title}`);

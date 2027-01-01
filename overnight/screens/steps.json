@@ -129,7 +129,8 @@
       "do": "Start two subagents that did not write this. One reads the whole change with `git diff -M $(node overnight/run.mjs start)` and looks for any line that is not a path, a door or a test. One looks for imports that now load earlier or in a circle. Undo whatever isn't a path or a door. Write what they found in PROGRESS.md.",
       "prove": [
         "node --test scripts/sdkScreenDoors.test.mjs",
-        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck"
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "test -s overnight/screens/PROGRESS.md"
       ],
       "breaks": "Calling your own rereading a review."
     }

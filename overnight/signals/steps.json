@@ -93,7 +93,8 @@
       "do": "Start three subagents that did not write this, at once. One looks for a way a signal could carry or log a person's words, or tell an app something it couldn't read. One looks for a signal lost, told twice after success, or told after the app was turned off. One looks for a way a sender or a listener could slow or stop the object: loops, unbounded rows, an alarm that never rests. Each gives a way to trigger the fault, or says none. Fix what is real, add a test for it in a new file, and write what they found in PROGRESS.md.",
       "prove": [
         "cd apps/mcp && node --test test/objectSignals.test.mjs test/objectApps.test.mjs",
-        "node --test scripts/sdkSignals.test.mjs"
+        "node --test scripts/sdkSignals.test.mjs",
+        "test -s overnight/signals/PROGRESS.md"
       ],
       "breaks": "Calling your own rereading a review."
     }
