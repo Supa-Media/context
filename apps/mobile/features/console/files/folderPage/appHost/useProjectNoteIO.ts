@@ -2,7 +2,7 @@
 
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo } from "react";
-import type { MailNoteIO } from "../../../mail/page/MailThread";
+import type { MailNoteIO } from "../../../appDoors/mail/comments";
 import { useReadNote } from "../../useReadNote";
 import { useWriteNote } from "../../useWriteNote";
 

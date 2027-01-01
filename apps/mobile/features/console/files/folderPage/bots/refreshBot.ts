@@ -8,7 +8,7 @@
  * are refreshed as well even though they aren't"). Imports nothing from React.
  */
 
-import { withMail } from "../../../mail/page/MailThread";
+import { withMail } from "../../../appDoors/mail/comments";
 import { firstMailNote } from "../areaMail";
 import { botMailNote, refreshAskFor, type Bot } from "./bots";
 
