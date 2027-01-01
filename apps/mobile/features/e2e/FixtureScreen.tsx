@@ -136,8 +136,6 @@ export interface FixtureParams {
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
   warn?: string | string[];
   checkout?: string | string[];
-  /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
-  fixes?: string | string[];
   /** Extra fixture-only flags for the `myFlags` stub, comma-separated (`app.page-return-memory`); see `fixtureFlags.ts`. */
   flags?: string | string[];
   /** `screen=page-return-memory`: cold timing trials (default 12). */
@@ -426,10 +424,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
-    const fixes = first(params.fixes);
     const flags = first(params.flags);
-    if (fixes !== "on" && flags === undefined) return visual;
-    const client = { watchQuery: () => ({ localQueryResult: () => fixtureFlags({ fixes, flags }), onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
+    if (flags === undefined) return visual;
+    const client = { watchQuery: () => ({ localQueryResult: () => fixtureFlags({ flags }), onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
     return <ConvexProvider client={client}>{visual}</ConvexProvider>;
   }
 

@@ -74,7 +74,6 @@ export function DocumentSurface({
   /** On a phone, what is under the notices is as tall as what is left of the screen, so a few words sit in its middle (`LayingOutPage`). */
   grows?: boolean;
 }) {
-  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const keepPageReturn = useFlagWhereConnected("app.page-return-memory");
   const styles = useThemedStyles(makeStyles);
   // There a swipe right is the files, from anywhere on the page.
@@ -241,7 +240,7 @@ export function DocumentSurface({
                   scrollEventThrottle={64}
                   style={[styles.scroll, workTab && styles.onGround]}
                   contentContainerStyle={{
-                    ...(fixesOn || grows ? { flexGrow: 1 } : {}),
+                    flexGrow: 1,
                     paddingTop: padding.content.top,
                     paddingBottom: foot,
                   }}
@@ -253,7 +252,7 @@ export function DocumentSurface({
                 >
                   {notices}
                   {/* Notes has a ground of its own, which a short list brings down to the bottom of the screen; a folder's page stays as long as its rows. */}
-                  <View style={[styles.bodyCompact, (grows || (fixesOn && pageKey === "")) && styles.bodyGrows]}>{openDocument}</View>
+                  <View style={[styles.bodyCompact, (grows || pageKey === "") && styles.bodyGrows]}>{openDocument}</View>
                 </ScrollView>
               </ScreenViewport>
             )}

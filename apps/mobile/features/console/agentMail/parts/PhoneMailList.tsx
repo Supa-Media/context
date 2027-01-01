@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
 import { Text } from "../../../design/components/Text";
@@ -118,8 +117,7 @@ export function PhoneMailList({
   const insets = useSafeAreaInsets();
   useBotCards();
   useBotStates();
-  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
-  const read = fixesOn && mailRead(list, asks);
+  const read = mailRead(list, asks);
   const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex, pins, rows: list.rows ?? [], read }), [asks, waiting, tex, pins, list.rows, read]);
   // Back to where the list was scrolled to before the switch to Notes (SUPA-527); once it is put back, the next line
   // of the list is no longer a first page.
