@@ -42,8 +42,7 @@ write on a read, with a control-plane `note-ids/wrote` round trip, for nothing. 
 to the accepted state.
 
 **What a simplification would cost.** Reading the object without the outbox check serves a share taken back by a
-public mutation from the object's older rules until its push lands; reading it while a mark is open does the same
-for a narrowing in flight. `apps/convex/__tests__/workspaceObjectTreeReads.test.ts` proves parity after a real push
+public mutation from the object's older rules until its push lands. `apps/convex/__tests__/workspaceObjectTreeReads.test.ts` proves parity after a real push
 for an owner and a team member, that an object-only row shows, and that each fallback holds (each confirmed by
 sabotage); `apps/convex/__tests__/workspaceObjectJobs.test.ts` runs Convex's folder-jobs logic and the object's over
 one fixture.

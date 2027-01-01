@@ -134,8 +134,9 @@ that is the object's own. So that code is gone (`pushBehind.js`, `refusedAccess.
 plane changes who sees a row. What is left of it, all of it only ever taking access away:
 
 - **A row that was on record at two paths** (`ws_apart`, `apartRows.js`) still reads by the narrower of its two places
-  in every rendering, so nothing opened by itself the day the copy went. No record is made, changed or ended. `ws.state`
-  answers how many still count (`apart`); once that is none everywhere, the table and its reading can go.
+  in every rendering, so nothing opened by itself the day the copy went. No record that counts is made,
+  changed or ended; a folder moved while one counts has its first place written down (`folderMoves`), so the row stays
+  closed by that folder under its new name. `ws.state` answers how many still count (`apart`); once that is none everywhere, the table and its reading can go.
   What only a record closes is left out where a move, a new note or a tier is judged (`accessRows.js` `memberRules`),
   so a row takes a setting of its own there.
 - **A path two rows share** reads by the narrowest of what each would read as, its folder included. A folder the object
@@ -478,13 +479,10 @@ move, from the object's own log of moves, which keeps seven days. Tests:
   from the object and then asked Convex's rows what was in them, so one made, moved or renamed after the copy stopped
   had no row and never ran. It asks the object for the files and their keys now (`lib/routines/sync.ts`,
   `objectFacts.ts` `objectFileKeys`; `apps/convex/__tests__/routinesTexObject.test.ts`).
-- **A writer's own names are read with its mark open** (`objectTreeStore.ts` `writing`): a move that may narrow opens a
-  mark first, and refusing the object as behind while that mark stood refused every such move made through the control
-  plane. The writer judges each name by the rules its operation loaded.
 - **Those rules are the object's too** (`storeAuthority.ts` `heldRules`). Every file operation the control plane runs
   used to judge by Convex's rows, so a note made private in the object since the copy stopped could be named to an
-  editor. The object's rules are asked for as each operation opens, before its own mark; a change on its way there is
-  waited for a few seconds, then the operation is refused, never judged by Convex's rows.
+  editor. The object's rules are asked for as each operation opens; without them the operation is refused, never judged by
+  Convex's rows.
 
 ## A member's names come from the rows themselves (2026-12-31)
 

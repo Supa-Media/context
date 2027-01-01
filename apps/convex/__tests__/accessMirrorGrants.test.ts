@@ -165,7 +165,7 @@ describe("changes to one person's grants, sent in the order they were made", () 
     const [next] = await again(t);
     expect(next).toMatchObject({ userId: member, tries: 1 });
     expect(await ask(next)).toBe("convex");
-    expect(await send()).toEqual(["dropGrantee"]);
+    expect(await send()).toEqual([]);
     expect(await grants(t, shared, member)).toEqual([]);
     // It is not ready to drop them itself yet, so it is asked once more.
     expect(await again(t)).toHaveLength(2);
@@ -176,7 +176,7 @@ describe("changes to one person's grants, sent in the order they were made", () 
     expect(await leave()).toBe("convex");
     expect(answers).toEqual([{ ok: false, code: "NOT_READY" }]);
     expect(await grants(t, shared, member)).toEqual([]);
-    expect(await send()).toEqual(["dropGrantee"]);
+    expect(await send()).toEqual([]);
     expect(await grants(t, shared, member)).toEqual([]);
     // Convex sends it no access of its own, so it is asked until it can drop them itself.
     expect(await again(t)).toMatchObject([{ userId: member, tries: 1 }]);

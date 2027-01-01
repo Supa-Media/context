@@ -2,13 +2,16 @@
  * Rows this object and the control plane had at different paths while the control plane kept a copy, and paths two rows
  * share (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Keeping a push in step with the object").
  *
- * One record a row: `path`, where the control plane had it. None is made since 2027-01-01, and no answer changes one:
- * the control plane keeps no copy, and this object alone says where a row is. One made before that still reads its row by
- * the narrower of the two places, as it did, so nothing opened by itself the day the copy went. `stopped` marks those
- * that never counted.
+ * One record a row: `path`, where the control plane had it. No row is put on record since 2027-01-01, and no answer
+ * changes one: the control plane keeps no copy, and this object alone says where a row is. One made before that still
+ * reads its row by the narrower of the two places, as it did, so nothing opened by itself the day the copy went.
+ * `stopped` marks those that never narrowed anything; on a folder, it says where the folder was when such a row's other
+ * place was written down, so a folder renamed here since still closes what it closed (`folderMoves`).
  *
  * Pure over a `sql` with the Durable Object's shape, as `rows.js` is.
  */
+
+import { hasTable } from "./hasTable.js";
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS ws_apart (id TEXT PRIMARY KEY, path TEXT NOT NULL, here TEXT NOT NULL, stopped INTEGER NOT NULL, at INTEGER NOT NULL)`;
 
@@ -22,6 +25,20 @@ const keyOf = (kind, path) => `${kind}:${path}`;
 
 /** The name what is at `path` in the trash was trashed from, or null for a path outside it. */
 export const trashedName = (path) => /^\.context\/trash\/[^/]+\/(.+)$/.exec(path)?.[1] ?? null;
+
+/**
+ * The folder `id` is about to go from `from`: while a row on record still counts, where the folder was is written down
+ * once, for that row's other place may be in it. Inside the move's transaction, before its rows change.
+ */
+export function folderMoves(sql, { id, from, to, now }) {
+  // full-scan-ok: a few records from before the copy stopped, and none as a rule.
+  if (!hasTable(sql, "ws_apart") || all(sql.exec("SELECT 1 AS one FROM ws_apart WHERE stopped = 0 LIMIT 1")).length === 0) return;
+  // full-scan-ok: a few records from before the copy stopped, and none as a rule.
+  const folders = all(sql.exec("SELECT a.path, r.path AS live FROM ws_apart a CROSS JOIN ws_rows r ON r.id = a.id AND r.gone = 0 AND r.kind = 'folder' WHERE r.path <> a.path"));
+  const over = folders.filter((row) => within(from, row.live)).sort((a, b) => b.live.length - a.live.length)[0];
+  const there = over === undefined ? from : carried(from, over.live, over.path);
+  sql.exec("INSERT INTO ws_apart (id, path, here, stopped, at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(id) DO NOTHING", id, there, to, now);
+}
 
 export function apartRows(sql) {
   sql.exec(SCHEMA);
@@ -42,14 +59,14 @@ export function apartRows(sql) {
     held() {
       const rows = all(
         // full-scan-ok: a few records from before the copy stopped, and none as a rule.
-        sql.exec("SELECT a.id, a.path, r.path AS live, r.kind, COALESCE(r.note_id, r.id) AS token FROM ws_apart a CROSS JOIN ws_rows r ON r.id = a.id AND r.gone = 0 WHERE a.stopped = 0"),
+        sql.exec("SELECT a.id, a.path, r.path AS live, r.kind, a.stopped, COALESCE(r.note_id, r.id) AS token FROM ws_apart a CROSS JOIN ws_rows r ON r.id = a.id AND r.gone = 0"),
       );
       const folders = rows.filter((row) => row.kind === "folder");
       const twinOf = (row) => {
         const over = folders.filter((other) => other.id !== row.id && row.path.startsWith(`${other.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
         return over === undefined ? row.path : carried(row.path, over.path, over.live);
       };
-      return rows.map((row) => ({ token: row.token, kind: row.kind, live: row.live, there: row.path, twin: twinOf(row) }));
+      return rows.filter((row) => Number(row.stopped) === 0).map((row) => ({ token: row.token, kind: row.kind, live: row.live, there: row.path, twin: twinOf(row) }));
     },
   };
 }

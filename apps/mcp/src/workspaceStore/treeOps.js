@@ -23,6 +23,7 @@
 import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { twinsAlong } from "../../../../packages/shared/src/archiveMirror.cjs";
 import { newNoteId } from "../store/noteIdKeys.js";
+import { folderMoves } from "./apartRows.js";
 import { logMove } from "./moveLog.js";
 
 const { MAIN_ROLES, folderJobs, isRowRole, jobAt, jobOfName } = folderRoles;
@@ -298,6 +299,7 @@ export function treeOps(sql, { mintId = objectRowId, keepsFolder = () => false }
       if (!trash && root.kind === "folder" && role === null) {
         role = jobAt(jobs, root.path) ?? (meetingsPath === root.path && jobs.jobs.meetings === null ? "meetings" : null);
       }
+      if (root.kind === "folder") folderMoves(sql, { id: root.id, from, to, now });
       const written = standFolders(chainOf(to), now, jobs, meetingsPath);
       const rootAt = stamp(root, now);
       sql.exec("UPDATE ws_rows SET path = ?, role = ?, at = ? WHERE id = ?", to, role, rootAt, root.id);

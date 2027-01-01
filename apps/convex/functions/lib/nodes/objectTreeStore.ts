@@ -9,8 +9,8 @@
  * `nodeTrees`. Privacy is still decided by the unchanged callers with `canSee`, over this mirror.
  *
  * It answers `null` where it cannot be the whole answer, and the caller answers not served: no copy is read in its
- * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, or the object is
- * behind (a mark is open: a narrowing it was told of may not have landed). A page that finds the object behind part way
+ * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, or the object
+ * says it is behind (only one on older code does). A page that finds the object behind part way
  * through a walk fails the walk rather than mix the two.
  */
 

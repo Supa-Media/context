@@ -10,7 +10,7 @@ import { judgedAccessRows, renderedRules } from "../src/workspaceStore/accessRow
 import { settledRows } from "../src/workspaceStore/apartRows.js";
 import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
-import { HELD, object, OPEN, WS } from "./pushedObject.mjs";
+import { HELD, NORA, object, OPEN, WS } from "./pushedObject.mjs";
 
 const NOW = 1_000_000;
 /** A record from while the control plane kept a copy: it had the row `id` at `path`, this object at `here`. */
@@ -165,3 +165,43 @@ test("no answer to a move makes a record, one left from before is not lifted, an
     assert.deepEqual(o.store.access.apart.held().map(({ token, there }) => [token, there]), [["row-s", "areas/s1"]]);
   }
 });
+
+test("a row on record stays closed by the folder it is in there, renamed here since, with its parent too", async () => {
+  const OLD = { token: "row-old", kind: "folder", path: "areas/sub/old", base: "private", grantees: [] };
+  const world = async () => {
+    const o = await object({ ...HELD, base: "team" });
+    o.store.rows.put([{ id: "row-sub", path: "areas/sub", kind: "folder", at: 1 }, { id: "row-old", path: "areas/sub/old", kind: "folder", at: 1 }]);
+    const stays = "0190aaaa-0000-7000-8000-000000000201";
+    o.store.rows.put([{ id: "row-stays", noteId: stays, path: "areas/sub/stays.md", kind: "file", storageKey: `notes/${stays}.md`, etag: "e", at: 1 }]);
+    await o.push(110, { rows: [OPEN, OLD] });
+    onRecord(o, "row-plan", "areas/sub/old/plan.md", "areas/plan.md");
+    return o;
+  };
+  const shared = async (o, path, now) => {
+    await o.write("ws.write.access", { path, kind: "folder", mode: "add", grantees: [{ kind: "user", id: "u2", role: "view" }], actor: NORA }, now);
+    return o.seen("areas/plan.md");
+  };
+  for (const renames of [
+    [["areas/sub/old", "areas/sub/older"]],
+    [["areas/sub/old", "areas/sub/older"], ["areas/sub/older", "areas/last"]],
+    [["areas/sub", "areas/under"]],
+    [["areas/sub", "areas/under"], ["areas/under/old", "areas/last"]],
+    [["areas/sub/old", "areas/last"], ["areas/sub", "areas/under"]],
+  ]) {
+    const o = await world();
+    for (const [index, [from, to]] of renames.entries()) {
+      await o.rename(from, to, NOW + index);
+      assert.equal(o.seen("areas/plan.md"), "private", JSON.stringify(renames));
+    }
+    await flushMirror(o.store, async (_ws, changes) => ({ applied: [], skipped: changes.map(({ seq }) => ({ seq, reason: "stopped" })) }));
+    const path = all(o, "SELECT path FROM ws_rows WHERE id = 'row-old'")[0].path;
+    assert.equal(await shared(o, path, NOW + 50), "private", JSON.stringify(renames));
+  }
+  // With nothing on record, a rename writes nothing down.
+  const o = await world();
+  o.store.sql.exec("DELETE FROM ws_apart");
+  await o.rename("areas/sub", "areas/under", NOW);
+  assert.deepEqual(all(o, "SELECT id FROM ws_apart"), []);
+});
+
+const all = (o, query) => o.store.sql.exec(query).toArray();

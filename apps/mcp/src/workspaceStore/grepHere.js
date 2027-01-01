@@ -60,7 +60,6 @@ export const GREP_UNQUEUED_NOTES = 250;
 export const GREP_OBJECT_LINES_MAX = 500;
 
 const NOT_SERVED = Object.freeze({ served: false });
-/** A change was still coming when its turn came: the gateway greps for itself, or says to try again. */
 /** A folder the reader may not see answers as an empty one. */
 const NOTHING = Object.freeze({ served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null });
 const decoder = new TextDecoder();
