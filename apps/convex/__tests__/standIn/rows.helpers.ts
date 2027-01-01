@@ -189,6 +189,7 @@ export const authority = internalQuery({
     folders: v.array(v.object({ prefix: v.string(), visibility: v.string() })),
     notes: v.array(v.object({ path: v.string(), visibility: v.string() })),
     accessVersion: v.number(),
+    readOnly: v.optional(v.object({ folders: v.array(v.string()), notes: v.array(v.string()) })),
   }),
   handler: async (ctx, { workspaceId, audience = "member", chatNames }) => {
     const view = await readerViewFor(ctx, workspaceId, chatNames === undefined ? audience : "guest");
