@@ -47,6 +47,8 @@ export interface MoveDestination {
   /** The addressable name, with its `@`. */
   label: string;
   displayName: string;
+  /** Kept on somebody's computer, which a note goes to or from by another way (`fileBrowser/moveAcross.ts`). */
+  local?: true;
 }
 
 /**

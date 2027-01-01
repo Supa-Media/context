@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { ContextMoveProgress } from "../browser";
-import { baseName, joinPath } from "../paths";
+import { baseName, isMarkdown, joinPath } from "../paths";
 import { foldersToRefresh } from "../tree";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -25,6 +25,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
 import type { LeavingValues } from "./useLeaving";
+import { useMoveAcross } from "./useMoveAcross";
 import { useUnfinishedMoves } from "./useUnfinishedMoves";
 import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
@@ -67,10 +68,17 @@ export function useContextMoves(deps: ContextMovesDeps) {
    */
   const moveDestinations = useMemo(
     () =>
-      options.isOwner === true && options.device === undefined
-        ? (options.destinations ?? []).filter((destination) => destination.id !== workspaceId)
+      options.isOwner === true
+        ? (options.destinations ?? []).filter((destination) => destination.id !== workspaceId && (options.device === undefined || destination.local !== true))
         : [],
     [options.destinations, options.device, options.isOwner, workspaceId],
+  );
+
+  const { foldersAcross, moveNote } = useMoveAcross();
+  /** Whether a computer keeps this workspace or that one, so the move is a note at a time. */
+  const crosses = useCallback(
+    (contextId: string) => options.device !== undefined || options.destinations?.find((one) => one.id === contextId)?.local === true,
+    [options.destinations, options.device],
   );
 
   /**
@@ -79,13 +87,15 @@ export function useContextMoves(deps: ContextMovesDeps) {
    */
   const destinationFolders = useCallback(
     async (contextId: string, folder: string) => {
-      const listing = await listFiles({ workspaceId: contextId as Id<"workspaces">, path: folder });
+      const listing = crosses(contextId)
+        ? await foldersAcross(contextId, folder, options.device === undefined)
+        : await listFiles({ workspaceId: contextId as Id<"workspaces">, path: folder });
       return {
         folders: listing.entries.filter((entry) => entry.kind === "folder").map((entry) => entry.path),
         truncated: listing.truncated,
       };
     },
-    [listFiles],
+    [crosses, foldersAcross, listFiles, options.device],
   );
 
   /**
@@ -199,8 +209,17 @@ export function useContextMoves(deps: ContextMovesDeps) {
         return setNotice("You can only move things into a workspace you can write to.");
       }
       const to = joinPath(destinationFolder, baseName(path));
+      const across = crosses(contextId);
+      if (across && !isMarkdown(path)) {
+        return setNotice("Only notes can move to or from a computer so far, one at a time.");
+      }
       const row = drawRemoval(path);
-      void run(async () => {
+      if (across) {
+        void run(async () => {
+          const left = await moveNote(destination.local === true ? workspaceId! : contextId, { workspaceId: workspaceId!, path }, { workspaceId: contextId, path: to });
+          return { touched: [path], ...(left === null ? {} : { problem: `Moved to ${destination.label}. Not moved with it: ${left}.` }) };
+        }, row.refused, row.landed, { doing: "move" });
+      } else void run(async () => {
         const { moveId } = await startContextMoveAction({
           sourceWorkspaceId: workspaceId!,
           from: path,
@@ -220,7 +239,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
         dispatch({ type: "closed" });
       }
     },
-    [drawRemoval, moveDestinations, run, selectedPath, settleRow, startContextMoveAction, workspaceId],
+    [crosses, drawRemoval, moveDestinations, moveNote, run, selectedPath, settleRow, startContextMoveAction, workspaceId],
   );
 
   /** Try again, pressed. */

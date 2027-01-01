@@ -178,6 +178,15 @@ type Hosted = { machineId: string; hosted: string } & (
   | { op: "finish"; answer: string }
   | { op: "move"; move: "plan" | "step" | "cancel" | "status"; to?: "mac" | "cloud"; approval?: string }
 );
+interface AcrossEnd { workspaceId: string; path: string }
+interface AcrossHandle { workspace: string; path: string }
+export const moveNoteAcross: {
+  readonly id: "notes.moveAcross";
+  readonly path: "/notes/move-across";
+  request(input: { from: AcrossEnd; to: AcrossEnd }): { from: AcrossEnd; to: AcrossEnd };
+  call<T>(send: (path: string, body: { from: AcrossEnd; to: AcrossEnd }) => T, input: { from: AcrossEnd; to: AcrossEnd }): T;
+  mcp(input: { from: AcrossHandle; to: AcrossHandle }): { name: "manage"; arguments: { action: "move"; args: Record<string, string> } };
+};
 /** A workspace moving to a server of its owner's, or back. The host names the workspace the computer is in. */
 export const hostOnServer: {
   readonly id: "hosting.server";
