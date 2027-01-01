@@ -71,10 +71,8 @@ import { AREA_ROUTINES_PATH } from "./src/http/areaRoutinesRoute.js";
 
 const WORLD = "0123456789abcdef0123456789abcdef", TEAM = worldWorkspaceId(WORLD, "club");
 const AREAS = 60, BOTS = 6, ROUTINES = 40, NOTES = 6_000, DAY = 86_400_000;
-let seen = null;
+let seen = null, ahead = 0;
 const clock = Date.now;
-// Always 18:00 UTC: run from about 12:30 to 13:00 UTC, before the morning's routines, twice as many were due at once.
-let ahead = 18 * 3_600_000 - (clock() % DAY);
 Date.now = () => clock() + ahead;
 const over = (target, own) => new Proxy(target, {
   get(of, key) {
@@ -172,6 +170,9 @@ async function calls(real) {
   const club = env.WORKSPACE_STORE.get(env.WORKSPACE_STORE.idFromName("workspace:" + TEAM));
   const inside = async (path, body) => await (await club.fetch(new Request("https://test.invalid" + path, { method: "POST", body }))).json();
   if (world === null) {
+    // Always 18:00 UTC: between about 12:30 and 13:00, before the morning's routines, twice as many were due at once.
+    // Read inside a request: workerd's clock says 0 outside one.
+    ahead = 18 * 3_600_000 - (clock() % DAY);
     const { workspaces, people } = plan();
     for (const w of workspaces) await setUpWorldWorkspace(env, w, Date.now());
     const grants = await setUpWorldPerson(env, people[0], { at: Date.now(), expiresAt: Date.now() + 90 * 86_400_000 });

@@ -1,6 +1,6 @@
 /**
  * `POST /gateway/tree/facts`: the three things about a workspace's tree the gateway still asks the control plane for.
- * Its listing, and every note's links, front matter, neighbors, names and folder jobs, are the workspace object's
+ * Its listing, and every note's links, front matter, neighbors and folder jobs, are the workspace object's
  * answer alone (`apps/mcp/src/workspaceStore/facts.js`).
  *
  * The gateway secret gets the request in, the person's access token chooses the workspace and the clearance
@@ -13,7 +13,7 @@
  *   `today` from an owner reading privately (the only reader whose keys
  *   count both audiences), today's score is kept too. The extras are read from the workspace object
  *   (`objectFacts.ts`), unfiltered, and judged here; the history is the control plane's.
- * - `ask: "names"` with `count`: the note cap's count,
+ * - `ask: "names"`: the note cap's count and, for a gateway from before 2027-01-01, which names are taken,
  *   unfiltered and so for a writer only (`gatewayNames.ts`).
  * - `ask: "forwarding"`: the forwarding ledger (`smallData.ledger`), oldest
  *   first, for this reader: an entry whose old path the reader may not see is
@@ -34,7 +34,7 @@ import { clearanceOf } from "../clearance";
 import { folderVisibleAtScope } from "../fileOps/listing";
 import { dayOf } from "./facts";
 import { NO_BUCKET, servedNodesStore } from "./manifestStore";
-import { noteCountFor } from "./gatewayNames";
+import { namesFor } from "./gatewayNames";
 import { objectChaosSource, objectFactRows } from "./objectFacts";
 import { everyAccountNames } from "../workspaceObjects/rowNames";
 
@@ -52,8 +52,8 @@ function totals(value: unknown): { all: number; team: number } | null {
 }
 
 export async function gatewayTreeFactsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  // The note cap's count, which only a writer may ask (`gatewayNames.ts`).
-  if (body.ask === "names") return json(await noteCountFor(ctx, body));
+  // A write's names and the cap's count, which only a writer may ask (`gatewayNames.ts`).
+  if (body.ask === "names") return json(await namesFor(ctx, body));
   return json(await factsFor(ctx, body));
 }
 

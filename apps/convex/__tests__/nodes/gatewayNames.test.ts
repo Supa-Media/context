@@ -1,17 +1,22 @@
 /**
- * `POST /gateway/tree/facts` with `ask: "names", count: true` (`functions/lib/nodes/gatewayNames.ts`): how many notes
- * there are, for the free plan's cap.
+ * `POST /gateway/tree/facts` with `ask: "names"`
+ * (`functions/lib/nodes/gatewayNames.ts`): which names a gateway write would
+ * land on, and how many notes there are, asked of the tree instead of the
+ * bucket (step 3 of the convex-only plan).
  *
  * What is proved:
- *  - the count is unfiltered, so only a grant that may write here may ask: `owner` or `editor`, with `context:write`;
- *    every other caller gets `{ served: false }`;
+ *  - the answer is unfiltered (a private note's name is taken), so only a
+ *    grant that may write here may ask: `owner` or `editor`, with
+ *    `context:write`; every other caller gets `{ served: false }`;
+ *  - names are drawn through pending moves, as every listing draws them;
  *  - the count counts notes only;
- *  - which names are taken is not answered here: the workspace's object says it alone;
- *  - a bound workspace whose tree is not ready says `served: false`, never a count.
+ *  - a bound workspace whose tree is not ready says `served: false`, never "free".
  *
  * Sabotage (temporary local edits, reverted):
  *  - dropping the role check in `writableWorkspace`: the member is answered;
- *  - dropping the `context:write` check: the read-only grant is answered.
+ *  - dropping the `context:write` check: the read-only grant is answered;
+ *  - `namesFor` answering `NOT_SERVED` for a loading tree: the loading case
+ *    loses `served: false`.
  */
 
 import { seedTreeRows } from "../fixtures.helpers";
@@ -101,17 +106,31 @@ async function names(t: T, body: Record<string, unknown>) {
   return (await response.json()) as Record<string, unknown>;
 }
 
+const ASKED = ["1-projects/plan.md", "1-projects/secret/codes.md", "1-projects/secret", "1-projects/free.md", "2-areas"];
+
 describe("POST /gateway/tree/facts, ask: names", () => {
+  test("a writer is told every name that is taken, including one it may not see", async () => {
+    const { t, ws } = await fixture();
+    for (const accessToken of [OWNER, EDITOR]) {
+      expect(await names(t, { accessToken, expectedWorkspaceId: ws, paths: ASKED })).toEqual({
+        served: true,
+        files: ["1-projects/plan.md", "1-projects/secret/codes.md"],
+        folders: ["1-projects/secret", "2-areas"],
+      });
+    }
+  });
+
   test("anyone who may not write here is answered as a tree that does not serve", async () => {
     const { t, ws, other } = await fixture();
     for (const body of [
-      { accessToken: MEMBER, expectedWorkspaceId: ws, count: true },
-      { accessToken: READER, expectedWorkspaceId: ws, count: true },
-      { accessToken: OTHER, expectedWorkspaceId: ws, count: true },
-      { accessToken: OWNER, expectedWorkspaceId: other, count: true },
-      { accessToken: token("names_unknown"), expectedWorkspaceId: ws, count: true },
+      { accessToken: MEMBER, expectedWorkspaceId: ws, paths: ASKED },
+      { accessToken: READER, expectedWorkspaceId: ws, paths: ASKED },
+      { accessToken: OTHER, expectedWorkspaceId: ws, paths: ASKED },
+      { accessToken: OWNER, expectedWorkspaceId: other, paths: ["1-projects/theirs.md"] },
+      { accessToken: token("names_unknown"), expectedWorkspaceId: ws, paths: ASKED },
       { accessToken: OWNER, expectedWorkspaceId: ws },
-      { accessToken: OWNER, expectedWorkspaceId: ws, paths: ["1-projects/plan.md"] },
+      { accessToken: OWNER, expectedWorkspaceId: ws, paths: Array.from({ length: 101 }, (_, i) => `n${i}.md`) },
+      { accessToken: OWNER, expectedWorkspaceId: ws, paths: [""] },
     ]) {
       expect(await names(t, body), JSON.stringify(body)).toEqual({ served: false });
     }
@@ -119,14 +138,13 @@ describe("POST /gateway/tree/facts, ask: names", () => {
 
   test("the count counts notes, for the free plan's cap", async () => {
     const { t, ws } = await fixture();
-    for (const accessToken of [OWNER, EDITOR]) {
-      // The photo is not a note; whatever `isNoteKey` calls one is.
-      expect(await names(t, { accessToken, expectedWorkspaceId: ws, count: true })).toEqual({ served: true, notes: PATHS.filter(isNoteKey).length });
-    }
+    const answer = await names(t, { accessToken: OWNER, expectedWorkspaceId: ws, count: true });
+    // The photo is not a note; whatever `isNoteKey` calls one is.
+    expect(answer).toEqual({ served: true, files: [], folders: [], notes: PATHS.filter(isNoteKey).length });
     expect(PATHS.filter(isNoteKey)).not.toContain("2-areas/photo.png");
   });
 
-  test("a bound workspace whose tree is not ready says it is not served, never a count", async () => {
+  test("a bound workspace whose tree is not ready says it is not served, never that a name is free", async () => {
     const { t, fresh, ownerId } = await fixture();
     await seedStorageBinding(t, { workspaceId: fresh, boundBy: ownerId, status: "connected" });
     await seedConnectedClient(t, {
@@ -136,7 +154,7 @@ describe("POST /gateway/tree/facts, ask: names", () => {
       accessToken: token("names_fresh"),
       scopes: ["context:read", "context:write", "context:private"],
     });
-    expect(await names(t, { accessToken: token("names_fresh"), expectedWorkspaceId: fresh, count: true })).toEqual({
+    expect(await names(t, { accessToken: token("names_fresh"), expectedWorkspaceId: fresh, paths: ["1-projects/x.md"] })).toEqual({
       served: false,
     });
   });

@@ -21,7 +21,7 @@
  * route hands back only what the grant may see, and the gateway filters again
  * with its own engine; this sends every note key and leaves the narrowing to
  * the gateway, so a test of the gateway's own privacy filter still has
- * something to filter. `apps/convex/__tests__/nodes/gatewayManifest.test.ts`
+ * something to filter. `apps/convex/__tests__/nodes/gatewayClearance.test.ts`
  * and `gatewayFacts.test.ts` hold the real route to its clearance.
  *
  * The forwarding ledger and icon moves (`/gateway/tree/touch` with

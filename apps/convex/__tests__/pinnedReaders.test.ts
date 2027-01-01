@@ -34,6 +34,7 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import { hashToken } from "../functions/lib/crypto";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import {
@@ -115,6 +116,15 @@ describe("after the migration, a pin reader", () => {
     expect(entry).toMatchObject({ role: "member" });
     expect(entry?.grantedNames).toContain(READS_AS_GUEST_NAME);
     expect(await visibleTo(w, "team", await withEveryAccount(w, entry?.grantedNames))).toEqual(OPEN_TO_ACCOUNTS);
+  });
+
+  test("the gateway's own reads from Convex judge them as a guest, never as a member", async () => {
+    const w = await pinnedWorld();
+    await migrate(w);
+    const cleared = async (token: string) =>
+      await w.t.query(internal.functions.nodesGateway.readClearance, { hashedAccessToken: await hashToken(token), expectedWorkspaceId: w.pinned });
+    expect(await cleared(TESS_TOKEN)).toMatchObject({ scope: "team", audience: "guest" });
+    expect(await cleared(MEL_TOKEN)).toMatchObject({ scope: "team", audience: "member" });
   });
 
   test("can still answer the bug-report form", async () => {

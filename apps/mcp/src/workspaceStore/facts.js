@@ -55,7 +55,7 @@ import { workspaceMailIndex } from "./mailIndex.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
 export const PROPS_ASK_PATHS = 1_000;
-/** Renamed paths one links ask answers (the control plane's `MOVE_RENAMES_CAP`). */
+/** Renamed paths one links ask answers. */
 export const LINK_ASK_NAMES = 2_000;
 /** More notes without facts than this and a move reads every note (the control plane's `MOVE_UNPARSED_CAP`). */
 export const UNPARSED_CAP = 500;

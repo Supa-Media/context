@@ -343,7 +343,7 @@ async function openSessionStore(session, env, controlPlane) {
     // only for a caller the control plane would let move (`tools/moves/objectMove.js`).
     canWrite: hasScope(session, SCOPE_WRITE),
     // Whether the object may record this session's saves as the control plane would (`store/objectLookup.js`): a grant
-    // that may write, as it was granted, with a role its record takes (`memberWritableWorkspace`): a member writes form
+    // that may write, as it was granted, with a role its record takes: a member writes form
     // answers. A guest's saves hang on it. Which notes each may write is the gateway's own gate.
     recordsWrites: participatesInForms(session) && ["owner", "editor", "member"].includes(session.role),
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),

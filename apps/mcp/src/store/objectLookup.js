@@ -126,7 +126,7 @@ export function objectReader({ client, home, scope, names, chatNames = null, wor
     Whose saves the object records (`ws.write.wrote`, `ws.write.adopt`) rather than the control plane: a member's; a
     group chat's in its own home (its grant edits that home and nothing else); and a guest whose grant may write with a
     role the control plane's record takes (`recordsWrites`: `context:write` and owner, editor or member, which is what
-    `memberWritableWorkspace` checks there, 2026-11-20). Which notes they may write is still the gateway's write gate.
+    `participatesInForms` allows, 2026-11-20). Which notes they may write is still the gateway's write gate.
   */
   const records = audience === "member" || homed.chatHome !== undefined || (audience === "guest" && recordsWrites === true);
   return { client, workspaceId, log, judged, settledBehind, place: { ...place, ...homed }, chatHome: homed.chatHome ?? null, records };
@@ -204,20 +204,19 @@ export function objectFirstSurvey(options) {
 }
 
 /**
- * A writer's "is that name taken?" (`ask: "names"`, `tree/names.js`) asked of the object before the control plane
- * (`workspaceStore/namesTaken.js`). The answer is unfiltered, so only a session that may write here asks: `canWrite`
- * is the control plane's own rule (owner or editor, with `context:write`), decided by the gateway and attested to the
- * object. `null` where this session does not ask the object; otherwise a function answering `{served, files, folders}`,
- * or `null` for an ask it did not serve (a count, a failure, the object behind), and the caller asks the control plane.
+ * A writer's "is that name taken?" (`ask: "names"`, `tree/names.js`) asked of the object
+ * (`workspaceStore/namesTaken.js`), whoever writes: a member, a guest, or a group chat in its own home. The answer is
+ * unfiltered, so only a session that may write here asks: `canWrite` (owner or editor, with `context:write`) is decided
+ * by the gateway and attested to the object. `null` where this session does not ask the object; otherwise a function
+ * answering `{served, files, folders}`, or `null` for an ask it did not serve.
  *
  * @param {Parameters<typeof objectReader>[0] & {canWrite?: boolean}} options
  * @returns {((request: {ask: string, paths?: string[], count?: boolean}) => Promise<object|null>) | null}
  */
 export function objectFirstNames(options) {
   if (options?.canWrite !== true) return null;
-  const reader = objectReader(options);
-  if (reader === null || reader.judged.audience !== "member" || typeof reader.client.rows?.names !== "function") return null;
-  const { client, workspaceId, log, settledBehind } = reader;
+  const { client, home, scope, workspaceId, log = () => {} } = options;
+  if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team") || typeof client.rows?.names !== "function") return null;
   return async (request) => {
     // The note cap's count stays the control plane's (`servedCount.ts`).
     if (request?.ask !== "names" || request.count === true || !Array.isArray(request.paths) || request.paths.length === 0) return null;
@@ -228,7 +227,7 @@ export function objectFirstNames(options) {
       log("workspace_object_names_failed", { workspaceId, error: String(error?.message ?? error) });
       throw new WorkspaceBusy("names failed");
     }
-    if (settledBehind(answer)) throw new WorkspaceBusy("names behind");
+    if (answer?.behind === true) throw new WorkspaceBusy("names behind");
     if (answer?.served !== true || !Array.isArray(answer.files) || !Array.isArray(answer.folders)) return null;
     return { served: true, files: answer.files, folders: answer.folders };
   };
