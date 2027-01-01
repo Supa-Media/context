@@ -376,7 +376,8 @@ test("a first send at a name that differs only in case from a note is still not 
   const w = await world();
   const before = noteFiles(w);
   const sent = await save(w, { ...LINKED, path: "areas/Daniel-2.md" });
-  assert.deepEqual(sent, { status: 409, body: { error: "not_object" } });
+  assert.deepEqual([sent.status, sent.body.code], [409, "DESTINATION_EXISTS"]);
+  assert.match(sent.body.message, /Use areas\/daniel-2\.md instead/);
   assert.equal(noteFiles(w), before);
 }));
 

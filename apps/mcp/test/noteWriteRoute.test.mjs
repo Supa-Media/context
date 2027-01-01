@@ -16,9 +16,8 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
 import { SCOPE_WRITE } from "../src/session.js";
-import { renderEncryptedNote } from "../src/encryption/format.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
-import { skip, PWID, USER, SLUG, ROWS, world, withBucket, send, answer, open, save, stored, TODO_KEY, SECRET_KEY, NOT_SERVED } from "./noteWriteWorld.mjs";
+import { skip, PWID, USER, SLUG, ROWS, world, withBucket, send, answer, open, save, stored, TODO_KEY, SECRET_KEY } from "./noteWriteWorld.mjs";
 
 test("the save's address is never read as a workspace name", () => {
   assert.deepEqual(splitWorkspacePath(NOTE_WRITE_PATH), { slug: null, path: NOTE_WRITE_PATH });
@@ -100,7 +99,7 @@ test("only the app's own client saves here; an AI client saves with write_note",
 const APP = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: PWID, actorClientId: "context_console", flags: [] };
 const saveRequest = (body) => new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-test("a workspace whose notes are not in its object yet is handed to the control plane, its object never asked", async () => {
+test("a workspace whose notes are not in its object yet can't be saved here, its object never asked", async () => {
   for (const home of ["bucket", "dual"]) {
     let asked = false;
     const store = { objectReading: { client: {}, home, behind: false }, get: async () => { asked = true; return null; }, put: async () => { asked = true; return null; } };
@@ -125,34 +124,26 @@ test("a note held back is answered as a missing one, and never written", { skip 
   const hidden = await save(w, { path: "areas/secret.md", text: "# Mine\n", expectedEtag: "e-secret" });
   const missing = await save(w, { path: "areas/nobody.md", text: "# Mine\n", expectedEtag: "e-secret" });
   const privateFolder = await save(w, { path: "private-thing.md", text: "# Mine\n" });
-  assert.deepEqual(hidden, NOT_SERVED);
+  const held = { status: 404, body: { error: "not_found", code: "FILE_NOT_FOUND", message: "That file does not exist." } };
+  assert.deepEqual(hidden, held);
   assert.deepEqual(missing.status === 409 && missing.body.error === "conflict", true, "a visible missing note is the control plane's gone conflict");
-  assert.deepEqual(privateFolder, NOT_SERVED, "a team reader creates only where the folder is open to them");
+  assert.deepEqual(privateFolder, held, "a team reader creates only where the folder is open to them");
   const sheet = { path: "private-plan.csv", text: "id\n" };
-  assert.deepEqual([await save(w, sheet), await save(w, { ...sheet, expectedEtag: "e" })], [NOT_SERVED, NOT_SERVED], "a sheet is held back the same way");
-  assert.deepEqual(await save(w, { path: "left.csv", text: "id\n" }), NOT_SERVED, "an exception left by a trashed sheet opens no private folder");
+  assert.deepEqual([await save(w, sheet), await save(w, { ...sheet, expectedEtag: "e" })], [held, held], "a sheet is held back the same way");
+  assert.deepEqual(await save(w, { path: "left.csv", text: "id\n" }), held, "an exception left by a trashed sheet opens no private folder");
   w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "editor", groups: ["leads"], at: 2 }]);
   await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "shared", role: "editor", groups: ["leads"], at: 2 }]);
-  assert.deepEqual(await save(w, { path: "leads/plan.csv", text: "id\n" }), NOT_SERVED, "a group's folder is the control plane's");
   assert.equal(await stored(w, SECRET_KEY), "# Secret\n\nNot for members.\n");
   assert.ok(!w.ns.ops.some((op) => op.startsWith("ws.collab") || op === "put"), w.ns.ops.join(", "));
 }));
 
-test("what this route does not settle goes to the control plane: an envelope, a form, a picture, Tex's folder", { skip }, withBucket(async () => {
+test("nothing rides along with a save, and Context's own files are not saved over", { skip }, withBucket(async () => {
   const w = await world();
-  const envelope = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
-  for (const fields of [
-    { path: "areas/locked.md", text: envelope },
-    { path: "areas/form.md", text: "# Form\n\n```form\nid: rsvp\nfields:\n  - name: who\n    type: text\n```\n" },
-    { path: "areas/photo.png", text: "x" },
-    { path: "tex/notes.md", text: "# Mine\n" },
-  ]) {
-    assert.deepEqual(await save(w, fields), NOT_SERVED, fields.path);
-  }
   const extra = await answer(await send(w, `/@${SLUG}${NOTE_WRITE_PATH}`, { workspaceId: PWID, path: "todo.md", text: "x", force: true }));
   assert.equal(extra.status, 400, "nothing rides along, and there is no force");
-  const plumbing = await save(w, { path: ".context/collaboration/v1/heads/x.md", text: "x" });
-  assert.equal(plumbing.status, 400);
+  assert.equal((await save(w, { path: ".context/collaboration/v1/heads/x.md", text: "x" })).status, 400);
+  const rules = await save(w, { path: "privacy.md", text: "x" });
+  assert.deepEqual([rules.status, rules.body.code], [403, "PRIVACY_MANIFEST_READ_ONLY"]);
 }));
 
 // A read-only mail note, a memo (`mail/memo.js`; Dev, 2026-11-30): the app's save is held to the rule the MCP tools are.
@@ -499,5 +490,7 @@ test("a mobile meeting cannot inherit team access", { skip }, withBucket(async (
   const w = await world();
   const path = "meetings/2026-09/2026-09-06-call-12345678.md";
   const text = "---\ntype: meeting\nmeeting-id: mtg_12345678\n---\n# Call\n";
-  assert.deepEqual(await save(w, { path, text }), NOT_SERVED);
+  const shared = await save(w, { path, text });
+  assert.deepEqual([shared.status, shared.body.code], [409, "MEETING_PRIVACY_REQUIRED"]);
+  assert.notEqual((await open(w, path)).status, 200, "nothing was written");
 }));

@@ -39,7 +39,7 @@ import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { SeatReadOnly } from "../workspaceStore/seatCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 import { ownSave } from "./ownSave.js";
-import { sweepOneDocument } from "./revisionSweep.js";
+import { DOCUMENTS, sweepOneDocument } from "./revisionSweep.js";
 import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
 
 /** A saved version larger than this is not copied back to the bucket inside a request (`remirror`). */
@@ -61,11 +61,16 @@ export function namedRevisions(text) {
 
 const routedPrefix = (prefix) => typeof prefix === "string" && (prefix.startsWith("notes/") || prefix.startsWith(".context/collaboration/"));
 
+/** How often one backup follows a key that keeps changing. The writes that changed it each settle their own. */
+const SETTLE_TRIES = 3;
+
 /** A workspace note's key in its object, the one form `ws.collab.read` serves (`workspaceStore/collabRead.js`). */
 const OBJECT_NOTE_KEY = /^notes\/[A-Za-z0-9-]{1,128}\.md$/;
 
 /** A listing that could name an older saved version, which only the bucket holds whole. */
 const coversRevisions = (prefix) => typeof prefix === "string" && (REVISIONS.startsWith(prefix) || prefix.startsWith(REVISIONS));
+/** Whether a listing asks for one document's saved versions, and no more. */
+const ofOneDocument = (prefix) => typeof prefix === "string" && prefix.startsWith(REVISIONS) && prefix.length > REVISIONS.length;
 /**
  * How long a saved version no document names yet is kept in the object: a version kept when its person went idle,
  * or one an older writer made before the document that names it (`commitSnapshot`), may still be in flight.
@@ -136,6 +141,35 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     return null;
   };
 
+  /**
+   * A backup written behind a response can land after a later request changed or removed the same key, and would leave old
+   * words in the bucket: a note's from before it was locked, or deleted history. So each looks at the object once it has
+   * landed. Every later change is in the object before it reaches the bucket, so whichever comes last puts this right.
+   */
+  const settleBackup = async (key, etag) => {
+    let landed = typeof etag === "string" ? etag : null;
+    for (let tries = 0; tries < SETTLE_TRIES; tries += 1) {
+      const now = await object.head(key);
+      if (now === null || now === undefined) return void (await store.delete(key));
+      // A write handed back with no version of its own: it is only asked whether the key is still there.
+      if (landed === null || now.etag === landed) return;
+      const found = await object.get(key);
+      if (found === null || found === undefined) continue;
+      const contentType = found.httpMetadata?.contentType ?? found.contentType;
+      await store.put(key, new Uint8Array(await found.arrayBuffer()), contentType ? { contentType } : {});
+      landed = found.etag;
+    }
+    log("workspace_backup_unsettled", { workspaceId, key });
+  };
+
+  /** A write the object made itself and handed back, copied to the bucket behind the answer. */
+  const copyBack = async (write, options) => {
+    await mirror("put", write.key, async () => {
+      await store.put(write.key, write.body, options);
+      await settleBackup(write.key, write.etag);
+    });
+  };
+
   /** A saved version the bucket lacks, copied there from the object as it is. Never deletes; never fails the save. */
   const remirror = async (key) => {
     try {
@@ -148,6 +182,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         return;
       }
       await store.put(key, new Uint8Array(await found.arrayBuffer()), { onlyIf: { absent: true } });
+      // Its document may have been purged while this was on its way. The document's state says so and not the version
+      // itself, which a prune may have just dropped for this very copy.
+      const state = await object.head(`${DOCUMENTS}${key.slice(REVISIONS.length).split("/")[0]}.json`);
+      if (state === null || state === undefined) return void (await store.delete(key));
       log("workspace_revision_remirrored", { workspaceId, key });
     } catch (error) {
       log("workspace_mirror_failed", { workspaceId, op: "remirror", key, error: String(error?.message ?? error) });
@@ -288,7 +326,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
           }
         }
         if (readable) {
-          await mirror("put", key, () => routed.secondary.put(key, stored, plainOptions(options)));
+          await mirror("put", key, async () => {
+            await routed.secondary.put(key, stored, plainOptions(options));
+            if (routed.home === HOMES.OBJECT) await settleBackup(key, written.etag);
+          });
           const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
           if (documentId !== null) await pruneAndSweep(key, documentId, stored);
         }
@@ -312,7 +353,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       if (held.home === HOMES.OBJECT) {
         for (const key of moving) {
           const removed = await object.delete(key, ...rest);
-          if (conditional && removed === null) return null;
+          if (!conditional || removed !== null) continue;
+          // An older saved version only the bucket keeps: the version the caller read was the bucket's, so it decides.
+          if (!isRevisionKey(key) || (await object.head(key)) !== null) return null;
+          if ((await store.delete(key, ...rest)) === null) return null;
         }
         // The bucket's copy follows unconditionally: the condition named the object's version, not the bucket's.
         return await store.delete(keys, ...(conditional ? [plainOptions(options), ...more] : rest));
@@ -347,6 +391,25 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     };
   }
 
+  /**
+   * One document's saved versions, from the bucket's page and the object: each the object holds under the version the object
+   * gives it, which is the one a read answers and a conditional delete is held to (the bucket's differ where its copies are
+   * sealed), and with the last page those whose backup has not landed yet. A caller takes a key it meets twice once.
+   */
+  const withObjectVersions = async (page, prefix) => {
+    const held = new Map();
+    for (let cursor; ; ) {
+      const found = await object.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
+      for (const entry of found?.objects ?? []) held.set(entry.key, entry);
+      if (!found?.truncated || !found.cursor || found.cursor === cursor) break;
+      cursor = found.cursor;
+    }
+    const objects = (page.objects ?? []).map((entry) => (held.has(entry.key) ? { ...entry, etag: held.get(entry.key).etag } : entry));
+    if (page.truncated) return { ...page, objects };
+    const listed = new Set(objects.map(({ key }) => key));
+    return { ...page, objects: [...objects, ...[...held.values()].filter(({ key }) => !listed.has(key))] };
+  };
+
   if (typeof store.list === "function") {
     wrapped.list = async (options = {}) => {
       if (!routedPrefix(options?.prefix)) return await store.list(options);
@@ -355,7 +418,8 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       // Saved versions never are the object's whole (it keeps the current ones), so a listing that reaches them
       // (an export, a purge) is the bucket's, which every version is written to.
       if (home === HOMES.OBJECT && typeof backfilledAt === "number" && !coversRevisions(options?.prefix)) return await object.list(options);
-      return await store.list(options);
+      const page = await store.list(options);
+      return home === HOMES.OBJECT && ofOneDocument(options?.prefix) ? await withObjectVersions(page, options.prefix) : page;
     };
   }
 
@@ -386,7 +450,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       });
     }
     for (const write of handed) {
-      await mirror("put", write.key, () => store.put(write.key, write.body));
+      await copyBack(write);
       const documentId = documentStateId(write.key);
       if (documentId !== null) await pruneAndSweep(write.key, documentId, write.body);
     }
@@ -559,7 +623,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       if (answer?.reason === "seat_read_only") throw new SeatReadOnly(answer.refused?.message);
       for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
         if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
-        await mirror("put", write.key, () => store.put(write.key, write.body, typeof contentType === "string" ? { httpMetadata: { contentType } } : {}));
+        await copyBack(write, typeof contentType === "string" ? { httpMetadata: { contentType } } : {});
       }
       if (answer?.served === true && typeof answer.etag === "string") return answer;
       // Why the note was put from here instead: a short code from the object, never the path.
@@ -582,7 +646,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const answer = await client.collab.createLinked({ ...fields, actor: who.userId, ...withWriter() });
       for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
         if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
-        await mirror("put", write.key, () => store.put(write.key, write.body, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } }));
+        await copyBack(write, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } });
       }
       return answer;
     };
