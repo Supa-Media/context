@@ -4,7 +4,7 @@
  * runs it in CI.
  */
 
-/** The positions folder every chart reads (`apps/mcp/src/organization/positionPaths.js`). */
+/** The positions folder every chart reads (`apps/mcp/src/seats/positionPaths.js`). */
 export const POSITIONS_ROOT = "organization/positions";
 /** The refusal code the app's live editor and whole-note save answer for a position's record (`positionMemorySave.js`). */
 export const POSITION_READ_ONLY = "POSITION_READ_ONLY";

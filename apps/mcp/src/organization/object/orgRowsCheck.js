@@ -9,7 +9,7 @@
  * change, and the next chart read works the rows out again before this runs, so a skip is never a difference.
  */
 
-import { hasTable } from "./hasTable.js";
+import { hasTable } from "../../workspaceStore/hasTable.js";
 import { stateOf } from "./orgTables.js";
 
 /** How often one workspace object compares the tables with the notes. */
@@ -47,7 +47,7 @@ export function orgRowsOfTables(sql) {
 
 /**
  * The same rows as the notes give them now, worked out the way `orgTables.js` writes them, without writing: `built` is
- * `readSeats` (`orgChart.js`): `{seats, areasRoot, areaNotes}`.
+ * `readSeats` (`chart.js`): `{seats, areasRoot, areaNotes}`.
  */
 export function orgRowsOfNotes({ seats, areasRoot, areaNotes }) {
   const positions = new Map();

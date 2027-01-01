@@ -15,7 +15,7 @@ import { appAsks } from "../../apps/bindings/asks.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { settle } from "../../asks/ruleMatch.js";
 import { readRule, RULES_PART } from "../../asks/ruleNote.js";
-import { folderOfSeat, POSITIONS_ROOT } from "../../organization/positionPaths.js";
+import { folderOfSeat, POSITIONS_ROOT } from "../../seats/positionPaths.js";
 import { isApproval } from "../mailRows/asks.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";

@@ -11,7 +11,7 @@ assistant: nobody was shown their asks, and mail to the position was refused.
 - **Tex is the person's own app, not a bot that checks in.** It has no queue and no card, and it reaches only what its
   person does. Their asks stay on them, their Tex goes through the same list, and closes or leaves each one as them, "Tex"
   named on it. A bot named before it is shown their asks no more. Mail to the position itself is Tex's to work, below.
-- **What went to the bot's queue is an ask on the person.** Mail to a position Tex holds (`orgChart.js` `withTexSeats`:
+- **What went to the bot's queue is an ask on the person.** Mail to a position Tex holds (`seats/texSeats.js`:
   the nearest person above it works it), a project assigned to them, and a project's step that waits on them
   (`ownSteps.js`). None of these may wait where nobody looks.
 - **What a bot must still do.** Late asks and stalled projects of the person's other bots are passed up only to a bot, so

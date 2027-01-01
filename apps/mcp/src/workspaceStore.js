@@ -250,7 +250,7 @@ export class WorkspaceStore {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         if (change?.changed === true) this.store?.facts?.noteIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
-        // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
+        // First, so who holds a position is already right for everything told of this save (`apps/chart.js`).
         orgSaved(sql);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);

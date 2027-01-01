@@ -18,9 +18,9 @@
  * Only while CONTEXT_POSITION_ACTOR_LINKS is `on`; anything else drops the triggers and both tables, which are never
  * the only copy of anything a person wrote.
  */
-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { wholeLinkPath } from "../organization/positionsFromNotes.js";
-import { hasTable } from "./hasTable.js";
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import { wholeLinkPath } from "../../seats/actorLink.js";
+import { hasTable } from "../../workspaceStore/hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 

@@ -5,4 +5,5 @@
 
 export { organizationFiles } from "./organizationFiles.js";
 export { positionCards } from "./positionCards.js";
+export { positionsFromNotes } from "./positionsFromNotes.js";
 export { simulateOrganization } from "./orgSim/action.js";
