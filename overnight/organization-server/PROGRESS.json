@@ -28,5 +28,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:38:41.979Z"
+  },
+  "wide-check": {
+    "state": "open",
+    "tries": 1,
+    "failed": "cd apps/mcp && node test/run.mjs unit --only $(ls test | grep -E '^(position|org|seat|bot|routine|area|ask|mail)[A-Za-z0-9-]*\\.test\\.mjs$' | sed 's#^#test/#')",
+    "at": "2027-01-01T12:41:25.738Z"
   }
 }
