@@ -4,7 +4,7 @@ import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { sameAccountCheck } from "../../offline/account";
 import { anyMailWaiting, onMailOutbox, sendWaitingMail } from "../../offline/mailOutbox";
 import { knownOffline, useReachability } from "../../offline/reachability";
-import { askMailGatewayFor, mailNotesUrl } from "../mail/page/useMailNotes";
+import { askMailGatewayFor, mailNotesUrl } from "../appDoors/mail/io";
 
 /** How soon what did not go is tried again, doubling to the longest. */
 const AGAIN_MS = 15_000;
