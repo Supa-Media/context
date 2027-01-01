@@ -189,7 +189,6 @@ export async function mintLinkShareHandler(
       createdAt: now,
       revokedAt: undefined,
       entryNoteId: undefined,
-      pageCover: undefined,
     });
   } else {
     shareId = await ctx.db.insert("noteShares", {
