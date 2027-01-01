@@ -1,0 +1,22 @@
+{
+  "one-order": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:05:00.708Z"
+  },
+  "local-answer": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:06:58.951Z"
+  },
+  "device-first": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T20:07:44.556Z"
+  },
+  "work-from-phone": {
+    "state": "done",
+    "tries": 1,
+    "at": "2027-01-01T20:19:57.214Z"
+  }
+}
