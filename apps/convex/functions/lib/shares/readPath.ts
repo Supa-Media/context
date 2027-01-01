@@ -110,7 +110,7 @@ export async function readSharedNoteHandler(
     if (actorUserId === null) throw notAuthenticated();
     throw shareUnavailable();
   }
-  // The note's place, from the workspace object where the flag asks for it (`objectEntry.ts`); otherwise unchanged.
+  // The note's place, from the workspace object (`objectEntry.ts`).
   const grant = await withObjectEntry(ctx, rawGrant);
 
   const asked =
@@ -160,6 +160,7 @@ export async function readSharedNoteHandler(
   const [forwardedEntry, forwardedAsked] = (await ctx.runQuery(internal.functions.smallData.forward, {
     workspaceId: grant.workspaceId,
     paths: [grant.entryPath, asked],
+    since: grant.mintedAt,
   })) as [string, string];
   const entryPath = grant.byId ? grant.entryPath : forwardedEntry;
   const requested = grant.byId && args.path === undefined ? grant.entryPath : forwardedAsked;

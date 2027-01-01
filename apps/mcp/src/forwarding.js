@@ -255,19 +255,22 @@ export function forwardPath(state, path) {
   const start = cleanPath(path);
   if (start === null) return path;
   let current = start;
-  const seen = new Set([current]);
+  // Each hop looks only at the moves recorded after the one before it: an older entry from where this note landed is
+  // about another note, which had left that place first (`plan.md` archived, then `draft.md` renamed to `plan.md`).
+  let entries = state.entries;
   for (let hop = 0; hop < FORWARD_MAX_HOPS; hop += 1) {
-    const next = forwardOnce(state.entries, current);
-    if (next === HIDDEN) return null;
-    if (next === null || seen.has(next)) return current;
-    seen.add(next);
-    current = next;
+    const at = hopFrom(entries, current);
+    if (at === -1) return current;
+    const { from, to } = entries[at];
+    if (to === null) return null;
+    current = repoint(current, from, to);
+    entries = entries.slice(at + 1);
   }
   return current;
 }
 
 /**
- * One hop, and **the most specific rule wins** — never the newest.
+ * One hop's entry (-1 for none), and **the most specific rule wins** — never the newest.
  *
  * Rule 3 is this rule: an exact entry outranks a folder entry because it says
  * more about the path in question. The same reasoning decides between two
@@ -277,20 +280,14 @@ export function forwardPath(state, path) {
  * holds both rules, the second is newer, and it is the *first* that says where
  * `2-areas/apps/x.md` went. Longest prefix, then newest to break a tie.
  */
-/** A hop into somewhere this reader may not see. */
-const HIDDEN = Symbol("forwardedOutOfSight");
-
-function forwardOnce(entries, path) {
+function hopFrom(entries, path) {
+  let best = -1;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    if (entries[index].from === path) return entries[index].to ?? HIDDEN;
+    const { from, kind } = entries[index];
+    if (from === path) return index;
+    if (kind === "folder" && underPrefix(path, from) && (best === -1 || from.length > entries[best].from.length)) best = index;
   }
-  let best = null;
-  for (const entry of entries) {
-    if (entry.kind !== "folder" || !underPrefix(path, entry.from)) continue;
-    if (best === null || entry.from.length >= best.from.length) best = entry;
-  }
-  if (best === null) return null;
-  return best.to === null ? HIDDEN : repoint(path, best.from, best.to);
+  return best;
 }
 
 /* ------------------------------- the two I/O ------------------------------ */

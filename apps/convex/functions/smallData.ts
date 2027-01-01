@@ -16,8 +16,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { forwardPath } from "../../mcp/src/forwarding.js";
-import { ledgerOf, ledgerRows, recordForwardingMoves } from "./lib/smallData/forwarding";
+import { forwardedSince, ledgerOf, ledgerRows, recordForwardingMoves } from "./lib/smallData/forwarding";
 import { dropIconRows, iconRows, iconsOf, remapIconRows, setIconRow } from "./lib/smallData/icons";
 import { importSmallData } from "./lib/smallData/importing";
 import { emojiRows } from "./lib/smallData/emoji";
@@ -40,15 +39,15 @@ export const ledger = internalQuery({
 });
 
 /**
- * Where each path is now. Unfiltered, like `ledger`: the one caller (a share
+ * Where each path is now, by the moves made since `since`. Unfiltered, like `ledger`: the one caller (a share
  * read, `shares/readPath.ts`) reads each answer again at `team` scope.
  */
 export const forward = internalQuery({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
+  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()), since: v.number() },
   returns: v.array(v.string()),
-  handler: async (ctx, { workspaceId, paths }) => {
+  handler: async (ctx, { workspaceId, paths, since }) => {
     const held = ledgerOf(await ledgerRows(ctx.db, workspaceId));
-    return paths.map((path) => forwardPath(held, path) ?? path);
+    return paths.map((path) => forwardedSince(held, path, since) ?? path);
   },
 });
 

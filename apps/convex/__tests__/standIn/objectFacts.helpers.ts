@@ -19,3 +19,9 @@ export const objectFileKeys: typeof Real.objectFileKeys = async (ctx, workspaceI
 
 export const objectNamesTaken: typeof Real.objectNamesTaken = async (ctx, workspaceId, paths) =>
   (await homeIsObject(ctx, workspaceId)) ? await real.objectNamesTaken(ctx, workspaceId, paths) : await ctx.runQuery(internal.functions.testRows.taken, { workspaceId, paths: [...paths] });
+
+export const objectPathOf: typeof Real.objectPathOf = async (ctx, workspaceId, noteId, kind) =>
+  (await homeIsObject(ctx, workspaceId)) ? await real.objectPathOf(ctx, workspaceId, noteId, kind) : await ctx.runQuery(internal.functions.testRows.pathOf, { workspaceId, noteId, kind });
+
+export const objectRowAt: typeof Real.objectRowAt = async (ctx, workspaceId, path) =>
+  (await homeIsObject(ctx, workspaceId)) ? await real.objectRowAt(ctx, workspaceId, path) : await ctx.runQuery(internal.functions.testRows.rowAt, { workspaceId, path });

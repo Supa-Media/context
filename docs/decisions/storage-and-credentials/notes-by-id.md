@@ -316,21 +316,22 @@ removed (sabotaged on the commit that added it).
 
 ## A share link follows its note by id
 
-*Built on 2026-10-17.* A share row records the `noteId` of the row it was
-minted on (`noteShares.entryNoteId`), stamped at every mint and re-mint. The
-read path (`lib/shares/entryNote.ts`, `liveEntryOf`) resolves the share's note by
-that id when exactly one live row of the share's kind holds it, and then does
-not forward the path again: forwarding a live path could hand the link to
+*Built on 2026-10-17; asked of the workspace object since 2026-12-31.* A share
+row records the id of the note it was minted on (`noteShares.entryNoteId`). Only
+the workspace object knows which note is at a path, and a mutation cannot ask
+it, so every mint and re-mint schedules `shares.liveEntry`, which asks and
+stamps. The read path (`lib/shares/objectEntry.ts`) asks the object where the
+one live row of the share's kind holding that id is, and then does not forward
+the path again; where the object does not answer, the read is refused: forwarding a live path could hand the link to
 whatever moved away from it. A link therefore reaches its note after any number
 of row moves, and a different note later created at the old path never borrows
 it.
 
-Where the id cannot answer, the minted path goes through the forwarding ledger
-exactly as before: a row minted before the field, a move in a workspace whose
-rows are not keyed yet (a byte move that does not carry the id gives the moved
-note a new one), and an id two live rows hold. A daily cron
-(`shares.stampEntryNoteIds`) fills the id on older rows, resolving each through
-the ledger first. Links stay share rows, never a value of a row's access, and
+Where the id cannot answer (not stamped yet, or no single live row holds it),
+the minted path goes through the forwarding ledger, by the moves made since the
+share was minted and no older one: an older entry is about a note that had left
+the path before. A daily cron stamps the shares the mint could not, resolving
+each the same way. Links stay share rows, never a value of a row's access, and
 nothing about who may read changes: the path reached is read at `team` scope
 through the live access rows, so a link followed into a private folder is
 absent.
@@ -340,7 +341,8 @@ ledger forgets a move, and serves a new note at an old path. Forwarding the
 id-resolved path again lets a note that moved away lend its old address's
 ledger entry to the link of the note now there. `shareFollowsNoteId.test.ts`
 fails on each ("a renamed note opens with no forwarding left", "a note that
-moved away does not lend its old path's ledger entry to the note now there").
+moved away does not lend its old path's ledger entry to the note now there"),
+and on forwarding by the whole ledger ("before its stamp lands").
 
 ## The id layout is a constant, not a row
 

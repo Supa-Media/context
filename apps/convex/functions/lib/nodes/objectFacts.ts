@@ -72,6 +72,25 @@ export async function objectNamesTaken(ctx: Ctx, workspaceId: Id<"workspaces">, 
   return { files: answer.files, folders: answer.folders };
 }
 
+export type NodeKind = "file" | "folder";
+
+/** The path of the one live row of this kind holding `noteId`, `null` when none or two do. Throws where the object does not answer. */
+export async function objectPathOf(ctx: Ctx, workspaceId: Id<"workspaces">, noteId: string, kind: NodeKind): Promise<string | null> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "share" });
+  const answer = (await client?.shares.entry({ noteId, kind })) as { served?: boolean; path?: string | null } | undefined;
+  if (answer?.served !== true) throw new Error("the workspace object did not answer where a note is");
+  return typeof answer.path === "string" ? answer.path : null;
+}
+
+/** The live row at `path`: its kind and note id, or `null` when nothing is there. Throws where the object does not answer. */
+export async function objectRowAt(ctx: Ctx, workspaceId: Id<"workspaces">, path: string): Promise<{ kind: NodeKind; noteId: string | null } | null> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "share" });
+  const answer = (await client?.shares.list({ path })) as { served?: boolean; row?: { kind: NodeKind; noteId?: string | null } | null } | undefined;
+  // A gateway from before the id was in the answer has not answered: its caller asks again later.
+  if (answer?.served !== true || (answer.row && answer.row.noteId === undefined)) throw new Error("the workspace object did not answer what is at a path");
+  return answer.row ? { kind: answer.row.kind, noteId: answer.row.noteId ?? null } : null;
+}
+
 /** Which folder does each built-in job, and the folders whose job is written on them, unfiltered. Throws where the object does not answer. */
 export async function objectJobs(rows: FactRows | null): Promise<TreeJobs> {
   const answer = rows === null ? null : await rows({ ask: "jobs" });

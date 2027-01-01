@@ -79,6 +79,7 @@ export const READ_OPS = Object.freeze(
     "ws.members.names",
     "ws.trash.list",
     "ws.trash.due",
+    "ws.share.entry",
     "ws.share.list",
     "ws.share.opening",
     "ws.share.settings",

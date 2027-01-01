@@ -27,8 +27,7 @@ import { pinnedContextRow } from "../pinnedContext";
 import { pinReaderNames } from "../pinnedReaders";
 import { liveEntryOf } from "../shares/entryNote";
 import { nodePaths, type TreePaths } from "../nodes/paths";
-import { ledgerOf, ledgerRows } from "../smallData/forwarding";
-import { forwardPath } from "../../../../mcp/src/forwarding.js";
+import { forwardedSince, ledgerOf, ledgerRows } from "../smallData/forwarding";
 import { sharedWithUser, type ShareEntry } from "../shares/recipients";
 import { CONVEX_ONLY_CLIENTS } from "../accessHandOff/record";
 import { aliasesField, hostingField } from "../workspaces/aliases";
@@ -279,7 +278,7 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
     if (!entry.byId) {
       const ledger = ledgers.get(from) ?? ledgerOf(await ledgerRows(ctx.db, from));
       ledgers.set(from, ledger);
-      path = forwardPath(ledger, entry.path);
+      path = forwardedSince(ledger, entry.path, share.createdAt);
     }
     if (path === null) {
       reasons.shareHiddenByLedger++;

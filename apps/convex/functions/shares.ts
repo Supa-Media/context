@@ -414,20 +414,8 @@ export const authorizeShareRead = internalQuery({
   handler: recipients.authorizeShareReadHandler,
 });
 
-/**
- * Where a share's note is now, from Convex's tree copy. INTERNAL, and read only by `withObjectEntry`
- * (`./lib/shares/objectEntry.ts`) when the object cannot answer: the same `liveEntryOf` the read path used before the
- * `files.share-cards-in-objects` flag, so the fallback is that answer exactly.
- */
-export const liveEntry = internalQuery({
-  args: { shareId: v.id("noteShares") },
-  returns: v.union(v.null(), v.object({ path: v.string(), byId: v.boolean() })),
-  handler: async (ctx: QueryCtx, args: { shareId: Id<"noteShares"> }): Promise<{ path: string; byId: boolean } | null> => {
-    const share = await ctx.db.get(args.shareId);
-    if (share === null) return null;
-    return await entryNote.liveEntryOf(ctx.db, share);
-  },
-});
+/** Asks the workspace object which note a share names, and keeps its id: one share as it is minted, or every one the daily pass finds. */
+export const liveEntry = internalAction({ args: entryNote.liveEntryArgs, returns: v.null(), handler: entryNote.stampFromObjects });
 
 /** Read a note through a share: see `readSharedNoteHandler` in `./lib/shares/readPath.ts`. */
 export const readSharedNote = action({
@@ -493,20 +481,11 @@ export const listGrantedFolder = action({
 /*     a share follows its note by id                                          */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Fill `entryNoteId` on shares minted before it existed, a page at a time,
- * until the walk ends. Started by the daily cron. See `lib/shares/entryNote.ts`.
- */
+/** The shares `liveEntry` asks about, and where it writes the answers. See `lib/shares/entryNote.ts`. */
 export const stampEntryNoteIds = internalMutation({
   args: entryNote.stampEntryNoteIdsArgs,
   returns: entryNote.stampEntryNoteIdsReturns,
-  handler: async (ctx, args) => {
-    const result = await entryNote.stampEntryNoteIdsPage(ctx, args);
-    if (result.next !== null) {
-      await ctx.scheduler.runAfter(0, internal.functions.shares.stampEntryNoteIds, { cursor: result.next });
-    }
-    return result;
-  },
+  handler: entryNote.stampEntryNoteIdsPage,
 });
 
 export const previewForNote = query({

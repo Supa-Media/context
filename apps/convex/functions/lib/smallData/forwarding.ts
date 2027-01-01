@@ -11,7 +11,7 @@
 
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../../_generated/server";
-import { addForwarding, cleanMoves } from "../../../../mcp/src/forwarding.js";
+import { addForwarding, cleanMoves, forwardPath } from "../../../../mcp/src/forwarding.js";
 import { markChanged } from "./state";
 
 export type ForwardingKind = "note" | "folder";
@@ -40,6 +40,11 @@ export async function ledgerRows(db: DatabaseReader, workspaceId: Id<"workspaces
 /** The ledger, oldest first, as the engine reads it. */
 export function ledgerOf(rows: readonly Doc<"forwardingEntries">[]): { version: 1; entries: ForwardingEntry[] } {
   return { version: 1, entries: rows.map((row) => ({ from: row.from, to: row.to, kind: row.kind, at: row.at })) };
+}
+
+/** Where `path` is now by the moves made since `since` alone, or `null` where it leads nowhere a path may go. An entry's `at` is when its `from` was left. */
+export function forwardedSince(ledger: { version: 1; entries: ForwardingEntry[] }, path: string, since: number): string | null {
+  return forwardPath({ version: 1, entries: ledger.entries.filter((entry) => entry.at >= since) }, path);
 }
 
 const keyOf = (entry: { from: string; kind: string }) => `${entry.kind}\u0000${entry.from}`;
