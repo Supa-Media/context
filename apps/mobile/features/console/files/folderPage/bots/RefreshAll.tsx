@@ -10,7 +10,7 @@ import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMailIO } from "../../../mail/page/useMailIO";
+import { useMailIO } from "../../../appDoors/mail/noteIO";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { directoryRows, refreshTargets } from "./botDirectory";
 import type { BotDirectory } from "./useBotDirectory";
