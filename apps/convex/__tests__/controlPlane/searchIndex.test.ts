@@ -10,7 +10,12 @@ import {
 import { ACCESS_A, twoConnectedTenants, bodyOf } from "./fixtures.helpers";
 
 /** The answer as the gateway's store takes it: the rules come from the workspace's object, never from Convex. */
-const withObjectRules = (wire: string) => JSON.stringify({ ...JSON.parse(wire), privacy: { etag: "fake", folders: [], notes: [] } });
+/** The gateway opens a workspace only where it can reach its object; nothing in this file asks the object anything. */
+const GATEWAY_ENV = { WORKSPACE_STORE: { idFromName: (name: string) => name, get: () => ({ fetch: async () => Response.json({}) }) } };
+const withObjectRules = (wire: string) => {
+  const opened = JSON.parse(wire);
+  return JSON.stringify({ ...opened, binding: { ...opened.binding, notesHome: "object" }, privacy: { etag: "fake", folders: [], notes: [] } });
+};
 
 /* 3b. /gateway/binding — the search-index credential beside it               */
 /* -------------------------------------------------------------------------- */
@@ -212,8 +217,8 @@ describe("/gateway/binding — the search index", () => {
     // this) is on it. Narrowed here rather than widened there: the adapter
     // seam staying minimal is the point of that typedef.
     const store = (await storeForSession(
-      { workspaceId: aliceWs, accessToken: ACCESS_A },
-      {},
+      { workspaceId: aliceWs, accessToken: ACCESS_A, scope: "private" },
+      GATEWAY_ENV,
       controlPlane,
     )) as unknown as {
       bucket: string;
