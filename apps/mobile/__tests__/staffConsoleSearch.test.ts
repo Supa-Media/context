@@ -10,7 +10,7 @@ import type { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { searchPage } from "../features/admin/console/pages/Search.web";
 import { qualityHtml } from "../features/admin/console/pages/searchQuality.web";
-import { S, go, setRoutes, toastState } from "../features/admin/console/state";
+import { S, go, setRoutes } from "../features/admin/console/state";
 
 beforeAll(() => {
   // The toast keeps a timer; faked, so the run does not wait on it.
@@ -49,8 +49,6 @@ function meaningRow(over: Record<string, unknown>) {
   };
 }
 
-const facts = (over: Record<string, unknown> = {}) => ({ ready: true, running: false, retrying: 0, retryKind: null, retryPasses: 0, ...over });
-
 const meaning = {
   rows: [
     meaningRow({ slug: "maya" }),
@@ -63,18 +61,6 @@ const meaning = {
       notesPending: 864,
     }),
     meaningRow({ slug: "band-notes", enabled: false }),
-  ],
-  truncated: false,
-};
-
-const migration = {
-  phase: 1,
-  paused: false,
-  changedAt: null,
-  rows: [
-    { workspaceId: "ws_maya", slug: "maya", archived: false, facts: facts() },
-    { workspaceId: "ws_studio-ops", slug: "studio-ops", archived: false, facts: facts({ ready: false, running: true, retrying: 3, retryKind: "other", retryPasses: 5 }) },
-    { workspaceId: "ws_band-notes", slug: "band-notes", archived: false, facts: facts() },
   ],
   truncated: false,
 };
@@ -131,7 +117,7 @@ function report(q: Quality): Report {
 
 /** A `useData` result as the shell hands it over (the page reads it as `unknown`). */
 function data(over: Record<string, unknown> = {}) {
-  return { report: report(quality), meaning, migration, setPaused: jest.fn(), ...over };
+  return { report: report(quality), meaning, ...over };
 }
 
 const html = (d: unknown) => searchPage.render!(d);
@@ -241,7 +227,6 @@ describe("Search: indexes", () => {
     expect(h).toContain("Needs attention");
     expect(h).toContain("@studio-ops");
     expect(h).not.toContain("@maya");
-    expect(h).toContain("Can&#39;t read");
     expect(h).toContain("Failed");
     expect(h).toContain("1 workspace");
   });
@@ -257,7 +242,7 @@ describe("Search: indexes", () => {
   it("escapes a slug the database holds", () => {
     S.f.idx = "all";
     const meanings = { rows: [...meaning.rows, meaningRow({ slug: "<img src=x>" })], truncated: false };
-    const h = html(data({ meaning: meanings, migration: { ...migration, rows: [...migration.rows, { workspaceId: "ws_<img src=x>", slug: "<img src=x>", archived: false, facts: facts() }] } }));
+    const h = html(data({ meaning: meanings }));
     expect(h).toContain("@&lt;img src=x&gt;");
     expect(h).not.toContain("<img src=x>");
   });
@@ -281,25 +266,6 @@ describe("Search: indexes", () => {
 });
 
 describe("Search: acts", () => {
-  it("pauses the facts when they run, and resumes them when paused", async () => {
-    const d = data();
-    await searchPage.acts!.restart!(el({ id: "studio-ops" }, "Pause facts"), d);
-    expect((d as { setPaused: jest.Mock }).setPaused).toHaveBeenLastCalledWith({ paused: true });
-    expect(toastState.text).toBe("Pause facts for @studio-ops");
-    const paused = data({ migration: { ...migration, paused: true } });
-    await searchPage.acts!.restart!(el({ id: "studio-ops" }, "Resume facts"), paused);
-    expect((paused as { setPaused: jest.Mock }).setPaused).toHaveBeenLastCalledWith({ paused: false });
-  });
-
-  it("toasts the error's message when a pause throws", async () => {
-    const d = data();
-    (d as { setPaused: jest.Mock }).setPaused.mockImplementation(async () => {
-      throw new Error("The index is busy");
-    });
-    await searchPage.acts!.restart!(el({ id: "studio-ops" }, "Pause facts"), d);
-    expect(toastState.text).toBe("The index is busy");
-  });
-
   it("opens an index from a failed miss, with every filter but the index's showing all", () => {
     searchPage.acts!.goidx!(el({ id: "studio-ops" }), undefined);
     expect(S.p).toBe("search");

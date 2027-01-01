@@ -106,33 +106,24 @@ const cell = (over: Partial<IndexCell>): IndexCell => ({ health: "ok", label: "R
 const row = (over: Partial<WorkspaceIndexes>): WorkspaceIndexes => ({
   workspaceId: "w1",
   slug: "studio-ops",
-  files: cell({}),
   meaning: cell({}),
   archived: false,
   changedAt: null,
-  meaningRow: null,
-  migrationRow: null,
-  unreadable: null,
+  meaningRow: { enabled: true } as WorkspaceIndexes["meaningRow"],
   ...over,
 });
 
 describe("Search: indexes in the artifact's words", () => {
   it("keeps Catching up as its own state, as the artifact's table does", () => {
     expect(stateWord(cell({ health: "working", label: "Catching up" }))).toBe("Catching up");
-    expect(stateWord(cell({ health: "working", label: "Filling" }))).toBe("Indexing");
+    expect(stateWord(cell({ health: "working", label: "Setting up" }))).toBe("Indexing");
   });
 
-  it("names a stuck index's last error, and says a ready file tree covers every note", () => {
+  it("names a stuck index's last error, and says nothing empty under a ready one", () => {
     const html = indexProps(row({ meaning: cell({ health: "stuck", label: "Failed", problem: "The embedding call timed out" }) }));
     expect(html).toContain("Last error: The embedding call timed out");
-    expect(html).toContain("Facts for every note");
-    expect(html).not.toContain('<div class="sub"></div>');
-  });
-
-  it("does not call a file tree's unreadable notes an error", () => {
-    const html = indexProps(row({ files: cell({ health: "stuck", label: "Can't read", problem: "3 notes keep failing to read." }) }));
-    expect(html).toContain("3 notes keep failing to read.");
-    expect(html).not.toContain("Last error: 3 notes");
+    expect(indexProps(row({}))).toContain("Up to date");
+    expect(indexProps(row({}))).not.toContain('<div class="sub"></div>');
   });
 });
 

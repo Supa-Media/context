@@ -33,10 +33,9 @@ the same format as before, and nothing reads them back. A change made while a
 sync runs moves the version, and the sync goes round again. The cron
 (`nodesMigration.keepCurrent`) checks the outstanding versions of each bound
 workspace. It uses the binding and sync state it already read in the same
-transaction. If neither a sync nor a facts pass is due, a settled workspace
-on Cloudflare needs no tree or account lookup. The cron checks archive status
-before scheduling either job. The pause switch holds facts work only, so an
-export left unfinished still retries when its lease expires
+transaction. If no sync is due, a settled workspace needs no account lookup.
+The cron checks archive status before scheduling one, and an export left
+unfinished retries when its lease expires
 (`__tests__/nodes/nodesMigration.test.ts`). So the exit is unchanged: the bucket
 still holds the ledger, the icons and every emoji picture, in the formats a
 self-hosted gateway reads. There is no emoji list file; the pictures are the

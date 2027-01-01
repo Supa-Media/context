@@ -139,7 +139,6 @@ async function world(): Promise<World> {
   }
   const groups = await t.run(async (ctx) => {
     const now = Date.now();
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     const leads = await ctx.db.insert("workspaceGroups", { workspaceId: ws, name: LEADS, createdBy: owner, createdAt: now } as never);
     await ctx.db.insert("workspaceGroupMembers", { groupId: leads, workspaceId: ws, userId: alice, addedBy: owner, addedAt: now } as never);
     const ids: Id<"workspaceGroups">[] = [];

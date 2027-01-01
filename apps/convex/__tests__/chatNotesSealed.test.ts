@@ -83,10 +83,6 @@ async function world(): Promise<World> {
   await seedStorageBinding(t, { workspaceId: ws, boundBy: owner, bucket: BUCKET });
   await copyTree(t, ws);
   await t.run(async (ctx) => {
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    const migration = await ctx.db.query("nodeMigration").first();
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db.query("nodePrivacy").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).first();
     const authority = { etag: "e1", invalid: false, folders: [], notes: [] };
     if (privacy === null) await ctx.db.insert("nodePrivacy", { workspaceId: ws, observedAt: 1, ...authority });

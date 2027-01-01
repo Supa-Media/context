@@ -115,8 +115,7 @@ export async function scaffoldStep(
   });
   // Laid plain: a walk that started meanwhile may have passed these files
   // and declared the bucket sealed, leaving them unreadable (`reseal.ts`).
-  // The layout itself landed either way: a refusal here must not fail it,
-  // and staff's Seal again still reaches anything left plain.
+  // The layout itself landed either way: a refusal here must not fail it.
   // A new workspace's folders take the access their scaffold gives them in its object (`./inObject.ts`).
   const completePersonal = result.reason === "created" && options.structure.template === "para" &&
     options.structure.kind === "personal";

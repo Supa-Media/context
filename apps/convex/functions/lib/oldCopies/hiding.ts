@@ -1,23 +1,14 @@
 /**
- * The bucket half of hiding old copies (`functions/oldCopies.ts`): one pass
- * over a page of a keyed workspace's rows, run inside the credential barrier
- * because some copies can only be told from the person's own notes by reading
- * them, and because a hidden note's editing history and search rows follow it.
- *
- * Each copy's row moves to `.context/old-copies/<its path>`, as a trash does
- * (`rowTrash.ts`): nothing is copied or erased, the note keeps its id and its
- * bytes, and every listing, search and AI read drops it because the name is
- * plumbing. The person's own notes beside it are not touched.
- *
- * `readOldCopyTexts` is the other half Download as folders needs: the text of
- * hidden notes, for the owner, by their names under the old-copies folder.
+ * The text of hidden old copies (`functions/oldCopies.ts`), for the owner's Download as folders, by their names under
+ * the old-copies folder. Runs inside the credential barrier, since the text is read from the workspace's storage.
  */
 
-import { internal } from "../../../_generated/api";
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { normalizePath } from "../fileOps/paths";
 import { OLD_COPIES_ROOT, type FileStore } from "../fileOps/store";
+import { objectKeysAt } from "../nodes/objectFacts";
 
 async function textAt(store: FileStore, path: string): Promise<string | null> {
   try {
@@ -35,15 +26,13 @@ export type OldCopyText =
 
 /**
  * The text of hidden notes, by their names under `.context/old-copies/`. Only
- * Markdown, only names that stay inside that folder, and only what the tree
- * says is there, read at the key its row names: a name the tree has no keyed
- * row for is not read.
+ * Markdown, only names that stay inside that folder, and only what the
+ * workspace's object says is there, read at the key its row names.
  */
 export async function readOldCopyTexts(ctx: ActionCtx, workspaceId: Id<"workspaces">, store: FileStore, paths: readonly string[]): Promise<OldCopyText[]> {
   const asked = paths.map((path) => ({ path, clean: normalizePath(path) }));
-  const named = asked.flatMap(({ clean }) => (clean !== null && clean.endsWith(".md") ? [`${OLD_COPIES_ROOT}/${clean}`] : []));
-  const rows = await ctx.runQuery(internal.functions.oldCopies.heldRows, { workspaceId, paths: named });
-  const held = new Map(rows.map((row: { path: string; key: string }) => [row.path, row.key]));
+  const named = asked.flatMap(({ clean }) => (clean !== null && isNotePath(clean) ? [`${OLD_COPIES_ROOT}/${clean}`] : []));
+  const held = await objectKeysAt(ctx, workspaceId, named);
   const results: OldCopyText[] = [];
   for (const { path, clean } of asked) {
     // Read at the note's own key: a hidden name is plumbing, and the key is where a keyed note's bytes are.

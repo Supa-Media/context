@@ -1,21 +1,17 @@
 /**
- * The migration's staff surface (`functions/nodesMigration.ts`): only staff
- * read or change it, and the report carries counts and never a path.
- *
- * Sabotage: drop `staffOnly` from `report` and the stranger case fails; drop
- * the `staffOnly` check from `setPaused` and the stranger case fails.
+ * The cron that keeps small data current (`functions/nodesMigration.ts`): a
+ * settled workspace costs no account checks, and an archived one is left alone.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
 import * as archived from "../../functions/lib/archivedWorkspaces";
 import { seedTreeRows } from "../fixtures.helpers";
-import { withSession } from "../session.helpers";
 
 const ADMIN = "staff@example.test";
 let previous: string | undefined;
@@ -36,7 +32,7 @@ async function user(t: T, email: string): Promise<Id<"users">> {
   return await t.run(async (ctx) => await ctx.db.insert("users", { email, emailVerificationTime: Date.now() } as never));
 }
 
-/** A workspace with a storage binding, as the report finds them. */
+/** A workspace with a storage binding, as the cron finds them. */
 async function boundWorkspace(t: T, slug: string): Promise<Id<"workspaces">> {
   const createdBy = await user(t, `${slug}@example.test`);
   return await t.run(async (ctx) => {
@@ -68,36 +64,7 @@ async function boundWorkspace(t: T, slug: string): Promise<Id<"workspaces">> {
   });
 }
 
-
-describe("migration report", () => {
-  test("staff see every bound workspace, never a path", async () => {
-    const t = convexTest(schema, modules);
-    const staff = withSession(t, await user(t, ADMIN));
-    const copied = await boundWorkspace(t, "copied");
-    await boundWorkspace(t, "fresh");
-    await seedTreeRows(t, copied, [{ path: "1-projects/secret-plan.md", etag: "e1" }]);
-
-    const report = await staff.query(api.functions.nodesMigration.report, {});
-    expect(report.paused).toBe(false);
-    expect(report.phase).toBe(3);
-    const bySlug = Object.fromEntries(report.rows.map((row) => [row.slug, row]));
-    expect(bySlug.copied).toMatchObject({ archived: false });
-    expect(bySlug.fresh).toMatchObject({ archived: false, facts: { ready: true, retrying: 0 } });
-    expect(JSON.stringify(report)).not.toMatch(/secret-plan|1-projects|bucket-/);
-  });
-
-  test("a signed-in stranger and a signed-out caller are refused everything", async () => {
-    const t = convexTest(schema, modules);
-    const stranger = withSession(t, await user(t, "someone@example.com"));
-    for (const caller of [t, stranger]) {
-      await expect(caller.query(api.functions.nodesMigration.report, {})).rejects.toThrow();
-      await expect(caller.mutation(api.functions.nodesMigration.setPaused, { paused: true })).rejects.toThrow();
-    }
-    expect(await t.run(async (ctx) => await ctx.db.query("nodeMigration").first())).toBeNull();
-  });
-});
-
-describe("migration recovery reads", () => {
+describe("the small data cron", () => {
   test("a settled object needs no account checks", async () => {
     const t = convexTest(schema, modules);
     const workspaceId = await boundWorkspace(t, "settled");

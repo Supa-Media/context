@@ -10,9 +10,6 @@ import type { Fixture } from "./fixtures.helpers";
 
 export async function rowsAuthority(t: Fixture["t"], workspaceId: Id<"workspaces">): Promise<void> {
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", privacyAuthority: true, updatedAt: 1 });
-    else await ctx.db.patch(migration._id, { accessSource: "rows", privacyAuthority: true });
     const privacy = await ctx.db.query("nodePrivacy").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).first();
     if (privacy === null) await ctx.db.insert("nodePrivacy", { workspaceId, etag: "e1", invalid: false, folders: [], notes: [], observedAt: 1 });
     else await ctx.db.patch(privacy._id, { etag: "e1", invalid: false, folders: [], notes: [] });

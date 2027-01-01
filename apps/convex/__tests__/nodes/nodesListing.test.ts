@@ -104,14 +104,9 @@ describe("when the tree answers", () => {
   // Decided by the owner, 2026-10-13: Convex always answers once the first
   // copy has finished. Pause stops copying; a tree that is not there yet is
   // "still loading", never the bucket.
-  test("once the first copy finished: a paused tree still answers", async () => {
+  test("once the first copy finished, the tree answers", async () => {
     const { t, ws, owner } = await fixture();
     const ask = () => listFolderAs(owner, { workspaceId: ws, path: "" });
-    expect(await ask()).not.toBeNull();
-
-    await t.run(async (ctx) => {
-      await ctx.db.insert("nodeMigration", { paused: true, updatedAt: 1 });
-    });
     expect(await ask()).not.toBeNull();
   });
 
@@ -242,14 +237,9 @@ describe("the barrier's one-folder listing (`listServed`)", () => {
     }
   });
 
-  test("null only while the first copy has not finished; Pause changes nothing", async () => {
+  test("null only while the first copy has not finished", async () => {
     const { t, ws } = await fixture();
     const ask = () => t.query(internal.functions.testRows.listServed, { workspaceId: ws, path: "", scope: "team" });
-    expect(await ask()).not.toBeNull();
-    expect(await ask()).not.toBeNull();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("nodeMigration", { paused: true, updatedAt: 1 });
-    });
     expect(await ask()).not.toBeNull();
     await t.run(async (ctx) => {
       const row = await ctx.db.query("nodeTrees").first();

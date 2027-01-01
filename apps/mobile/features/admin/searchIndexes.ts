@@ -1,31 +1,19 @@
 /**
- * The Search tab's Indexes view (`./IndexesView`) as data: two
- * per-workspace indexes (the file tree and search by meaning)
- * joined into one row per workspace, each reduced to a health the eye can scan.
- *
- * Asked for by the owner, 2026-10-08 ("the search page literally has a bunch
- * of different things like tree index, search by meaning etc … not the best
- * UI"): three stacked tables became one, opening on what needs attention.
- *
- * The file tree column is the tree's facts: the links and front matter Lists,
- * Boards, the map and the chaos score read, which lived in each workspace's
- * own D1 tables until phase 7 of the tree migration. Since notes are kept by
- * id there is no copy of the bucket left to compare, and
- * `nodesMigration.report` says only whether a workspace is archived and where
- * its facts are, so that is all this column reads. Pure, so the rules are
- * pinned by `adminSearchIndexes.test.ts`.
+ * The Search tab's Indexes view (`./IndexesView`) as data: each workspace's
+ * search by meaning, reduced to a health the eye can scan, opening on what
+ * needs attention (the owner, 2026-10-08). The file tree column beside it went
+ * on 2027-01-01: each workspace's own object reads its tree, so there was
+ * nothing left for it to report. Pure, so the rules are pinned by
+ * `adminSearchIndexes.test.ts`.
  */
 
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@context/convex/_generated/api";
 import type { StatusTone } from "../design/components/StatusWords";
 import { meaningFailureLine, meaningStatePill, type MeaningIndexRow } from "./meaningIndexes";
 
-export type MigrationRow = FunctionReturnType<typeof api.functions.nodesMigration.report>["rows"][number];
 type Priorities = MeaningIndexRow["priorities"];
 
-/** `ok` is done, `working` is on its way, `stuck` wants a person, `off` is meant, `none` has nothing. */
-export type IndexHealth = "ok" | "working" | "stuck" | "off" | "none";
+/** `ok` is done, `working` is on its way, `stuck` wants a person, `off` is meant. */
+export type IndexHealth = "ok" | "working" | "stuck" | "off";
 
 export type IndexCell = {
   health: IndexHealth;
@@ -41,32 +29,16 @@ export type IndexCell = {
   tiers: Priorities;
 };
 
-export type IndexKey = "files" | "meaning";
-
-export const INDEXES: readonly { key: IndexKey; label: string; what: string }[] = [
-  {
-    key: "files",
-    label: "File tree",
-    what: "What the sidebar, folder pages, Home and AI clients list notes from. Keeps itself current; Check compares it with the bucket. Rules from Convex makes the privacy rules held there decide who sees what, with each privacy.md written from them.",
-  },
-  { key: "meaning", label: "Search by meaning", what: "Finds notes on the same topic in different words." },
-];
-
 export type WorkspaceIndexes = {
   workspaceId: string;
   slug: string | null;
-  /** The file tree column: its facts behind Lists, Boards, the map and the chaos score. */
-  files: IndexCell;
   meaning: IndexCell;
   /** Only archived accounts hold it: nothing runs on it, and it never needs attention. */
   archived: boolean;
-  /** Newest change we know of across them, for the Changed column. */
+  /** Newest change we know of, for the Changed column. */
   changedAt: number | null;
-  /** The raw rows, for the buttons that act on them. */
-  meaningRow: MeaningIndexRow | null;
-  migrationRow: MigrationRow | null;
-  /** Notes no reader of the bucket can read, and why; null when there are none. */
-  unreadable: Unreadable | null;
+  /** The raw row, for its detail. */
+  meaningRow: MeaningIndexRow;
 };
 
 /** How a health is drawn: its status icon. */
@@ -74,11 +46,9 @@ export function healthTone(health: IndexHealth): StatusTone {
   return health === "ok" ? "ok" : health === "working" ? "track" : health === "stuck" ? "blocked" : "quiet";
 }
 
-const NONE: IndexCell = { health: "none", label: "—", figure: null, progress: null, problem: null, tiers: null };
-
 /**
  * A workspace only archived accounts hold (admin › People › Archive): no round
- * or Start all touches it, so each of its indexes reads Archived, not Stuck
+ * or Start all touches it, so its index reads Archived, not Stuck
  * (the owner, 2026-10-14).
  */
 const ARCHIVED: IndexCell = { health: "off", label: "Archived", figure: null, progress: null, problem: null, tiers: null };
@@ -91,77 +61,7 @@ function progressOf(indexed: number | null, pending: number | null) {
   return { figure: `${format(indexed)} of ${format(indexed + pending)}`, progress: { done: indexed, total: indexed + pending } };
 }
 
-/** Passes in a row a passing kind of failure gets before it reads as stuck rather than a hiccup. */
-export const UNREADABLE_AFTER_PASSES = 3;
-
-/** Why the notes do not read, after "1 note" / "2 notes", in words (`apps/mcp/src/store/readFailure.js`). */
-const UNREADABLE_WORDS: Record<string, readonly [one: string, many: string]> = {
-  unsealed: [
-    "was saved unsealed after this workspace was sealed, so it can't be opened. Seal again walks the bucket and seals it.",
-    "were saved unsealed after this workspace was sealed, so they can't be opened. Seal again walks the bucket and seals them.",
-  ],
-  sealed: ["is sealed but doesn't open with this workspace's key.", "are sealed but don't open with this workspace's key."],
-  name: ["has a name storage can't address.", "have names storage can't address."],
-  storage: ["was refused by the storage.", "were refused by the storage."],
-  other: ["keeps failing to read.", "keep failing to read."],
-};
-const LASTING = new Set(["unsealed", "sealed", "name"]);
-
-export type Unreadable = { count: number; kind: string; problem: string };
-
-/**
- * Notes the facts fill cannot read, once it is clear they will not read on
- * their own: at once for a lasting kind (a note saved unsealed into a sealed
- * bucket never opens however often it is tried), after a few passes for the
- * rest. Every reader of the bucket meets the same notes, so this is also why
- * search sits short of the end (@segunawe, 2026-10-14).
- */
-export function unreadableOf(row: MigrationRow | null): Unreadable | null {
-  const facts = row?.facts ?? null;
-  if (facts === null || facts.retrying === 0 || facts.retryKind === null) return null;
-  if (!LASTING.has(facts.retryKind) && facts.retryPasses < UNREADABLE_AFTER_PASSES) return null;
-  const count = facts.retrying;
-  const notes = `${format(count)} ${count === 1 ? "note" : "notes"}`;
-  const [one, many] = UNREADABLE_WORDS[facts.retryKind] ?? UNREADABLE_WORDS.other!;
-  return { count, kind: facts.retryKind, problem: `${notes} ${count === 1 ? one : many}` };
-}
-
-/**
- * The copy's facts (`lib/nodes/facts.ts` in the control plane): `Ready` once
- * the fill has read every note. A failed read is retried by the next pass, and
- * the 15-minute round starts a fill that is due; one that will not read on its
- * own is stuck and says why (`unreadableOf`). Paused with the copy, since the
- * round starts nothing while it is.
- */
-export function factsCell(row: MigrationRow | null, paused = false): IndexCell {
-  if (row === null) return NONE;
-  const base = { figure: null, progress: null, problem: null, tiers: null };
-  const facts = row.facts;
-  if (facts !== null && facts.ready && facts.retrying === 0) return { ...base, health: "ok", label: "Ready" };
-  const unreadable = unreadableOf(row);
-  if (unreadable !== null) {
-    return { ...base, health: "stuck", label: "Can't read", figure: `${format(unreadable.count)} ${unreadable.count === 1 ? "note" : "notes"}`, problem: unreadable.problem };
-  }
-  if (paused) return { ...base, health: "off", label: "Paused" };
-  if (facts === null) return { ...base, health: "working", label: "Not started" };
-  if (!facts.ready) return { ...base, health: "working", label: "Filling" };
-  return { ...base, health: "working", label: "Retrying", figure: `${format(facts.retrying)} to read again` };
-}
-
-/**
- * A search index still short of the end by no more notes than the bucket
- * cannot read is not indexing: it is waiting on those notes, and says so
- * rather than sitting on "Indexing 4 of 6".
- */
-export function waitingOnUnreadable(cell: IndexCell, unreadable: Unreadable | null): IndexCell {
-  if (unreadable === null || cell.health !== "working" || cell.progress === null) return cell;
-  const left = cell.progress.total - cell.progress.done;
-  if (left <= 0 || left > unreadable.count) return cell;
-  return { ...cell, health: "stuck", label: "Waiting", problem: `Waiting on ${format(left)} ${left === 1 ? "note" : "notes"} that can't be read. See File tree.` };
-}
-
-export function meaningCell(row: MeaningIndexRow | null): IndexCell {
-  if (row === null) return NONE;
+export function meaningCell(row: MeaningIndexRow): IndexCell {
   const { figure, progress } = progressOf(row.notesIndexed, row.notesPending);
   const base = { figure, progress, problem: meaningFailureLine(row), tiers: row.priorities };
   const label = meaningStatePill(row).label;
@@ -180,72 +80,41 @@ export function meaningCell(row: MeaningIndexRow | null): IndexCell {
   }
 }
 
-const RANK: Record<IndexHealth, number> = { stuck: 0, working: 1, ok: 2, off: 3, none: 3 };
+const RANK: Record<IndexHealth, number> = { stuck: 0, working: 1, ok: 2, off: 3 };
 
-/** The worse of a row's two, which decides its order and whether it needs attention. */
-export function worstHealth(row: Pick<WorkspaceIndexes, IndexKey>): IndexHealth {
-  return [row.files.health, row.meaning.health].reduce((worst, each) =>
-    RANK[each] < RANK[worst] ? each : worst,
-  );
+export function needsAttention(row: Pick<WorkspaceIndexes, "meaning">): boolean {
+  return row.meaning.health === "stuck" || row.meaning.health === "working";
 }
 
-export function needsAttention(row: Pick<WorkspaceIndexes, IndexKey>): boolean {
-  const worst = worstHealth(row);
-  return worst === "stuck" || worst === "working";
+/** The report's rows, each workspace's cell beside it, the ones that need a person first. */
+export function indexRows(meaning: readonly MeaningIndexRow[]): WorkspaceIndexes[] {
+  return meaning
+    .map(
+      (row): WorkspaceIndexes => ({
+        workspaceId: row.workspaceId,
+        slug: row.slug,
+        meaning: row.archived ? ARCHIVED : meaningCell(row),
+        archived: row.archived,
+        changedAt: row.updatedAt,
+        meaningRow: row,
+      }),
+    )
+    .sort((a, b) => RANK[a.meaning.health] - RANK[b.meaning.health] || (a.slug ?? "\uffff").localeCompare(b.slug ?? "\uffff"));
 }
 
-/**
- * One row per workspace that has any of them. `migration` is null while its
- * report loads; `paused` is the whole copy's switch.
- */
-export function joinIndexes(
-  meaning: readonly MeaningIndexRow[],
-  migration: readonly MigrationRow[] | null = null,
-  paused = false,
-): WorkspaceIndexes[] {
-  const byId = new Map<string, { slug: string | null; meaning: MeaningIndexRow | null }>();
-  for (const row of meaning) byId.set(row.workspaceId, { slug: row.slug, meaning: row });
-  for (const row of migration ?? []) {
-    if (!byId.has(row.workspaceId)) byId.set(row.workspaceId, { slug: row.slug, meaning: null });
-  }
-  const copies = new Map<string, MigrationRow>((migration ?? []).map((row) => [row.workspaceId, row] as const));
-  const rows = [...byId.entries()].map(([workspaceId, entry]): WorkspaceIndexes => {
-    const copy = copies.get(workspaceId) ?? null;
-    const archived = entry.meaning?.archived === true || copy?.archived === true;
-    const unreadable = unreadableOf(copy);
-    return {
-      workspaceId,
-      slug: entry.slug,
-      files: archived ? ARCHIVED : factsCell(copy, paused),
-      meaning: archived ? ARCHIVED : waitingOnUnreadable(meaningCell(entry.meaning), unreadable),
-      archived,
-      changedAt: entry.meaning?.updatedAt ?? null,
-      meaningRow: entry.meaning,
-      migrationRow: copy,
-      unreadable: archived ? null : unreadable,
-    };
-  });
-  return rows.sort(
-    (a, b) => RANK[worstHealth(a)] - RANK[worstHealth(b)] || (a.slug ?? "￿").localeCompare(b.slug ?? "￿"),
-  );
-}
-
-/** How many workspaces each index has in each health, for the summary cards. */
-export function healthCounts(rows: readonly WorkspaceIndexes[], key: IndexKey): Record<IndexHealth, number> {
-  const counts: Record<IndexHealth, number> = { ok: 0, working: 0, stuck: 0, off: 0, none: 0 };
-  for (const row of rows) counts[row[key].health] += 1;
+/** How many workspaces are in each health, for the summary card. */
+export function healthCounts(rows: readonly Pick<WorkspaceIndexes, "meaning">[]): Record<IndexHealth, number> {
+  const counts: Record<IndexHealth, number> = { ok: 0, working: 0, stuck: 0, off: 0 };
+  for (const row of rows) counts[row.meaning.health] += 1;
   return counts;
 }
 
-/** `ready`, `indexing` and so on for a summary card, in the index's own words; only the non-zero ones. */
-export function countParts(key: IndexKey, counts: Record<IndexHealth, number>): { health: IndexHealth; text: string }[] {
-  const words: Record<IndexKey, Record<"ok" | "working" | "stuck" | "off", string>> = {
-    files: { ok: "ready", working: "reading", stuck: "can't read", off: "paused or archived" },
-    meaning: { ok: "ready", working: "indexing", stuck: "failed", off: "off or archived" },
-  };
+/** `ready`, `indexing` and so on for the summary card; only the non-zero ones. */
+export function countParts(counts: Record<IndexHealth, number>): { health: IndexHealth; text: string }[] {
+  const words: Record<IndexHealth, string> = { ok: "ready", working: "indexing", stuck: "failed", off: "off or archived" };
   return (["ok", "working", "stuck", "off"] as const)
     .filter((health) => counts[health] > 0)
-    .map((health) => ({ health, text: `${format(counts[health])} ${words[key][health]}` }));
+    .map((health) => ({ health, text: `${format(counts[health])} ${words[health]}` }));
 }
 
 /** A typed `@maya` or `maya` matches by slug, anywhere in it. */

@@ -59,7 +59,6 @@ async function world() {
   const leads = (await asUser(t, owner).mutation(api.functions.groups.createGroup, { workspaceId: ws, label: "leads" })).groupId;
   await asUser(t, owner).mutation(api.functions.groups.addGroupMember, { workspaceId: ws, groupId: leads, userId: member });
   await t.run(async (ctx) => {
-    await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
     for (const path of [FOLDER, PLAN, "1-projects/launch", DEEP]) {
       await ctx.db.insert("nodes", {
         workspaceId: ws,

@@ -127,10 +127,6 @@ export async function world(extra: Record<string, string> = {}): Promise<World> 
   // Production's shape: the access rows are the authority the engine judges notes by (`nodesPrivacy.heldFor`),
   // so a grant's token reaches `canSee` inside the bucket read. `files/memberEditRows.helpers.ts` does the same.
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db
       .query("nodePrivacy")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", ws))

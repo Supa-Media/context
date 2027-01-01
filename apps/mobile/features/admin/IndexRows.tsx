@@ -1,9 +1,7 @@
 /**
- * The Indexes view's table (`./IndexesView`): one row per workspace, a column
- * per index, and a row that opens to show the T0/T1/T2 split, what went wrong,
- * and its file tree box (`./FileTreeDetail`). On a phone a row is the
- * workspace, two dots (file tree, meaning) and the reason under it; a
- * tap opens the same detail.
+ * The Indexes view's table (`./IndexesView`): one row per workspace, and a row
+ * that opens to show the T0/T1/T2 split and what went wrong. On a phone a row
+ * is the workspace and the reason under it; a tap opens the same detail.
  */
 
 import { useState } from "react";
@@ -13,20 +11,12 @@ import { StatusIcon, type StatusTone } from "../design/components/StatusWords";
 import { useCompact } from "./AdminKit";
 import { Icon } from "../design/components/Icon";
 import { TableHead, TableRow, type Column } from "../design/components/Table";
-import { FileTreeDetail } from "./FileTreeDetail";
 import { whenLabel } from "./agent";
-import { INDEXES, healthTone, tierLabel, type IndexCell, type WorkspaceIndexes } from "./searchIndexes";
+import { healthTone, tierLabel, type IndexCell, type WorkspaceIndexes } from "./searchIndexes";
 import { radii } from "../design/tokens/radii";
-
-export type IndexActions = {
-  busy: string | null;
-  /** Walk a sealed bucket again, for notes saved unsealed after its walk. */
-  reseal: (workspaceId: string) => void;
-};
 
 const COLUMNS: readonly Column[] = [
   { label: "Workspace", flex: 1.1 },
-  { label: "File tree", flex: 1.8 },
   { label: "Search by meaning", flex: 1.8 },
   { label: "Changed", flex: 0.8 },
   { label: "", width: 28, align: "right" },
@@ -34,7 +24,7 @@ const COLUMNS: readonly Column[] = [
 
 const name = (row: WorkspaceIndexes) => (row.slug ? `@${row.slug}` : "a deleted workspace");
 
-export function IndexRows({ rows, actions }: { rows: readonly WorkspaceIndexes[]; actions: IndexActions }) {
+export function IndexRows({ rows }: { rows: readonly WorkspaceIndexes[] }) {
   const compact = useCompact();
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((was) => (was === id ? null : id));
@@ -48,7 +38,6 @@ export function IndexRows({ rows, actions }: { rows: readonly WorkspaceIndexes[]
           first={index === 0}
           open={open === row.workspaceId}
           onToggle={() => toggle(row.workspaceId)}
-          actions={actions}
         />
       ))}
     </View>
@@ -60,13 +49,11 @@ function Row({
   first,
   open,
   onToggle,
-  actions,
 }: {
   row: WorkspaceIndexes;
   first: boolean;
   open: boolean;
   onToggle: () => void;
-  actions: IndexActions;
 }) {
   const styles = useThemedStyles(makeStyles);
   const compact = useCompact();
@@ -102,14 +89,13 @@ function Row({
           testID={`admin-indexes-open-${id}`}
           cells={[
             name(row),
-            <CellView key="files" cell={row.files} />,
             <CellView key="meaning" cell={row.meaning} />,
             row.changedAt === null ? "—" : whenLabel(row.changedAt, now),
             <Icon key="open" name={open ? "chevronUp" : "chevronDown"} size={16} />,
           ]}
         />
       )}
-      {open ? <Detail row={row} actions={actions} /> : null}
+      {open ? <Detail row={row} /> : null}
     </View>
   );
 }
@@ -119,7 +105,7 @@ function CellView({ cell }: { cell: IndexCell }) {
   return (
     <View style={styles.cell}>
       <View style={styles.cellTop}>
-        {cell.health === "none" ? null : <StatusIcon tone={healthTone(cell.health)} />}
+        <StatusIcon tone={healthTone(cell.health)} />
         <Text variant="rowSub" style={styles.strong} numberOfLines={1}>
           {cell.label}
         </Text>
@@ -139,74 +125,49 @@ function CellView({ cell }: { cell: IndexCell }) {
   );
 }
 
-/** A phone row's one line: what is not ready, in words, or that both are. */
-function compactLine(row: WorkspaceIndexes): string {
-  const parts = INDEXES.filter((index) => row[index.key].health === "stuck" || row[index.key].health === "working").map(
-    (index) => {
-      const cell = row[index.key];
-      const short = { files: "Files", meaning: "Meaning" }[index.key];
-      const said = `${short} ${cell.label.toLowerCase()}${cell.figure && cell.progress ? ` ${cell.figure}` : ""}`;
-      return cell.problem ? `${said}: ${cell.problem}` : said;
-    },
-  );
-  return parts.length === 0 ? "All ready" : parts.join(" · ");
+/** A phone row's one line: what is not ready, in words, or that it is. */
+function compactLine({ meaning: cell }: WorkspaceIndexes): string {
+  if (cell.health !== "stuck" && cell.health !== "working") return cell.label;
+  const said = `Meaning ${cell.label.toLowerCase()}${cell.figure && cell.progress ? ` ${cell.figure}` : ""}`;
+  return cell.problem ? `${said}: ${cell.problem}` : said;
 }
 
-function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions }) {
+function Detail({ row }: { row: WorkspaceIndexes }) {
   const styles = useThemedStyles(makeStyles);
-  const id = row.slug ?? row.workspaceId;
-  const meaning = row.meaningRow;
-  const columns = [
-    {
-      key: "meaning",
-      note:
-        meaning === null
-          ? "No search by meaning for this workspace yet."
-          : !meaning.enabled
-            ? "The owner turned search by meaning off."
-            : null,
-    },
-  ] as const;
+  const cell = row.meaning;
   return (
-    <View style={styles.detail} testID={`admin-indexes-detail-${id}`}>
-      <FileTreeDetail row={row} actions={actions} />
-      {columns.map((column) => {
-        const cell = row[column.key];
-        const label = INDEXES.find((index) => index.key === column.key)?.label ?? column.key;
-        return (
-          <View key={column.key} style={styles.dcol}>
-            <View style={styles.dhead}>
-              {cell.health === "none" ? null : <StatusIcon tone={healthTone(cell.health)} />}
-              <Text variant="rowTitle" style={styles.grow}>
-                {label}
-              </Text>
-            </View>
-            {cell.tiers && cell.tiers.length > 0
-              ? cell.tiers.map((tier) => (
-                  <View key={tier.priority} style={styles.tier}>
-                    <Text variant="meta" style={styles.tierName}>
-                      {tierLabel(tier.priority)}
-                    </Text>
-                    <View style={styles.grow}>
-                      <Bar done={tier.indexed} total={tier.indexed + tier.pending} tone={tier.pending > 0 ? "track" : "ok"} wide />
-                    </View>
-                    <Text variant="meta" style={[styles.num, styles.tierCount]}>
-                      {tier.indexed.toLocaleString("en-US")} / {(tier.indexed + tier.pending).toLocaleString("en-US")}
-                    </Text>
-                  </View>
-                ))
-              : cell.figure
-                ? <Text variant="meta" style={styles.num}>{`${cell.label}, ${cell.figure} notes`}</Text>
-                : null}
-            {column.note ? <Text variant="meta">{column.note}</Text> : null}
-            {cell.problem ? (
-              <Text variant="meta" style={styles.problem}>
-                {cell.problem}
-              </Text>
-            ) : null}
-          </View>
-        );
-      })}
+    <View style={styles.detail} testID={`admin-indexes-detail-${row.slug ?? row.workspaceId}`}>
+      <View style={styles.dcol}>
+        <View style={styles.dhead}>
+          <StatusIcon tone={healthTone(cell.health)} />
+          <Text variant="rowTitle" style={styles.grow}>
+            Search by meaning
+          </Text>
+        </View>
+        {cell.tiers && cell.tiers.length > 0
+          ? cell.tiers.map((tier) => (
+              <View key={tier.priority} style={styles.tier}>
+                <Text variant="meta" style={styles.tierName}>
+                  {tierLabel(tier.priority)}
+                </Text>
+                <View style={styles.grow}>
+                  <Bar done={tier.indexed} total={tier.indexed + tier.pending} tone={tier.pending > 0 ? "track" : "ok"} wide />
+                </View>
+                <Text variant="meta" style={[styles.num, styles.tierCount]}>
+                  {tier.indexed.toLocaleString("en-US")} / {(tier.indexed + tier.pending).toLocaleString("en-US")}
+                </Text>
+              </View>
+            ))
+          : cell.figure
+            ? <Text variant="meta" style={styles.num}>{`${cell.label}, ${cell.figure} notes`}</Text>
+            : null}
+        {row.meaningRow.enabled ? null : <Text variant="meta">The owner turned search by meaning off.</Text>}
+        {cell.problem ? (
+          <Text variant="meta" style={styles.problem}>
+            {cell.problem}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }

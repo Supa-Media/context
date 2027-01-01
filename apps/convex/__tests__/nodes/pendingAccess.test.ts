@@ -37,14 +37,6 @@ import { listed, type Fixture } from "./moveFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { parentRows } from "./treeRows.helpers";
 
-async function setRowsMode(f: Fixture): Promise<void> {
-  await f.t.run(async (ctx) => {
-    const row = await ctx.db.query("nodeMigration").first();
-    if (row === null) await ctx.db.insert("nodeMigration", { paused: false, accessSource: "rows", updatedAt: 1 });
-    else await ctx.db.patch(row._id, { accessSource: "rows" });
-  });
-}
-
 /** The owner sets one row's base, as the console or the gateway would. */
 async function setBase(f: Fixture, path: string, base: "private" | "team" | "inherit") {
   return await f.t.run(async (ctx) =>
@@ -110,7 +102,6 @@ const NEW_ID = NOTE_ID(50);
 describe("a private base asked before the row exists", () => {
   test("is the row's when the note is adopted, and a member cannot see the note", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     await setBase(f, "1-projects", "team");
 
     expect(await askFor(f, NEW, "private")).toMatchObject({ ok: true });
@@ -127,7 +118,6 @@ describe("a private base asked before the row exists", () => {
 
   test("a team base waits too, and the row is team under a private folder", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     await setBase(f, "1-projects/secret", "private");
     const path = "1-projects/secret/new.md";
 
@@ -142,7 +132,6 @@ describe("a private base asked before the row exists", () => {
 
   test("an entry older than an hour is dropped unapplied: the row inherits", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     await setBase(f, "1-projects", "team");
     await askFor(f, NEW, "private");
     await f.t.run(async (ctx) => {
@@ -160,7 +149,6 @@ describe("a private base asked before the row exists", () => {
 
   test("inherit drops a waiting entry, so the row is born with no base", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     await setBase(f, "1-projects", "team");
     await askFor(f, NEW, "private");
     expect(await setBase(f, NEW, "inherit")).toMatchObject({ ok: true });
@@ -172,7 +160,6 @@ describe("a private base asked before the row exists", () => {
 
   test("a second ask replaces the first and moves the version, and a stale version is a conflict", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     const first = await askFor(f, NEW, "private");
     expect(first).toMatchObject({ ok: true });
     const firstVersion = (first as { version: number }).version;
@@ -185,7 +172,6 @@ describe("a private base asked before the row exists", () => {
 
   test("the waiting list has a cap: past it a new path is refused, and an existing one may change", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     // The fixture's own waiting entries count toward the cap, so fill only the room that is left.
     const used = (await stateOf(f))?.pending?.length ?? 0;
     for (let n = 0; n < PENDING_MAX - used; n += 1) expect(await askFor(f, `1-projects/p${n}.md`, "private")).toMatchObject({ ok: true });
@@ -195,7 +181,6 @@ describe("a private base asked before the row exists", () => {
 
   test("a row that stands at a waiting path takes the owner's next write, and the waiting entry is dropped", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     await setBase(f, "1-projects", "team");
     await askFor(f, NEW, "private");
     // A row born without the seam: nothing applies the waiting entry to it.
@@ -217,7 +202,6 @@ describe("a private base asked before the row exists", () => {
 
   test("a list on a path with no row is still refused, as NOT_FOUND", async () => {
     const f = await keyedFixture();
-    await setRowsMode(f);
     const answer = await f.t.run(async (ctx) =>
       setAccessRow(ctx as MutationCtx, {
         workspaceId: f.ws,

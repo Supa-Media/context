@@ -102,10 +102,6 @@ async function fixture(): Promise<Fixture> {
   await copyTree(t, workspaceId);
   // Production's shape: the access rows judge (`nodesPrivacy.heldFor`), so a share reads through them.
   await t.run(async (ctx) => {
-    const migration = await ctx.db.query("nodeMigration").first();
-    const flags = { accessSource: "rows" as const, privacyAuthority: true };
-    if (migration === null) await ctx.db.insert("nodeMigration", { paused: false, updatedAt: 1, ...flags });
-    else await ctx.db.patch(migration._id, flags);
     const privacy = await ctx.db
       .query("nodePrivacy")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

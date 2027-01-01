@@ -22,7 +22,7 @@ import {
   stopStartingNewHandler,
   tickHandler,
 } from "./lib/managedEncryptionFns/rollout";
-import { afterPlainWritesHandler, resealWorkspaceHandler } from "./lib/managedEncryptionFns/reseal";
+import { afterPlainWritesHandler } from "./lib/managedEncryptionFns/reseal";
 import {
   bindingIsManaged,
   gatewayModeFor,
@@ -109,13 +109,6 @@ export const retryWorkspace = mutation({
   args: { workspaceId: v.id("workspaces") },
   returns: v.null(),
   handler: retryWorkspaceHandler,
-});
-
-/** Staff: walk a sealed workspace again, for plain objects saved after its walk (`reseal.ts`). */
-export const resealWorkspace = mutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: resealWorkspaceHandler,
 });
 
 export const stopStartingNew = mutation({ args: {}, returns: v.null(), handler: stopStartingNewHandler });

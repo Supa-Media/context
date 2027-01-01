@@ -123,12 +123,10 @@ is read again). Only then does the workspace become `encrypted`.
   @segunawe the last two layout files could not be opened, indexed or read for
   their links, and search sat on "Indexing 4 of 6". The layout step now calls
   `afterPlainWrites` once its plain writes land, which restarts the walk from
-  the top unless the row is still `waiting` (`reseal.ts`). A workspace already
-  left like that is repaired by staff's **Seal again** in admin › Search ›
-  Indexes, shown while an indexer reports notes it
-  cannot read as `unsealed` (`readFailure.js`). Not automatic on a refused
-  read: encrypted-only reads refuse a plain object as possible tampering too,
-  and serving it is a person's call. Audited as `managed_encryption.reseal`.
+  the top unless the row is still `waiting` (`reseal.ts`). Not automatic on a
+  refused read: encrypted-only reads refuse a plain object as possible
+  tampering too. Staff's Seal again button went on 2027-01-01: notes live in
+  the workspace's object, and nothing could show the button any more.
 
 ### Rollout
 
@@ -159,7 +157,7 @@ rather than waiting forever (`managedEncryptionNewBucket.test.ts`).
   Convex dashboard or CLI with an `operator` naming who ran it; each run
   writes `managed_encryption.decrypt` with the operator into the workspace's
   own audit trail (and the Convex log), as a staff Retry writes
-  `managed_encryption.retry` and Seal again `managed_encryption.reseal`. It is
+  `managed_encryption.retry`. It is
   deliberately not a console button (the owner's call, 2026-09-29): plain
   bytes in our R2 account are readable by anyone with that account, which is
   what encryption protects against, so taking a workspace back is limited to
@@ -300,7 +298,7 @@ crafted upload hits this, and it can only stop its own workspace.
   envelope, concurrency)
 - `apps/convex/__tests__/managedEncryptionLatePlain.test.ts` and
   `managedEncryptionScaffold.test.ts` (a plain file landing after the walk:
-  walked again automatically, or by staff's Seal again)
+  walked again automatically)
 - `apps/mcp/test/readFailure.test.mjs` (a refused read named in a word)
 - `infra/email-worker/src/managedEncryption.test.ts`
 

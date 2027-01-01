@@ -27,7 +27,7 @@ const ready: IndexCell = { health: "ok", label: "Ready", figure: "9,412", progre
 const working: IndexCell = { health: "working", label: "Indexing", figure: "340 of 1,204", progress: { done: 340, total: 1204 }, problem: null, tiers: null };
 const stuck: IndexCell = { health: "stuck", label: "Retrying", figure: null, progress: null, problem: "The search service did not answer", tiers: null };
 const row = (slug: string, cells: Partial<WorkspaceIndexes>): WorkspaceIndexes =>
-  ({ workspaceId: slug, slug, files: ready, meaning: ready, archived: false, changedAt: null, meaningRow: null, migrationRow: null, ...cells }) as WorkspaceIndexes;
+  ({ workspaceId: slug, slug, meaning: ready, archived: false, changedAt: null, meaningRow: { enabled: true }, ...cells }) as WorkspaceIndexes;
 const ROWS = [row("maya", { meaning: working }), row("river-studio", { meaning: stuck })];
 
 /** React Native Web reads the window's size from `documentElement`. */
@@ -49,8 +49,7 @@ function mount(at: number) {
   const box = document.body.appendChild(document.createElement("div"));
   const root = createRoot(box);
   close = () => act(() => root.unmount());
-  const nothing = () => {};
-  act(() => root.render(createElement(IndexRows, { rows: ROWS, actions: { busy: null, reseal: nothing } })));
+  act(() => root.render(createElement(IndexRows, { rows: ROWS })));
   return box;
 }
 const opener = (box: HTMLElement) => box.querySelector<HTMLElement>('[data-testid="admin-indexes-open-maya"]')!;
@@ -60,7 +59,7 @@ describe("the Indexes rows", () => {
     const box = mount(1440);
     expect(box.querySelectorAll('[role="table"]')).toHaveLength(1);
     const names = box.querySelectorAll('[role="columnheader"]').length;
-    expect(names).toBe(5);
+    expect(names).toBe(4);
     expect(opener(box).closest('[role="row"]')!.querySelectorAll('[role="cell"]')).toHaveLength(names);
     expect(box.textContent).toContain("The search service did not answer");
   });
