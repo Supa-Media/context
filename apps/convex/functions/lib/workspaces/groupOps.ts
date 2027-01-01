@@ -67,18 +67,6 @@ async function groupNamed(ctx: QueryCtx, workspaceId: Id<"workspaces">, raw: str
   return found;
 }
 
-/** The most share rows counted for one group; past it the count reads as at least this many. */
-export const MAX_SHARED_COUNTED = 1000;
-
-/** How many folders and notes are shared with the group by name (a folder counts once, with what is under it). */
-async function sharedWith(ctx: QueryCtx, workspaceId: Id<"workspaces">, groupId: Id<"workspaceGroups">): Promise<number> {
-  const rows = await ctx.db
-    .query("nodeAccess")
-    .withIndex("by_workspace_group", (q) => q.eq("workspaceId", workspaceId).eq("granteeGroupId", groupId))
-    .take(MAX_SHARED_COUNTED);
-  return new Set(rows.map((row) => String(row.nodeId))).size;
-}
-
 /** The workspace's groups, who each names and how much is shared with each, for its owner. No email addresses. */
 export async function listGroupsForOwner(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
   const workspace = await ctx.db.get(workspaceId);
@@ -105,7 +93,7 @@ export async function listGroupsForOwner(ctx: QueryCtx, workspaceId: Id<"workspa
       name: group.name,
       label: workspace === null ? group.name : groupLabelOf(workspace.slug, group.name),
       members,
-      shared: await sharedWith(ctx, workspaceId, group._id),
+      groupId: group._id,
     });
   }
   return { groups };
@@ -117,13 +105,13 @@ export const GROUP_CHANGE_OPS: ReadonlySet<string> = new Set(["make_group", "gro
 /**
  * One change, as the owner: `make_group` (group is the label), `group_add` and `group_remove` (group, who), or
  * `delete_group` (group). The gateway reads a delete back to the owner before it calls this (`tools/groups.js`).
- * An add answers how many folders and notes the person can now open through the group (`shared`), so the owner sees
- * the widening at once (Billy's privacy condition, 2026-12-06).
+ * An add answers the group's id, and the route says how many folders and notes the person can now open through it
+ * (`gatewayRoutes/workspaces.ts` `sharedWithGroups`), so the owner sees the widening at once (Billy's privacy condition, 2026-12-06).
  */
 export async function changeGroupAsOwner(
   ctx: MutationCtx,
   args: { actorUserId: Id<"users">; actorClientId: string; workspaceId: Id<"workspaces">; op: GroupOp; group?: string; who?: string },
-): Promise<{ done: string; group: string; who?: string; shared?: number }> {
+): Promise<{ done: string; group: string; who?: string; groupId?: Id<"workspaceGroups"> }> {
   const { actorUserId, actorClientId, workspaceId, op } = args;
   const acting = { actorClientId };
   const asked = (args.group ?? "").trim();
@@ -145,7 +133,7 @@ export async function changeGroupAsOwner(
     if (op === "group_add") {
       if (person === undefined) throw refuse("NOT_A_MEMBER", CODE_WORDS.NOT_A_MEMBER);
       await addGroupMemberAs(ctx, actorUserId, { workspaceId, groupId: group._id, userId: person.userId }, acting);
-      return { done: "added", group: `@${group.name}`, who: shownWho, shared: await sharedWith(ctx, workspaceId, group._id) };
+      return { done: "added", group: `@${group.name}`, who: shownWho, groupId: group._id };
     }
     // Someone who left the workspace may still be named: their row reaches nothing, and is taken out all the same.
     const userId = person?.userId ?? (await namedNonMember(ctx, group._id, who));

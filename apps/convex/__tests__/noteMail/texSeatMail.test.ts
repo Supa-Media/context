@@ -1,9 +1,10 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { sessionSaid } from "../tokenSession.helpers";
 import { internal } from "../../_generated/api";
 import { addMember, createUser, createWorkspace, gatewayPost, setupTest, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
 import { bodyOf, registerClient, removeMembership, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";
 import { hashToken } from "../../functions/lib/crypto";
+import { rowsSay } from "../standIn/door.helpers";
 import { TEXTS_CLIENT_ID } from "../../functions/textLinks";
 
 /**
@@ -58,6 +59,11 @@ async function claim(t: T, owner: string) {
   });
   return (JSON.parse(await response.text()) as { runs: Array<{ workspaceId: string; path: string; mailboxId: string; accessToken: string }> }).runs;
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  Object.assign(rowsSay, { outside: false, ids: [] });
+});
 
 async function sessionOf(t: T, accessToken: string) {
   return ((await bodyOf(await sessionSaid(t, { accessToken }))) as { session: Session | null }).session;
@@ -322,12 +328,32 @@ describe("a seat run and a note shared outside the workspace", () => {
     await shareNote(t, team, jon, "anyone", "");
     expect(await claim(t, miraWs)).toHaveLength(0);
   });
-});
 
-  test("a workspace whose tree copy has stopped starts no seat run", async () => {
-    const { t, mira, jon, team, asks } = await world();
-    const { putOnObject } = await import("../treeCopyStop.helpers");
-    await putOnObject(t, team);
-    expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBeNull();
-    void jon;
+  test("a link is the note's by its id, wherever it was made, and a folder's reaches the notes under it", async () => {
+    const { t, mira, miraWs, jon, team, asks } = await world();
+    await shareNote(t, team, jon, "anyone", "");
+    const stamp = async (fields: Record<string, unknown>) => await t.run(async (ctx) => await ctx.db.patch((await ctx.db.query("noteShares").first())!._id, fields as never));
+    const ask = async () => (await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner;
+    rowsSay.ids = ["folder-id", "note-id"];
+    for (const entryNoteId of rowsSay.ids) {
+      await stamp({ entryNoteId, entryPath: "elsewhere/before.md" });
+      expect(await ask()).toBeNull();
+    }
+    // Another note's link, made while that one was at this path.
+    await stamp({ entryNoteId: "another-id", entryPath: PATH });
+    expect(await ask()).toBe(miraWs);
   });
+
+  test("a note whose rows name somebody outside, or that nothing can speak for, starts no seat run and gets no answer", async () => {
+    const { t, mira, miraWs, team, asks } = await world();
+    const ask = async () => (await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner;
+    const inside = async () => (await bodyOf(await gatewayPost(t, "/gateway/mail/tex", { workspaceId: team, path: PATH, seatShareCheck: true }))).workspaceOnly;
+    rowsSay.outside = true;
+    expect([await ask(), await inside()]).toEqual([null, false]);
+    rowsSay.outside = false;
+    vi.stubEnv("NO_OBJECTS", "1");
+    expect([await ask(), await inside()]).toEqual([null, false]);
+    vi.stubEnv("NO_OBJECTS", "");
+    expect([await ask(), await inside()]).toEqual([miraWs, true]);
+  });
+});

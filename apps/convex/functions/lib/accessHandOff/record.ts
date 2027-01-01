@@ -90,8 +90,8 @@ export type Target =
   | { kind: "person"; userId: Id<"users">; table: ObjectTable }
   /** A `noteShares` recipient by handle or email: resolved to an account, if any, at flush. */
   | { kind: "recipient"; recipientKind: string; recipient: string; table: ObjectTable }
-  /** An address an account holds, or held: the workspaces whose rows name it. */
-  | { kind: "address"; email: string };
+  /** An address `holder` holds, or held: the workspaces it and the address's other accounts are in, whose rows may name it. */
+  | { kind: "address"; email: string; holder: Id<"users"> };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
@@ -128,8 +128,9 @@ export function targetsOf(write: AccessWrite): Target[] {
     }
     case "signInEmails":
     case "users": {
+      const holder = table === "users" ? (str(write.id) as Id<"users"> | null) : userId;
       const email = str(doc.email);
-      return email === null ? [] : [{ kind: "address", email }];
+      return email === null || holder === null ? [] : [{ kind: "address", email, holder }];
     }
     case "nodeAccess": {
       // A person named directly sees it in Shared with me. Who the row's groups and addresses are, for the

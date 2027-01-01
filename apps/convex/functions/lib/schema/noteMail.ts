@@ -86,6 +86,8 @@ export const noteMailTables = {
      */
     seat: v.optional(
       v.object({
+        /** The note and the folders above it, as its object named them when the run was woken: a link is for one of them. */
+        ids: v.optional(v.array(v.string())),
         asks: v.array(
           v.object({
             at: v.string(),

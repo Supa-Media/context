@@ -18,7 +18,7 @@ import { addressable, placesForGrant, resolveLiveGrant, resolveRunGrant } from "
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
 import { liveSeatAsks, seatAttempt, MAX_SEAT_ASKS, resolveSeatRunGrant, type SeatRunAsk, type SeatRunInfo } from "./lib/controlPlane/seatRunGrants";
 import { getMembership } from "./lib/workspaceAuth";
-import { noteSharedOutside } from "./lib/controlPlane/seatNoteShares";
+import { linkedOutside } from "./lib/controlPlane/seatNoteShares";
 import { deviceStillLive } from "./texMachineDevices";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
@@ -478,7 +478,7 @@ export const jobMailboxes = internalQuery({
  */
 async function seatAsk(
   ctx: MutationCtx,
-  args: { workspaceId: string; path: string; owner: string; since: number; mailboxId: string; asks: Array<{ at: string; from: string; writer: string }> },
+  args: { workspaceId: string; path: string; owner: string; since: number; mailboxId: string; ids: string[]; asks: Array<{ at: string; from: string; writer: string }> },
 ): Promise<{ owner: Id<"workspaces">; mailboxId: string } | null> {
   if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId) || !Number.isFinite(args.since)) return null;
   const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
@@ -488,11 +488,7 @@ async function seatAsk(
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, workspaceId, userId)) === null) return null;
   // No seat run when the asking note is shared outside the workspace.
-  try {
-    if (await noteSharedOutside(ctx, workspaceId, args.path)) return null;
-  } catch {
-    return null;
-  }
+  if (await linkedOutside(ctx, workspaceId, args.path, args.ids)) return null;
   const asks = await liveSeatAsks(ctx, workspaceId, args.asks);
   if (asks.length === 0) return null;
   const personal = await personalWorkspaceOf(ctx, userId);
@@ -549,7 +545,7 @@ async function seatAsk(
     }
   }
   if (waiting !== null) {
-    await ctx.db.patch(waiting._id, { seat: { asks: mergedAsks(waiting.seat!.asks, asks) } });
+    await ctx.db.patch(waiting._id, { seat: { ids: args.ids, asks: mergedAsks(waiting.seat!.asks, asks) } });
   } else {
     if (recent >= MAX_TEX_MAIL_RUNS_PER_HOUR) return null;
     await ctx.db.insert("texMailRuns", {
@@ -559,7 +555,7 @@ async function seatAsk(
       workspaceId,
       path: args.path,
       status: "due",
-      seat: { asks },
+      seat: { ids: args.ids, asks },
       createdAt: now,
     });
   }
@@ -602,6 +598,8 @@ export const askTexMail = internalMutation({
       v.object({
         owner: v.string(),
         since: v.number(),
+        /** The note and the folders above it, which the object says name nobody outside (`insideByRows`). */
+        ids: v.array(v.string()),
         asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string(), attempt: v.optional(v.number()) })),
       }),
     ),
@@ -731,19 +729,15 @@ export const askChatMail = internalMutation({
     workspaceId: v.string(),
     path: v.string(),
     mailboxId: v.optional(v.string()),
-    /** A seat run asks whether this note is open only inside the workspace, before its answer is written. */
-    seatShareCheck: v.optional(v.literal(true)),
+    /** A seat run asks whether this note is open only inside the workspace, before its answer is written: `insideByRows`'s ids. */
+    seatShareCheck: v.optional(v.array(v.string())),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    if (args.seatShareCheck === true) {
+    if (args.seatShareCheck !== undefined) {
       const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
       if (workspaceId === null || !args.path || args.path.length > MAX_PATH) return false;
-      try {
-        return !(await noteSharedOutside(ctx, workspaceId, args.path));
-      } catch {
-        return false;
-      }
+      return !(await linkedOutside(ctx, workspaceId, args.path, args.seatShareCheck));
     }
     const mailboxId = args.mailboxId;
     if (args.hashedAccessToken === undefined || mailboxId === undefined) return false;

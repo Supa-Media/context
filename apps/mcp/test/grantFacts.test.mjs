@@ -32,13 +32,14 @@ function object(grantees) {
   ]);
   members.setHome("object");
   const store = { sql, transact, rows, access, members, grantFacts: facts };
+  const call = async (op, fields) =>
+    await serveWorkspaceStore(store, new Request("https://x/", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ workspaceId: "w1", ...fields }) }));
+  const ask = async (op, fields) => await (await call(op, fields)).json();
   const send = async (sent, at) => {
-    const answer = await serveWorkspaceStore(store, new Request("https://x/", {
-      method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.grantFacts.put" })) }, body: JSON.stringify({ workspaceId: "w1", rows: sent, at }),
-    }));
+    const answer = await call("ws.grantFacts.put", { rows: sent, at });
     return { status: answer.status, ...(await answer.json()) };
   };
-  return { send, facts, members, holds: (userId) => members.rowGrants.names(members.member(userId), new Set([NAME])).has(NAME) };
+  return { ask, send, rows, access, facts, members, holds: (userId) => members.rowGrants.names(members.member(userId), new Set([NAME])).has(NAME) };
 }
 
 test("a group's grant is read by the members of that group", async () => {
@@ -77,4 +78,29 @@ test("the latest read is kept, whole, and a malformed one is not", async () => {
   assert.equal(at.facts.of("group", "g1"), "crew");
   assert.equal((await at.send([{ kind: "group", id: "g2", value: "cast" }], 12)).kept, true);
   assert.deepEqual([at.facts.of("group", "g1"), at.facts.of("group", "g2")], [undefined, "cast"]);
+});
+
+test("who the rows name, and whether a note stays inside the workspace, are this object's to say", async () => {
+  const ask = async (grantees, { op = "ws.access.outside", path = "notes/plan.md", facts = [] } = {}) => {
+    const at = object(grantees);
+    at.facts.put(facts, 1);
+    return await at.ask(op, { path });
+  };
+  const named = await ask([{ kind: "group", id: "g1", role: "view" }, { kind: "email", id: "Cy@Home.example", role: "view" }, { kind: "user", id: "ada", role: "view" }], { op: "ws.access.named" });
+  assert.deepEqual(named, { groups: [{ id: "g1", rows: 1 }], emails: ["cy@home.example"] });
+
+  const note = { outside: false, ids: [PLAN] };
+  for (const inside of [[], [{ kind: "group", id: "g1", role: "view" }], [{ kind: "members", id: "members", role: "edit" }], [{ kind: "user", id: "ada", role: "view" }]]) assert.deepEqual(await ask(inside), note);
+  assert.deepEqual(await ask([{ kind: "email", id: "ada@home.example", role: "view" }], { facts: [{ kind: "email", id: "ada@home.example", value: "ada" }] }), note);
+  for (const outside of [{ kind: "user", id: "cy" }, { kind: "email", id: "cy@home.example" }, { kind: "accounts", id: "accounts" }]) {
+    assert.equal((await ask([{ ...outside, role: "view" }])).outside, true, outside.kind);
+  }
+  assert.deepEqual(await ask([], { path: "notes/other.md" }), { outside: true, ids: [] });
+
+  // A folder's list reaches every note under it, and no note beside it.
+  const at = object([]);
+  at.rows.put([{ id: "row-notes", noteId: "folder-notes", path: "notes", kind: "folder", at: 1 }, { id: "row-b", noteId: "note-b", path: "notes-b.md", kind: "file", at: 1 }]);
+  at.access.put({ version: 6, rows: [{ token: "folder-notes", kind: "folder", path: "notes", base: "private", grantees: [{ kind: "user", id: "cy", role: "view" }] }], pending: [], accounts: false, sealsChats: false, moving: 0 });
+  assert.deepEqual(await at.ask("ws.access.outside", { path: "notes/plan.md" }), { outside: true, ids: ["folder-notes", PLAN] });
+  assert.deepEqual(await at.ask("ws.access.outside", { path: "notes-b.md" }), { outside: false, ids: ["note-b"] });
 });

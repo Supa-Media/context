@@ -119,7 +119,7 @@ function fakeAdds() {
       put: async (rows) => answer("invites.put", [rows], { kept: rows.length }),
       remove: async (ids, at) => answer("invites.remove", [ids, at], { removed: ids.length }),
     },
-    grantFacts: { put: async (rows, at) => answer("grantFacts.put", [rows, at], { kept: true }) },
+    grantFacts: { named: async () => answer("grantFacts.named", [], { groups: [], emails: [] }), put: async (rows, at) => answer("grantFacts.put", [rows, at], { kept: true }) },
   };
   return { calls, refuse: (value: boolean) => (refusing = value), open: (() => object) as OpenAdds };
 }
