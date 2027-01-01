@@ -68,20 +68,14 @@ export async function hasExistingContext(
      * Absent, anything occupies, as before.
      */
     ownKeys?: ReadonlySet<string>;
-    /** Told what made the bucket count as somebody's context, by key or root prefix. */
-    witness?: (what: string) => void;
   } = {},
 ): Promise<boolean> {
-  const saw = (what: string): true => {
-    options.witness?.(what);
-    return true;
-  };
   // With `ownKeys` the store is a keyed workspace's, whose `privacy.md` is no file: it is the access rules rendered
   // from the tree's rows (`apps/mcp/src/store/privacyAuthority.js`), and the activity log's and Tex's own rows give
   // a new account rules at once, so a `get` always answers (2026-12-01: why @seyi on staging got no folders). A
   // real `privacy.md` in the bucket still lists at the root below and still occupies.
   for (const key of options.ownKeys === undefined ? [PRIVACY_KEY, INDEX_KEY] : [INDEX_KEY]) {
-    if ((await store.get(key)) !== null) return saw(key);
+    if ((await store.get(key)) !== null) return true;
   }
 
   let cursor: string | undefined = undefined;
@@ -95,14 +89,14 @@ export async function hasExistingContext(
     const own = options.ownKeys;
     for (const object of listing.objects ?? []) {
       if (isPlumbingKey(object.key) || own?.has(object.key) === true) continue;
-      return saw(object.key);
+      return true;
     }
     for (const prefix of listing.delimitedPrefixes ?? []) {
       if (isPlumbingKey(prefix)) continue;
       // A prefix is Context's own only when every key under it is one of the exact keys it holds: `notes/` for
       // the activity log, and `tex/` for Tex's notes, whose keys are `tex/<owner>/notes/<id>.md`.
-      if (own !== undefined && (await onlyOwnKeysUnder(store, prefix, own, saw))) continue;
-      return saw(prefix);
+      if (own !== undefined && (await onlyOwnKeysUnder(store, prefix, own))) continue;
+      return true;
     }
     if (!listing.truncated) return false;
     // A walk that did not finish knows nothing, and `false` here is the
@@ -128,7 +122,6 @@ async function onlyOwnKeysUnder(
   store: ScaffoldStore,
   prefix: string,
   ownKeys: ReadonlySet<string>,
-  saw: (what: string) => true,
 ): Promise<boolean> {
   if (![...ownKeys].some((key) => key.startsWith(prefix))) return false;
   let cursor: string | undefined = undefined;
@@ -141,7 +134,6 @@ async function onlyOwnKeysUnder(
     for (const object of listing.objects ?? []) {
       if (isPlumbingKey(object.key)) continue;
       if (!ownKeys.has(object.key)) {
-        saw(object.key);
         return false;
       }
     }

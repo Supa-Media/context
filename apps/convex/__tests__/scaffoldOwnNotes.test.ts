@@ -102,13 +102,6 @@ describe("a new account's first layout", () => {
     expect(await hasExistingContext(foreignTop, { ownKeys })).toBe(true);
   });
 
-  test("says which key made the bucket somebody's", async () => {
-    const seen: string[] = [];
-    const store = keyedStore([ACTIVITY, "notes/n-theirs.md"]);
-    await hasExistingContext(store, { ownKeys: new Set([ACTIVITY]), witness: (what) => seen.push(what) });
-    expect(seen[0]).toBe("notes/n-theirs.md");
-  });
-
   test("a rendered privacy.md is not a file, and a real one in the bucket still refuses", async () => {
     const ownKeys = new Set([ACTIVITY]);
     const rendered = keyedStore([ACTIVITY]);
@@ -119,8 +112,6 @@ describe("a new account's first layout", () => {
     expect(await hasExistingContext(rendered)).toBe(true);
 
     const real = keyedStore([ACTIVITY, "privacy.md"]);
-    const seen: string[] = [];
-    expect(await hasExistingContext(real, { ownKeys, witness: (what) => seen.push(what) })).toBe(true);
-    expect(seen[0]).toBe("privacy.md");
+    expect(await hasExistingContext(real, { ownKeys })).toBe(true);
   });
 });
