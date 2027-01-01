@@ -43,6 +43,10 @@ export const ALREADY_RECORDING =
 export const TAB_ONLY =
   "This browser couldn't save audio. Keep this tab open until the transcript is ready.";
 
+/** The same trouble on a phone, which has no tab to keep open. */
+export const PHONE_ONLY =
+  "Some audio couldn't be saved on this phone. Keep Context open until the transcript is ready.";
+
 /*
   ASKED FOR THE WHOLE CALL AND GIVEN HALF OF IT.
 
@@ -85,6 +89,7 @@ export const CAPTURE_MESSAGES: readonly string[] = Object.freeze([
   NO_SPEECH,
   BROWSER_CANNOT,
   TAB_ONLY,
+  PHONE_ONLY,
   NO_SESSION_ID,
   SYSTEM_AUDIO_UNSHARED,
   SYSTEM_AUDIO_ENDED,

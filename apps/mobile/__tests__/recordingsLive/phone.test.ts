@@ -117,10 +117,10 @@ describe.each(phones)("no consent, no microphone (%s)", (os) => {
   test("turning it off mid-meeting gives the microphone back, sends nothing more and erases what is held", async () => {
     const { recorder, start, cloud, errors, kept } = await open(os);
     await start();
-    await advance(9_000);
+    await advance(11_000);
     expect(cloud.chunks.length).toBeGreaterThan(0);
     setCaptureOffline(true);
-    await advance(9_000);
+    await advance(11_000);
     expect(kept().length).toBeGreaterThan(0);
     const sent = cloud.chunks.length;
 
@@ -139,7 +139,7 @@ describe.each(phones)("no consent, no microphone (%s)", (os) => {
     const { recorder, start, cloud, kept } = await open(os);
     await start();
     setCaptureOffline(true);
-    await advance(9_000);
+    await advance(15_000);
     setTranscriptionConsent(null);
     setCaptureOffline(false);
     await advance(20_000);
@@ -157,7 +157,7 @@ test("an iPhone meeting started without consent never goes to the cloud after a 
   setTranscriptionConsent(null);
   await withSpeech.start({ sessionId: MEETING, systemAudio: false, persistTranscript: async () => {} });
   setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
-  await advance(7_000);
+  await advance(15_000);
   await withSpeech.stop();
   await advance(1_000);
   expect(cloud.chunks).toHaveLength(0);
@@ -345,7 +345,7 @@ describe.each(phones)("no words are lost (%s)", (os) => {
   test("a note that could not be saved keeps its clip", async () => {
     const { recorder, start, kept } = await open(os);
     await start({ persistTranscript: async () => { throw Error("disk full"); } });
-    await advance(5_000);
+    await advance(os === "ios" ? 12_000 : 5_000);
     await recorder.stop();
     await recorder.drain?.();
     expect(kept().map((clip) => clip.index)).toEqual([0, 1]);

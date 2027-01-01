@@ -72,7 +72,7 @@ Android microphone and foreground service permissions for background capture.
 Expo autolinks the Swift module independently of ActivityKit. Existing Context
 binaries can still use the former speech selectors during rollout.
 
-iOS reads the growing WAV at three-second boundaries and protects it with a
+iOS reads the growing WAV in pieces of five to ten seconds that end in a pause and protects it with a
 hard link when available. A storage warning means crash recovery may be
 limited. Android rotates finished AAC files and needs a cloud adapter for
 transcription. An unfinished Android clip can be lost on termination.

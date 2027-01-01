@@ -92,12 +92,12 @@ describe("the line on the page after a clip fails", () => {
 
   test("it goes once clips are saved again", async () => {
     const { recorder, line, fail } = await onPage();
-    await advance(4_000);
+    await advance(11_000);
     fail(true);
-    await advance(3_100);
+    await advance(10_100);
     expect(line()).toMatch(/will be sent later/);
     fail(false);
-    await advance(3_500);
+    await advance(10_500);
     expect(line()).toBeNull();
     await recorder.stop();
     expect(line()).toBeNull();
@@ -116,7 +116,7 @@ describe("the line on the page after a clip fails", () => {
     fail(false);
     expect(line()).toMatch(/Something else took the microphone/);
     endCall(true);
-    await advance(7_000);
+    await advance(12_000);
     expect(line()).toBeNull();
     expect(rows.at(-1)!.startMs).toBeGreaterThan(66_000);
     await recorder.stop();

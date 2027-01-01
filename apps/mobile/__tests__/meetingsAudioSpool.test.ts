@@ -451,7 +451,7 @@ jest.mock("expo-audio", () => ({
       : "file:///cache/ExpoAudio/recording-test-" + (++AudioRecorder.sequence) + ".wav";
     addListener() { return { remove() {} }; }
     async prepareToRecordAsync() {
-      mockFiles.set(this.uri, jest.requireActual<typeof import("@context/recordings/wav")>("@context/recordings/wav").wavFile(new Uint8Array(112000),
+      mockFiles.set(this.uri, jest.requireActual<typeof import("@context/recordings/wav")>("@context/recordings/wav").wavFile(new Uint8Array(336000),
         { sampleRate: 16000, channels: 1, bitDepth: 16, dataOffset: 44 }));
     }
     record() {}
@@ -473,10 +473,10 @@ test("the Expo SDK persists text from the final half second with no app journal"
   const complete = new Promise<void>(resolve => session.subscribe(event => {
     if (event.type === "state" && event.recording.transcription === "complete") resolve();
   }));
-  expect((await session.stop()).durationMs).toEqual(3500);
+  expect((await session.stop()).durationMs).toEqual(10_500);
   await complete;
   const reopened = await createRecordings(scope);
-  expect((await reopened.transcript(session.id)).map(s => [s.text, s.endMs])).toEqual([["spoken", 3000], ["spoken", 3500]]);
+  expect((await reopened.transcript(session.id)).map(s => [s.text, s.endMs])).toEqual([["spoken", 10_000], ["spoken", 10_500]]);
   expect(await reopened.recover()).toEqual([]);
   expect([...mockFiles.keys()].some(key => key.endsWith(".localwav") || key.endsWith(".active"))).toBe(false);
 });

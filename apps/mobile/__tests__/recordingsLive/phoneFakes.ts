@@ -22,6 +22,8 @@ export const mockPhone = {
   /** The paused recorder never starts again, whatever it is told; a new one does. It is the first one made. */
   deaf: false,
   onScreen: true,
+  /** How loud the room is at a moment of the recording, out of 32767. `null` is silence. */
+  room: null as ((ms: number) => number) | null,
   /** This build is refused background audio, so a meeting records only while on the screen. */
   foregroundOnly: false,
   /** The phone refuses every audio session, so nothing may be opened. */
@@ -118,6 +120,13 @@ export class MockMicrophone {
     this.heardMs = (size - HEADER) / BYTES_PER_MS;
     const grown = new Uint8Array(size);
     grown.set(before);
+    if (mockPhone.room) {
+      const view = new DataView(grown.buffer);
+      for (let at = before.length; at + 1 < size; at += 2) {
+        const sample = (at - HEADER) / 2;
+        view.setInt16(at, Math.round(mockPhone.room(sample / 16) * Math.sin(sample / 7)), true);
+      }
+    }
     // A hard link is another name for the same file, so it grows too.
     for (const [name, body] of [...mockDisk]) if (body === before) mockDisk.set(name, grown);
   }
@@ -229,7 +238,7 @@ export const mockLinkWav = (source: string, destination: string) => {
 export function resetPhone(os: "android" | "ios") {
   mockDisk.clear();
   mockFolders.clear();
-  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, foregroundOnly: false, noSession: false, wontClose: false, sessions: [], speech: null, devices: [] });
+  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, room: null, foregroundOnly: false, noSession: false, wontClose: false, sessions: [], speech: null, devices: [] });
 }
 
 /** `AudioModule.swift`, `handleInterruptionBegan`. */

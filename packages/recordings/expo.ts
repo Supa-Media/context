@@ -12,7 +12,8 @@ import { createPauseWatch } from "./expo/pauseWatch";
 import { createSilenceWatch } from "./expo/silence";
 import { readRange } from "./expo/recordingFiles";
 import { microphoneRefused } from "./microphone";
-import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "./wav";
+import { LONGEST_PIECE_MS, pieceBytes, SHORTEST_PIECE_MS } from "./pauseCut";
+import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME, type PcmFormat } from "./wav";
 
 export type { RecordingScope } from "./storage";
 
@@ -175,6 +176,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
         state.activeWav?.advance(state.chunkIndex, state.chunkStartOffsetMs, state.pcmRead);
         void sink.chunk(saved(row, "microphone"));
       }
+      let copiedAt = 0;
       function slice(final: boolean) {
         const uri = state.device?.uri;
         if (!uri) throw Error("Audio unavailable");
@@ -189,18 +191,33 @@ export async function connectNativeDriver(scope: RecordingScope) {
           state.pcmRead = format.dataOffset;
         }
         const format = state.pcmFormat;
-        const limit = pcmBytesForMs(3000, format);
+        const longest = pcmBytesForMs(LONGEST_PIECE_MS, format);
         while (state.pcmRead < size) {
-          const length = Math.min(limit, alignToFrame(size - state.pcmRead, format));
-          if (!length || (!final && length < limit)) break;
-          const pcm = readRange(file, state.pcmRead, length);
-          if (!pcm || pcm.length !== length) throw Error("Incomplete audio");
+          const unread = Math.min(longest, alignToFrame(size - state.pcmRead, format));
+          if (!unread || (!final && unread < pcmBytesForMs(SHORTEST_PIECE_MS, format))) break;
+          const heard = readRange(file, state.pcmRead, unread);
+          if (!heard || heard.length !== unread) throw Error("Incomplete audio");
+          const length = pieceBytes(heard, format, final);
+          if (!length) break;
           state.pcmRead += length;
           try {
-            save({ kind: "bytes", bytes: wavFile(pcm, format), mimeType: WAV_MIME },
+            save({ kind: "bytes", bytes: wavFile(heard.subarray(0, length), format), mimeType: WAV_MIME },
               Math.max(1, pcmDurationMs(length, format)));
+            // The copy went with the piece. What the piece left behind, up to half of it, needs its own at once.
+            copiedAt = 0;
           } catch (error) { state.pcmRead -= length; throw error; }
         }
+        if (!final) copyUnsaved(file, size, format);
+      }
+      /** A build that cannot protect the recorder's own file keeps a copy of what is not in a piece yet. */
+      function copyUnsaved(file: File, size: number, format: PcmFormat) {
+        const copy = state.activeWav?.copy;
+        const unread = alignToFrame(size - state.pcmRead, format);
+        if (!copy || !unread || Date.now() - copiedAt < 2000) return;
+        const pcm = readRange(file, state.pcmRead, unread);
+        if (!pcm || pcm.length !== unread) return;
+        copiedAt = Date.now();
+        copy(wavFile(pcm, format));
       }
       let openedAtOffset = 0;
       const pauses = createPauseWatch({
@@ -271,7 +288,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
           }
           // The protected name is what recovery reads, so an iPhone's own is not kept beside it. Nor is anything kept
           // for somebody who has signed out.
-          const spare = ios && (!!state.activeWav || !store.isCurrent());
+          const spare = ios && ((!!state.activeWav && !state.activeWav.copy) || !store.isCurrent());
           state.activeWav?.interrupted?.();
           state.activeWav = undefined;
           if (input.uri && !spare) state.inFlightUris.add(input.uri);

@@ -302,7 +302,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "packages/recordings/microphone.ts": "c7df95fd3958adcf61d15b24ae00fa1149d43bf615788a4a784e81317b6a61b5",
   "packages/recordings/preload.ts": "0cfb3329820d020ce2512c546fe6fcef4f4864bba06aacac5fbfabf3b027a773",
   "packages/recordings/recorder.js": "c4c4304a4d48118844ef300b2fd89f0cfd37c62dce9576559ed5ca73f3e14196",
-  "packages/recordings/spoolShared.ts": "19b3f369ebae62865b2144a6f528362e2183e9ccff8ad8f7af444bf56bf5b18d",
+  "packages/recordings/spoolShared.ts": "d838ce42bb79ca2ed828beb87369678f1a2ce5bc10d67e658d56f41838e7a1f4",
   "packages/recordings/storage.ts": "8562b65ddbdd215c79c4d381305a35dd97eb516cdf990476e637932e399d16a4",
   "packages/recordings/wav.ts": "02682b89b564fffa4054d5a6bdbbe54f82e00259a116cb874838601858d45eaa",
   "packages/sdk/dictation.ts": "af26281cdcc239015db6b842035062d8fd5027d4a9437f716fb335be361110f6",

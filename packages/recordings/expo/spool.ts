@@ -8,7 +8,7 @@ import {
   type SpooledChunk,
 } from "../spoolShared";
 import { chunkIdFor } from "../chunks.js";
-import { protect, recover, isCloudWav } from "./activeWav";
+import { copied, halfCopied, protect, recover, isCloudWav } from "./activeWav";
 import { sweepLeftovers } from "./recordingFiles";
 import { pendingFile, pendingIndex, recoverAndroid, removePending, stage } from "./androidFile";
 import { WAV_MIME } from "../wav";
@@ -170,6 +170,7 @@ export function createExpoSpool({
       for (const item of items) {
         if (!(item instanceof File) || live.has(item.uri)) continue;
         try {
+          if (halfCopied(item.name)) { item.delete(); continue; }
           if (item.name.endsWith(".pending")) recoverAndroid(dir, item, account, spool, currentTypingEpoch());
           else recover(dir, item, account, spool, currentTypingEpoch());
         } catch {
@@ -208,17 +209,21 @@ export function createExpoSpool({
       return stage(dir, source, placement, live);
     },
     protectWav(source, placement, epoch) {
-      const account = homeOf(placement.account ?? null);
-      if (!account || !isMeetingId(placement.meetingId) || epoch !== currentTypingEpoch() ||
-          account !== currentAccount()) return null;
-      try {
+      const home = () => {
+        const account = homeOf(placement.account ?? null);
+        if (!account || !isMeetingId(placement.meetingId) || epoch !== currentTypingEpoch() ||
+            account !== currentAccount()) return null;
         const directory = meetingDirectory(placement.meetingId);
         directory.create({ intermediates: true, idempotent: true });
         const previous = ownerIn(directory.list());
         if (previous !== null && previous !== account) return null;
         const owner = new File(directory, account + ".account");
         if (!owner.exists) owner.create();
-        return protect(directory, source, placement, live, linkWav);
+        return directory;
+      };
+      try {
+        const directory = home();
+        return directory && (protect(directory, source, placement, live, linkWav) ?? copied(home, placement, live));
       } catch { return null; }
     },
 
@@ -325,7 +330,7 @@ export function createExpoSpool({
               if (item instanceof File && item.name.endsWith(".pending")) {
                 try { removePending(item); } catch { left++; }
               }
-              if (item instanceof File && isCloudWav(item.name)) {
+              if (item instanceof File && (isCloudWav(item.name) || halfCopied(item.name))) {
                 try { item.delete(); } catch { left++; }
               }
             }
