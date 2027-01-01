@@ -124,6 +124,27 @@ page 9,000 pixels tall the photos were below the cut, so Tex told a chat they
 swiped, from a picture that stopped above them. A section nobody finds names the
 page's headings rather than photographing the top.
 
+### The saved page can be looked at before it is published
+
+_Asked for by the owner, 2026-12-31: "can it render before publishing?"_ With
+`unpublished: true` the picture is of the page as it is saved now. It was needed
+because a screenshot of the live page shows a mistake only once visitors have it.
+
+The saved page never gets an address. The control plane draws it with the code
+that draws a published page, from one scan at the publication clearance
+(`lib/websites/siteDraftPicture.ts`), and answers the gateway with one document.
+The gateway hands that to the browser, which draws it in place of whatever the
+page's address serves. The simplification to resist is a preview link: anyone it
+reached could open the page. The same people who may check a site may ask, and a
+note that clearance holds back is missing from the picture too.
+
+It answers with the parts that differ from the published page, by heading, and
+photographs up to three of them at phone width, so the look is at what changed
+and not at the top of a long page. The document runs no script, so a Context form
+or a part chosen by the address shows as it stands before the app works it.
+`siteDraftPicture.test.ts` and `shoot.test.ts` fail if a member gets one, if
+looking publishes, or if the live page is passed off as the saved one.
+
 ## Rolling back is writing an old version back as the draft
 
 _Decided by the owner, 2026-10-03: "Keep last 5"._ Every Publish already copied

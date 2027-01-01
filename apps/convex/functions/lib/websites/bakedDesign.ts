@@ -240,7 +240,7 @@ export async function pageDesign(
   workspaceId: Id<"workspaces">,
   objectKey: string,
   viewerAudience: WebsiteRouteAudience,
-  design: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean },
+  design: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean; texts?: ReadonlyMap<string, string> },
 ): Promise<{ design: WebsiteDesign | null } | "failed"> {
   const args = {
     workspaceId,
@@ -255,7 +255,7 @@ export async function pageDesign(
       const kept = await readKeptDesign(ctx, args);
       if (kept !== "rebuild") return kept;
     }
-    return { design: await readWebsiteDesign(ctx, args) };
+    return { design: await readWebsiteDesign(ctx, args, design.texts) };
   } catch (error) {
     console.warn(
       JSON.stringify({

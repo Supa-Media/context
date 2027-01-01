@@ -4,10 +4,13 @@
  */
 import { CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
 
+/** A saved page drawn for the browser, its pictures inside it: two sets of 4 MB, as text (`lib/fileOps/publishedImages.ts`). */
+export const DRAFT_PAGE_BYTE_CAP = 20_000_000;
+
 export function createSiteMethods({ post, required }) {
   return {
     /**
-     * `{ action: "status" | "check" | "publish" | "screenshot" | "history" | "domain" | "on", draft?, inspect?, page?, revision?, hostname?, form? }` in; the control plane's
+     * `{ action: "status" | "check" | "publish" | "screenshot" | "history" | "domain" | "on", draft?, inspect?, page?, revision?, hostname?, form?, unpublished? }` in; the control plane's
      * answer out, or `null` for every refusal — not an owner or editor, no
      * write scope, no such workspace — so nothing here can tell them apart.
      */
@@ -22,7 +25,8 @@ export function createSiteMethods({ post, required }) {
         ...(typeof request.form === "string" ? { path: request.form } : {}),
         ...(typeof request.revision === "number" ? { revision: request.revision } : {}),
         ...(typeof request.hostname === "string" ? { hostname: request.hostname } : {}),
-      }, { timeoutMs: CONTROL_PLANE_SITE_TIMEOUT_MS });
+        ...(request.unpublished === true ? { unpublished: true } : {}),
+      }, { timeoutMs: CONTROL_PLANE_SITE_TIMEOUT_MS, ...(request.unpublished === true ? { maxBytes: DRAFT_PAGE_BYTE_CAP } : {}) });
       const site = required(parsed, "site");
       if (site === null) return null;
       if (!site || typeof site !== "object") throw new ControlPlaneError("malformed site");

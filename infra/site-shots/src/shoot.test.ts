@@ -256,3 +256,65 @@ describe("the entry module", () => {
     }
   });
 });
+
+describe("a saved page that is not published", () => {
+  const HTML = "<!doctype html><main>Saved</main>";
+
+  it("takes the page and up to three parts, within bounds", () => {
+    const ask = { url: "https://context.lc/@atlas", html: HTML, sizes: ["phone"], sections: ["", "Photos"] };
+    expect(parseShootRequest(ask)).toEqual({ ...ask, url: "https://context.lc/@atlas" });
+    expect(parseShootRequest({ ...ask, sections: ["a", "b", "c", "d"] })).toBeNull();
+    expect(parseShootRequest({ ...ask, html: "" })).toBeNull();
+    expect(parseShootRequest({ ...ask, url: "http://127.0.0.1/" })).toBeNull();
+  });
+
+  it("is drawn in place of what the address serves, and the tab can go nowhere else", async () => {
+    const fake = fakeBrowser({ section: 40 });
+    const done: string[] = [];
+    const main = { url: () => "", evaluate: async () => undefined as never };
+    const browser: BrowserLike = {
+      ...fake.browser,
+      async newPage() {
+        const page = await fake.browser.newPage();
+        let asked: (value: unknown) => void = () => undefined;
+        const send = (name: string, navigation: boolean, frame: unknown) =>
+          asked({
+            isNavigationRequest: () => navigation,
+            frame: () => frame,
+            respond: async (answer: { body: string }) => void done.push(`${name}: ${answer.body}`),
+            continue: async () => void done.push(`${name}: let go`),
+            abort: async () => void done.push(`${name}: stopped`),
+          });
+        return {
+          ...page,
+          mainFrame: () => main,
+          async setRequestInterception() {},
+          on: (event, handler) => void (event === "request" && (asked = handler)),
+          async goto() {
+            send("page", true, main);
+            send("font", false, main);
+            send("embed", true, {});
+            send("elsewhere", true, main);
+          },
+        };
+      },
+    };
+    const result = await shoot(browser, { url: "https://context.lc/@atlas", sizes: ["phone"], html: HTML, sections: [""] });
+    expect(result.shots.map((shot) => shot.section)).toEqual([""]);
+    expect(done).toEqual([`page: ${HTML}`, "font: let go", "embed: let go", "elsewhere: stopped"]);
+  });
+
+  it("photographs each part, and the top when the page does not show a heading", async () => {
+    const found = await shoot(fakeBrowser({ section: 10 }).browser, { url: "https://context.lc/@atlas", sizes: ["phone"], sections: ["", "Photos"] });
+    expect(found.shots.map((shot) => [shot.section, shot.height])).toEqual([["", 1500], ["Photos", SECTION_SHOT_HEIGHT]]);
+    const missing = await shoot(fakeBrowser({ section: -1 }).browser, { url: "https://context.lc/@atlas", sizes: ["phone"], sections: ["Photos"] });
+    expect(missing.failures).toEqual([]);
+    expect(missing.shots).toHaveLength(1);
+  });
+
+  it("is never shown as the live page by a browser that cannot hold a request", async () => {
+    const result = await shoot(fakeBrowser().browser, { url: "https://context.lc/@atlas", sizes: ["phone"], html: HTML });
+    expect(result.shots).toEqual([]);
+    expect(result.failures[0]!.reason).toContain("not published");
+  });
+});

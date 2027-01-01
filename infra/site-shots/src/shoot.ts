@@ -23,6 +23,9 @@ export const MAX_SHOT_HEIGHT = 5_000;
 /** The picture of one section: a few screens from its heading down, so what it shows is still readable. */
 export const SECTION_SHOT_HEIGHT = 2_000;
 export const MAX_SECTION_CHARS = 200;
+/** The most parts of one page photographed in one request, and the largest page handed over as HTML. */
+export const MAX_SECTIONS = 3;
+export const MAX_HTML_CHARS = 16_000_000;
 /**
  * How long a page may keep loading before it is photographed as it stands. Tex stops waiting for a call after 20
  * seconds: on 2026-12-31 three widths loaded one after another took 19 to 39, and it asked again and again.
@@ -39,6 +42,13 @@ export interface ShootRequest {
   sizes: SizeName[];
   /** A heading, or other words on the page: the picture starts there, not at the top. */
   section?: string;
+  /**
+   * The page itself, for one that is saved and not published: drawn at `url` in place of what is served there, so
+   * nobody else can open it (`apps/convex/functions/lib/websites/siteDraftPicture.ts`).
+   */
+  html?: string;
+  /** Parts to photograph one by one, "" for the top; a heading the page does not show is answered with its top. */
+  sections?: string[];
 }
 
 export interface Measurements {
@@ -62,6 +72,8 @@ export interface Measurements {
 
 export interface Shot {
   size: SizeName;
+  /** Which of `sections` this is, when they were asked for; "" for the top. */
+  section?: string;
   width: number;
   height: number;
   truncated: boolean;
@@ -75,7 +87,7 @@ export interface Shot {
 
 export interface ShootResult {
   shots: Shot[];
-  failures: Array<{ size: SizeName; reason: string }>;
+  failures: Array<{ size: SizeName; section?: string; reason: string }>;
 }
 
 /** What `./index.ts` hands us: the parts of puppeteer this file uses. */
@@ -85,13 +97,23 @@ export interface PageLike {
   waitForSelector(selector: string, options: { timeout: number }): Promise<unknown>;
   evaluate<T>(source: string): Promise<T>;
   screenshot(options: { type: "jpeg"; quality: number; encoding: "base64"; fullPage: boolean }): Promise<string | Uint8Array>;
-  on(event: "pageerror" | "console", handler: (value: unknown) => void): unknown;
+  on(event: "pageerror" | "console" | "request", handler: (value: unknown) => void): unknown;
   close(): Promise<void>;
+  setRequestInterception?(on: boolean): Promise<void>;
   /** Shows this page's tab: a hidden one eases nothing in. */
   bringToFront?(): Promise<void>;
   /** Every frame in the page, the top one included, as Puppeteer lists them (`./read.ts` reads their words). */
   frames?(): FrameLike[];
   mainFrame?(): FrameLike;
+}
+
+/** One request a page makes, held until it is answered or let go (Puppeteer's `HTTPRequest`). */
+export interface RequestLike {
+  isNavigationRequest(): boolean;
+  frame(): unknown;
+  respond(answer: { status: number; contentType: string; body: string }): Promise<unknown>;
+  continue(): Promise<unknown>;
+  abort(): Promise<unknown>;
 }
 
 /** One document in a page: where it was loaded from, and a script run inside it. */
@@ -150,14 +172,30 @@ export function publicHttpsUrl(url: unknown): string | null {
  */
 export function parseShootRequest(body: unknown): ShootRequest | null {
   if (!body || typeof body !== "object") return null;
-  const { url, sizes, section } = body as { url?: unknown; sizes?: unknown; section?: unknown };
+  const { url, sizes, section, sections, html } = body as Record<"url" | "sizes" | "section" | "sections" | "html", unknown>;
   if (section !== undefined && (typeof section !== "string" || section.trim() === "" || section.length > MAX_SECTION_CHARS)) return null;
+  if (html !== undefined && (typeof html !== "string" || html === "" || html.length > MAX_HTML_CHARS)) return null;
+  if (
+    sections !== undefined &&
+    (!Array.isArray(sections) ||
+      sections.length === 0 ||
+      sections.length > MAX_SECTIONS ||
+      !sections.every((one) => typeof one === "string" && one.length <= MAX_SECTION_CHARS))
+  ) {
+    return null;
+  }
   const parsed = publicHttpsUrl(url);
   if (parsed === null) return null;
   const wanted = Array.isArray(sizes) ? sizes : Object.keys(SIZES);
   const valid = [...new Set(wanted)].filter((size): size is SizeName => typeof size === "string" && size in SIZES);
   if (valid.length === 0) return null;
-  return { url: parsed, sizes: valid, ...(typeof section === "string" ? { section: section.trim() } : {}) };
+  return {
+    url: parsed,
+    sizes: valid,
+    ...(typeof section === "string" ? { section: section.trim() } : {}),
+    ...(typeof html === "string" ? { html } : {}),
+    ...(Array.isArray(sections) ? { sections: sections as string[] } : {}),
+  };
 }
 
 /**
@@ -299,8 +337,25 @@ const viewportOf = (size: SizeName, height: number = SIZES[size].height) => ({
   hasTouch: size !== "desktop",
 });
 
+/**
+ * Draws `html` at the page's own address instead of asking for what is served there. The page is the first thing the
+ * tab opens; what it loads goes out as usual, and the tab can go nowhere else.
+ */
+async function drawInstead(page: PageLike, html: string): Promise<void> {
+  if (page.setRequestInterception === undefined) throw new Error("this browser cannot draw a page that is not published");
+  let drawn = false;
+  page.on("request", (value) => {
+    const request = value as RequestLike;
+    const top = request.isNavigationRequest() && request.frame() === page.mainFrame?.();
+    const answer = !top ? request.continue() : drawn ? request.abort() : request.respond({ status: 200, contentType: "text/html; charset=utf-8", body: html });
+    if (top) drawn = true;
+    answer.catch(() => undefined);
+  });
+  await page.setRequestInterception(true);
+}
+
 /** The page loaded at one width. One that never falls quiet, a slow picture or a player, is used once it has drawn. */
-async function open(browser: BrowserLike, url: string, size: SizeName): Promise<Opened> {
+async function open(browser: BrowserLike, url: string, size: SizeName, html?: string): Promise<Opened> {
   const page = await browser.newPage();
   const errors: string[] = [];
   try {
@@ -312,6 +367,7 @@ async function open(browser: BrowserLike, url: string, size: SizeName): Promise<
       if (entry.type?.() === "error" && errors.length < 5) errors.push(`console: ${errorText(entry.text?.())}`);
     });
     await page.setViewport(viewportOf(size));
+    if (html !== undefined) await drawInstead(page, html);
     const slow = await page.goto(url, { waitUntil: "networkidle0", timeout: LOAD_TIMEOUT_MS }).then(
       () => null,
       (error: unknown) => {
@@ -332,7 +388,7 @@ async function open(browser: BrowserLike, url: string, size: SizeName): Promise<
   }
 }
 
-async function photographPage({ page, errors }: Opened, size: SizeName, section?: string): Promise<Shot> {
+async function photographPage({ page, errors }: Opened, size: SizeName, section?: string, orTop = false): Promise<Shot> {
   const viewport = SIZES[size];
   try {
     await page.bringToFront?.();
@@ -348,7 +404,8 @@ async function photographPage({ page, errors }: Opened, size: SizeName, section?
       await page.setViewport(viewportOf(size, height));
       await page.evaluate(SETTLE_SOURCE);
       below = await page.evaluate<number>(sectionSource(section));
-      if (below < 0) throw new Error(`nothing on the page says "${section}". Its headings: ${measurements.headings.join(" · ") || "none"}`);
+      if (below < 0 && orTop) below = Math.max(0, measurements.scrollHeight - height);
+      else if (below < 0) throw new Error(`nothing on the page says "${section}". Its headings: ${measurements.headings.join(" · ") || "none"}`);
     }
     for (let round = 0; section === undefined && round < 3; round += 1) {
       const hidden = await page.evaluate<number>(HIDDEN_HEIGHT_SOURCE);
@@ -376,14 +433,19 @@ export async function shoot(browser: BrowserLike, request: ShootRequest): Promis
   const shots: Shot[] = [];
   const failures: ShootResult["failures"] = [];
   try {
-    const opened = await Promise.allSettled(request.sizes.map((size) => open(browser, request.url, size)));
-    for (const [index, size] of request.sizes.entries()) {
+    const wanted = request.sizes.flatMap((size): Array<{ size: SizeName; part: { section?: string } }> =>
+      request.sections === undefined ? [{ size, part: {} }] : request.sections.map((section) => ({ size, part: { section } })),
+    );
+    const opened = await Promise.allSettled(wanted.map(({ size }) => open(browser, request.url, size, request.html)));
+    for (const [index, { size, part }] of wanted.entries()) {
       const one = opened[index]!;
       try {
         if (one.status === "rejected") throw one.reason;
-        shots.push(await photographPage(one.value, size, request.section));
+        const section = part.section ?? request.section;
+        const shot = await photographPage(one.value, size, section === "" ? undefined : section, part.section !== undefined);
+        shots.push({ ...shot, ...part });
       } catch (error) {
-        failures.push({ size, reason: errorText(error) });
+        failures.push({ size, ...part, reason: errorText(error) });
       }
     }
   } finally {

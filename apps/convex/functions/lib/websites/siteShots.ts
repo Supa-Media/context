@@ -5,7 +5,8 @@
  * The browser lives in `infra/site-shots`, reached by the gateway alone. What
  * is decided here, before any browser is paid for:
  *
- *  - **Only a live, public page.** The browser is a stranger with no session,
+ *  - **Only a live, public page**, unless the saved one is asked for by name
+ *    (`unpublished`, drawn by `./siteDraftPicture.ts`). The browser is a stranger with no session,
  *    so a members-only page would photograph a sign-in screen; and a draft has
  *    no address yet. The page is found in the route index Publish wrote, so a
  *    screenshot shows what visitors get now, never the unpublished folder.
@@ -24,8 +25,11 @@ import { APP_ORIGIN_ENV_VAR } from "../gatewayAuth";
 import { tryConsumeRateLimit } from "../rateLimit";
 import { websiteHrefFor } from "./links";
 
-/** Screenshot requests one workspace may make an hour; each covers up to three sizes. */
-export const SITE_SHOTS_PER_HOUR = 30;
+/**
+ * Screenshot requests one workspace may make an hour; each covers up to three pictures. Twice what it was before a
+ * saved page could be looked at too (2026-12-31): a page is then seen once before it is published and once after.
+ */
+export const SITE_SHOTS_PER_HOUR = 60;
 const HOUR_MS = 60 * 60 * 1000;
 
 export type SiteShotTarget =
@@ -34,7 +38,7 @@ export type SiteShotTarget =
 
 export async function siteShotTargetHandler(
   ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; page: string },
+  args: { workspaceId: Id<"workspaces">; page: string; unpublished?: boolean },
 ): Promise<SiteShotTarget> {
   const workspace = await ctx.db.get(args.workspaceId);
   const state = await ctx.db
@@ -55,6 +59,9 @@ export async function siteShotTargetHandler(
     return { message: "Screenshots are not available on this deployment." };
   }
 
+  // The saved page was found and drawn by the caller; what is settled here is the site, its address and the budget.
+  if (args.unpublished === true) return await allowed(ctx, args.workspaceId, `${origin.origin}/@${workspace.slug}`, args.page, state.siteRevision ?? null);
+
   const page = args.page.trim() === "" ? "/" : args.page.trim().replace(/(.)\/+$/, "$1");
   const lookup = async (routePath: string) =>
     await ctx.db
@@ -66,23 +73,29 @@ export async function siteShotTargetHandler(
   const alias = websiteFileAddressAlias(page);
   const row = (await lookup(page)) ?? (alias === null ? null : await lookup(alias));
   if (row === null || row.status !== "live" || row.routePath === null) {
-    return { message: `No published page has the address ${page}. A site check lists the addresses; a draft has to be published first.` };
+    return { message: `No published page has the address ${page}. A site check lists the addresses; to see a saved page that is not published, ask with unpublished: true.` };
   }
   if (row.audience !== "public") {
     return { message: `${row.routePath} is for members only, and the browser that takes screenshots is not signed in, so it would only see the sign-in page.` };
   }
-  const allowed = await tryConsumeRateLimit(ctx, {
-    key: `site.screenshot:${args.workspaceId}`,
+  return await allowed(ctx, args.workspaceId, `${origin.origin}/@${workspace.slug}`, row.routePath, state.siteRevision ?? null);
+}
+
+/** One photograph, counted against the hour's. */
+async function allowed(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  site: string,
+  routePath: string,
+  revision: number | null,
+): Promise<SiteShotTarget> {
+  const counted = await tryConsumeRateLimit(ctx, {
+    key: `site.screenshot:${workspaceId}`,
     limit: SITE_SHOTS_PER_HOUR,
     windowMs: HOUR_MS,
   });
-  if (!allowed) {
+  if (!counted) {
     return { message: `This site has had its ${SITE_SHOTS_PER_HOUR} screenshots for this hour. Try again later; a site check needs no browser.` };
   }
-  const path = row.routePath === "/" ? "" : websiteHrefFor(row.routePath);
-  return {
-    url: `${origin.origin}/@${workspace.slug}${path}`,
-    address: row.routePath,
-    revision: state.siteRevision ?? null,
-  };
+  return { url: `${site}${routePath === "/" ? "" : websiteHrefFor(routePath)}`, address: routePath, revision };
 }

@@ -35,6 +35,7 @@ export async function gatewaySiteHandler(
     ...(path === null ? {} : { path }),
     ...(revision === null ? {} : { revision }),
     ...(hostname === null ? {} : { hostname }),
+    ...(body.unpublished === true ? { unpublished: true } : {}),
   });
   return json({ site });
 }
