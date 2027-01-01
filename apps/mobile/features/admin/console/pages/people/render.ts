@@ -30,7 +30,6 @@ import {
   type PeopleData,
   type Person,
   type Split,
-  notesCreated,
   type Row,
   type TexView,
 } from "./model";
@@ -155,14 +154,18 @@ function aiPop(p: Person, name: string, rowId: string): string {
 
 const num = (n: number) => n.toLocaleString("en-US");
 
-/** A count in a row: grey at zero, so the people who use it stand out. `hw` hides it while the side panel is open. */
-const countCell = (n: number | null) => `<td class="r hp hw">${n === null ? UNKNOWN : n > 0 ? esc(num(n)) : `<span class="sub">0</span>`}</td>`;
+/** A count in a row: grey at zero, so the people who use it stand out; `under` is a second line. `hw` hides it while the side panel is open. */
+const countCell = (n: number | null, under = "") =>
+  `<td class="r hp hw">${n === null ? UNKNOWN : n > 0 ? esc(num(n)) : `<span class="sub">0</span>`}${under && `<div class="sub">${esc(under)}</div>`}</td>`;
+
+/** Notes created: their own count with AI's under it, so notes Tex or an AI client wrote never read as the person's own. */
+const notesCell = (created: Split | null) => countCell(created && created.app, created?.ai ? `${num(created.ai)} by AI` : "");
 
 /** Active days, texts and notes over the last 30 days; "—" while they load or when they could not be read. */
 function activityCells(p: Person): string {
   const a = p.activity;
   if (!a) return `<td class="r hp hw">${UNKNOWN}</td>`.repeat(3);
-  return countCell(a.activeDays) + countCell(a.texts) + countCell(notesCreated(a));
+  return countCell(a.activeDays) + countCell(a.texts) + notesCell(a.created);
 }
 
 /** One bar a day from zero, oldest on the left, so a quiet day reads as quiet and not as a crash. */
@@ -195,7 +198,7 @@ function activityBlock(p: Person): string {
   const tokens = a.tokensIn === null || a.tokensOut === null ? "—" : a.tokensIn + a.tokensOut === 0 ? "none" : `${compact(a.tokensIn)} in · ${compact(a.tokensOut)} out`;
   const cell = (s: Split | null, k: keyof Split) => `<span class="v r">${s === null ? "—" : esc(num(s[k]))}</span>`;
   const line = (label: string, s: Split | null) => `<span class="k">${label}</span>${cell(s, "app")}${cell(s, "ai")}`;
-  return `<div class="ppb">${head}<div class="kv"><span class="k">Active days</span><span class="v">${esc(a.activeDays)} of 30</span><span class="k">Texts to Tex</span><span class="v">${esc(num(a.texts))}</span><span class="k">AI client calls</span><span class="v">${esc(num(a.calls))}</span><span class="k">MCP tokens</span><span class="v">${esc(tokens)}</span></div><div class="kv kv3"><span></span><span class="k r">By them</span><span class="k r">By AI</span>${line("Notes created", a.created)}${line("Notes edited", a.edited)}${line("Notes read", a.read)}</div><div class="sub" style="font-size:${typeScale.meta}px">Texts and notes by day</div>${dayBars(a.daily)}</div>`;
+  return `<div class="ppb">${head}<div class="kv"><span class="k">Active days</span><span class="v">${esc(a.activeDays)} of 30</span><span class="k">Texts to Tex</span><span class="v">${esc(num(a.texts))}</span><span class="k">AI client calls</span><span class="v">${esc(num(a.calls))}</span><span class="k">MCP tokens</span><span class="v">${esc(tokens)}</span></div><div class="kv kv3"><span></span><span class="k r">By them</span><span class="k r">By AI</span>${line("Notes created", a.created)}${line("Notes edited", a.edited)}${line("Notes read", a.read)}</div><div class="sub" style="font-size:${typeScale.meta}px">Texts and notes by day, AI's included</div>${dayBars(a.daily)}</div>`;
 }
 
 function rowHtml(people: ConsolePeople, r: Row, tv: TexView, now: number): string {
@@ -317,7 +320,7 @@ export function render(d: PeopleData | undefined, now = Date.now()): string {
       ? `<div class="banner"><span class="tx"><b>${plural(untold, "person was", "people were")}</b> let in by phone but never got the text.</span><button class="ghost" data-act="toldf" data-v="no">Show them</button></div>`
       : "";
   const bulk = S.sel.size ? `<div class="bulk"><b>${S.sel.size} selected</b>${bulkActions(nLet, nTell, nRm)}</div>` : "";
-  const head = `<tr><th style="width:36px">${selectable.length ? `<input type="checkbox" data-act="selall" aria-label="Select all you can act on" ${selectable.every((r) => S.sel.has(r.id)) ? "checked" : ""}>` : ""}</th><th>Person</th><th class="hp">Status</th><th class="hp">Since</th><th class="hp">From</th><th class="r hp hw" title="Days they used Context in the last 30">Days<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp hw" title="Texts they sent Tex in the last 30 days">Texts<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp hw" title="Notes they created in the last 30 days">Notes<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp">Workspaces</th><th class="r hp">AI clients</th><th class="r hp">AI cost</th><th></th></tr>`;
+  const head = `<tr><th style="width:36px">${selectable.length ? `<input type="checkbox" data-act="selall" aria-label="Select all you can act on" ${selectable.every((r) => S.sel.has(r.id)) ? "checked" : ""}>` : ""}</th><th>Person</th><th class="hp">Status</th><th class="hp">Since</th><th class="hp">From</th><th class="r hp hw" title="Days they used Context in the last 30">Days<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp hw" title="Texts they sent Tex in the last 30 days">Texts<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp hw" title="Notes created in the last 30 days: by them in the app, then by Tex or an AI client for them">Notes<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp">Workspaces</th><th class="r hp">AI clients</th><th class="r hp">AI cost</th><th></th></tr>`;
   const body = rows.map((r) => rowHtml(people, r, tv, now)).join("") || `<tr><td colspan="12" class="empty">Nobody matches</td></tr>`;
   const texOnCount = all.filter((r) => r.p !== null && texOn(r.p, tv)).length;
   const line = ps === "all" || ps === "acct" ? linePanel(tv, texOnCount) : "";

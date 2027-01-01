@@ -7,8 +7,9 @@ to Tex ... should not include heartbeats or anything else that does not
 originate from the user".
 
 The console's People page sorts by **Most active** and shows, per account, the
-days they used Context, the texts they sent Tex and the notes they created in
-the last 30 days; the person's side panel adds AI client calls, MCP tokens in
+days they used Context, the texts they sent Tex and the notes created in
+the last 30 days, their own count with AI's under it (Dev2, 2027-01-01: one total made
+notes AI wrote read as the person's own); the person's side panel adds AI client calls, MCP tokens in
 and out, notes created, edited and read by them and by AI, and one bar a day. Read once per visit by `consolePeopleActivity.peopleActivity`
 (`apps/convex/functions/lib/adminFns/peopleActivity.ts`).
 
