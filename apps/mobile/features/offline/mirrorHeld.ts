@@ -1,7 +1,7 @@
 import { during } from "../observability/timing/stalls";
 import type { CacheScope } from "./keys";
 import { treeFollows } from "./mirrorTree";
-import { parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
+import { INTERRUPTED_LIST, needsReplacement, parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
 import type { MirrorStore } from "./mirrorStoreCore";
 
 /**
@@ -190,17 +190,24 @@ export async function commitDraft(
   const { put, remove } = during("list-write", () => draft.entries.changes());
   const { entries: _entries, ...rest } = draft;
   const folders = before !== null && sameFolders(before.folders, draft.folders) ? before.folders : draft.folders;
-  if (store.applyIndex !== undefined) {
+  if (store.applyIndex !== undefined && !(before && needsReplacement(before))) {
     const meta = during("list-write", () => JSON.stringify({ ...rest, folders: [...folders] }));
-    // The rows first and what the list says of itself last. Stopping between
-    // the two leaves an older statement over newer rows, which the next sync
-    // compares and corrects. A list that does not exist yet needs it first.
-    if (before === null && !(await store.applyIndex(epoch, scope, workspaceId, [], [], meta))) return false;
-    for (let at = 0; at < put.length || at < remove.length; at += APPLY_ROWS) {
-      const rows = [put.slice(at, at + APPLY_ROWS), remove.slice(at, at + APPLY_ROWS)] as const;
-      if (!(await store.applyIndex(epoch, scope, workspaceId, rows[0], rows[1], null))) return false;
+    // Each apply is atomic. Mark a multi-batch list incomplete alongside the
+    // first rows, then publish the sync markers only alongside the last rows.
+    // A small update (even just metadata) takes a single transaction.
+    const count = Math.max(put.length, remove.length);
+    for (let at = 0; ; at += APPLY_ROWS) {
+      const end = at + APPLY_ROWS;
+      const final = end >= count;
+      let state: string | null = final ? meta : null;
+      if (!final && at === 0) {
+        state = during("list-write", () => JSON.stringify({
+          v: draft.v, folders: [...folders], lastSyncedAt: before?.lastSyncedAt, ...INTERRUPTED_LIST,
+        }));
+      }
+      if (!(await store.applyIndex(epoch, scope, workspaceId, put.slice(at, end), remove.slice(at, end), state))) return false;
+      if (final) break;
     }
-    if (!(await store.applyIndex(epoch, scope, workspaceId, [], [], meta))) return false;
   } else if (!(await store.writeIndex(epoch, scope, workspaceId, serialiseIndex(draft)))) {
     return false;
   }

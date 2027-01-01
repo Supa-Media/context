@@ -84,9 +84,13 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     writeIndex: (...args) => next.writeIndex(...args),
     ...(next.applyIndex ? { applyIndex: next.applyIndex.bind(next) } : {}),
     async readBody(...args) {
+      // A pasted picture and its pending upload record in .index can be the
+      // only copies. Keep the entire slot together outside disposable SQLite.
+      if (args[2] === "pictures") return old.readBody(...args);
       return (await next.readBody(...args)) ?? old.readBody(...args);
     },
     async writeBody(scope, ws, slot, path, text) {
+      if (slot === "pictures") return old.writeBody(scope, ws, slot, path, text);
       await next.writeBody(scope, ws, slot, path, text);
       await old.removeBody(scope, ws, slot, path);
     },

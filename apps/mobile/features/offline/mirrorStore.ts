@@ -20,11 +20,12 @@ import { guardMirror, type MirrorRoot, type MirrorSlot, type MirrorStore, type R
  * **The document directory, not the cache directory.** The cache directory is
  * the OS's to empty under storage pressure, silently, and a mirror that
  * vanishes on a train is exactly the failure this feature exists to remove.
- * The copies are still disposable derivatives (non-negotiable #3) — every one
+ * Note copies are disposable derivatives (non-negotiable #3) — each one
  * is rebuilt by the next sync — but *we* decide when they go: sign-out, leaving,
  * losing a context, and the prune after a complete sync. The document
  * directory is included in device backups by default, as `AsyncStorage`'s
- * store already is; nothing here is a credential.
+ * store already is; nothing here is a credential. Pending pictures stay in
+ * these files because the server may not have their bytes yet.
  *
  * **Every segment is encoded** (`mirrorPath.ts`), and that is the security
  * property of this file: a bucket key is untrusted input, and `..` in one must
@@ -185,12 +186,24 @@ export function openMirrorStore(): Promise<MirrorStore | null> {
       // Touch the document directory once, so a platform that cannot reach it
       // answers `null` here rather than failing on every write later.
       during("list-read", () => root().exists);
-      const database = await openPhoneDatabase((driver) => {
+      // This marker must outlive both a file-store sign-out and a workspace
+      // removal. A failed SQLite deletion may leave the old account's rows
+      // intact. Never expose that connection until a verified clear succeeds.
+      const reset = new File(Paths.document, "offline-notes-reset");
+      const database = await openPhoneDatabase(async (driver) => {
         const { openSqlNotes } = during("list-read", () =>
           require("@context/offline-store") as typeof import("@context/offline-store"));
-        return openSqlNotes(driver);
+        const notes = await openSqlNotes(driver);
+        if (reset.exists) {
+          await notes.clearAll();
+          reset.delete();
+        }
+        return notes;
       });
-      if (database === null) return fileMirrorStore();
+      if (database === null) {
+        if (!reset.exists) reset.write("1");
+        return fileMirrorStore();
+      }
       const store = guardMirror(layeredStore(database, rawFiles()));
       moveFiles(store, epoch);
       return store;
