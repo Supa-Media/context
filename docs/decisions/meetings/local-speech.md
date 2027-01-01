@@ -10,7 +10,7 @@ The phone cuts its PCM into pieces of five to ten seconds, each ending in a paus
 
 ## A phone's pieces end in a pause
 
-Until Dec 31, 2026 an iPhone cut every three seconds wherever that fell, and each piece became words alone. Words were
+From Dec 29 to 31, 2026 (context#2567) an iPhone cut every three seconds wherever that fell. Each piece became words alone, so words were
 split, and the cloud model guessed the language again for every piece: one meeting came back in English, Portuguese,
 German, Spanish and Dutch. Measured on a computer with LibriSpeech dev-clean, clean speech passed through a simulated
 phone and room (48 seconds or more a speaker; not a real iPhone):
