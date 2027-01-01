@@ -94,7 +94,7 @@ export async function hasWorkspaceMembership(
  * revokes the shares addressed to it. Neither is what this function is for.
  * The rule this codebase already follows is **sweep at teardown AND re-check at
  * redemption**: the cascade is allowed to omit `oauthAuthorizations` only
- * because `createGrant` re-checks membership when a code is redeemed, and that
+ * because `createHeld` re-checks membership when a code is redeemed, and that
  * second check is the reason the omission is inert rather than a hole. A table
  * added to the schema and not to the teardown is a mistake somebody will make
  * again — it is how this one was found — so the capability must not depend on

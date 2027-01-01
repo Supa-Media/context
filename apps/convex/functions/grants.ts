@@ -9,7 +9,7 @@
  *
  * ## Raw tokens never enter this database
  *
- * `createGrant` and `resolveGrantByRefreshToken` both take a SHA-256 hash. The
+ * A grant is made from SHA-256 hashes (`accessConnections.ts` `createHeld`). The
  * gateway mints the token, hashes it, and sends only the hash; the plaintext
  * exists in the client and in the response body that delivered it, and nowhere
  * else. That means a dump of this table is not a set of working credentials,
@@ -19,7 +19,6 @@
 import { ConvexError, v } from "convex/values";
 import { requireAuthId } from "./lib/signedIn";
 import { internalQuery, query } from "../_generated/server";
-import { createGrantArgs, createGrantHandler } from "./lib/grants/create";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
@@ -421,56 +420,6 @@ export const getClient = internalQuery({
       redirectUris: client.redirectUris,
       hashedClientSecret: client.hashedClientSecret,
       tokenEndpointAuthMethod: authMethodOf(client),
-    };
-  },
-});
-
-export const createGrant = internalMutation({
-  args: createGrantArgs,
-  returns: v.id("oauthGrants"),
-  handler: createGrantHandler,
-});
-
-/**
- * Resolve a presented refresh token (by hash) to a live grant.
- *
- * Returns `null` for an unknown hash, a revoked grant, or a grant whose user
- * is no longer a member of the workspace — membership is re-checked on every
- * resolution, so removing someone from a shared context cuts off their
- * already-issued client access rather than waiting for a token to expire.
- */
-export const resolveGrantByRefreshToken = internalQuery({
-  args: { hashedRefreshToken: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      grantId: v.id("oauthGrants"),
-      workspaceId: v.id("workspaces"),
-      userId: v.id("users"),
-      clientId: v.string(),
-      scopes: v.array(v.string()),
-      role: v.string(),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const grant = await ctx.db
-      .query("oauthGrants")
-      .withIndex("by_refresh_token", (q) =>
-        q.eq("hashedRefreshToken", args.hashedRefreshToken),
-      )
-      .unique();
-    if (grant === null || grant.status !== "active") return null;
-
-    const membership = await getMembership(ctx, grant.workspaceId, grant.userId);
-    if (membership === null) return null;
-
-    return {
-      grantId: grant._id,
-      workspaceId: grant.workspaceId,
-      userId: grant.userId,
-      clientId: grant.clientId,
-      scopes: grant.scopes,
-      role: membership.role,
     };
   },
 });

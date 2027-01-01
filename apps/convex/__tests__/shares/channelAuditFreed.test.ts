@@ -112,7 +112,7 @@ describe("the audit trail", () => {
  *
  * The rule this codebase already follows for authority is **sweep at teardown
  * AND re-check at redemption** — `deleteWorkspaceCascade` may omit
- * `oauthAuthorizations` only because `createGrant` re-checks membership when
+ * `oauthAuthorizations` only because `createHeld` re-checks membership when
  * the code is redeemed. So both halves are asserted here: the rows go, and
  * `resolveShare` refuses even when handed a row the sweep missed.
  */

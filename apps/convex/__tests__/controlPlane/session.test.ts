@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { sessionSaid } from "../tokenSession.helpers";
+import { sessionSaid, switchPerson } from "../tokenSession.helpers";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { api, internal } from "../../_generated/api";
 import { hashToken } from "../../functions/lib/crypto";
@@ -41,7 +41,6 @@ describe("the gateway secret is necessary", () => {
       "/gateway/authorize/start",
       "/gateway/codes/consume",
       "/gateway/grants/create",
-      "/gateway/grants/rotate",
       "/gateway/grants/revoke",
       "/gateway/grants/tools-listed",
     ]) {
@@ -147,6 +146,7 @@ describe("the gateway secret is never sufficient", () => {
       accessToken: ACCESS_A,
       expectedWorkspaceId: aliceWs,
     });
+    await switchPerson(t, aliceWs);
     await gatewayPost(t, "/gateway/grants/create", {
       workspaceId: aliceWs,
       userId: alice,

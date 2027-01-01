@@ -305,7 +305,7 @@ export const oauthTables = {
      * OAuth 2.1 §4.3.1 makes rotation mandatory for public clients, which
      * makes reuse detection mandatory too: a refresh token presented twice is
      * a refresh token that leaked. Keeping one generation of history is what
-     * lets `rotateGrant` tell "an unknown token" (refuse) from "a token this
+     * lets their object tell "an unknown token" (refuse) from "a token this
      * grant already retired" (refuse **and** revoke the grant, because
      * somebody else is holding it).
      */

@@ -248,7 +248,7 @@ export function personRows(sql) {
 
   /**
    * A refresh: the presented refresh hash is spent and the next pair takes over, in one call. A refresh hash already
-   * spent revokes its grant (OAuth 2.1 rotation: a replayed refresh token leaked). `null` for anything that is not live.
+   * spent revokes its grant (OAuth 2.1 rotation: a replayed refresh token leaked) and names it as `leaked`. `null` for anything that is not live.
    */
   function rotate({ refreshHash, clientId, next, at }, now = Date.now()) {
     if (typeof refreshHash !== "string" || !TOKEN_HASH.test(refreshHash)) return { connection: null };
@@ -256,8 +256,8 @@ export function personRows(sql) {
     if ((meta("person.home") ?? ACCESS_HOMES.CONVEX) !== ACCESS_HOMES.OBJECT) return { connection: null };
     const spent = all(sql.exec(`SELECT grant_id FROM access_spent WHERE refresh_hash = ?`, refreshHash))[0];
     if (spent !== undefined) {
-      revoke(spent.grant_id, Number.isFinite(at) ? at : now);
-      return { connection: null };
+      const { revoked } = revoke(spent.grant_id, Number.isFinite(at) ? at : now);
+      return { connection: null, ...(revoked ? { leaked: spent.grant_id } : {}) };
     }
     const row = connectionBy("refresh_hash", refreshHash);
     if (row === null || row.status !== "active") return { connection: null };

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { sessionSaid } from "../tokenSession.helpers";
+import { sessionSaid, switchPerson } from "../tokenSession.helpers";
 import { hashToken } from "../../functions/lib/crypto";
 import {
+  addMember,
+  createWorkspace,
   gatewayPost,
   type TestConvex,
 } from "../fixtures.helpers";
@@ -12,7 +14,6 @@ import {
   ACCESS_A_SIBLING,
   CLIENT_A,
   CLIENT_A_SIBLING,
-  seedConnectedClient,
   twoConnectedTenants,
   danglingWorkspaceId,
   removeMembership,
@@ -25,6 +26,14 @@ import {
 describe("/gateway/grants/create", () => {
   const FRESH_ACCESS = token("freshly_minted");
   const FRESH_REFRESH = `crt_freshly_minted_${"0".repeat(16)}`;
+
+  /** Both on their objects, which is who a grant is made for. */
+  async function switchedTenants() {
+    const world = await twoConnectedTenants();
+    await switchPerson(world.t, world.aliceWs);
+    await switchPerson(world.t, world.bobWs);
+    return world;
+  }
 
   async function create(
     t: TestConvex,
@@ -40,8 +49,8 @@ describe("/gateway/grants/create", () => {
     });
   }
 
-  test("a grant created here resolves at /gateway/session immediately", async () => {
-    const { t, alice, aliceWs } = await twoConnectedTenants();
+  test("a grant created here resolves immediately", async () => {
+    const { t, alice, aliceWs } = await switchedTenants();
     const created = await bodyOf(
       await create(t, { workspaceId: aliceWs, userId: alice }),
     );
@@ -57,10 +66,13 @@ describe("/gateway/grants/create", () => {
   });
 
   test("re-checks membership: a code can outlive the moment it was issued", async () => {
-    const { t, alice, aliceWs } = await twoConnectedTenants();
-    await removeMembership(t, aliceWs, alice);
+    const { t, alice, bob } = await switchedTenants();
+    // Somebody else's, so leaving it is all that refuses her: her own workspace and object stay.
+    const sharedWs = await createWorkspace(t, bob, "shared-room", { kind: "shared" });
+    await addMember(t, sharedWs, alice, "editor", bob);
+    await removeMembership(t, sharedWs, alice);
 
-    const response = await create(t, { workspaceId: aliceWs, userId: alice });
+    const response = await create(t, { workspaceId: sharedWs, userId: alice });
     expect(response.status).toBe(400);
     expect(
       await bodyOf(
@@ -70,7 +82,7 @@ describe("/gateway/grants/create", () => {
   });
 
   test("refuses a workspace the user never belonged to, and a workspace id that is not one", async () => {
-    const { t, alice, bobWs } = await twoConnectedTenants();
+    const { t, alice, bobWs } = await switchedTenants();
     const dangling = await danglingWorkspaceId(t);
     for (const workspaceId of [bobWs, dangling, "not-an-id", ""]) {
       const response = await create(t, { workspaceId, userId: alice });
@@ -87,7 +99,7 @@ describe("/gateway/grants/create", () => {
   });
 
   test("refuses a client nobody registered, and a token that is not a hash", async () => {
-    const { t, alice, aliceWs } = await twoConnectedTenants();
+    const { t, alice, aliceWs } = await switchedTenants();
     expect(
       (await create(t, { workspaceId: aliceWs, userId: alice, clientId: "ghost" }))
         .status,
@@ -117,7 +129,7 @@ describe("/gateway/grants/create", () => {
   });
 
   test("a grant cannot be created without an access token to resolve it by", async () => {
-    const { t, alice, aliceWs } = await twoConnectedTenants();
+    const { t, alice, aliceWs } = await switchedTenants();
     const response = await gatewayPost(t, "/gateway/grants/create", {
       workspaceId: aliceWs,
       userId: alice,
@@ -126,203 +138,6 @@ describe("/gateway/grants/create", () => {
       hashedRefreshToken: await hashToken(FRESH_REFRESH),
     });
     expect(response.status).toBe(400);
-  });
-});
-
-/* -------------------------------------------------------------------------- */
-/* 8. /gateway/grants/rotate                                                  */
-/* -------------------------------------------------------------------------- */
-
-describe("/gateway/grants/rotate", () => {
-  const NEXT_ACCESS = token("rotated_access");
-  const NEXT_REFRESH = `crt_rotated_refresh_${"0".repeat(14)}`;
-
-  async function rotate(
-    t: TestConvex,
-    overrides: Record<string, unknown> = {},
-  ): Promise<Response> {
-    return await gatewayPost(t, "/gateway/grants/rotate", {
-      refreshToken: REFRESH_A,
-      clientId: CLIENT_A,
-      newHashedRefreshToken: await hashToken(NEXT_REFRESH),
-      newHashedAccessToken: await hashToken(NEXT_ACCESS),
-      accessTokenExpiresAt: Date.now() + 3_600_000,
-      scopes: null,
-      ...overrides,
-    });
-  }
-
-  test("rotates both halves in one step", async () => {
-    const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
-    const body = await bodyOf(await rotate(t));
-    expect(body.grant).toEqual({
-      grantId: grantA,
-      workspaceId: aliceWs,
-      userId: alice,
-      clientId: CLIENT_A,
-      scopes: ["context:read", "context:write"],
-    });
-
-    // The new access token works…
-    expect(
-      (
-        await bodyOf(
-          await sessionSaid(t, { accessToken: NEXT_ACCESS }),
-        )
-      ).session,
-    ).not.toBeNull();
-    // …and the old one does not.
-    expect(
-      await bodyOf(await sessionSaid(t, { accessToken: ACCESS_A })),
-    ).toEqual({ session: null });
-  });
-
-  /**
-   * The property OAuth 2.1 §4.3.1 is actually asking for. A replayed refresh
-   * token means two parties hold it; refusing the request would leave the
-   * thief holding a working grant.
-   */
-  test("reusing a rotated-away refresh token revokes the whole grant", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    await rotate(t);
-
-    const replay = await bodyOf(await rotate(t));
-    expect(replay).toEqual({ grant: null });
-
-    const grant = await t.run((ctx) => ctx.db.get(grantA));
-    expect(grant?.status).toBe("revoked");
-    expect(grant?.revokedAt).toBeGreaterThan(0);
-
-    // The access token minted a moment ago dies with it.
-    expect(
-      await bodyOf(await sessionSaid(t, { accessToken: NEXT_ACCESS })),
-    ).toEqual({ session: null });
-    expect(
-      await bodyOf(
-        await gatewayPost(t, "/gateway/binding", {
-          accessToken: NEXT_ACCESS,
-          expectedWorkspaceId: null,
-        }),
-      ),
-    ).toEqual({ binding: null });
-  });
-
-  test("the reuse revocation is recorded, naming the reason and no token", async () => {
-    const { t } = await twoConnectedTenants();
-    await rotate(t);
-    await rotate(t);
-
-    const events = await t.run((ctx) => ctx.db.query("auditEvents").collect());
-    const revocation = events.find(
-      (event) => event.details?.reason === "refresh_token_reuse",
-    );
-    expect(revocation?.action).toBe("grant.revoked");
-    expect(JSON.stringify(revocation)).not.toContain(REFRESH_A);
-    expect(JSON.stringify(revocation)).not.toContain(await hashToken(REFRESH_A));
-  });
-
-  test("revoking the whole grant leaves its siblings alone", async () => {
-    const { t, grantASibling } = await twoConnectedTenants();
-    await rotate(t);
-    await rotate(t);
-
-    expect((await t.run((ctx) => ctx.db.get(grantASibling)))?.status).toBe("active");
-    expect(
-      (
-        await bodyOf(
-          await sessionSaid(t, { accessToken: ACCESS_A_SIBLING }),
-        )
-      ).session,
-    ).not.toBeNull();
-  });
-
-  test("a client cannot rotate another client's grant", async () => {
-    const { t, grantA } = await twoConnectedTenants();
-    expect(await bodyOf(await rotate(t, { clientId: CLIENT_A_SIBLING }))).toEqual({
-      grant: null,
-    });
-    // And the grant is untouched — a wrong clientId is not a leak signal.
-    const grant = await t.run((ctx) => ctx.db.get(grantA));
-    expect(grant?.status).toBe("active");
-    expect(grant?.hashedRefreshToken).toBe(await hashToken(REFRESH_A));
-  });
-
-  test("scopes may only narrow, never widen", async () => {
-    const { t, alice, aliceWs } = await twoConnectedTenants();
-    const readOnly = token("read_only");
-    const readOnlyRefresh = `crt_read_only_${"0".repeat(20)}`;
-    await seedConnectedClient(t, {
-      workspaceId: aliceWs,
-      userId: alice,
-      clientId: CLIENT_A_SIBLING,
-      accessToken: readOnly,
-      refreshToken: readOnlyRefresh,
-      scopes: ["context:read"],
-    });
-
-    const widened = await bodyOf(
-      await gatewayPost(t, "/gateway/grants/rotate", {
-        refreshToken: readOnlyRefresh,
-        clientId: CLIENT_A_SIBLING,
-        newHashedRefreshToken: await hashToken("crt_widened_00000000000000000000"),
-        newHashedAccessToken: await hashToken("cat_widened_00000000000000000000"),
-        accessTokenExpiresAt: Date.now() + 3_600_000,
-        scopes: ["context:read", "context:write"],
-      }),
-    );
-    expect((widened.grant as { scopes: string[] }).scopes).toEqual(["context:read"]);
-  });
-
-  /**
-   * Refresh is the one door into an existing grant that a client drives alone,
-   * with no person present. If it could add `context:private`, every read-only
-   * team-tier grant would be one token request away from full access.
-   */
-  test("a refresh cannot raise the privacy tier", async () => {
-    const { t } = await twoConnectedTenants();
-    const body = await bodyOf(
-      await rotate(t, {
-        scopes: ["context:read", "context:write", "context:private"],
-      }),
-    );
-    // Intersected with what is held, which never included the tier scope.
-    expect((body.grant as { scopes: string[] }).scopes).toEqual([
-      "context:read",
-      "context:write",
-    ]);
-  });
-
-  test("a narrowing request is honoured", async () => {
-    const { t } = await twoConnectedTenants();
-    const body = await bodyOf(await rotate(t, { scopes: ["context:read"] }));
-    expect((body.grant as { scopes: string[] }).scopes).toEqual(["context:read"]);
-  });
-
-  test("a revoked grant, an unknown token, and a removed member all refuse", async () => {
-    const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
-    expect(
-      await bodyOf(await rotate(t, { refreshToken: "not-a-refresh-token" })),
-    ).toEqual({ grant: null });
-
-    await removeMembership(t, aliceWs, alice);
-    expect(await bodyOf(await rotate(t))).toEqual({ grant: null });
-    // A membership refusal must not rotate the stored hashes either.
-    expect((await t.run((ctx) => ctx.db.get(grantA)))?.hashedRefreshToken).toBe(
-      await hashToken(REFRESH_A),
-    );
-
-    await t.run((ctx) => ctx.db.patch(grantA, { status: "revoked" }));
-    expect(await bodyOf(await rotate(t))).toEqual({ grant: null });
-  });
-
-  test("refuses to record a new token that is not a hash", async () => {
-    const { t } = await twoConnectedTenants();
-    expect(
-      (await rotate(t, { newHashedRefreshToken: "crt_the_actual_plaintext" })).status,
-    ).toBe(400);
-    expect(
-      (await rotate(t, { newHashedAccessToken: "cat_the_actual_plaintext" })).status,
-    ).toBe(400);
   });
 });
 
