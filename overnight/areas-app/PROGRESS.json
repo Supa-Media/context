@@ -1,8 +1,7 @@
 {
   "app-1-check-in-rules": {
-    "state": "open",
+    "state": "done",
     "tries": 1,
-    "failed": "node --test packages/areas/tests/*.test.mjs",
-    "at": "2027-01-01T16:50:48.344Z"
+    "at": "2027-01-01T16:51:53.214Z"
   }
 }
