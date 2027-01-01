@@ -62,11 +62,11 @@ read at its current text. So a routine edited a moment ago is never
 left waiting on its props, and a website never shows a page's old front
 matter.
 
-A screen that lives on a query keeps the query only to hear that its rows
-changed, and asks an action for what the notes say: the triage desk
-(`triageNow`, `apps/mobile/features/tex/dashboard/useTriageDesk.ts`) is read
-again when its rows change and once a minute, and shows the query's own
-answer until the action's arrives. Shared with me's titles
+The triage desk (`triageNow`, `apps/mobile/features/admin/texDesk/useTriageDesk.ts`)
+is an action alone since 2026-12-31: it is read when the page opens and once a
+minute, and says so when the object does not answer. A screen that still lives on a
+query keeps the query only to hear that its rows changed, and asks an action for
+what the notes say. Shared with me's titles
 (`functions/sharedTitles.ts`, `features/console/shared/useSharedWithMe.ts`)
 are asked when the list's notes change; the action builds the list again for
 the signed-in person and asks only about the notes it may title (a share's as

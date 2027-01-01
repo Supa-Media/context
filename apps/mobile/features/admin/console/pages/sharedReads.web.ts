@@ -6,7 +6,7 @@
  * the new one lands (`stale`). A failed read throws at render, so the shell names it rather than showing a gap.
  */
 import { useEffect, useState } from "react";
-import { useConvex } from "convex/react";
+import { useConvex, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
 
 type Entry = { at: number; value?: unknown; promise?: Promise<unknown> };
@@ -21,11 +21,18 @@ export function clearSharedReads(): void {
   cache.clear();
 }
 
-export function useSharedReport<Q extends FunctionReference<"query">>(
-  query: Q,
-  args: FunctionArgs<Q>,
-  ttl: number = SHARED_TTL_MS,
-): { value: FunctionReturnType<Q> | undefined; stale: boolean } {
+type Shared<Q extends FunctionReference<"query" | "action">> = { value: FunctionReturnType<Q> | undefined; stale: boolean };
+
+export function useSharedReport<Q extends FunctionReference<"query">>(query: Q, args: FunctionArgs<Q>, ttl: number = SHARED_TTL_MS): Shared<Q> {
+  return useSharedRead(query, args, ttl, (convex) => convex.query(query, args));
+}
+
+/** The same for a report only an action can read. */
+export function useSharedAction<A extends FunctionReference<"action">>(action: A, args: FunctionArgs<A>, ttl: number = SHARED_TTL_MS): Shared<A> {
+  return useSharedRead(action, args, ttl, (convex) => convex.action(action, args));
+}
+
+function useSharedRead<Q extends FunctionReference<"query" | "action">>(query: Q, args: FunctionArgs<Q>, ttl: number, read: (convex: ConvexReactClient) => Promise<FunctionReturnType<Q>>): Shared<Q> {
   const convex = useConvex();
   const key = JSON.stringify([getFunctionName(query), args]);
   const fresh = (e: Entry | undefined) => e !== undefined && e.value !== undefined && Date.now() - e.at < ttl;
@@ -43,7 +50,7 @@ export function useSharedReport<Q extends FunctionReference<"query">>(
     }
     let promise = hit?.promise;
     if (promise === undefined) {
-      promise = convex.query(query, args);
+      promise = read(convex);
       cache.set(key, { at: Date.now(), promise });
       promise.then(
         (value) => cache.set(key, { at: Date.now(), value }),

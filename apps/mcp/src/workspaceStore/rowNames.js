@@ -150,6 +150,22 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
       return people.map(({ names, unsure }) => ({ names: [...names], unsure: [...unsure].filter((name) => !names.has(name)) }));
     },
 
+    /**
+     * The view names of every row open to every account, which is what somebody reads here who is no member
+     * (`docs/decisions/privacy-and-sharing/all-context-users.md`): none outside the pinned workspace, and none of a
+     * chat's home. `null` while the rules held may not be the rows' own.
+     */
+    everyAccount() {
+      if (!decides()) return null;
+      if (!access.honoursAccounts()) return [];
+      const names = new Set();
+      for (const row of all(sql.exec(`SELECT token, kind, path, grantees FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]' AND instr(grantees, '"accounts"') > 0`))) {
+        if (!JSON.parse(row.grantees).some((grantee) => grantee.kind === "accounts") || inChatHomes(access.standsAt(row))) continue;
+        names.add(`@#${row.token}`);
+      }
+      return [...names];
+    },
+
     /** `tokens`, kept to the rows that apply to `member`. */
     names(member, tokens) {
       const asked = [...tokens].map((token) => ROW_NAME.exec(token)).filter((match) => match !== null);

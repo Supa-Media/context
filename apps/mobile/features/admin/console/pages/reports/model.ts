@@ -1,7 +1,7 @@
 /**
  * The Reports page's data, pure: the artifact's `REPORTS` list (`P.reports`), built from the two
  * sources it merges. Content reports made in the app (`functions/contentReports.ts`, "In the app")
- * and bug reports people filed by texting Tex (the triage desk's rows, `texDashboard.triage`,
+ * and bug reports people filed by texting Tex (the triage desk's rows, `texDashboard.triageNow`,
  * "Texted to Tex"). Nothing here reads Convex or React; the page hands the rows in.
  */
 

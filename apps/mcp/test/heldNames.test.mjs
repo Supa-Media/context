@@ -219,6 +219,16 @@ test("every member, and a folder the object made, whose own id names it", async 
   assert.deepEqual(await opens(store, session("ben"), "made/in.md", MADE), { view: true, edit: true });
 });
 
+test("what every account may open is asked for by itself: only its rows, only in the pinned workspace, never a chat's home", async () => {
+  const ALL = { kind: "accounts", id: "accounts", role: "view" };
+  const ask = async (store) => (await (await serveMembersCall(store, "ws.members.names", { everyAccount: true })).json()).everyAccount;
+  assert.deepEqual(await ask(object({ plan: [ALL], accounts: true }).store), [`@#${PLAN}`]);
+  assert.deepEqual(await ask(object({ plan: [{ kind: "user", id: "accounts", role: "view" }], accounts: true }).store), []);
+  assert.deepEqual(await ask(object({ plan: [ALL] }).store), []);
+  assert.deepEqual(await ask(object({ plan: [ALL], accounts: true, at: "tex/groups/calm-blue-fox/plan.md" }).store), []);
+  assert.equal(await ask(object({ plan: [ALL], accounts: true, equal: false }).store), null);
+});
+
 test("no name is given while the rules held may not be the rows' own", () => {
   for (const equal of [true, false]) {
     const { store } = object({ equal, plan: [{ kind: "user", id: "ada", role: "view" }] });

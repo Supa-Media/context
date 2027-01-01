@@ -19,7 +19,7 @@ import type { api } from "@context/convex/_generated/api";
 import { SIGNAL_LABELS, TASK_LABELS, type TexReport, type TexReview } from "./model";
 import type { TexSpend } from "./trends";
 
-export type TexTriage = FunctionReturnType<typeof api.functions.texDashboard.triage>;
+export type TexTriage = FunctionReturnType<typeof api.functions.texDashboard.triageNow>;
 export type TriageDesk = Extract<TexTriage, { available: true }>;
 export type ThemeRow = TriageDesk["themes"][number];
 export type BugRow = TriageDesk["bugs"][number];

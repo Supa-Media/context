@@ -21,122 +21,70 @@ import { applyChanges } from "@context/shared/src/comments.cjs";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { action, internalQuery, query, type ActionCtx, type QueryCtx } from "../_generated/server";
+import { action, internalQuery, type ActionCtx } from "../_generated/server";
 import { requireAdmin } from "./lib/admin";
-import { clearanceOf } from "./lib/clearance";
-import { resolveFileAccess } from "./lib/filesFns/access";
-import { canSee } from "./lib/privacy";
-import { readerView } from "./lib/nodes/readerRules";
-import { audienceOfNames } from "./lib/pinnedReaders";
 import { toConvexError } from "./lib/adminFns/errors";
+import { objectFactRows } from "./lib/nodes/objectFacts";
 import {
   STATUS_AFTER,
   TRIAGE_ACTIONS,
   TRIAGE_AGENT,
-  deskNotes,
-  deskNotesValidator,
   mailFor,
   onTheDesk,
   texTriageValidator,
-  triageFolders,
-  triageRows,
   withStatus,
   type TexTriage,
   type TriageAction,
 } from "./lib/adminFns/texTriage";
-import { deskFromObject } from "./lib/adminFns/texTriageFacts";
-import { folderJobsOf } from "./lib/nodes/folderJobs";
+import { deskFolders, deskFromObject } from "./lib/adminFns/texTriageFacts";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { getMembership } from "./lib/workspaceAuth";
-import { rowNamesFromObject } from "./lib/workspaceObjects/rowNames";
 import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
+const noDesk = v.object({ available: v.literal(false), reason: v.union(v.literal("no_pinned_context"), v.literal("not_a_member")) });
+
 /** Staff and a member of the pinned context, or why not. */
-async function deskOf(ctx: QueryCtx) {
-  await requireAdmin(ctx).catch((error: unknown) => {
-    throw toConvexError(error);
-  });
-  const userId = await getAuthUserId(ctx);
-  const pinned = await pinnedContextWorkspace(ctx);
-  if (pinned === null || userId === null) return { ok: false as const, reason: "no_pinned_context" as const };
-  if ((await getMembership(ctx, pinned._id, userId)) === null) return { ok: false as const, reason: "not_a_member" as const };
-  const folders = triageFolders((await folderJobsOf(ctx.db, pinned._id)).jobs.areas ?? null);
-  return { ok: true as const, userId, workspaceId: pinned._id, folders };
-}
-
-/**
- * What this member may see, as any listing judges it: their clearance from
- * live membership, over the rules the rows hold. A query has to ask
- * `resolveFileAccess` itself, which is what it is there for — a reactive
- * query cannot `runQuery`, and this is the same body `authorizeFileAccess`
- * answers with, so the listing and the read beside it cannot disagree.
- */
-async function deskVisibility(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">, held: readonly string[] = []): Promise<(path: string) => boolean> {
-  const access = await resolveFileAccess(ctx, { actorUserId: userId, workspaceId, minimum: "member" });
-  const clearance = clearanceOf(access.scope, [...access.grantedNames, ...held]);
-  const { judged } = await readerView(ctx, workspaceId, audienceOfNames(clearance.names));
-  return (path: string) => canSee(path, access.scope, judged.rules, judged.overrides, clearance.names);
-}
-
-export const triage = query({
+export const deskFor = internalQuery({
   args: {},
-  returns: texTriageValidator,
-  handler: async (ctx): Promise<TexTriage> => {
-    const desk = await deskOf(ctx);
-    if (!desk.ok) return { available: false, reason: desk.reason };
-    const visible = await deskVisibility(ctx, desk.userId, desk.workspaceId);
-    return { available: true, slug: PINNED_CONTEXT_SLUG, ...(await triageRows(ctx.db, desk.workspaceId, desk.folders, visible)) };
+  returns: v.union(noDesk, v.object({ available: v.literal(true), userId: v.id("users"), workspaceId: v.id("workspaces") })),
+  handler: async (ctx) => {
+    await requireAdmin(ctx).catch((error: unknown) => {
+      throw toConvexError(error);
+    });
+    const userId = await getAuthUserId(ctx);
+    const pinned = await pinnedContextWorkspace(ctx);
+    if (pinned === null || userId === null) return { available: false as const, reason: "no_pinned_context" as const };
+    if ((await getMembership(ctx, pinned._id, userId)) === null) return { available: false as const, reason: "not_a_member" as const };
+    return { available: true as const, userId, workspaceId: pinned._id };
   },
 });
 
-/**
- * The notes on the desk this member may see, for `triageNow`: which notes, from the rows; what they say comes after.
- * `held` are the names the workspace's rows give them, which only its object knows.
- */
-export const deskNotesFor = internalQuery({
-  args: { held: v.optional(v.array(v.string())) },
-  returns: v.union(
-    v.object({ available: v.literal(false), reason: v.union(v.literal("no_pinned_context"), v.literal("not_a_member")) }),
-    v.object({ available: v.literal(true), userId: v.id("users"), workspaceId: v.id("workspaces"), notes: deskNotesValidator }),
-  ),
-  handler: async (ctx, { held }) => {
-    const desk = await deskOf(ctx);
-    if (!desk.ok) return { available: false as const, reason: desk.reason };
-    const visible = await deskVisibility(ctx, desk.userId, desk.workspaceId, held);
-    return { available: true as const, userId: desk.userId, workspaceId: desk.workspaceId, notes: await deskNotes(ctx.db, desk.workspaceId, desk.folders, visible) };
-  },
-});
-
-/**
- * The desk as `triage` lists it, with each note's facts read from the pinned context's workspace object at its
- * current text where its notes live there (`lib/adminFns/texTriageFacts.ts`). The page shows this one, and keeps
- * `triage` only to hear that the rows changed: a query cannot ask the object.
- */
+/** The desk: what this member may see of it, read now from the pinned context's workspace object (`lib/adminFns/texTriageFacts.ts`). */
 export const triageNow = action({
   args: {},
   returns: texTriageValidator,
   handler: async (ctx): Promise<TexTriage> => {
-    const first = await ctx.runQuery(internal.functions.texDashboard.deskNotesFor, {});
-    if (!first.available) return first;
-    // Every report is shared with the members by name (`bugNotes.ts`), and the object is who knows those names.
-    const held = await rowNamesFromObject(ctx, first.workspaceId, first.userId);
-    const found = held.length === 0 ? first : await ctx.runQuery(internal.functions.texDashboard.deskNotesFor, { held });
-    if (!found.available) return found;
-    return { available: true, slug: PINNED_CONTEXT_SLUG, ...(await deskFromObject(ctx, found.workspaceId, found.notes)) };
+    const member = await ctx.runQuery(internal.functions.texDashboard.deskFor, {});
+    if (!member.available) return member;
+    // Reports are shared with the members by name, and the object is who knows those names (`fileAccessOf`).
+    const access = await clearance(ctx, member, "member");
+    try {
+      return { available: true, slug: PINNED_CONTEXT_SLUG, ...(await deskFromObject(ctx, member.workspaceId, access)) };
+    } catch (error) {
+      // Said, never thrown: the console's other numbers stand beside this one, and the page asks again.
+      console.warn(JSON.stringify({ event: "tex_desk_not_answered", error: error instanceof Error ? error.name : "Error" }));
+      return { available: false, reason: "not_answered" };
+    }
   },
 });
 
-/** The desk, for an action: staff, a member, and a path inside the bugs or reviews folder. */
-export const deskFor = internalQuery({
-  args: { path: v.string() },
-  returns: v.object({ userId: v.id("users"), workspaceId: v.id("workspaces") }),
-  handler: async (ctx, { path }): Promise<Desk> => {
-    const desk = await deskOf(ctx);
-    if (!desk.ok) throw new ConvexError({ code: "FORBIDDEN", message: "The triage desk is for staff on the team." });
-    if (!onTheDesk(desk.folders, path)) throw new ConvexError({ code: "FORBIDDEN", message: "Only bug reports and reviews open here." });
-    return { userId: desk.userId, workspaceId: desk.workspaceId };
-  },
-});
+/** The desk, for an action on one note: staff, a member, and a path inside the bugs or reviews folder. */
+async function deskAt(ctx: ActionCtx, path: string): Promise<Desk> {
+  const member = await ctx.runQuery(internal.functions.texDashboard.deskFor, {});
+  if (!member.available) throw new ConvexError({ code: "FORBIDDEN", message: "The triage desk is for staff on the team." });
+  if (!onTheDesk(await deskFolders(await objectFactRows(ctx, member.workspaceId)), path)) throw new ConvexError({ code: "FORBIDDEN", message: "Only bug reports and reviews open here." });
+  return { userId: member.userId, workspaceId: member.workspaceId };
+}
 
 interface Desk {
   userId: Id<"users">;
@@ -171,7 +119,7 @@ export const readNote = action({
   args: { path: v.string() },
   returns: v.object({ path: v.string(), text: v.string(), mail: v.array(mailValidator) }),
   handler: async (ctx, { path }): Promise<{ path: string; text: string; mail: { at: string; from: string; to: string | null; text: string }[] }> => {
-    const desk: Desk = await ctx.runQuery(internal.functions.texDashboard.deskFor, { path });
+    const desk: Desk = await deskAt(ctx, path);
     const read = await readOnDesk(ctx, desk, await clearance(ctx, desk, "member"), path);
     const mail = parseMail(read.text).events.filter((event) => event.kind === "mail");
     return {
@@ -196,7 +144,7 @@ export const act = action({
     const comment = (args.comment ?? "").slice(0, MAX_COMMENT);
     const said = mailFor(args.action as TriageAction, comment);
     if (said === null) throw new ConvexError({ code: "INVALID", message: "Write a comment first." });
-    const desk: Desk = await ctx.runQuery(internal.functions.texDashboard.deskFor, { path: args.path });
+    const desk: Desk = await deskAt(ctx, args.path);
     const access = await clearance(ctx, desk, "editor");
     const status = STATUS_AFTER[args.action as TriageAction];
     const from = access.actorName !== null && /^[a-z0-9][a-z0-9-]{0,63}$/.test(access.actorName) ? `@${access.actorName}` : "dashboard";
