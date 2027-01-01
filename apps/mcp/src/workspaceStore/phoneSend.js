@@ -3,8 +3,8 @@
  * and that they may open it (`phoneAlertWatch.js`); this object holds what only it knows: the person's phones, their
  * sign-ins, and whether they are still in that workspace.
  *
- * What leaves Context is the sender's name, a fixed line, and a random id. Never a message's words, a note's path or a
- * workspace's name.
+ * What leaves Context is the sender's name, a fixed line, a random id and, for a picture, a fixed endpoint with a
+ * sealed key only this service can read. No message text, note path or workspace name is visible to the carrier.
  *
  * Alerts go through Expo's push service, which passes them to Apple. This is the one call the Supa framework's
  * `sendPushNotification` makes, written here because the gateway takes no dependencies (`apps/mcp/package.json`).
@@ -92,7 +92,7 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
 
   return {
     /** `{sent, retry}`: how many phones it went to, and whether asking again could help. */
-    async alert({ workspaceId, noteId, thread, kind, from = null, count = 1, seenAt = 0, personalWorkspaceId }, now = Date.now()) {
+    async alert({ workspaceId, noteId, thread, kind, from = null, show = null, count = 1, seenAt = 0, personalWorkspaceId }, now = Date.now()) {
       const none = { sent: 0, retry: false };
       const wanted = () => phoneAlertsOn(env) && person.live("reach").some((row) => row.workspaceId === workspaceId && !row.pinned);
       const about = { workspaceId, noteId, thread, kind, seenAt };
@@ -114,7 +114,15 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
       const { id, quiet, unopened } = phones.alertFor(about, now);
       const total = unopened + (Number.isSafeInteger(count) && count > 0 ? count : 1);
       const words = wordsOf(kind, from, total);
-      const messages = to.map((address) => ({ to: address, ...words, data: { alert: id }, collapseId: id, priority: "high", ttl: 24 * 60 * 60, ...(quiet ? {} : { sound: "default" }) }));
+      const sender = words.title && typeof show?.picture === "string" && show.picture && typeof show.key === "string" && show.key
+        ? { picture: show.picture, key: show.key, as: "sender", name: words.title, thread: id }
+        : null;
+      const messages = to.map((address) => ({
+        to: address, ...words,
+        data: { alert: id, ...(sender ? { show: sender } : {}) },
+        ...(sender ? { mutableContent: true } : {}),
+        collapseId: id, priority: "high", ttl: 24 * 60 * 60, ...(quiet ? {} : { sound: "default" }),
+      }));
       let tickets;
       try {
         phones.keepAlert(id, about, now);

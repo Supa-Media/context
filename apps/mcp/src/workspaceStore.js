@@ -60,6 +60,7 @@ import { bindingEmbedder } from "./search/meaning/embed.js";
 import { personRows } from "./workspaceStore/personRows.js";
 import { isTokenIndexCall, tokenIndexClient } from "./workspaceStore/tokenIndex.js";
 import { isRedMainCall } from "./workspaceStore/redMainIndex.js";
+import { alertPicture } from "./live/alertPicture.js";
 import { phoneAlertWatch } from "./workspaceStore/phoneAlertWatch.js";
 import { phoneIndexClient } from "./workspaceStore/phoneIndex.js";
 import { phoneAlertsOn, phoneSender } from "./workspaceStore/phoneSend.js";
@@ -628,7 +629,12 @@ export class WorkspaceStore {
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
     store.phoneSender = phoneSender(sql, { person: store.person, env: this.env, holder: async (address) => (await store.phoneIndex?.get(address)) ?? null });
     store.armPhones = () => this.armFor("phonesgone");
-    store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, { store, enabled: () => phoneAlertsOn(this.env), arm: () => this.armFor("phonealerts") });
+    store.phoneAlerts = mailRows === null ? null : phoneAlertWatch(sql, {
+      store,
+      enabled: () => phoneAlertsOn(this.env),
+      arm: () => this.armFor("phonealerts"),
+      showing: (picture, at) => alertPicture(this.env, picture, at),
+    });
     mailRows?.changes.listen((change) => store.phoneAlerts.mailChanged(change));
     store.erasedBotStores = erasedBotStores(sql, this.env, rows);
     // `CONTEXT_MOVE_LOG` is "on", or anything else for off, which forgets the log and leaves links as before it.
