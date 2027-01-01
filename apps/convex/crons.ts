@@ -81,8 +81,6 @@ crons.interval(
 // Each person's feature flags in their person object, pushed again only where the set moved (`functions/flagObjects.ts`):
 // a failed push, a person switched since, a new account, a flag launched or removed in code.
 crons.interval("reconcile feature flags in person objects", { hours: 1 }, internal.functions.flagObjects.reconcile, {});
-/** Daily recovery for missed setup events. Each page schedules the next. */
-crons.interval("lay out starting folders that never landed", { hours: 24 }, internal.functions.layoutHeal.relayMissingLayouts, { page: null });
 // A share follows its note by id (`lib/shares/entryNote.ts`): fills the id where the object did not answer at the mint.
 // bounded-read: a page of 100 shares at a time, by the index of those with no id.
 crons.interval("stamp share links from the workspace object", { hours: 24 }, internal.functions.shares.liveEntry, {});

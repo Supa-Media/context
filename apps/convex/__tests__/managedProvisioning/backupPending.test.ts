@@ -1,5 +1,5 @@
 /**
- * A managed bucket that never landed is tried again, and counted (setup under 3 s, 2026-12-01).
+ * A managed bucket that never landed is tried again (setup under 3 s, 2026-12-01).
  *
  * Retried: a refused or failed first bucket, and an attempt stalled 15 minutes, every 10 minutes in a workspace's
  * first hour, then hourly, never after a week. Not retried: a reason another attempt cannot fix, or a workspace that
@@ -69,14 +69,10 @@ describe("the backup retry", () => {
     expect(await retries(t)).toHaveLength(1);
   });
 
-  test("leaves a reason it cannot fix alone, and counts it", async () => {
+  test("leaves a reason it cannot fix alone", async () => {
     const t = setupTest();
     await failedPlan(t, "retry-unentitled", "NOT_ENTITLED");
     expect((await t.mutation(internal.functions.backupPending.retryPendingBackups, {})).queued).toBe(0);
-    const counts = await t.query(internal.functions.backupPending.pendingBackups, {});
-    expect(counts.total).toBe(1);
-    expect(counts.byReason).toEqual({ NOT_ENTITLED: 1 });
-    expect(counts.oldestMinutes).toBeGreaterThanOrEqual(10);
   });
 
   test("a refused bucket is reached behind hundreds of failures it cannot fix (Pass 19 F-14)", async () => {
@@ -104,7 +100,7 @@ describe("the backup retry", () => {
   });
 });
 
-test("recent attempts stay visible to operators but out of the retry scan", async () => {
+test("recent attempts stay out of the retry scan", async () => {
   const t = setupTest();
   const { workspaceId } = await failedPlan(t, "fresh", "CLOUDFLARE_REFUSED");
   await t.run(async ctx => {
@@ -112,5 +108,4 @@ test("recent attempts stay visible to operators but out of the retry scan", asyn
     await ctx.db.patch(plan!._id, { managedProvisioningAt: Date.now() - MIN });
   });
   expect(await t.mutation(internal.functions.backupPending.retryPendingBackups, {})).toEqual({ queued: 0, pending: 0 });
-  expect((await t.query(internal.functions.backupPending.pendingBackups, {})).total).toBe(1);
 });

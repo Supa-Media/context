@@ -109,16 +109,13 @@ Pushing without asking the object first puts old rules over newer ones. Tests:
 
 ### Layout and backup checks (SUPA-93)
 
-Signup lays out folders immediately. Verification that finds an empty
-or unrecognised layout schedules a check of that workspace after one hour.
-A daily scan in pages of 50 catches missed checks and reaches older bindings.
-Recovery can therefore take a day after an interrupted check. A stale tree,
-a live personal note or a full page of trashed rows cannot establish that a
-workspace has no notes. None of these authorises creating folders.
+Signup lays out folders immediately. Where the workspace's object can't
+answer yet, the layout is asked again, up to 50 times over two days
+(`provisioning.ts` `LAYOUT_TRIES`). The daily repair read Convex's copy of the
+tree, skipped every workspace on its object, and was deleted on 2026-12-31.
 
 The backup retry uses the existing plan index to skip attempts younger than
-ten minutes. Its pending count is for that scan. The operator count includes
-recent attempts too. Tests: `relayMissingLayouts.test.ts` and
+ten minutes. Its pending count is for that scan. Tests: `workspaceObjectsMove.test.ts` and
 `managedProvisioning/backupPending.test.ts`.
 
 ## A bucket of the workspace's own

@@ -109,12 +109,8 @@ export async function scaffoldStep(
     // Every note counts, which only ever refuses a layout.
     ownKeys = undefined;
   }
-  let witness: string | undefined;
   const result = await scaffoldContext(store, {
     ...(ownKeys === undefined ? {} : { ownKeys }),
-    witness: (what) => {
-      witness ??= what;
-    },
     structureTemplate: options.structure.template,
     customFolders: options.structure.folders,
     kind: options.structure.kind ?? "personal",
@@ -174,16 +170,6 @@ export async function scaffoldStep(
       console.log(JSON.stringify({ event, workspaceId: options.workspaceId, ...details })),
     );
     result.written.push(...laid.written);
-  }
-  if (result.reason === "existing-context" && witness !== undefined) {
-    try {
-      await ctx.runMutation(internal.functions.layoutHeal.recordWitness, {
-        workspaceId: options.workspaceId,
-        witness: witness.slice(0, 200),
-      });
-    } catch {
-      // Only an explanation: the layout's answer stands without it.
-    }
   }
   if (sealing === null && result.written.length > 0) {
     try {

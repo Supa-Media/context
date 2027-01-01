@@ -743,10 +743,9 @@ describe("choosing a layout never brings a credential near the caller", () => {
   test("the scaffold it queues is the internal verifying action", async () => {
     const { t, owner, workspaceId } = await connected();
     const pending = () => t.run(async ctx => (await ctx.db.system.query("_scheduled_functions").collect()).filter(job => job.state.kind === "pending"));
-    const recovery = await pending();
-    expect(recovery.map(job => job.name)).toEqual([expect.stringContaining("relayMissingLayouts")]);
+    expect(await pending()).toEqual([]);
     await apply(t, owner, workspaceId, { template: "para" });
-    const queued = (await pending()).filter(job => job._id !== recovery[0]._id);
+    const queued = await pending();
     expect(queued).toHaveLength(1);
     expect(queued[0].name).toContain("verifyStorageBinding");
     // The layout travels with the job rather than being read off a row later.

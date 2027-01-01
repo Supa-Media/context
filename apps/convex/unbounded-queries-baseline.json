@@ -114,7 +114,6 @@
     "finish erasing deleted workspaces",
     "fold past usage counter shards",
     "keep the Convex copy of each file tree current",
-    "lay out starting folders that never landed",
     "move workspaces onto their objects",
     "purge expired feedback receipts",
     "push waiting rows to workspace objects",

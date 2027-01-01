@@ -157,8 +157,6 @@ export async function scaffoldContext(
     kind?: ContextKind;
     /** Notes Context wrote itself, which do not make the bucket somebody's context. See `hasExistingContext`. */
     ownKeys?: ReadonlySet<string>;
-    /** Told what made the bucket count as somebody's context. See `hasExistingContext`. */
-    witness?: (what: string) => void;
     /** `SCAFFOLD_RETRY_MS`, unless a test cannot wait that long. */
     retryMs?: readonly number[];
   },
@@ -172,10 +170,7 @@ export async function scaffoldContext(
   const occupied =
     options.resume === true
       ? await hasForeignContent(store, files)
-      : await hasExistingContext(store, {
-          ...(options.ownKeys === undefined ? {} : { ownKeys: options.ownKeys }),
-          ...(options.witness === undefined ? {} : { witness: options.witness }),
-        });
+      : await hasExistingContext(store, options.ownKeys === undefined ? {} : { ownKeys: options.ownKeys });
   if (occupied) {
     return {
       scaffolded: false,
