@@ -111,6 +111,7 @@ const BEFORE_ANDROID_PREP = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: "lc.context.mobile",
+    associatedDomains: ["applinks:context.lc"],
     usesAppleSignIn: true,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
@@ -126,6 +127,38 @@ const BEFORE_ANDROID_PREP = {
     "@sentry/react-native/expo",
     "./plugins/with-context-widgets",
     "./plugins/with-context-messages",
+    "./plugins/with-context-alerts",
+    [
+      "expo-share-intent",
+      {
+        iosActivationRules: {
+          NSExtensionActivationSupportsText: true,
+          NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+          NSExtensionActivationSupportsWebPageWithMaxCount: 1,
+          NSExtensionActivationSupportsImageWithMaxCount: 20,
+          NSExtensionActivationSupportsFileWithMaxCount: 20,
+          NSExtensionActivationSupportsMovieWithMaxCount: 5,
+        },
+        iosShareExtensionName: "ContextShare",
+        iosAppGroupIdentifier: "group.lc.context.mobile",
+      },
+    ],
+    [
+      "@use-voltra/ios-client",
+      {
+        groupIdentifier: "group.lc.context.mobile",
+        targetName: "ContextLive",
+        enablePushNotifications: true,
+        widgets: [
+          {
+            id: "home",
+            displayName: "Context",
+            description: "What's next, and one tap to record or write.",
+            supportedFamilies: ["systemSmall", "systemMedium", "accessoryRectangular", "accessoryCircular"],
+          },
+        ],
+      },
+    ],
     "./plugins/with-phone-speech",
     [
       "expo-splash-screen",
@@ -137,14 +170,14 @@ const BEFORE_ANDROID_PREP = {
         dark: { backgroundColor: "#050506" },
       },
     ],
-    ["expo-notifications", { color: "#3B82F6" }],
+    ["expo-notifications", { color: "#3B82F6", enableBackgroundRemoteNotifications: true }],
     [
       "expo-camera",
       {
         cameraPermission:
           "Context uses the camera so you can capture a photo straight into a note.",
         microphonePermission:
-          "Context uses the microphone to record an audio note.",
+          "Context uses the microphone to record your meetings and to type messages you speak. If you allow AI for either one, the audio is sent to our AI provider to be turned into text and then discarded — only the text is saved, into storage you own.",
         recordAudioAndroid: true,
       },
     ],

@@ -18,6 +18,13 @@ const extensionPlist = ({ name = "ContextWidgets", bundle = "lc.context.mobile.w
   `<key>CFBundleVersion</key><string>${build}</string><key>CFBundleShortVersionString</key><string>${version}</string><key>NSExtension</key>` +
   `<dict><key>NSExtensionPointIdentifier</key><string>${point}</string></dict></dict></plist>`;
 
+const OTHERS = {
+  ContextMessages: ["messages", "com.apple.message-payload-provider"],
+  ContextAlerts: ["alerts", "com.apple.usernotifications.service"],
+  ContextShare: ["share-extension", "com.apple.share-services"],
+  ContextLive: ["ContextLive", "com.apple.widgetkit-extension"],
+};
+
 function ipaFixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "context-live-ipa-"));
   const app = path.join(root, "Payload", "Context.app");
@@ -25,10 +32,11 @@ function ipaFixture(options = {}) {
   fs.mkdirSync(extension, { recursive: true });
   fs.writeFileSync(path.join(app, "Info.plist"), hostPlist(options.host));
   fs.writeFileSync(path.join(extension, "Info.plist"), extensionPlist(options.extension));
-  if (options.messages !== null) {
-    const messages = path.join(app, "PlugIns", "ContextMessages.appex");
-    fs.mkdirSync(messages, { recursive: true });
-    fs.writeFileSync(path.join(messages, "Info.plist"), extensionPlist({ name: "ContextMessages", bundle: "lc.context.mobile.messages", point: "com.apple.message-payload-provider", ...options.messages }));
+  for (const [name, [id, point]] of Object.entries(OTHERS)) {
+    if (options[name] === null) continue;
+    const folder = path.join(app, "PlugIns", `${name}.appex`);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "Info.plist"), extensionPlist({ name, bundle: `lc.context.mobile.${id}`, point, ...options[name] }));
   }
   const ipa = path.join(root, "Context.ipa");
   execFileSync("zip", ["-q", "-r", ipa, "Payload"], { cwd: root });
@@ -39,7 +47,7 @@ describe("iOS Live Activity IPA validator", () => {
   test("accepts the exact host and embedded widget contract without a version gate", () => {
     expect(validateInfoPlistXml(hostPlist())).toEqual(expect.objectContaining({ version: "1.0.0", audio: true }));
     expect(validateIpa(ipaFixture(), { verifySignatures: false })).toEqual({
-      version: "1.0.0", audio: true, extension: "lc.context.mobile.widgets",
+      version: "1.0.0", audio: true, extensions: ["ContextWidgets", ...Object.keys(OTHERS)],
     });
   });
 
@@ -69,13 +77,30 @@ describe("iOS Live Activity IPA validator", () => {
     (extension) => expect(() => validateIpa(ipaFixture({ extension }), { verifySignatures: false })).toThrow(/version must exactly match/),
   );
 
-  test.each([
-    [null, /exactly one embedded ContextMessages/],
-    [{ bundle: "evil.messages" }, /ContextMessages extension has the wrong bundle id/],
-    [{ point: "com.apple.widgetkit-extension" }, /ContextMessages extension has the wrong bundle id or extension point/],
-    [{ build: "41" }, /ContextMessages extension version must exactly match/],
-  ])("rejects a missing or wrong iMessage extension %#", (messages, message) => {
-    expect(() => validateIpa(ipaFixture({ messages }), { verifySignatures: false })).toThrow(message);
+  describe.each(Object.keys(OTHERS))("%s", (name) => {
+    test.each([
+      [null, `exactly one embedded ${name}`],
+      [{ bundle: "evil.example" }, `${name} extension has the wrong bundle id`],
+      [{ bundle: "lc.context.staging.messages" }, `${name} extension has the wrong bundle id`],
+      [{ point: "evil.extension" }, `${name} extension has the wrong bundle id or extension point`],
+      [{ build: "41" }, `${name} extension version must exactly match`],
+      [{ version: "1.0.1" }, `${name} extension version must exactly match`],
+      [{ name: null }, `${name} extension is missing CFBundleName`],
+    ])("rejects it missing or wrong %#", (given, message) => {
+      expect(() => validateIpa(ipaFixture({ [name]: given }), { verifySignatures: false })).toThrow(message);
+    });
+  });
+
+  test("rejects an extension nobody listed", () => {
+    const ipa = ipaFixture();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "context-extra-"));
+    execFileSync("unzip", ["-q", ipa, "-d", root]);
+    const extra = path.join(root, "Payload/Context.app/PlugIns/Surprise.appex");
+    fs.mkdirSync(extra, { recursive: true });
+    fs.writeFileSync(path.join(extra, "Info.plist"), extensionPlist());
+    const found = path.join(root, "extra.ipa");
+    execFileSync("zip", ["-q", "-r", found, "Payload"], { cwd: root });
+    expect(() => validateIpa(found, { verifySignatures: false })).toThrow(/Surprise/);
   });
 
   test("rejects missing and duplicate embedded widget extensions", () => {
