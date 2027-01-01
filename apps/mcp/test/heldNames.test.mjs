@@ -26,7 +26,7 @@ import { serveMembersCall } from "../src/workspaceStore/serveMembers.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { TREE_READER_HEADER, treeSockets } from "../src/workspaceStore/treeSockets.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
-import { readsAsPerson } from "../src/store/heldNames.js";
+import { readsAsPerson, shareHeldNames } from "../src/store/heldNames.js";
 import { attachContextOpener, onceEach, prefetchNamedContexts } from "../src/http/contextOpener.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { sessionFromPayload } from "../src/session.js";
@@ -227,6 +227,47 @@ test("what every account may open is asked for by itself: only its rows, only in
   assert.deepEqual(await ask(object({ plan: [ALL] }).store), []);
   assert.deepEqual(await ask(object({ plan: [ALL], accounts: true, at: "tex/groups/calm-blue-fox/plan.md" }).store), []);
   assert.equal(await ask(object({ plan: [ALL], accounts: true, equal: false }).store), null);
+});
+
+test("whoever reads the pinned workspace as a guest holds what its own rows open to every account, whatever they brought", async () => {
+  const ALL = { kind: "accounts", id: "accounts", role: "view" };
+  const guest = (...names) => session("zed", { grantedGroups: new Set([READS_AS_GUEST, ...names]) });
+  const view = async (made, reading) => (await opens(made.store, reading, "notes/plan.md", PLAN))?.view;
+  assert.equal(await view(object({ plan: [ALL], accounts: true }), guest()), true);
+  // Closed to every account since, and still named to somebody, so its rule is a name of its own.
+  const closed = object({ plan: [{ kind: "user", id: "ada", role: "view" }], accounts: true });
+  assert.equal(await view(closed, guest(`@#${PLAN}`)), false);
+  assert.equal(await view(object({ plan: [ALL] }), guest()), false, "not the pinned workspace");
+  const kept = guest(`@#${PLAN}`);
+  await opens(object({ plan: [ALL], accounts: true, equal: false }).store, kept, "notes/plan.md", PLAN);
+  assert.equal(kept.grantedGroups.has(`@#${PLAN}`), true, "kept while the rows can't say");
+});
+
+test("a chat with a home in the pinned workspace reads what is open to every account; one held to its home doesn't", async () => {
+  const HOME = "0190aaaa-0000-7000-8000-0000000000ff";
+  const home = [`@#${HOME}`, `@#${HOME}!edit`];
+  const chat = (...names) => session("zed", { role: "editor", grantedGroups: new Set([READS_AS_CHAT]), chatNames: [READS_AS_CHAT, ...home, ...names] });
+  const ALL = { kind: "accounts", id: "accounts", role: "view" };
+  const read = async (plan, reading) => {
+    const { view } = await opens(object({ plan, accounts: true }).store, reading, "notes/plan.md", PLAN);
+    return [view, reading.chatNames.includes(`@#${PLAN}`)];
+  };
+  assert.deepEqual(await read([ALL], chat(READS_AS_GUEST)), [true, true]);
+  assert.deepEqual(await read([ALL], chat()), [false, false]);
+  const closed = chat(READS_AS_GUEST, `@#${PLAN}`);
+  assert.deepEqual(await read([{ kind: "user", id: "ada", role: "view" }], closed), [false, false]);
+  assert.deepEqual(closed.chatNames.filter((name) => name.includes(HOME)), home, "its home stays");
+});
+
+test("a second session of one request reads the pinned workspace by what its store's open was told, and no other reader's does", async () => {
+  const ALL = { kind: "accounts", id: "accounts", role: "view" };
+  const guest = (userId = "zed") => session(userId, { grantedGroups: new Set([READS_AS_GUEST]) });
+  const chat = () => session("zed", { grantedGroups: new Set([READS_AS_CHAT]), chatNames: [READS_AS_CHAT, READS_AS_GUEST] });
+  for (const [from, to, told] of [[guest(), guest(), true], [chat(), chat(), true], [guest(), guest("ada"), false], [guest(), session("zed"), false], [guest(), chat(), false], [chat(), guest(), false]]) {
+    await opens(object({ plan: [ALL], accounts: true }).store, from, "notes/plan.md", PLAN);
+    shareHeldNames(from, to);
+    assert.equal([...to.grantedGroups, ...(to.chatNames ?? [])].includes(`@#${PLAN}`), told);
+  }
 });
 
 test("no name is given while the rules held may not be the rows' own", () => {

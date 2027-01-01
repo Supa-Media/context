@@ -7,10 +7,24 @@
  * `chatNames` are the names the chat's grant holds (`session.workspaces[].grantedNames`), with or without `@`.
  */
 
+import { READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
+
 /** The chat's names as tokens (`@#<id>`, `@#<id>!edit`), or null where they are not a list of names. */
 export function chatTokens(chatNames) {
   if (!Array.isArray(chatNames) || chatNames.some((name) => typeof name !== "string")) return null;
   return new Set(chatNames.map((name) => (name.startsWith("@") ? name : `@${name}`)));
+}
+
+/**
+ * A chat's names with what every account may open in the pinned workspace put right by its own rows (`everyAccount`,
+ * `rowNames.js`): a row it holds to view alone was copied from elsewhere and goes, and its home, held to edit, stays.
+ * Only a chat that reads as a guest beside its home does; one held to its home alone is given nothing more.
+ */
+export function withEveryAccount(tokens, everyAccount) {
+  const held = new Set(tokens);
+  if (!Array.isArray(everyAccount) || !held.has(READS_AS_GUEST)) return [...held];
+  const own = (name) => !name.startsWith("@#") || name === READS_AS_GUEST || name === READS_AS_CHAT || name.endsWith("!edit") || held.has(`${name}!edit`);
+  return [...new Set([...[...held].filter(own), ...everyAccount])];
 }
 
 /** `held` (the guest rules, `{folders, notes, accessVersion}`) as the chat holding `tokens` reads them. */
