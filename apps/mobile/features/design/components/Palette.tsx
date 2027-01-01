@@ -260,6 +260,8 @@ export function Palette({
     rows on screen are for; it is behind `words` for as long as a ranking takes.
   */
   const listed = useDeferredValue(words);
+  /** The field as the rows have it, so a heading, the filters and "See all" change with the rows and never before them. */
+  const shown = listed === words ? query : listed;
   /** This palette's folded names (`PreparedNames`), gone when it closes. */
   const names = useRef<PreparedNames>(new WeakMap());
   const untyped = listed.trim() === "" && recent !== undefined && recent.length > 0;
@@ -328,19 +330,19 @@ export function Palette({
    * cannot reach.
    */
   const handoff = useMemo(
-    () => seeAllItem(query, onSeeAll !== undefined),
-    [query, onSeeAll],
+    () => seeAllItem(shown, onSeeAll !== undefined),
+    [shown, onSeeAll],
   );
   const matches = useMemo(() => {
     const unranked = (item: PaletteItem) => ({ item, score: 0, ranges: [] as readonly [number, number][] });
     if (typing !== null) return typing.items.map(unranked);
     const rows = merged ?? [...local, ...remote];
     // Under an empty field the filters follow Recent, so Enter still opens the last note.
-    const idle = query.trim() === "" && filters?.idle ? filters.idle.items.map(unranked) : [];
+    const idle = shown.trim() === "" && filters?.idle ? filters.idle.items.map(unranked) : [];
     // The handoff is last, so it is never what Enter reaches by accident.
     if (handoff === null) return [...rows, ...idle];
     return [...rows, ...idle, unranked(handoff)];
-  }, [typing, merged, local, remote, handoff, query, filters]);
+  }, [typing, merged, local, remote, handoff, shown, filters]);
 
   const onSearchQuery = search?.onQuery;
   useEffect(() => {
@@ -531,7 +533,7 @@ export function Palette({
     setLook(next);
     input.current?.focus();
   };
-  const looked = touch && lookIn ? lookIn.render({ query, found, look, setLook: lookAt }) : null;
+  const looked = touch && lookIn ? lookIn.render({ query: shown, found, look, setLook: lookAt }) : null;
   const notes = looked?.notes !== false;
 
   const creates = query.trim() === "" ? undefined : findOrCreate?.onCreate;
@@ -612,7 +614,7 @@ export function Palette({
   );
 
   const heading =
-    emptyHeading && notes && query.trim() === "" && found > 0 ? <PaletteHeading heading={emptyHeading} note={emptyNote} /> : null;
+    emptyHeading && notes && shown.trim() === "" && found > 0 ? <PaletteHeading heading={emptyHeading} note={emptyNote} /> : null;
 
   /* ------------------------------ the sheet ------------------------------ */
 

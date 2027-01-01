@@ -40,6 +40,23 @@ describe("Enter before the rows have caught up", () => {
     expect(palette.chosen.map((item) => item.id)).toEqual(["1-projects/working-with-nora.md"]);
   });
 
+  test("the heading and \"See all\" change with the rows, not before them", () => {
+    const palette = mount(DESKTOP, { onSeeAll: () => {} });
+    const input = palette.find("palette-input") as HTMLInputElement;
+    const between = { heading: false, seeAll: true };
+    act(() => {
+      flushSync(() => {
+        setter.call(input, "nora");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      between.heading = document.body.textContent!.includes("Recent");
+      between.seeAll = document.body.textContent!.includes("See all");
+    });
+    expect(between).toEqual({ heading: true, seeAll: false });
+    expect(document.body.textContent).not.toContain("Recent");
+    expect(document.body.textContent).toContain("See all");
+  });
+
   test("typing on instead takes the Enter back", () => {
     const palette = mount(DESKTOP);
     const input = palette.find("palette-input") as HTMLInputElement;
