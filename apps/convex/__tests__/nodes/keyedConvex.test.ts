@@ -8,7 +8,7 @@ import { convexTest } from "convex-test";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
-import { convexNodeTable } from "../../functions/lib/nodes/convexTable";
+import { convexNodeTable } from "../standIn/convexTable.helpers";
 
 async function workspace(t: ReturnType<typeof convexTest>, slug: string): Promise<Id<"workspaces">> {
   return await t.run(async (ctx) => {

@@ -5,7 +5,6 @@ import type { MutationCtx } from "../../../_generated/server";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { refreshCopies } from "../accessHandOff/refreshCopies";
 import { recordAudit } from "../audit";
-import { refreshSnapshot } from "../nodes/accessBackfill";
 import { cloudRoom, hasCloudCopy, requireRoomFor } from "./cloudRoom";
 import { requirePrimaryOwner } from "./primaryOwner";
 
@@ -135,9 +134,7 @@ async function moveOrRefuse(
     // After the gateway has let the object go, which it does once this answers.
     await ctx.scheduler.runAfter(SETTLED_MS, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
   }
-  // The workspace's access version is part of every cached grant fingerprint.
-  await refreshSnapshot(ctx, workspaceId);
-  // And of the copies the people's own objects sign them in from.
+  // The copies the people's own objects sign them in from.
   await refreshCopies(ctx, workspaceId, now);
   await recordAudit(ctx, {
     workspaceId, actorUserId: userId, actorClientId: client,

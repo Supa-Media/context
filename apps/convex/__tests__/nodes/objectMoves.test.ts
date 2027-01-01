@@ -22,7 +22,6 @@ import { runWriteOp } from "../../../mcp/src/workspaceStore/serveWrites.js";
 import { WRITE_OPS } from "../../../mcp/src/workspaceStore/writeOps.js";
 import { asUser, drainScheduled, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
 import { holdsAll, objectHomeWorkspace } from "../objectHomeWorkspace.helpers";
-import { drain } from "../workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -118,10 +117,7 @@ describe("on a real object", { timeout: 60_000 }, () => {
     const files = api.functions.files;
     const run = (operation: Record<string, unknown>) =>
       w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.workspaceId, scope: "private", actorUserId: w.owner, operation } as never);
-    const settle = async () => {
-      await drainScheduled(w.t);
-      await drain(w.t, w.workspaceId);
-    };
+    const settle = async () => await drainScheduled(w.t);
     const save = async (path: string, text: string) => {
       await as.action(files.writeNote, { workspaceId: w.workspaceId, path, text });
       await settle();

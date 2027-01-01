@@ -1,13 +1,13 @@
 /**
  * A change to what a workspace's storage binding is made of clears the sealed copy its object keeps
- * (`lib/rowWatch/watch.ts` `BINDING_TABLES`, `workspaceObjectPush.ts`, `workspaceObjectBinding.ts`;
+ * (`lib/rowWatch/watch.ts` `BINDING_TABLES`, `workspaceObjectBinding.ts`;
  * `apps/mcp/src/workspaceStore/bindingRows.js`), through the gateway's real door into a real object on node:sqlite.
  *
- * Until the clear lands the workspace reads as behind, so the gateway never opens a store from the old copy
- * (`apps/mcp/src/store/objectBinding.js`). Sabotage, each confirmed to fail a case here: drop the binding tables (the data keys among them) from
- * the watch (no entry), drop the clear from the drain (the copy survives), drop the scheduled clear for a workspace
- * not on its object (the copy survives a switch back), drop the owner's zone from the watch (a zone change leaves the
- * copy, and the zone it carries, in place).
+ * A kept copy may be served for days, so a clear is owed until the object took it: one that fails is tried again, and the
+ * hourly sweep finds one that was lost. Sabotage, each confirmed to fail a case here: drop the binding tables (the data
+ * keys among them) from the watch (nothing is owed), drop the scheduled clear (the copy survives), take the mark off
+ * before the object answered (a failed clear is never made), drop the owner's zone from the watch (a zone change leaves
+ * the copy, and the zone it carries, in place).
  */
 
 import { createRequire } from "node:module";
@@ -20,14 +20,14 @@ import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { bindingRows } from "../../mcp/src/workspaceStore/bindingRows.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
-import { flushRowChanges } from "../functions/lib/rowWatch/mutations";
-import { watchDb } from "../functions/lib/rowWatch/watch";
+import { internalMutation } from "../functions/lib/rowWatch/mutations";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, drainScheduled, gatewayPost, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -70,11 +70,13 @@ async function world() {
   // Door calls wait on this gate, so the window between a write and its push is pinned open, not raced.
   let open: () => void = () => {};
   let gate: Promise<void> = Promise.resolve();
+  let down = false;
   const hold = () => (gate = new Promise((resolve) => (open = resolve)));
   vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
   vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     await gate;
+    if (down) throw new Error("the object is not reachable");
     ops.push(JSON.parse(decodeURIComponent(new Headers(init.headers).get("x-tex-call") ?? "{}")).op);
     return await handleWorkspaceStoreDoor(new Request(url, init), env, { controlPlane });
   });
@@ -82,7 +84,7 @@ async function world() {
   store.rows.pinWorkspace(workspaceId);
   const kept: Kept = store.binding;
   kept.put({ sealed: "v1.aaaa.bbbb", at: Date.now(), epoch: 0 });
-  return { t, owner, workspaceId, kept, ops, hold, release: () => open() };
+  return { t, owner, workspaceId, kept, ops, hold, release: () => open(), fail: (on: boolean) => void (down = on) };
 }
 
 async function setHome(t: TestConvex, workspaceId: Id<"workspaces">, home: "bucket" | "dual" | "object") {
@@ -94,36 +96,32 @@ async function setHome(t: TestConvex, workspaceId: Id<"workspaces">, home: "buck
 }
 
 /** A watched write, as every mutation in the deployment makes one (`lib/rowWatch/mutations.ts`). */
-async function watched(t: TestConvex, write: (db: MutationCtx["db"]) => Promise<unknown>) {
-  await t.run(async (ctx) => {
-    const watch = watchDb((ctx as MutationCtx).db);
-    await write(watch.db);
-    await flushRowChanges(ctx as MutationCtx, watch.changes);
-  });
+async function watched<T>(t: TestConvex, write: (db: MutationCtx["db"]) => Promise<T>): Promise<T> {
+  const made = internalMutation({ args: {}, handler: async (ctx) => await write(ctx.db) }) as unknown as { _handler: (ctx: MutationCtx, args: object) => Promise<T> };
+  return await t.run(async (ctx) => await made._handler(ctx as MutationCtx, {}));
 }
 
-const outbox = (t: TestConvex, workspaceId: Id<"workspaces">) =>
-  t.run(async (ctx) => await ctx.db.query("workspaceObjectOutbox").withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId)).collect());
+/** When the change this workspace's object has not cleared for was made, or `undefined` when nothing is owed. */
+const owed = (t: TestConvex, workspaceId: Id<"workspaces">) =>
+  t.run(async (ctx) => (await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique())?.bindingClearDue).then((at) => at ?? undefined);
 
 const bindingRow = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.run(async (ctx) => (await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique())!);
 
 describe("a binding change clears the object's kept copy", () => {
-  test("a bucket credential change: the workspace reads as behind until the push clears the copy, with no row push", async () => {
+  test("a bucket credential change: the copy is cleared, and the clear is owed until it is", async () => {
     const { t, workspaceId, kept, ops, hold, release } = await world();
     await setHome(t, workspaceId, "object");
     const row = await bindingRow(t, workspaceId);
     hold();
     await watched(t, (db) => db.patch(row._id, { accessKeyId: "rotated-key-id" }));
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true, nodeIds: [], access: false }]);
-    expect(await t.query(internal.functions.workspaceObjectPush.waitingSince, { workspaceId, at: Number.MAX_SAFE_INTEGER })).toBe(true);
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
     expect(kept.get().sealed).not.toBeNull();
 
-    // The push the write scheduled.
     release();
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 1 });
-    expect(await outbox(t, workspaceId)).toEqual([]);
+    expect(await owed(t, workspaceId)).toBeUndefined();
     expect(ops).toEqual(["ws.binding.clear"]);
   });
 
@@ -131,7 +129,7 @@ describe("a binding change clears the object's kept copy", () => {
     const { t, workspaceId, kept } = await world();
     await setHome(t, workspaceId, "object");
     await watched(t, (db) => db.insert("managedEncryptionWorkspaces", { workspaceId, state: "encrypting", filesDone: 0, runId: 1, updatedAt: Date.now() } as never));
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true }]);
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
     await drainScheduled(t);
     expect(kept.get().sealed).toBeNull();
   });
@@ -140,12 +138,12 @@ describe("a binding change clears the object's kept copy", () => {
     const { t, workspaceId, kept } = await world();
     await setHome(t, workspaceId, "object");
     await watched(t, (db) => db.insert("workspaceDataKeys", { workspaceId, generation: "g1", encryptedDataKey: "sealed-fake", createdAt: Date.now() } as never));
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true }]);
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 1 });
     kept.put({ sealed: "v1.aaaa.bbbb", at: Date.now(), epoch: 1 });
     await watched(t, (db) => db.insert("workspaceKeyRotations", { workspaceId, fromGeneration: "g1", toGeneration: "g2", status: "in_progress", startedAt: Date.now() } as never));
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true }]);
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 2 });
   });
@@ -155,7 +153,7 @@ describe("a binding change clears the object's kept copy", () => {
     await setHome(t, workspaceId, "object");
     const row = await bindingRow(t, workspaceId);
     await watched(t, (db) => db.patch(row._id, { scaffoldQueuedAt: Date.now() }));
-    expect(await outbox(t, workspaceId)).toEqual([]);
+    expect(await owed(t, workspaceId)).toBeUndefined();
     expect(kept.get().sealed).not.toBeNull();
   });
 
@@ -166,27 +164,22 @@ describe("a binding change clears the object's kept copy", () => {
     const theirs = await createWorkspace(t, other, "binding-clear-theirs", { kind: "shared" });
     await setHome(t, theirs, "object");
     // Set, changed and removed: each is a change to what the copy says.
-    const zoneId = await t.run(async (ctx) => {
-      const watch = watchDb((ctx as MutationCtx).db);
-      const id = await watch.db.insert("accountTimeZones", { userId: owner, timeZone: "America/Chicago", updatedAt: Date.now() });
-      await flushRowChanges(ctx as MutationCtx, watch.changes);
-      return id;
-    });
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true, nodeIds: [], access: false }]);
-    expect(await outbox(t, theirs)).toEqual([]);
+    const zoneId = await watched(t, (db) => db.insert("accountTimeZones", { userId: owner, timeZone: "America/Chicago", updatedAt: Date.now() }));
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
+    expect(await owed(t, theirs)).toBeUndefined();
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 1 });
     kept.put({ sealed: "v1.aaaa.bbbb", at: Date.now(), epoch: 1 });
     await watched(t, (db) => db.patch(zoneId, { timeZone: "Europe/Paris", updatedAt: Date.now() }));
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true }]);
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 2 });
     kept.put({ sealed: "v1.aaaa.bbbb", at: Date.now(), epoch: 2 });
     await watched(t, (db) => db.delete(zoneId));
-    expect(await outbox(t, workspaceId)).toMatchObject([{ binding: true }]);
+    expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 3 });
-    expect(await outbox(t, theirs)).toEqual([]);
+    expect(await owed(t, theirs)).toBeUndefined();
   });
 
   test("a workspace switched back off its object has its copy cleared all the same", async () => {
@@ -196,8 +189,39 @@ describe("a binding change clears the object's kept copy", () => {
       const home = await db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
       await db.patch(home!._id, { home: "dual" });
     });
-    expect(await outbox(t, workspaceId)).toEqual([]);
     await drainScheduled(t);
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 1 });
+  });
+
+  test("a clear the object did not take stays owed, and the hourly sweep makes it", async () => {
+    const { t, workspaceId, kept, fail } = await world();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The clear the change itself schedules never runs, as when it is lost.
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await setHome(t, workspaceId, "object");
+    const row = await bindingRow(t, workspaceId);
+    fail(true);
+    await watched(t, (db) => db.patch(row._id, { accessKeyId: "rotated-key-id" }));
+    await t.action(internal.functions.workspaceObjectBinding.clear, { workspaceId, attempt: 99 });
+    expect(kept.get().sealed).not.toBeNull();
+    const at = (await owed(t, workspaceId))!;
+
+    fail(false);
+    expect(await t.query(internal.functions.workspaceObjectPush.stale, { before: at })).toEqual([]);
+    expect(await t.query(internal.functions.workspaceObjectPush.stale, { before: at + 1 })).toEqual([workspaceId]);
+    await t.action(internal.functions.workspaceObjectBinding.clear, { workspaceId });
+    expect(kept.get()).toMatchObject({ sealed: null, epoch: 1 });
+    expect(await owed(t, workspaceId)).toBeUndefined();
+  });
+
+  test("a change made while the object clears for an older one is still owed", async () => {
+    const { t, workspaceId } = await world();
+    await setHome(t, workspaceId, "object");
+    const row = await bindingRow(t, workspaceId);
+    await watched(t, (db) => db.patch(row._id, { accessKeyId: "one" }));
+    const first = (await owed(t, workspaceId))!;
+    await watched(t, (db) => db.patch(row._id, { accessKeyId: "two" }));
+    await t.mutation(internal.functions.workspaceObjectPush.ack, { workspaceId, at: first });
+    expect(await owed(t, workspaceId)).toBeGreaterThan(first);
   });
 });

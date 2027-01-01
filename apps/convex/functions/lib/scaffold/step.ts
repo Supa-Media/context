@@ -27,7 +27,7 @@ import { consoleIdLayoutHooks, type ConsoleIdLayoutHooks } from "../noteIds/cons
 import { productNoteKeys } from "./ownNotes";
 import { redactSecrets } from "../verification";
 import { PARA_FOLDERS, type CustomFolder, type ScaffoldStore, scaffoldContext } from "../scaffold";
-import { firstAccessInObject, ObjectNotOpen, onItsObject } from "./inObject";
+import { firstAccessInObject, ObjectNotOpen, objectOpened } from "./inObject";
 import { layStarterNotes } from "./starters";
 import { INDEX_KEY } from "./store";
 
@@ -67,10 +67,9 @@ export async function scaffoldStep(
   let store: ScaffoldStore;
   let idLayout: ConsoleIdLayoutHooks;
   let sealing: Awaited<ReturnType<typeof managedEncryptionOption>> = null;
-  let inObject = false;
   try {
     // A new workspace's object is opened a moment after its binding, and the layout is written there.
-    inObject = await onItsObject(ctx, options.workspaceId);
+    await objectOpened(ctx, options.workspaceId);
     // Independent lookups, asked together: one after another they sat on every new workspace's setup (t114).
     // The layout is written through the id switch, as every other console write is (`lib/noteIds/consoleLayer.ts`).
     const [sealed, routing] = await Promise.all([
@@ -100,17 +99,15 @@ export async function scaffoldStep(
   }
 
   // Notes Context wrote itself (the activity log, Tex's first notes) do not make a new bucket somebody's context.
-  let ownKeys: ReadonlySet<string> | undefined;
+  let ownKeys: ReadonlySet<string>;
   try {
     ownKeys = await productNoteKeys(ctx, options.workspaceId, idLayout.lookupRead);
   } catch (error) {
     // Without them Context's own notes would read as somebody's context, and that answer is final: asked again shortly.
-    if (inObject) return { scaffolded: false, reason: "not-attempted", error: redactSecrets(String((error as { message?: unknown })?.message ?? error), options.secrets), waiting: true };
-    // Every note counts, which only ever refuses a layout.
-    ownKeys = undefined;
+    return { scaffolded: false, reason: "not-attempted", error: redactSecrets(String((error as { message?: unknown })?.message ?? error), options.secrets), waiting: true };
   }
   const result = await scaffoldContext(store, {
-    ...(ownKeys === undefined ? {} : { ownKeys }),
+    ownKeys,
     structureTemplate: options.structure.template,
     customFolders: options.structure.folders,
     kind: options.structure.kind ?? "personal",
@@ -120,38 +117,27 @@ export async function scaffoldStep(
   // and declared the bucket sealed, leaving them unreadable (`reseal.ts`).
   // The layout itself landed either way: a refusal here must not fail it,
   // and staff's Seal again still reaches anything left plain.
-  // The access rows are the only access: a new context's folders take the access their scaffold gives them once
-  // their rows exist (`nodesPrivacy.scaffoldFolderDefaults`, which does nothing once the workspace has an access state).
+  // A new workspace's folders take the access their scaffold gives them in its object (`./inObject.ts`).
   const completePersonal = result.reason === "created" && options.structure.template === "para" &&
     options.structure.kind === "personal";
   if (result.scaffolded || completePersonal) {
     const kind = options.structure.kind === "shared" ? "shared" : "personal";
     const folders =
       options.structure.template === "para" ? [...PARA_FOLDERS] : options.structure.folders.map((entry) => entry.folder);
-    if (inObject) {
-      // A resumed layout settles only what it wrote now: a folder from the first run may since be as its owner wants it.
-      const laid = (folder: string) => !options.resume || result.written.some((path) => path.startsWith(`${folder}/`));
-      const first = {
-        kind,
-        folders: folders.filter(laid),
-        index: !options.resume || result.written.includes(INDEX_KEY),
-        fresh: completePersonal,
-      } as const;
-      try {
-        await firstAccessInObject(ctx, options.workspaceId, first);
-      } catch (error) {
-        // The layout landed and stays private, the narrower answer, until a later try opens it.
-        console.error("scaffold.first_access_failed", { workspaceId: options.workspaceId, error: error instanceof Error ? error.name : "unknown" });
-        await ctx.scheduler.runAfter(FIRST_ACCESS_RETRY_MS, internal.functions.workspaceObjectsMove.advance, { workspaceId: options.workspaceId, firstAccess: first });
-      }
-    } else {
-      await ctx.scheduler.runAfter(0, internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
-        workspaceId: options.workspaceId,
-        kind,
-        folders,
-        attempt: 0,
-        ...(completePersonal && { freshLayout: true }),
-      });
+    // A resumed layout settles only what it wrote now: a folder from the first run may since be as its owner wants it.
+    const laid = (folder: string) => !options.resume || result.written.some((path) => path.startsWith(`${folder}/`));
+    const first = {
+      kind,
+      folders: folders.filter(laid),
+      index: !options.resume || result.written.includes(INDEX_KEY),
+      fresh: completePersonal,
+    } as const;
+    try {
+      await firstAccessInObject(ctx, options.workspaceId, first);
+    } catch (error) {
+      // The layout landed and stays private, the narrower answer, until a later try opens it.
+      console.error("scaffold.first_access_failed", { workspaceId: options.workspaceId, error: error instanceof Error ? error.name : "unknown" });
+      await ctx.scheduler.runAfter(FIRST_ACCESS_RETRY_MS, internal.functions.workspaceObjectsMove.advance, { workspaceId: options.workspaceId, firstAccess: first });
     }
   }
   if (result.missing.length > 0) {

@@ -8,8 +8,8 @@ read with the `MCP entry timings` workflow).
 
 ## What changes
 
-[Every row write reaches the workspace object](./workspace-object-rows.md) made the object a copy that Convex keeps up
-to date: Convex takes every write, and an outbox pushes it across afterwards. That copy step is where a save's
+At first the object was a copy that Convex kept up to date: Convex took every write, and an outbox pushed it across
+afterwards ([gone since 2027-01-01](./workspace-object-rows.md)). That copy step is where a save's
 seconds went, and it jammed for a whole afternoon on 2026-11-02. For a workspace whose `home` is `object`, the
 direction now flips:
 
@@ -64,7 +64,7 @@ saves. Tests: added with each step, named in this file as they land.
 ## The object renders its own rules (2026-11-03)
 
 The first step of moving access writes: the object holds the grant rows and renders the member and guest rules
-itself, before anything is judged by them. Every push that carries rules (`lib/rowWatch/drain.ts`) also carries the
+itself, before anything is judged by them. Every push that carried rules (the push went on 2027-01-01) also carried the
 **access set** they were rendered from, read beside them (`nodesPrivacy.accessSet`,
 `lib/nodes/accessSet.ts`): each row that carries a setting, keyed by its token id (`@#<id>`) and kind, with its base
 and its grantees in the `nodeAccess` shape (`{kind, id, role}`), the access version, the private paths still pending

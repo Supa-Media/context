@@ -12,15 +12,14 @@
  * error. A change that names a row outside the object's own workspace, or one the object would itself refuse (removing
  * or demoting the owner), is refused here too, so a fault on the other side cannot widen into Convex.
  *
- * Built with `internalMutationMirrored`: its access writes are never refused by the switch and never pushed back
- * to the object (`lib/accessHandOff/flush.ts`), and it opens no row outbox entry. Where the notes live in the object it
- * writes no tree row either: a removed member's grants are the object's to drop (`accessMirrorGrants.ts`); elsewhere
- * there is no outbox to open.
+ * Built with `internalMutationWriteBehind`: its access writes are never refused by the switch and never pushed back
+ * to the object (`lib/accessHandOff/flush.ts`). Where the notes live in the object it writes no tree row either: a
+ * removed member's grants are the object's to drop (`accessMirrorGrants.ts`).
  */
 
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import { internalMutationMirrored } from "./lib/rowWatch/mutations";
+import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import { notesInObject } from "./lib/nodes/notesHome";
 import { recordAudit } from "./lib/audit";
 import { getMembership } from "./lib/workspaceAuth";
@@ -54,7 +53,7 @@ export const accessChangeValidator = v.union(
 
 export type MirrorAnswer = { applied: boolean; refused?: "NOT_FOUND" | "OWNER" | "WRONG_WORKSPACE" };
 
-export const apply = internalMutationMirrored({
+export const apply = internalMutationWriteBehind({
   args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()), missed: v.optional(v.union(v.literal("queue"), v.literal("drop"))) },
   returns: v.object({ applied: v.boolean(), refused: v.optional(v.union(v.literal("NOT_FOUND"), v.literal("OWNER"), v.literal("WRONG_WORKSPACE"))) }),
   handler: async (ctx, { workspaceId, change, failedMintHash, missed }): Promise<MirrorAnswer> => {

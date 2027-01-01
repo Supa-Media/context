@@ -47,7 +47,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Editing history is filed by note id](./storage-and-credentials/paths-on-read.md#editing-history-is-filed-by-note-id) (2026-10-25)
 - [Links follow a note that moves, by a log of moves](./storage-and-credentials/moved-note-links.md) (2026-12-24)
 - [Pictures and files stay in each workspace's own bucket, and pictures are kept compressed](./storage-and-credentials/files-bucket.md) (2026-11-01)
-- [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
+- [Convex copies no tree row to a workspace's object](./storage-and-credentials/workspace-object-rows.md) (2027-01-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
 - [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md); [on a server with no screen](./app-and-console/server-hosting.md)

@@ -6,13 +6,10 @@
  * object too, the person's grants are the object's to drop (`ws.write.dropGrantee`), and the object sends the audit line
  * back (`objectAccessMirror.dropGrantee`). A mutation cannot call the object, so `apply` schedules `drop` at once.
  *
- * Every answer but an `ok` that dropped some takes the grants out in Convex instead (`fallback`): `NOT_READY` (the
- * object does not judge by its own access yet), a refusal, an object that could not be reached, or one that held
- * none, since Convex may hold a grant the object has not been sent. That write is watched, so the row push carries
- * the access set to the object later. An object that is not ready queues its own drop too (`accessDrop.js`). A grant left behind would still
- * reach someone the owner removed, so no answer leaves the grants where they were.
- *
- * The object has the drop in its own order only once it has answered `ok` or `NOT_READY`, so any other outcome is asked
+ * Every answer but an `ok` that dropped some takes the grants out of Convex's own old rows too (`fallback`), which a few
+ * readers still look at. Only the object's drop takes them from the rows people are judged by, so a grant left behind
+ * there would still reach someone the owner removed: any answer but `ok` (`NOT_READY`, when the object does not judge by
+ * its own access yet, a refusal, an object that could not be reached) is asked
  * again (`lib/grants/takeGrantsOut.ts`), booked in the same transaction as the cleanup here. Asking twice changes nothing
  * more. It stops when the account is a member again, whose grants are then its own. When the tries run out, `drop` is
  * booked once more only to throw, in a transaction of its own, so the error is reported and the cleanup stands.
@@ -31,7 +28,7 @@ export type GranteeDropper = {
   write: { dropGrantee: (body: { kind: "user"; id: string; actor: { role: "owner" | "editor" | "member"; userId: string } }) => Promise<unknown> };
 };
 
-/** The object drops the grants; anything but an `ok` that dropped some drops them in Convex. Answers where they were taken out. */
+/** The object drops the grants; anything but an `ok` that dropped some drops Convex's own too. Answers where they were taken out. */
 export async function dropInObject(
   ctx: Pick<ActionCtx, "runMutation">,
   args: DropArgs,
@@ -48,13 +45,13 @@ export async function dropInObject(
       console.warn(JSON.stringify({ event: "drop_grantee_unreached", workspaceId: args.workspaceId, error: error instanceof Error ? error.name : "unknown" }));
     }
   }
-  const said = answer as { ok?: unknown; code?: unknown; dropped?: unknown } | null;
+  const said = answer as { ok?: unknown; dropped?: unknown } | null;
   if (said?.ok === true && typeof said.dropped === "number" && said.dropped > 0) return "object";
   await ctx.runMutation(internal.functions.accessMirrorGrants.fallback, {
     workspaceId: args.workspaceId,
     userId: args.userId,
     actorUserId: args.actorUserId,
-    ...(client === null || said?.ok === true || said?.code === "NOT_READY" ? {} : { again: { actorRole: args.actorRole, tries: (args.tries ?? 0) + 1 } }),
+    ...(client === null || said?.ok === true ? {} : { again: { actorRole: args.actorRole, tries: (args.tries ?? 0) + 1 } }),
   });
   return "convex";
 }
@@ -81,7 +78,7 @@ export const drop = internalAction({
   },
 });
 
-/** The grants taken out in Convex, watched, so the row push carries the access set to the object.
+/** The grants taken out of Convex's own rows.
  * `again`: the object is asked once more. `job`: this looks back at that try. One that finished is left alone, and one
  * still waiting or running is looked at again later, with the grants out now and no second try beside it. */
 export const fallback = internalMutation({

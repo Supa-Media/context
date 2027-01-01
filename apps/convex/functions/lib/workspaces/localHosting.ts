@@ -5,7 +5,6 @@ import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { refreshCopies } from "../accessHandOff/refreshCopies";
 import { recordAudit } from "../audit";
 import { resolveLiveGrant } from "../controlPlane/liveGrants";
-import { refreshSnapshot } from "../nodes/accessBackfill";
 import { moveHosting } from "./hostingMoves";
 import { requirePrimaryOwner } from "./primaryOwner";
 
@@ -82,9 +81,7 @@ export async function chooseLocalHosting(
   await ctx.db.patch(workspaceId, {
     localApproval: undefined, localServerHash: request.serverHash, updatedAt: now,
   });
-  // The workspace's access version is part of every cached grant fingerprint.
-  await refreshSnapshot(ctx, workspaceId);
-  // And of the copies the people's own objects sign them in from.
+  // The copies the people's own objects sign them in from.
   await refreshCopies(ctx, workspaceId, now);
   await recordAudit(ctx, { workspaceId, actorUserId: userId, actorClientId: client, action: "workspace.hosted_locally" });
   return result;

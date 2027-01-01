@@ -2,6 +2,9 @@
  * "A change is coming": marks a writer leaves in the workspace's object before it changes the tree in the control
  * plane, so the object knows it is behind without asking anybody.
  *
+ * Since 2027-01-01 the control plane changes no tree row and opens none, so nothing here is ever open in production.
+ * What follows is how it was; the file goes with the gateway's half of the push (SUPA-93).
+ *
  * The control plane still takes tree writes (rows, moves, access) and pushes them here after they commit
  * (`apps/convex/functions/workspaceObjectPush.ts`). A write that may narrow what someone sees (access taken back,
  * a move into a private folder, a note trashed) opens a mark here first (`ws.mark.open`), then commits, then the

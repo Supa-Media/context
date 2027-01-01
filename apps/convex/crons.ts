@@ -130,10 +130,10 @@ crons.interval("empty the trash", { hours: 24 }, internal.functions.trash.emptyD
 // Founding Premium runs on account creation. The manual catch-up remains available.
 
 /**
- * One bounded check for lost row and permission pushes. Normal writes schedule their own
- * drains. The two independent full sweeps run on demand for larger backlogs.
+ * One bounded check for lost pushes of who may reach what. Normal writes schedule their own drains.
  */
-crons.interval("push waiting rows to workspace objects", { minutes: 1 }, internal.functions.workspaceObjectPush.sweep, {});
+// bounded-read: stops at 200 workspaces; the queue holds only changes not yet sent.
+crons.interval("push waiting access to workspace objects", { minutes: 1 }, internal.functions.accessObjectPush.sweep, {});
 
 crons.interval(
   "re-read routine folders",

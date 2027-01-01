@@ -14,21 +14,12 @@ import schema from "../schema";
 import { modules } from "../test.setup";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { texObjects } from "../../mcp/src/texStore/objects.js";
-import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
-import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
-import { workspaceMarks } from "../../mcp/src/workspaceStore/marks.js";
-import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
-import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
-import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
-import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
-import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { flushAccessWrites } from "../functions/lib/accessHandOff/flush";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { createWorkspace, type TestConvex } from "./fixtures.helpers";
 import { configured, paidContext, stubCloudflare } from "./managedProvisioning/fixtures.helpers";
 import { memoryS3 } from "./storeStub.helpers";
-import { durableSql, world } from "./workspaceObjectWorld.helpers";
+import { wholeObject, world } from "./workspaceObjectWorld.helpers";
 
 async function workspace(t: ReturnType<typeof convexTest>, kind: "personal" | "shared", storage: "managed" | "own" | "none"): Promise<Id<"workspaces">> {
   return await t.run(async (ctx) => {
@@ -159,24 +150,7 @@ async function newWorkspace(slug: string, kind: "personal" | "shared") {
     await w.t.run((ctx) => ctx.db.patch(workspaceId, { kind }));
     await createWorkspace(w.t, owner, `${slug}-home`);
   }
-  // The whole object, as `workspaceStore.js` builds it: the world's own keeps no members or access.
-  const sql = durableSql();
-  const objects = texObjects(sql);
-  w.stores.set(`workspace:${workspaceId}`, {
-    rows: workspaceRows(sql),
-    objects,
-    marks: workspaceMarks(sql),
-    person: personRows(sql),
-    phoneIndex: phoneIndexClient(w.env),
-    sql,
-    transact: (work: () => never) => sql.transact(work),
-    access: workspaceAccess(sql),
-    members: workspaceMembers(sql),
-    facts: workspaceFacts(sql, objects),
-    mirror: mirrorOutbox(sql),
-    mirrorSoon: () => {},
-    now: () => Date.now(),
-  } as never);
+  wholeObject(w, workspaceId);
   return { ...w, workspaceId, owner, bucket };
 }
 

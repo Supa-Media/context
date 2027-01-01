@@ -1,108 +1,35 @@
-# Every row write reaches the workspace object (2026-11-01)
+# Convex copies no tree row to a workspace's object (2027-01-01)
 
-A workspace whose notes are judged in its object (`workspaceObjectHomes.home === "object"`) has its tree rows and
-access rules copied there, and the object decides reads by them. Convex keeps taking the writes, from more than
-thirty places, and a Convex query or mutation cannot call the object.
+Decided by the owner, 2026-12-30: "take an Axe to convex except for auth ... we dont even need to fall back to
+convex".
 
-**Decision.** No writer is trusted to remember. Every mutation in the deployment is built by
-`apps/convex/functions/lib/rowWatch/mutations.ts`, which watches the mutation's database: each write to `nodes`,
-`nodeAccess` or `nodeAccessState` is recorded, and when the handler returns, each object-mode workspace it touched
-gets one outbox entry in the same transaction and a scheduled push (`functions/workspaceObjectPush.ts`). One drain
-holds a workspace at a time (a lease), reads the named rows as they stand (paths built from parents), renders the
-member and guest rules, and sends rows, removals and rules in one `ws.apply`, so a moved folder is never judged by
-the old rules. The object keeps a row only from a newer clock and rules only from a newer access version; an entry
-leaves the outbox only after the object took it. Actions that move, hide or narrow (app file operations, the
-gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). A public mutation the
-app calls directly cannot wait. Until 2027-01-01 the gateway closed that gap by asking the control plane whether an
-entry was waiting (`notesBehind`) and sending the request there. Every change to who sees a note is now made in the
-object first, or opens a mark there before it commits (an old guest chat's folder), so the gateway reads the object
-whatever still waits in Convex.
+**Decision.** Names, folders and who may open them are written in the workspace object and nowhere else. Nothing
+carries a change of them from Convex. Convex's `nodes`, `nodeAccess` and `nodeAccessState` rows stopped on 2026-12-26
+and answer no person.
 
-A gateway request's own write (a save's `setAccess`, a keyed note's `wrote`/`adopt`/`removed`, a group turn) waits
-only 2.5 s and does not run the push inline (`GATEWAY_SETTLE`), and the gateway gives that bookkeeping 15 s
-(`CONTROL_PLANE_WRITE_TIMEOUT_MS`). With the full ten-second wait under the gateway's 8-second lookup timeout, a
-workspace whose push stopped landing refused every note save as "control plane unavailable: timed out" although each
-change had committed (2026-11-02). Not waiting longer is safe because the mark stays open until the change lands. A
-failing push records its reason as a short code (`workspaceObjectPushFailures`), read with the outbox's depth from
-the `Workspace object marks` workflow (`__tests__/workspaceObjectGatewaySettle.test.ts`,
-`__tests__/workspaceObjectFirst.test.ts`).
+From 2026-11-01 Convex took those writes and a push carried each to the object: an outbox, a lease per workspace, a
+mark the object kept open while a change was on its way, a report of writers that had opened none, and waits in the
+writers and the readers. Once every writer wrote the object itself (by 2026-12-31) the push had nothing left to carry,
+and it went whole, with its five tables. A legacy guest chat's folder, its last writer, was counted in production
+first: there were none.
 
-A round reads at most `ROUND_IDS` (500) rows, and an entry naming more is taken in parts, its rest left in the entry
-for the next round; a full-set page reads the same number. Fifty entries of up to 2,000 rows each went over
-Convex's per-query read limit: one workspace's push failed every time from about 11 AM ET on 2026-11-02 with
-`Error: limit` and its outbox (136 entries) never drained. A failure's code now also names the step that failed
-(`pending`, `push`, `ack`) (`__tests__/workspaceObjectPushRounds.test.ts`).
+**What still goes from Convex to an object:**
 
-**What a simplification would cost.** Importing `mutation` from `_generated/server` again, or hooking writers one by
-one, lets one missed writer narrow access in Convex while the object goes on showing the note.
-`__tests__/rowWatchGuard.test.ts` refuses any file that builds a mutation around the wrapper;
-`__tests__/workspaceObjectPush.test.ts` proves a narrowing and a one-row folder move reach a real object through the
-real door, and that a failed push keeps its entries.
+- **A cleared storage binding.** A write to what a binding is made of (`lib/rowWatch/watch.ts` `BINDING_TABLES`, and
+  the owner's zone) takes away the sealed copy the object keeps. The object may serve that copy for days
+  (`SERVE_STALE_MS`), so a clear is owed until it lands: `workspaceObjectHomes.bindingClearDue` is written with the
+  change and goes only when the object answered. `workspaceObjectBinding.clear` tries again for about 13 minutes, and
+  the hourly sweep runs again what was lost.
+- **Who may reach the workspace** (members, invites, groups, connections), by `accessObjectPush.ts`, sent at once and
+  swept each minute.
+- **The rows a workspace had before its first storage**, once, as its object opens (`workspaceObjectsMove.ts`).
 
-## The object hears first (2026-11-02)
+**No writer is trusted to remember.** Every mutation in the deployment is built by `lib/rowWatch/mutations.ts`, which
+watches the mutation's database, so a write to a binding or to who may reach what is noticed wherever it is made, and
+one that rolls back takes its record with it. `__tests__/rowWatchGuard.test.ts` refuses a file that builds a mutation
+around the wrapper.
 
-Decided by the owner, 2026-11-02 ("option C": tree writes go to the object first, not Convex first), so a read
-never needs to ask Convex whether the object is behind.
-
-**Decision.** A write that may narrow what someone sees (an access row, a row changed beyond its bytes, a row
-replaced or deleted) opens a **mark** in the workspace's object before Convex takes it
-(`functions/lib/rowWatch/objectFirst.ts`, `apps/mcp/src/workspaceStore/marks.js`). From that moment the object knows
-a change is coming: a member's lookup or resolve waits for it (up to 2 s), and if it still has not landed the answer
-says `behind: true` and the gateway answers from the control plane (`store/objectLookup.js`). The mutation commits,
-its push lands, and the mark closes in the same storage transaction as the rows that carry the change (`ws.apply`
-`close`), or by the writer once `objectSettled` saw the push land. If the object cannot take the mark, the write is
-refused: the object goes first or the change does not happen. A mark whose writer died expires after 10 minutes;
-until then the object fails toward the control plane, never toward wider rows. Writes that only add (a new note, a
-copy, a restore) or only change bytes take no mark: an object behind on those shows less, never more.
-
-Who opens marks: the gateway's removals, and sharing a Tex bug note. A file operation opens none since 2026-12-31: it writes its notes' rows in the object itself
-(`lib/noteIds/consoleLayer.ts`), and Convex's are neither read nor written. Every change to who can see a note is written in the object itself
-(`POST /files/visibility`); Convex's functions for it were deleted on 2026-12-31. Any narrowing written with no mark open is still let
-through and recorded with the module that defined its mutation (`workspaceObjectUnmarked`, reported by the "Workspace
-object marks" workflow); a new name there is a writer to move behind a mark, not a reason to ask Convex per read again.
-
-Writers with no request behind them go first too (2026-11-02, from the report's first 72 hours): the trash's erasure
-(`lib/trash/erase.ts`), and sharing a Tex bug report or review with the team (`bugNotes.ts`). A
-fact fill is not a narrowing: a row's `sealed` is a parsed fact (its text could not be read), not a rule, and the
-object's row does not carry it. A narrowing that still skips the object is covered by its push: the drain opens a mark
-before the round that carries an unmarked entry and closes it with those rows, so a push that fails leaves the object
-saying behind instead of serving the old rows (`lib/rowWatch/drain.ts` `coverUnmarked`). That cover starts after the
-commit, not before it, which is why the report, not the cover, decided when the behind check went.
-
-The last two names the report gave (2026-11-02): a new note's path (`adoptKeyed`, gone since 2027-01-01) and a legacy guest
-chat's turn (`textGroups.applyGroupTurn`). A new note brings a gone row back (its `goneAt` cleared, nothing else that
-places or judges it named) and may remove a bare tombstone folder (gone, no `access`) to take its name; a gone row is
-seen by nobody and a folder is gone only while nothing live is under it, so the row watch no longer counts either as
-a narrowing (`lib/rowWatch/watch.ts` `bringsBackOrClears`). A tombstone that carries a rule still judges, and its
-removal still counts. A legacy guest chat's turn may take its people off the chat's folder (`clearGuests`), so the
-gateway route asks which workspaces a turn may touch and runs the turn inside `objectFirst` for each
-(`textGroupsMarked.ts`). A chat with a home was the other such turn, until the object made and kept the homes itself
-(2026-12-31). A chat with no guest folder writes no rule and runs with no mark. After that
-deploy the report still named `adoptKeyed`: a note born where access was asked for it before it existed takes
-that access in the same mutation (`lib/nodes/pendingAccess.ts`), a patch of the new row and of `nodeAccessState`.
-The row watch now treats a patch of a row inserted in the same mutation as no narrowing, and a `nodeAccessState`
-patch that only drops pending entries and appends snapshot entries for those born rows the same way; a private
-pending entry already closed the path for every reader.
-
-**A group text marks only when it narrows (2026-12-31).** Every group text of a chat with a home opened a mark in the
-pinned workspace and then waited for whatever else was on its way to that object, though nobody had left the chat. The
-turn, and the member list Tex sends by itself, now run first as `applyGroupTurn` with `unlessNarrows`: the row watch
-looks at what the mutation wrote, and if any of it may narrow, the mutation throws `needs_mark`, commits nothing, and
-runs again inside the marks (`objectFirst.ts` `markedOnlyIfNarrowing`, `mutations.ts` `internalMutationUnlessNarrows`).
-Decided on the writes, in their own transaction: asking beforehand whether anybody left would leave a gap between the
-question and the write, and a second list of what narrows to keep true. Tests: `textGroupsMarked.test.ts`,
-`textGroupHome.test.ts`.
-
-**The per-read behind check is gone (2026-11-02).** With the report empty after the background writers moved, the
-gateway stopped asking Convex `/gateway/objects/behind` beside every object lookup, resolve, manifest and facts call:
-the object's own `behind: true` (an open mark, or a push it knows is coming) is the whole answer, and only that sends
-the read to the control plane (`store/objectLookup.js` `settledBehind`). The two checks left
-then, once per store opened and once per live socket, went on 2027-01-01; a tree or mail socket opened while a mark is
-open is refused by the object itself. Putting the per-read check back costs a Convex round trip on every object read;
-`apps/mcp/test/objectLookup.test.mjs` proves an object that is not behind is the whole answer.
-
-**What a simplification would cost.** Closing a mark before its push lands, or letting a write go on when the object
-refused its mark, puts back the window where a share taken back is served from the object's older rows.
-`__tests__/workspaceObjectFirst.test.ts` holds the push off and proves the object says behind until it lands, that the
-mark is opened before any outbox entry exists, and that a refused mark leaves Convex unchanged;
-`apps/mcp/test/workspaceMarks.test.mjs` proves a lookup waits for the push and closes with its rows.
+**What a simplification would cost.** Dropping `bindingClearDue` and trusting one scheduled call leaves a workspace
+served with an old bucket or key for up to a week after one lost call
+(`__tests__/workspaceObjectBindingClear.test.ts`). Sending rows or rules again from Convex would lay rows frozen on
+2026-12-26 over what people have changed since.

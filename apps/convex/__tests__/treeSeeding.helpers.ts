@@ -8,7 +8,7 @@
 
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { convexNodeTable } from "../functions/lib/nodes/convexTable";
+import { convexNodeTable } from "./standIn/convexTable.helpers";
 import { latestS3Of } from "./storeStub.helpers";
 import { idKeyFor } from "../functions/lib/nodes/noteIds";
 import type { TestConvex } from "./fixtures.helpers";

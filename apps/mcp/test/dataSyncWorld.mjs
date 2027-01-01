@@ -134,8 +134,8 @@ export const SECRET = "gateway-secret-for-tests-only-0123456789";
 export const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "data", visibility: "team" }], notes: [{ path: "data/private-feed/about.md", visibility: "private" }] };
 /**
  * The guest rendering of a workspace's rules, as `privacy/rowAccess.js` renders the same rows for guests: a row with
- * no grantee list answers `private` to a guest whatever its base, and a row token stays its token. Production pushes
- * both audiences in one call (`apps/convex/functions/lib/rowWatch/drain.ts`), so a world holding only the member
+ * no grantee list answers `private` to a guest whatever its base, and a row token stays its token. An
+ * object holds both audiences, so a world holding only the member
  * rendering modelled a state no workspace is in — and the guest rendering is the only one a grantee list shows up in.
  */
 export function guestRules(rules) {

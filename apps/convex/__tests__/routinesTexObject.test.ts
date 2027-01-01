@@ -80,7 +80,6 @@ async function onObjects(t: TestConvex, workspaceId: Id<"workspaces">, texts: Re
   // Convex keeps no copy: what the object holds is all there is.
   await t.run(async (ctx) => {
     for (const row of nodes) if (row.kind !== "folder") await ctx.db.delete(row._id);
-    for (const row of await ctx.db.query("workspaceObjectOutbox").collect()) await ctx.db.delete(row._id);
   });
 
   const env = {

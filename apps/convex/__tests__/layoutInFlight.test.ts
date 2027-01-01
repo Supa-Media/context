@@ -4,14 +4,13 @@ import {
   FAKE_STORAGE,
   asUser,
   bindFakeStorage,
-  createUser,
-  createWorkspace,
   drainScheduled,
-  setupTest,
 } from "./fixtures.helpers";
+import { setupWorld } from "./keyedFixture.onboard.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -26,11 +25,7 @@ afterEach(() => {
  */
 describe("a layout in flight", () => {
   test("is visible as one, and stops being once it lands", async () => {
-    const t = setupTest();
-    const owner = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, owner, "atlas");
-    const backend = memoryS3(FAKE_STORAGE.bucket);
-    vi.stubGlobal("fetch", backend.fetchImpl);
+    const { t, owner, workspaceId } = await setupWorld(memoryS3(FAKE_STORAGE.bucket));
     await bindFakeStorage(t, owner, workspaceId);
     await drainScheduled(t);
 

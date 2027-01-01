@@ -1,7 +1,7 @@
 /**
  * The two parts of laying a first layout that belong to a workspace on its object (`../../workspaceObjectsMove.ts`):
  * waiting until a new workspace's object answers for it, and the access its first folders start with, which the object
- * keeps. `../../nodesPrivacy.ts` `scaffoldFolderDefaults` does the second on a deployment with no gateway.
+ * keeps.
  */
 
 import { internal } from "../../../_generated/api";
@@ -19,16 +19,16 @@ const WAIT_MAX_MS = 20_000;
 const START_OWN = 6;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Whether `workspaceId`'s notes live in its object, once that object answers for them. Throws when it does not come to. */
-export async function onItsObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
-  if ((await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })) !== "object") return false;
+/** Waits until `workspaceId`'s object answers for its notes, which live nowhere else. Throws when it does not come to. */
+export async function objectOpened(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<void> {
+  if ((await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })) !== "object") throw new Error("This workspace has no storage of its own yet.");
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "scaffold" });
   const giveUpAt = Date.now() + WAIT_MAX_MS;
   for (let attempt = 0; client !== null && attempt < TRIES && Date.now() < giveUpAt; attempt += 1) {
     if (attempt > 0) await pause(WAIT_MS);
     if (attempt === START_OWN) await ctx.runAction(internal.functions.workspaceObjectsMove.advance, { workspaceId });
     try {
-      if (((await client.state()) as { home?: string }).home === "object") return true;
+      if (((await client.state()) as { home?: string }).home === "object") return;
     } catch {
       // Not reached this time: asked again.
     }
@@ -73,17 +73,8 @@ export async function firstAccessInObject(
   for (const folder of options.folders) await settle(folder, "folder");
   // The front page is the first thing a member's client reads, and no folder's access reaches it.
   if (options.kind === "shared" && options.index) await settle(INDEX_KEY, "file");
-  if (options.fresh && (await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, meetings(workspaceId, true)))?.ok === true) {
+  if (options.fresh && (await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, { workspaceId }))) {
     const made = (await client.write.meetingMonths({ dryRun: false, configured: false })) as { ok?: boolean };
-    if (made.ok === true) await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, meetings(workspaceId, false));
+    if (made.ok === true) await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, { workspaceId, made: true });
   }
 }
-
-/** `first`: whether this is the layout that makes the meetings folder; after it, the folder is the workspace's. */
-const meetings = (workspaceId: Id<"workspaces">, first: boolean) => ({
-  workspaceId,
-  kind: "personal" as const,
-  folders: [],
-  attempt: 0,
-  meetingMonths: { dryRun: false, publish: !first, ...(first ? { first } : {}) },
-});

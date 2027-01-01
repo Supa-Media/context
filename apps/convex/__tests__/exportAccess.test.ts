@@ -34,9 +34,6 @@ async function folders() {
   held.members = workspaceMembers(held.sql, { rowGrants: memberRowGrants(held.sql, held.access, held.rows) as never });
   const member = (who: Person, role: string) => ({ userId: String(f.people[who]), personalWorkspaceId: `${who}-home`, role, groups: [], groupIds: [], at: 1 });
   held.members.put("members", [member("owner", "owner"), member("ann", "editor"), member("ben", "editor"), member("cal", "editor")]);
-  await f.t.run(async (ctx) => {
-    await ctx.db.insert("workspaceObjectOutbox", { workspaceId: f.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
-  });
   await f.settle();
   return f;
 }

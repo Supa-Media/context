@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { applyObservation } from "../../functions/lib/nodes/observe";
+import { applyObservation } from "../standIn/observe.helpers";
 import { type NodeRow, type NodeTable, type Observation, type StoredNode } from "../../functions/lib/nodes/table";
 import { applyAll, memoryNodeTable } from "../nodeTable.helpers";
 

@@ -8,7 +8,7 @@
  * Nothing here decides which rows are gone or pruned; that is `observe.ts`.
  */
 
-import { folderChain, isKeyed, nameOf, type NodeRow, type NodeTable, type Observation, type StoredNode } from "./table";
+import { folderChain, isKeyed, nameOf, type NodeRow, type NodeTable, type Observation, type StoredNode } from "../../functions/lib/nodes/table";
 
 /** Stores one row. Answers `taken` when the tree cannot hold it (`applySeamRow`). */
 export async function applyRow(

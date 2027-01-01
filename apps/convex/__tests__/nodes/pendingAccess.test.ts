@@ -28,7 +28,7 @@ import { canSee } from "../../functions/lib/privacy";
 import { idKeyFor } from "../../functions/lib/nodes/noteIds";
 import { PARA_FOLDERS } from "../../functions/lib/scaffold/store";
 import { PENDING_MAX, PENDING_TTL_MS } from "../../functions/lib/nodes/pendingAccess";
-import { convexNodeTable } from "../../functions/lib/nodes/convexTable";
+import { convexNodeTable } from "../standIn/convexTable.helpers";
 import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
 import { setAccessRow } from "../../functions/lib/nodes/setAccess";
 import { NOTE_ID, keyedFixture } from "./keyedFixture.helpers";

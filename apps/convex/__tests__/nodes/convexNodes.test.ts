@@ -13,7 +13,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
-import { convexNodeTable } from "../../functions/lib/nodes/convexTable";
+import { convexNodeTable } from "../standIn/convexTable.helpers";
 import { translateMirror } from "../seededRules.helpers";
 import { seedTreeRows } from "../fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";

@@ -202,7 +202,6 @@ describe("a group chat's folder", () => {
         await ctx.db.insert("nodeAccess", { workspaceId: f.workspaceId, nodeId: row._id, granteeKind: "user", granteeUserId, role: "edit", grantedBy: f.people.owner, at: 0, source: "owner" });
       }
       await refreshSnapshot(ctx as MutationCtx, f.workspaceId);
-      await ctx.db.insert("workspaceObjectOutbox", { workspaceId: f.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
     });
     await f.settle();
     return f;

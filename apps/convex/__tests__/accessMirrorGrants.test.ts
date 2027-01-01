@@ -41,7 +41,6 @@ const grants = (t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"users"
   t.run(async (ctx) =>
     await ctx.db.query("nodeAccess").withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("granteeUserId", userId)).collect(),
   );
-const outbox = (t: TestConvex) => t.run(async (ctx) => await ctx.db.query("workspaceObjectOutbox").collect());
 const scheduled = (t: TestConvex) => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((job) => job.name));
 const remove = (shared: Id<"workspaces">, member: Id<"users">, by: Id<"users">) => ({
   workspaceId: shared,
@@ -73,11 +72,10 @@ function dropper(answer: unknown | Error) {
 const runner = (t: TestConvex) => ({ runMutation: ((ref: unknown, args: unknown) => (t.mutation as (r: unknown, a: unknown) => Promise<unknown>)(ref, args)) as never });
 
 describe("a removed member's grants where the notes live in the object", () => {
-  test("the mirror leaves them to the object, schedules the drop, and opens no row outbox entry", async () => {
+  test("the mirror leaves them to the object, and schedules the drop", async () => {
     const { t, owner, shared, member } = await world("object");
     expect(await t.mutation(internal.functions.accessMirror.apply, remove(shared, member, owner))).toEqual({ applied: true });
     expect(await grants(t, shared, member)).toHaveLength(1);
-    expect(await outbox(t)).toEqual([]);
     expect((await scheduled(t)).some((name) => name.includes("accessMirrorGrants"))).toBe(true);
   });
 
@@ -103,13 +101,12 @@ describe("a removed member's grants where the notes live in the object", () => {
     ["an ok that does not say how many", { ok: true, version: 5 }],
     ["an unreachable object", new Error("down")],
   ] as const) {
-    test(`${why} takes them out in Convex, watched, so the row push carries it`, async () => {
+    test(`${why} takes them out in Convex`, async () => {
       const { t, owner, shared, member } = await world("object");
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const { client } = dropper(answer);
       expect(await dropInObject(runner(t), { workspaceId: shared, userId: member, actorUserId: owner, actorRole: "owner" }, client)).toBe("convex");
       expect(await grants(t, shared, member)).toEqual([]);
-      expect((await outbox(t)).length).toBeGreaterThan(0);
     });
   }
 
@@ -170,7 +167,8 @@ describe("changes to one person's grants, sent in the order they were made", () 
     expect(await ask(next)).toBe("convex");
     expect(await send()).toEqual(["dropGrantee"]);
     expect(await grants(t, shared, member)).toEqual([]);
-    expect(await again(t)).toHaveLength(1);
+    // It is not ready to drop them itself yet, so it is asked once more.
+    expect(await again(t)).toHaveLength(2);
   });
 
   test("Convex holds what the last one says", async () => {
@@ -180,8 +178,8 @@ describe("changes to one person's grants, sent in the order they were made", () 
     expect(await grants(t, shared, member)).toEqual([]);
     expect(await send()).toEqual(["dropGrantee"]);
     expect(await grants(t, shared, member)).toEqual([]);
-    // The object is sent the access as Convex now has it.
-    expect((await outbox(t)).some((entry) => entry.access === true)).toBe(true);
+    // Convex sends it no access of its own, so it is asked until it can drop them itself.
+    expect(await again(t)).toMatchObject([{ userId: member, tries: 1 }]);
   });
 });
 
@@ -196,7 +194,7 @@ describe("a drop is asked again until the object has answered", () => {
   for (const [why, answer, times] of [
     ["no answer", new Error("down"), 1],
     ["an answer it does not know", { ok: false, code: "TRY_LATER" }, 1],
-    ["NOT_READY", { ok: false, code: "NOT_READY" }, 0],
+    ["NOT_READY", { ok: false, code: "NOT_READY" }, 1],
     ["an ok that dropped some", { ok: true, version: 5, dropped: 1 }, 0],
     ["an ok that dropped none", { ok: true, version: 5, dropped: 0 }, 0],
   ] as const) {

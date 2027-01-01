@@ -16,8 +16,6 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { MAX_ROSTER, type Gone } from "../chatRoster";
 import { badRequest, json, stringField } from "../gatewayAuth";
-import { GATEWAY_SETTLE } from "../rowWatch/drain";
-import { markedOnlyIfNarrowing } from "../rowWatch/objectFirst";
 import { groupKeyOf, type GroupAnswer } from "../../textGroups";
 
 const MAX_GROUP_ID = 200;
@@ -66,21 +64,17 @@ export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<strin
   const list = form.gone === undefined ? readListed(form) : null;
   if ((gone === null && list === null) || (gone !== null && look)) return badRequest();
   const groupKey = await groupKeyOf(line, groupId);
-  const apply = async (unlessNarrows = false): Promise<GroupAnswer> =>
-    await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
-      line,
-      groupKey,
-      sender: line,
-      participants: [],
-      mint: false,
-      hashedAccessToken: "",
-      hashedRefreshToken: "",
-      expiresAt: 0,
-      ...(unlessNarrows ? { unlessNarrows: true } : {}),
-      roster: gone !== null ? { gone } : { ...list!, ...(look ? { look } : {}) },
-    });
-  if (look) return json(await apply());
-  // It may take people off a home: the object hears it first, as with a turn (`textGroupsMarked.ts`).
-  const marked = await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey });
-  return json(await markedOnlyIfNarrowing(ctx, marked, apply, { settle: GATEWAY_SETTLE }));
+  // Whoever is off the chat's home leaves it in its object, by a job of its own (`accessTakeAways`).
+  const answer: GroupAnswer = await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
+    line,
+    groupKey,
+    sender: line,
+    participants: [],
+    mint: false,
+    hashedAccessToken: "",
+    hashedRefreshToken: "",
+    expiresAt: 0,
+    roster: gone !== null ? { gone } : { ...list!, ...(look ? { look } : {}) },
+  });
+  return json(answer);
 }

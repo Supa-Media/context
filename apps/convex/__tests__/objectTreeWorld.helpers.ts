@@ -2,7 +2,7 @@
 
 import type { ActionCtx } from "../_generated/server";
 import { seedStorageBinding, seedTreeRows, type TestConvex } from "./fixtures.helpers";
-import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { fillObject, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 
 /** An action's context over the test deployment: what `servedNodesStore` runs its queries and the door's ticket through. */
 export function actionCtx(t: TestConvex): ActionCtx {
@@ -27,11 +27,7 @@ export async function pushedWorld() {
   await setFolder(t, workspaceId, owner, "plans", "team");
   await setFolder(t, workspaceId, owner, "secret", "private");
   await setHome(t, workspaceId, "object");
-  await t.run(async (ctx) => {
-    const ids = (await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId)).collect()).map((row) => row._id);
-    await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: ids, access: true, at: Date.now() });
-  });
-  await drain(t, workspaceId);
+  await fillObject(t, workspaceId);
   stores.get(`workspace:${workspaceId}`)!.rows.setHome("object");
   return w;
 }

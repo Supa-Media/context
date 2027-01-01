@@ -9,7 +9,7 @@
  * mutates what it was handed cannot reach the stored row by accident.
  */
 
-import { applyObservation } from "../functions/lib/nodes/observe";
+import { applyObservation } from "./standIn/observe.helpers";
 import type { NodeTable, Observation, StoredNode } from "../functions/lib/nodes/table";
 
 const copy = (node: StoredNode): StoredNode => ({ ...node });

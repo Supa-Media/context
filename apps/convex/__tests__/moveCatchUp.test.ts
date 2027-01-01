@@ -9,8 +9,8 @@
  * for files changed since the last check began and bring them across, and the
  * one rule they never break is that a file in the new bucket is never
  * overwritten or deleted: when both sides changed, the old side's version is
- * kept beside it as a note of its own, `name (saved during the move).ext`: a
- * new note id, its own key, and a row beside the original's. A note's name is
+ * kept beside it as a file of its own, `name (saved during the move).ext`: a
+ * new id, its own key, and a row beside the original's. A note's name is
  * its tree row, so a copy kept under a raw key with no row would be invisible.
  *
  * ## Sabotage record
@@ -113,13 +113,14 @@ function bucket(initial: Record<string, [string, number] | [string, number, stri
 const CAP = 1024 * 1024;
 
 const PLAN_ID = "0190a000-0000-7000-8000-0000000000a1";
-const PLAN = idKeyFor(PLAN_ID, "projects/plan.md");
+const PLAN = idKeyFor(PLAN_ID, "projects/plan.png");
+const NOTE = idKeyFor(PLAN_ID, "projects/plan.md");
 
 /**
  * A tree with the production rule for beside names: one row per path, keyed
  * at its storage key. `adopt` refuses a name a row already holds.
  */
-function tree(initial: Record<string, string> = { "projects/plan.md": PLAN }) {
+function tree(initial: Record<string, string> = { "projects/plan.png": PLAN }) {
   const rows = new Map(Object.entries(initial));
   const adopted: { path: string; key: string; original: string }[] = [];
   let beforeAdopt: ((path: string) => void) | undefined;
@@ -197,18 +198,18 @@ describe("catching up after the switch", () => {
     expect(target.read("0-inbox/late.md")).toBe("written late");
   });
 
-  test("both sides changed: the new bucket's note is kept and the late one is a note beside it", async () => {
+  test("both sides changed: the new bucket's file is kept and the late one is a file beside it", async () => {
     const source = bucket({ [PLAN]: ["late edit in the old bucket", AFTER] });
     const target = bucket({ [PLAN]: ["edit made after the switch", AFTER] });
     const rows = tree();
     await expect(run(source, target, rows)).resolves.toMatchObject({ copied: 0, keptBeside: 1 });
     expect(target.read(PLAN)).toBe("edit made after the switch");
-    // The late version is a note someone can open: a row beside the original, keyed at a new id of its own.
-    const copyKey = rows.keyAt("projects/plan (saved during the move).md");
-    expect(copyKey).toMatch(/^notes\/[0-9a-f-]{36}\.md$/);
+    // The late version is a file someone can open: a row beside the original, keyed at a new id of its own.
+    const copyKey = rows.keyAt("projects/plan (saved during the move).png");
+    expect(copyKey).toMatch(/^files\/[0-9a-f-]{36}\.png$/);
     expect(copyKey).not.toBe(PLAN);
     expect(target.read(copyKey!)).toBe("late edit in the old bucket");
-    expect(rows.adopted).toEqual([{ path: "projects/plan (saved during the move).md", key: copyKey, original: PLAN }]);
+    expect(rows.adopted).toEqual([{ path: "projects/plan (saved during the move).png", key: copyKey, original: PLAN }]);
     expect([...target.objects.keys()].some((key) => key.includes("saved during the move"))).toBe(false);
   });
 
@@ -223,12 +224,21 @@ describe("catching up after the switch", () => {
     expect(target.read(copyKey!)).toBe("late pixels");
   });
 
-  test("a late version of a note no live row holds is not carried", async () => {
+  test("a late version of a file no live row holds is not carried", async () => {
     const source = bucket({ [PLAN]: ["late edit of a note trashed since", AFTER] });
     const target = bucket({ [PLAN]: ["what the new bucket has", AFTER] });
     const rows = tree({});
     await expect(run(source, target, rows)).resolves.toMatchObject({ keptBeside: 0, noRow: 1 });
     expect(target.writes).toEqual([]);
+  });
+
+  test("a note that differs is left: its text is the object's, and the old bucket's is an older copy", async () => {
+    const source = bucket({ [NOTE]: ["a copy written behind the object", AFTER] });
+    const target = bucket({ [NOTE]: ["the copy written since", AFTER] });
+    const rows = tree({ "projects/plan.md": NOTE });
+    await expect(run(source, target, rows)).resolves.toMatchObject({ copied: 0, keptBeside: 0, failed: 0 });
+    expect(target.writes).toEqual([]);
+    expect(rows.adopted).toEqual([]);
   });
 
   test("a path key that differs is left: nothing reads a frozen path copy", async () => {
@@ -246,7 +256,7 @@ describe("catching up after the switch", () => {
       if (!rows.rows.has(path)) rows.rows.set(path, "notes/someone-else.md");
     });
     await expect(run(source, target, rows)).resolves.toMatchObject({ keptBeside: 0, failed: 1 });
-    expect(rows.keyAt("projects/plan (saved during the move).md")).toBe("notes/someone-else.md");
+    expect(rows.keyAt("projects/plan (saved during the move).png")).toBe("notes/someone-else.md");
     expect(rows.adopted).toEqual([]);
   });
 
@@ -291,7 +301,7 @@ describe("catching up after the switch", () => {
     });
     await run(source, target, rows);
     expect(target.read(PLAN)).toBe("someone got there first");
-    expect(target.read(rows.keyAt("projects/plan (saved during the move).md")!)).toBe("late in the old bucket");
+    expect(target.read(rows.keyAt("projects/plan (saved during the move).png")!)).toBe("late in the old bucket");
   });
 
   test("Context's own plumbing is copied when missing and never duplicated", async () => {
@@ -312,13 +322,13 @@ describe("catching up after the switch", () => {
     const rows = tree();
     await run(source, target, rows);
     await run(source, target, rows);
-    expect(rows.adopted.map((copy) => copy.path)).toEqual(["projects/plan (saved during the move).md"]);
+    expect(rows.adopted.map((copy) => copy.path)).toEqual(["projects/plan (saved during the move).png"]);
     expect(target.writes).toHaveLength(1);
 
     source.set(PLAN, "late two", AFTER + 1);
     await run(source, target, rows);
-    expect(target.read(rows.keyAt("projects/plan (saved during the move).md")!)).toBe("late one");
-    expect(target.read(rows.keyAt("projects/plan (saved during the move 2).md")!)).toBe("late two");
+    expect(target.read(rows.keyAt("projects/plan (saved during the move).png")!)).toBe("late one");
+    expect(target.read(rows.keyAt("projects/plan (saved during the move 2).png")!)).toBe("late two");
     expect(target.read(PLAN)).toBe("new side");
   });
 

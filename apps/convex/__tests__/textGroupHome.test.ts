@@ -182,11 +182,11 @@ describe("a chat's home", () => {
     expect((await homeRow(w, folder))?.people).toEqual(sorted([w.ada, w.bo, w.cy]));
   });
 
-  test("a turn that takes somebody off the home writes no row here that needs a mark", async () => {
+  test("a turn that takes somebody off the home mints a token for those left", async () => {
     const w = await world();
     await turn(w.t, ADA, [ADA, BO, CY, LINE]);
     const answer = await w.t.mutation(internal.functions.textGroups.applyGroupTurn, {
-      line: LINE, groupKey: (await chatRow(w.t))!.groupKey, sender: ADA, participants: [ADA, BO, LINE], mint: true, unlessNarrows: true,
+      line: LINE, groupKey: (await chatRow(w.t))!.groupKey, sender: ADA, participants: [ADA, BO, LINE], mint: true,
       hashedAccessToken: "access_fewer", hashedRefreshToken: "refresh_fewer", expiresAt: Date.now() + 60_000,
     });
     expect(answer).toMatchObject({ status: "ready", minted: true });

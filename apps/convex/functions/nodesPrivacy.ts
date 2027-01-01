@@ -12,8 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { scaffoldMeetings, monthResult } from "./lib/workspaces/meetingMonths";
-import { firstMeetingsFolder, meetingsFolderOwed } from "./lib/workspaces/firstMeetingsFolder";
+import { firstMeetingsMade, meetingsFolderOwed } from "./lib/workspaces/firstMeetingsFolder";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { accessVersionOf } from "./lib/nodes/accessRows";
 import { privacyEtagAt, readerViewFor, rulesForReaders } from "./lib/nodes/readerRules";
@@ -96,10 +95,9 @@ export const authority = internalQuery({
 });
 
 /**
- * The access set the rules are rendered from, as the workspace object keeps it (`lib/nodes/accessSet.ts`), sent with
- * the push beside the rules (`lib/rowWatch/drain.ts`). Its own query, as `authority` is per audience: one function
- * that rendered both and read the set would read a big workspace's rows three times under one read limit. The object
- * compares only rules and a set at the same access version.
+ * The access set the rules are rendered from, as the workspace object keeps it (`lib/nodes/accessSet.ts`): what a new
+ * object starts from (`workspaceObjectsMove.ts` `openNotes`). Its own query, as `authority` is per audience: one
+ * function that rendered both and read the set would read a big workspace's rows three times under one read limit.
  */
 export const accessSet = internalQuery({
   args: { workspaceId: v.id("workspaces") },
@@ -114,77 +112,15 @@ export const isPinnedWorkspace = internalQuery({
   handler: async (ctx, { workspaceId }) => (await pinnedContextWorkspace(ctx))?._id === workspaceId,
 });
 
-/** How many times a new workspace's rows are looked for, and how far apart: rows come with the first tree listing. */
-const SCAFFOLD_DEFAULTS_TRIES = 40;
-const SCAFFOLD_DEFAULTS_RETRY_MS = 15_000;
-
 /**
- * A new context's folders take the access their scaffold gives them, once its rows exist (scheduled by
- * `lib/scaffold/step.ts`): `team` in a shared context, `private` in a personal one, and a shared context's
- * `index.md` with them. It runs once
- * (`nodeAccessState.scaffoldDerived`), and only on rows no owner has decided (a base of its own, or a grant made
- * by hand), so an owner's write that came first is kept. INTERNAL.
+ * Whether a new personal workspace's first layout still owes it a meetings folder (`lib/scaffold/inObject.ts`). `made`:
+ * its object has it now. INTERNAL.
  */
 export const scaffoldFolderDefaults = internalMutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    kind: v.union(v.literal("personal"), v.literal("shared")),
-    folders: v.array(v.string()),
-    attempt: v.number(),
-    freshLayout: v.optional(v.boolean()),
-    meetingMonths: v.optional(v.object({ dryRun: v.boolean(), publish: v.boolean(), first: v.optional(v.boolean()) })),
-  },
-  returns: v.union(v.null(), monthResult),
-  handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout, meetingMonths }) => {
-    // Asked before a first layout's meetings folder is made in the object (`lib/scaffold/inObject.ts`).
-    if (meetingMonths?.first) return { ok: await meetingsFolderOwed(ctx, workspaceId, true), changed: false, files: 0, more: false };
-    if (meetingMonths) return scaffoldMeetings(ctx, workspaceId, meetingMonths.publish);
-    const state = await ctx.db
-      .query("nodeAccessState")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .unique();
-    if (state?.scaffoldDerived === true && !freshLayout) return null;
-    const anyRow = await ctx.db
-      .query("nodes")
-      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId))
-      .first();
-    if (anyRow === null) {
-      if (attempt < SCAFFOLD_DEFAULTS_TRIES) {
-        await ctx.scheduler.runAfter(SCAFFOLD_DEFAULTS_RETRY_MS, internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
-          workspaceId,
-          kind,
-          folders: paths,
-          attempt: attempt + 1,
-          freshLayout,
-        });
-      }
-      return null;
-    }
-    const added = freshLayout && kind === "personal" && await firstMeetingsFolder(ctx, workspaceId);
-    if (state?.scaffoldDerived === true) {
-      if (added) await refreshSnapshot(ctx, workspaceId);
-      return null;
-    }
-    const base = kind === "shared" ? "team" : "private";
-    // A shared context's `index.md` is its front page, the first thing a member's client reads, and it sits at
-    // the root where no folder default reaches: it is opened to the workspace by name, as the scaffold always did.
-    const targets = kind === "shared" ? [...paths, INDEX_KEY] : paths;
-    for (const path of targets) {
-      const row = await nodeAt(ctx.db, workspaceId, path);
-      if (row === null || row.access !== undefined) continue;
-      const grants = await ctx.db
-        .query("nodeAccess")
-        .withIndex("by_node", (q) => q.eq("nodeId", row._id))
-        .collect();
-      if (grants.some((grant) => grant.source !== "privacy.md")) continue;
-      await ctx.db.patch(row._id, { access: { base } });
-    }
-    await refreshSnapshot(ctx, workspaceId);
-    const after = await ctx.db
-      .query("nodeAccessState")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-      .unique();
-    if (after !== null) await ctx.db.patch(after._id, { scaffoldDerived: true });
-    return null;
+  args: { workspaceId: v.id("workspaces"), made: v.optional(v.boolean()) },
+  returns: v.boolean(),
+  handler: async (ctx, { workspaceId, made }) => {
+    if (made === true) await firstMeetingsMade(ctx, workspaceId);
+    return await meetingsFolderOwed(ctx, workspaceId);
   },
 });

@@ -30,14 +30,3 @@ export async function keyOf(bucket: NoteBucket, path: string): Promise<string> {
   if (key === null) throw new Error(`no keyed note at ${path}`);
   return key;
 }
-
-/**
- * A managed workspace born keyed with an empty bucket: the state a freshly
- * provisioned workspace starts in, before its layout is written.
- */
-export async function emptyKeyedFixture(options: MemoryS3Options = {}) {
-  const f = await fixture(options);
-  f.backend.objects.clear();
-  await copyTree(f.t, f.ours);
-  return f;
-}

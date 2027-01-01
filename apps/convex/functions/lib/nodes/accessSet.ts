@@ -1,7 +1,7 @@
 /**
  * A workspace's whole access set as its workspace object keeps it (`apps/mcp/src/workspaceStore/accessRows.js`):
  * every row that carries a setting, before any overlay, with what the overlays need to be applied in the object the
- * way `accessRowsOf` applies them here. Sent with the push beside the rendered rules, from the same transaction, so
+ * way `accessRowsOf` applies them here. Sent beside the rendered rules, from the same transaction, so
  * the object can render its own and compare (`docs/decisions/storage-and-credentials/object-row-writes.md`).
  */
 
