@@ -80,9 +80,11 @@ const PHRASES = [
   ["call status first", "call get_website_status first"],
   [SITE_CHECK, "run check_website"],
   ["a site check lists it", "check_website lists it"],
+  ["A site check lists the addresses", "check_website lists the addresses"],
   ['page goes with action "screenshot" and is', "page is"],
   ['sizes goes with action "screenshot" and lists', "sizes lists"],
   ['section goes with action "screenshot" and is', "section is"],
+  ['unpublished goes with action "screenshot": pass', "pass"],
   ['hostname goes with action "domain" and is', "hostname is"],
   // Nor do the other tools' answers send anyone back to `fetch`, which takes an id and nothing else.
   ["fetch this id again with args { attachment: <its number> }", "call read_email with this id and attachment: its number"],
@@ -215,6 +217,7 @@ export const REFUSAL_WORDS = [
   'page goes with action "screenshot" and is',
   'sizes goes with action "screenshot" and lists',
   'section goes with action "screenshot" and is',
+  'unpublished goes with action "screenshot": pass',
   'hostname goes with action "domain" and is',
   // What the other reads say about where to look next.
   "fetch chat: lists their spaces",

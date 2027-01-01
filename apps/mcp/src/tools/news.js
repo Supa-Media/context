@@ -41,6 +41,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2027-01-01",
+    text: 'manage website { action: "screenshot", page, unpublished: true } (site on write_note) shows the saved page before it is published, at phone width, from each part that differs from the live page. Look at it before you publish, and fix what it shows. Nobody else can open it.',
+  },
+  {
     date: "2026-12-30",
     text: 'manage action mail_pins puts any open mail thread aside for the person, whoever it waits on: args { op: "archive", note, thread } until somebody writes in it, or { op: "later", note, thread, until } until an ISO time with its offset. { op: "bring_back", note, thread } ends either. Nobody is told, and whoever owes an answer still owes it.',
   },

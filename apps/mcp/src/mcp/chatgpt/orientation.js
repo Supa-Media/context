@@ -75,7 +75,7 @@ export function explicitOrientation(tools) {
       return PAGE_WORDS.reduce((out, [from, to]) => out.replace(from, () => to), text);
     },
     website(text) {
-      return text.replace(/^- \*\*Saving is not publishing\.\*\*.*$/m, "- **Saving is not publishing.** Save source files with create_note or update_note. Use get_website_status, then check_website, and pass its draft to publish_website. Use screenshot_website for the published page. read_website_history reads prior versions; restore their files as a draft, check, then publish. get_website_domain reads DNS status; connect_website_domain connects a domain the user owns.");
+      return text.replace(/^- \*\*Saving is not publishing\.\*\*.*$/m, "- **Saving is not publishing.** Save source files with create_note or update_note. Use get_website_status, then check_website, and pass its draft to publish_website. Use screenshot_website for the published page, or with unpublished: true for the saved one before you publish it. read_website_history reads prior versions; restore their files as a draft, check, then publish. get_website_domain reads DNS status; connect_website_domain connects a domain the user owns.");
     },
     async manual(about) {
       const offered = await tools();

@@ -23,9 +23,11 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { APP_ORIGIN_ENV_VAR } from "../gatewayAuth";
 import { PUBLICATION_CLEARANCE } from "./publication";
+import { siteDesignsAllowed } from "./design";
 import { commitPublicationSnapshot } from "./releases";
 import { scanWebsiteRoutes } from "./routes";
 import { siteCheckFor, type SiteCheck } from "./siteCheck";
+import { siteDraftPictureFor } from "./siteDraftPicture";
 import { siteHistoryFor, type SiteHistory } from "./siteHistory";
 import { agentDomainValidator, type AgentDomain } from "./agentDomain";
 import { siteVisits, visitsEnv, type SiteVisits } from "./siteVisits";
@@ -131,11 +133,14 @@ export async function publishWebsiteAs(
 export interface SiteFacts {
   enabled: boolean;
   handle: string;
+  siteName: string;
+  /** Whether the plan draws the site's own layouts and stylesheets. */
+  designs: boolean;
   publishedRevision: number | null;
   publishedAt: number | null;
   addresses: string[];
   /** What visitors are served now: path → etag, for the live published rows. */
-  published: Array<{ objectKey: string; sourceEtag: string; routePath: string | null }>;
+  published: Array<{ objectKey: string; sourceEtag: string; routePath: string | null; releaseId?: string; releasePageId?: string }>;
 }
 
 /** The database half of a status: the site's state, its addresses and its release. */
@@ -161,6 +166,8 @@ export async function siteFactsHandler(
   return {
     enabled,
     handle: workspace.slug,
+    siteName: workspace.displayName,
+    designs: await siteDesignsAllowed(ctx, args.workspaceId),
     publishedRevision: state?.siteRevision ?? null,
     publishedAt: state?.publishedAt ?? null,
     addresses: enabled
@@ -171,7 +178,13 @@ export async function siteFactsHandler(
       : [],
     published: rows
       .filter((row) => row.status === "live")
-      .map((row) => ({ objectKey: row.objectKey, sourceEtag: row.sourceEtag, routePath: row.routePath })),
+      .map((row) => ({
+        objectKey: row.objectKey,
+        sourceEtag: row.sourceEtag,
+        routePath: row.routePath,
+        ...(row.releaseId === undefined ? {} : { releaseId: row.releaseId }),
+        ...(row.releasePageId === undefined ? {} : { releasePageId: row.releasePageId }),
+      })),
   };
 }
 
@@ -323,7 +336,7 @@ export type GatewaySiteAnswer =
   | (SiteHistory & { action: "history" })
   | (AgentDomain & { action: "domain"; settingsUrl: string | null })
   | SiteOnAnswer
-  | { action: "screenshot"; url: string | null; address: string | null; revision: number | null; message?: string }
+  | { action: "screenshot"; url: string | null; address: string | null; revision: number | null; message?: string; html?: string; draft?: string; changed?: string[]; shownAsText?: string[] }
   | {
       action: "publish";
       published: boolean;
@@ -350,6 +363,8 @@ export async function gatewaySiteHandler(
     path?: string;
     revision?: number;
     hostname?: string;
+    /** With screenshot: the saved page, before it is published. */
+    unpublished?: boolean;
   },
 ): Promise<GatewaySiteAnswer> {
   if (!["status", "publish", "check", "screenshot", "history", "domain", "on"].includes(args.action)) return null;
@@ -378,10 +393,12 @@ export async function gatewaySiteHandler(
     return status === null ? null : { action: "status", ...status, visits: status.enabled ? visits : null };
   }
   if (args.action === "screenshot") {
-    const target = await ctx.runMutation(internal.functions.websites.siteShotTarget, {
-      workspaceId: cleared.workspaceId,
-      page: args.path ?? "/",
-    });
+    const target = args.unpublished === true
+      ? await siteDraftPictureFor(ctx, cleared.workspaceId, args.path ?? "/", draftFingerprint)
+      : await ctx.runMutation(internal.functions.websites.siteShotTarget, {
+          workspaceId: cleared.workspaceId,
+          page: args.path ?? "/",
+        });
     return "message" in target
       ? { action: "screenshot", url: null, address: null, revision: null, message: target.message }
       : { action: "screenshot", ...target };
@@ -442,10 +459,12 @@ export const siteFactsValidator = v.union(
   v.object({
     enabled: v.boolean(),
     handle: v.string(),
+    siteName: v.string(),
+    designs: v.boolean(),
     publishedRevision: nullableNumber,
     publishedAt: nullableNumber,
     addresses: v.array(v.string()),
-    published: v.array(v.object({ objectKey: v.string(), sourceEtag: v.string(), routePath: nullableString })),
+    published: v.array(v.object({ objectKey: v.string(), sourceEtag: v.string(), routePath: nullableString, releaseId: v.optional(v.string()), releasePageId: v.optional(v.string()) })),
   }),
 );
 
@@ -513,6 +532,10 @@ export const gatewaySiteValidator = v.union(
     address: nullableString,
     revision: nullableNumber,
     message: v.optional(v.string()),
+    html: v.optional(v.string()),
+    draft: v.optional(v.string()),
+    changed: v.optional(v.array(v.string())),
+    shownAsText: v.optional(v.array(v.string())),
   }),
   v.object({
     action: v.literal("status"),

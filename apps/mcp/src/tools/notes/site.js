@@ -25,6 +25,8 @@ import { publishNow, shownAsTextLines } from "./sitePublish.js";
 
 const ACTIONS = new Set(["status", "check", "publish", "screenshot", "history", "domain", "on"]);
 const SIZES = ["phone", "tablet", "desktop"];
+/** How many pictures of a saved page one call takes. */
+const MOST_PICTURES = 3;
 
 /** How to publish, in every answer that can lead to it: one call, no draft to copy. */
 const PUBLISH_HINT = 'to publish: manage { action: "website", args: { action: "publish" } }';
@@ -62,22 +64,58 @@ function describeShot(shot, section) {
   return lines.join("\n");
 }
 
+/**
+ * The saved page, before it is published: the page is drawn by the control plane and handed to the browser, so it never
+ * has an address. With no section it shows the parts that differ from the published page, at phone width.
+ */
+async function photographDraft(store, target, sizes, section) {
+  if (target.url === null) return toolError(target.message ?? REFUSED);
+  // An older control plane does not know the word, and answers with the live page.
+  if (typeof target.html !== "string") return toolError("a picture of the saved page is not available yet; run a site check, which reads the saved pages");
+  const changed = Array.isArray(target.changed) ? target.changed : [];
+  const parts = (changed.length > 0 ? changed : [""]).slice(0, Math.max(1, Math.floor(MOST_PICTURES / sizes.length)));
+  const result = await store.shootSite({ url: target.url, html: target.html, sizes, ...(section === undefined ? { sections: parts } : { section }) });
+  if (result.error) return toolError(`no picture of the saved page: ${result.error}. Nothing was published. Try again, or run a site check, which needs no browser`);
+  // An older browser Worker does not know `html`, and photographs what the address serves: the live page.
+  if (result.drawn !== true) return toolError("a picture of the saved page is not available yet; run a site check, which reads the saved pages");
+  const where = (part) => (part === "" ? "the top of the page" : `"${part}"`);
+  const text = [
+    `${target.address} as it is saved now, before it is published (draft ${target.draft ?? "?"}). Visitors still see ${target.revision === null || target.revision === undefined ? "nothing here" : `revision ${target.revision}`}.`,
+    changed.length > 0 ? `different from the published page: ${changed.map(where).join(", ")}.` : "this page's own words and design are the same as the published ones. A menu, or a list of other notes, can still differ.",
+  ];
+  const left = section === undefined ? changed.slice(parts.length) : [];
+  if (left.length > 0) text.push(`not in these pictures: ${left.map(where).join(", ")}. Ask for each with section.`);
+  const shown = Array.isArray(target.shownAsText) ? target.shownAsText : [];
+  if (shown.length > 0) text.push(`visitors would read this code as words on the page: ${shown.join(" · ")}. Fix it before publishing.`);
+  for (const shot of result.shots) {
+    if (shot.missed === true) text.push(`the page does not show the heading "${shot.section}", so that picture is the top of the page instead.`);
+  }
+  const partOf = (shot) => section ?? (shot.missed === true ? undefined : shot.section || undefined);
+  text.push(...result.shots.map((shot) => describeShot(shot, partOf(shot))));
+  text.push(...result.failures.map((f) => `${f.size}${f.section ? `, "${f.section}"` : ""}: failed: ${f.reason}`));
+  return pictures(text, result.shots, (shot) => `${shot.size}, ${shot.width}px${partOf(shot) === undefined ? "" : `, from "${partOf(shot)}" down`}:`);
+}
+
+function pictures(text, shots, label) {
+  return {
+    content: [
+      { type: "text", text: text.join("\n\n") },
+      ...shots.flatMap((shot) => [
+        { type: "text", text: label(shot) },
+        { type: "image", data: shot.jpeg, mimeType: "image/jpeg" },
+      ]),
+    ],
+    ...(shots.length === 0 ? { isError: true } : {}),
+  };
+}
+
 async function photograph(store, target, sizes, section) {
   if (target.url === null) return toolError(target.message ?? REFUSED);
   const result = await store.shootSite({ url: target.url, sizes, ...(section === undefined ? {} : { section }) });
   if (result.error) return toolError(`no screenshot: ${result.error}. Try again, or run a site check, which needs no browser`);
   const header = `${target.url} (published revision ${target.revision ?? "?"}), as a signed-out visitor sees it:`;
   const text = [header, ...result.shots.map((shot) => describeShot(shot, section)), ...result.failures.map((f) => `${f.size}: failed: ${f.reason}`)];
-  return {
-    content: [
-      { type: "text", text: text.join("\n\n") },
-      ...result.shots.flatMap((shot) => [
-        { type: "text", text: `${shot.size}, ${shot.width}px:` },
-        { type: "image", data: shot.jpeg, mimeType: "image/jpeg" },
-      ]),
-    ],
-    ...(result.shots.length === 0 ? { isError: true } : {}),
-  };
+  return pictures(text, result.shots, (shot) => `${shot.size}, ${shot.width}px:`);
 }
 
 /** `access` is the caller's `{ scope, rules, overrides }`, read only by `on` to open the form's page. */
@@ -85,7 +123,7 @@ export async function toolSiteAction(store, args, access = null) {
   const request = args.site;
   if (!request || typeof request !== "object" || !ACTIONS.has(request.action)) {
     return toolError(
-      'site must be { action: "status" }, { action: "check", inspect? }, { action: "publish", draft? }, { action: "screenshot", page?, sizes?, section? }, { action: "history", revision?, inspect? } or { action: "domain", hostname? }',
+      'site must be { action: "status" }, { action: "check", inspect? }, { action: "publish", draft? }, { action: "screenshot", page?, sizes?, section?, unpublished? }, { action: "history", revision?, inspect? } or { action: "domain", hostname? }',
     );
   }
   if (args.content !== undefined || args.comment !== undefined || args.images !== undefined) {
@@ -132,6 +170,9 @@ export async function toolSiteAction(store, args, access = null) {
   ) {
     return toolError('section goes with action "screenshot" and is a heading on the page, e.g. "Photos", to start the picture there; pass one, or leave section out');
   }
+  if (request.unpublished !== undefined && (request.action !== "screenshot" || typeof request.unpublished !== "boolean")) {
+    return toolError('unpublished goes with action "screenshot": pass true to see the saved page before it is published, or leave unpublished out');
+  }
   if (
     request.hostname !== undefined &&
     (request.action !== "domain" || typeof request.hostname !== "string" || !/^[^\s\0]{1,253}$/.test(request.hostname.trim()))
@@ -163,6 +204,7 @@ export async function toolSiteAction(store, args, access = null) {
       ...(request.inspect ? { inspect: request.inspect } : {}),
       ...(request.revision !== undefined ? { revision: request.revision } : {}),
       ...(request.action === "screenshot" ? { page: request.page ?? "/" } : {}),
+      ...(request.unpublished === true ? { unpublished: true } : {}),
       ...(request.hostname !== undefined ? { hostname: request.hostname.trim() } : {}),
       ...(form !== null ? { form } : {}),
     });
@@ -182,6 +224,7 @@ export async function toolSiteAction(store, args, access = null) {
     throw error;
   }
   if (answer === null) return toolError(REFUSED);
+  if (request.unpublished === true) return await photographDraft(store, answer, request.sizes ?? ["phone"], request.section?.trim());
   if (request.action === "screenshot") return await photograph(store, answer, request.sizes ?? SIZES, request.section?.trim());
   if (request.action === "check") return describeCheck(answer);
   if (request.action === "history") return describeHistory(answer);

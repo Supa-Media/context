@@ -364,7 +364,7 @@ export const formSiteStart = internalQuery({
 
 /** The one public page an agent may have photographed, counted against the hour's budget. INTERNAL. */
 export const siteShotTarget = internalMutation({
-  args: { workspaceId: v.id("workspaces"), page: v.string() },
+  args: { workspaceId: v.id("workspaces"), page: v.string(), unpublished: v.optional(v.boolean()) },
   returns: v.union(
     v.object({ url: v.string(), address: v.string(), revision: v.union(v.number(), v.null()) }),
     v.object({ message: v.string() }),
@@ -382,6 +382,7 @@ export const gatewaySite = internalAction({
     path: v.optional(v.string()),
     revision: v.optional(v.number()),
     hostname: v.optional(v.string()),
+    unpublished: v.optional(v.boolean()),
   },
   returns: gatewaySiteValidator,
   handler: gatewaySiteHandler,

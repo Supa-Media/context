@@ -38,6 +38,7 @@ import { readableSharePaths } from "./shareReadability";
 import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
 import { pageDesign } from "./bakedDesign";
 import { siteDesignsAllowed, type DesignNote } from "./design";
+import type { WebsiteLinkCatalog } from "./linkCatalog";
 import { siteNoteNow } from "./siteNotes";
 
 type SiteShell = {
@@ -631,11 +632,11 @@ export async function renderWebsitePage(
     viewerAudience: WebsiteRouteAudience;
     page: Extract<ResolvedWebsitePage, { kind: "page" }>;
     /**
-     * The site's published code notes and the served text, for its design;
-     * `kept` when no restriction is pending, so the release's kept design may
-     * be drawn.
+     * The site's published code notes and the served text, for its design; `kept` when no restriction is pending, so the release's kept design may
+     * be drawn; `texts` and `catalog` are the saved site's, for a page not published yet.
      */
-    design?: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean };
+    design?: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean; texts?: ReadonlyMap<string, string> };
+    catalog?: WebsiteLinkCatalog;
   },
 ): Promise<ResolvedWebsitePage> {
   // The look Publish kept, or rebuilt from the live notes where it kept none
@@ -654,7 +655,7 @@ export async function renderWebsitePage(
     }
     return { ...args.page, ...assets, markdown: "", design: drawn.design };
   }
-  const catalog = await ctx
+  const catalog = args.catalog ?? await ctx
     .runQuery(internal.functions.websites.websiteLinkCatalog, {
       workspaceId: args.workspaceId,
     })

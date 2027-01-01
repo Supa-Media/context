@@ -29,14 +29,12 @@
  */
 
 import { cleanSitePath } from "@context/shared/src/cleanUrls.cjs";
-import { emojiPictures } from "@context/shared/src/notePage/emojiPictures";
 import { publishedImages } from "@context/shared/src/notePage/publishedImages";
-import { SITE_BASE_CSS } from "@context/shared/src/siteDesign/baseCss";
-import { googleFontsUrl } from "@context/shared/src/siteDesign/css";
-import { DEFAULT_LOOK_CSS, DEFAULT_LOOK_SCRIPT, defaultPageHtml } from "@context/shared/src/siteDesign/defaultPage";
+import { DEFAULT_LOOK_SCRIPT } from "@context/shared/src/siteDesign/defaultPage";
+import { SITE_GROUND_CSS, siteDocumentParts, sitePagePolicy } from "@context/shared/src/siteDesign/document";
 import { decodeEntities, escapeHtml } from "@context/shared/src/siteDesign/entities";
 import { SITE_FORM_ATTRIBUTE } from "@context/shared/src/siteDesign/html";
-import { designedPageHtml, sitePathOf } from "@context/shared/src/siteDesign/pageHtml";
+import { sitePathOf } from "@context/shared/src/siteDesign/pageHtml";
 import { emojiFaviconHref, pageFavicon, pageIcon } from "@context/shared/src/siteDesign/pageIcons";
 import { SITE_SCOPE_CLASS } from "@context/shared/src/siteDesign/template";
 import type { ResolvedWebsitePage } from "@context/shared/src/websiteContract";
@@ -53,12 +51,6 @@ const HTML_KEPT_SECONDS = 86_400;
 const HTML_FORMAT = "v4";
 /** Parts of a page the app's code works: a form that sends, and what the address's query picks. */
 const NEEDS_APP = [SITE_FORM_ATTRIBUTE, "data-context-if", "data-context-param"].map((name) => new RegExp(`<[^>]*\\s${name}=`));
-/** The app's own faces, which a site's CSS may name because the app has always had them loaded. */
-const APP_FACES: ReadonlyArray<[RegExp, string]> = [
-  [/Instrument Sans|JetBrains Mono/i, "/context-fonts.css"],
-  [/Libron/i, "/libron.css"],
-  [/Instrument Serif/i, "/context-site-serif.css"],
-];
 
 /** Where the page is served: under a handle on context.lc, or at the root of the site's own host. */
 export type SiteHost = "platform" | "own";
@@ -148,13 +140,8 @@ function icons(view: Page, handle: string, host: SiteHost): string {
 export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, host: SiteHost): string | null {
   const design = view.design;
   if (view.audience !== "public") return null;
-  const pictures = { emoji: emojiPictures(view.emoji), images: publishedImages(view.images) };
-  const drawn = design === undefined ? defaultPageHtml(view, ask.handle, pictures) : designedPageHtml(view, design, pictures);
+  const { drawn, css, fonts, faces, title } = siteDocumentParts(view, ask.handle);
   if (design !== undefined && NEEDS_APP.some((attribute) => attribute.test(drawn))) return null;
-  const css = design === undefined ? DEFAULT_LOOK_CSS : design.base === false ? design.css : `${SITE_BASE_CSS}\n${design.css}`;
-  const fonts = (design?.fonts ?? []).flatMap((raw) => googleFontsUrl(raw) ?? []);
-  const faces = APP_FACES.filter(([named]) => named.test(css) || named.test(drawn)).map(([, href]) => href);
-  const title = view.routePath === "/" ? view.siteName : `${view.title} \u00b7 ${view.siteName}`;
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -164,12 +151,8 @@ export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, hos
     icons(view, ask.handle, host),
     fonts.length === 0 ? "" : '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
     ...[...faces, ...fonts].map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
-    // The ground the app's document has, for a design that paints none of its own (`apps/mobile/public/index.html`).
-    "<style>html,body{margin:0;background:#FFFDF9;color-scheme:light}body{-webkit-font-smoothing:antialiased}",
-    "::selection{background:rgba(42,69,207,.20);color:#1A1714}",
-    "@media (prefers-color-scheme:dark){html,body{background:#100F0E;color-scheme:dark}::selection{background:rgba(138,155,242,.32);color:#EDE8E0}}</style>",
-    // `</` cannot stand in a stylesheet's text: the only thing it could do is end this element.
-    `<style>${css.replace(/<\//g, "<\\/")}</style>`,
+    `<style>${SITE_GROUND_CSS}</style>`,
+    `<style>${css}</style>`,
     design === undefined ? '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#100F0E"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFDF9">' : "",
     design === undefined && host === "platform" ? `<script data-cfasync="false">${APPEARANCE_SCRIPT}</script>` : "",
     // Where somebody who signs up later first came from, as every page of ours on this host notes it (`publicFirstTouch.ts`).
@@ -184,15 +167,7 @@ export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, hos
 
 async function documentOf(html: string, revision: string, host: SiteHost, head: boolean): Promise<Response> {
   const policy = [
-    "default-src 'none'",
-    `script-src ${(await scriptSources()).join(" ")}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data:",
-    "connect-src 'self'",
-    "frame-src https://page.ctxlc.site/_page/ https://open.spotify.com https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/",
-    "base-uri 'none'",
-    "form-action 'none'",
+    ...sitePagePolicy((await scriptSources()).join(" ")),
     ...(host === "platform" ? ["frame-ancestors 'self'"] : []),
   ].join("; ");
   return new Response(head ? null : html, {

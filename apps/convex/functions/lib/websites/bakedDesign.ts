@@ -240,7 +240,7 @@ export async function pageDesign(
   workspaceId: Id<"workspaces">,
   objectKey: string,
   viewerAudience: WebsiteRouteAudience,
-  design: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean },
+  design: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean; texts?: ReadonlyMap<string, string> },
 ): Promise<{ design: WebsiteDesign | null } | "failed"> {
   const args = {
     workspaceId,
@@ -251,6 +251,12 @@ export async function pageDesign(
     viewerAudience,
   };
   try {
+    // A page before it is published: composed from the saved notes the way Publish composes what it keeps.
+    if (design.texts !== undefined) {
+      const chosen = designNotesFor(design.notes, design.html ? null : parseWebsitePage(design.text).layout, viewerAudience);
+      const composed = chosen.length === 0 ? null : await composeDesign(ctx, workspaceId, chosen, design.texts, { template: null, base: true });
+      return { design: design.html ? await withHtmlPage(ctx, workspaceId, composed, objectKey, design.text) : composed };
+    }
     if (design.kept === true) {
       const kept = await readKeptDesign(ctx, args);
       if (kept !== "rebuild") return kept;

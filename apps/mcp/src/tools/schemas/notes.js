@@ -167,6 +167,7 @@ export function noteWriteToolDefinitions() {
         "\n\nTHIS TOOL ALSO PUBLISHES THE WEBSITE, for the workspace's owners and editors. Saving a note under website/ publishes nothing. " +
         "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see how the site is built (its frame, stylesheets, layouts, and each address with its note), the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
         "Pass site: { action: \"check\" } before publishing: it lists every address and its file, links that go nowhere (note and line), every picture with its size and users, what the HTML/CSS cleaner removes from your layouts and stylesheets and why, and pages that would draw nothing; add inspect: \"website/layout.html.md\" to see that note exactly as the site draws it. " +
+        "Before publishing, site: { action: \"screenshot\", page: \"/about\", unpublished: true } shows the page as it is saved now, at phone width, from each part that differs from the published page; nobody else can open it. " +
         "Then pass site: { action: \"publish\" }: one call publishes every saved change and answers what went live, what came down, the revision and the live addresses; it needs no words from the person for a site that is already on. Pass draft (from status or check) to release only what you checked, or be told the folder changed since. " +
         "After publishing, site: { action: \"screenshot\", page: \"/about\" } photographs a public page as a signed-out visitor sees it at phone, tablet and desktop widths, and reports sideways scroll, whether the bottom can be scrolled to, boxes that hide content and pictures that did not load. " +
         "To roll back, site: { action: \"history\" } lists the last 5 published versions and site: { action: \"history\", revision } returns one's files as they were published: write them back with write_note to make them the draft, then check and publish. " +
@@ -191,13 +192,14 @@ export function noteWriteToolDefinitions() {
               // keeps it, and a new action has to reach it all the same.
               action: { type: "string", description: "status, check, publish, screenshot, history, domain or on." },
               draft: { type: "string", description: "publish: the draft a status or check returned, so only what you checked goes live." },
-              page: { type: "string", description: "screenshot: the published address to photograph, e.g. \"/\" or \"/about\"." },
+              page: { type: "string", description: "screenshot: the address on the site to photograph, e.g. \"/\" or \"/about\"." },
               sizes: {
                 type: "array",
                 items: { type: "string", enum: ["phone", "tablet", "desktop"] },
-                description: "screenshot: which widths; all three when left out.",
+                description: "screenshot: which widths; all three when left out (phone alone with unpublished).",
               },
               section: { type: "string", description: "screenshot: a heading on the page to start the picture at, for a part further down a long page." },
+              unpublished: { type: "boolean", description: "screenshot: true for the page as it is saved now, before it is published, rather than the live one." },
               inspect: {
                 type: "string",
                 description:
