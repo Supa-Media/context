@@ -80,6 +80,7 @@ import { prefersMarkdown } from "./agentPrimer";
 import { downloadFor } from "./download";
 import { PAGE_VIEWER_PREFIX } from "./pageViewer";
 export { downloadResponse } from "./download";
+import { APP_LINKS_PATH } from "./appLinks";
 import { iconFor, ROBOTS_PATH, type IconName } from "./icons";
 import { ingestTarget } from "./analyticsIngest";
 import { MCP_PAGE_PATH, publicPageFor, type PublicPageName } from "./publicPages";
@@ -156,6 +157,7 @@ export type RouteDecision =
   | { kind: "icon"; name: IconName }
   // The apex's robots.txt, plain text from the Worker. See `icons.ts`.
   | { kind: "robots" }
+  | { kind: "app-links" }
   // Agent docs: /llms.txt, the guides as markdown, and the same guides as HTML.
   // No auth. Ahead of the crawler branch so a bot gets the file, not a card.
   | { kind: "agent-doc"; doc: AgentDocName }
@@ -223,10 +225,8 @@ export const CONVEX_PREFIXES = [
  *     issuer to `CONVEX_SITE_URL`, so Convex fetches its own JWKS from the
  *     `*.convex.site` origin directly. Proxying them through the apex would
  *     publish a second, unused copy of the discovery document.
- *  2. The apex `/.well-known/` namespace belongs to the web app — it is where
- *     `apple-app-site-association` and `assetlinks.json` have to live if
- *     universal links are ever turned on (app.config.js's `associatedDomains`
- *     is empty today). Handing the whole prefix to Convex would foreclose that.
+ *  2. The Worker serves the exact `/.well-known/apple-app-site-association`
+ *     path for universal links. Other `/.well-known/` paths stay with the web app.
  */
 
 /** Expo's content-hashed bundle output: the filename changes when the bytes
@@ -336,6 +336,7 @@ export function route(
   // robots.txt too: it is the first thing Googlebot fetches, and the crawler
   // branch below would answer it with the HTML product card.
   if (pathname === ROBOTS_PATH) return { kind: "robots" };
+  if (pathname === APP_LINKS_PATH) return { kind: "app-links" };
 
   // Same reason as robots.txt: a crawler that asked for the guide wants the
   // guide.

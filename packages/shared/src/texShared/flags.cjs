@@ -256,14 +256,6 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
-  "app.bots-by-owner": {
-    guarded: true,
-    label: "Browse bots by owner",
-    description: "Read one Bots folder at a time with the SDK. Keep off until the legacy bot cards have moved (SUPA-506).",
-    added: "2026-12-28",
-    expires: "2027-01-04",
-    defaultOn: false,
-  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
@@ -297,8 +289,6 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // On by default and guarded, so it can be turned off if needed (SUPA-486).
-  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-28", expires: "2027-01-04", defaultOn: true },
   "files.offline-single-send": {
     label: "Offline changes are sent once",
     description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
@@ -320,7 +310,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 

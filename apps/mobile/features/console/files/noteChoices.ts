@@ -21,7 +21,7 @@ export interface NoteChoice {
 }
 
 /** `1-projects/foo/overview.md` → `overview`. */
-function baseName(path: string): string {
+export function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
 }
 

@@ -118,11 +118,7 @@ describe("route: the auth flow's HTTP routes go to Convex", () => {
     });
     expect(
       at("https://context.lc/.well-known/apple-app-site-association"),
-    ).toEqual({
-      kind: "proxy",
-      upstream: "expo",
-      path: "/.well-known/apple-app-site-association",
-    });
+    ).toEqual({ kind: "app-links" });
   });
 });
 

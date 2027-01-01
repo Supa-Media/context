@@ -174,6 +174,9 @@ jobs:
         env:
           # Bing Webmaster Tools' code, public. Set the variable and the next deploy serves it.
           BING_SITE_VERIFICATION: ${{ vars.BING_SITE_VERIFICATION }}
+          # Names the iPhone app in the file Apple reads, so context.lc links open
+          # in it (infra/router/src/appLinks.ts). Without it there is no file.
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
 
@@ -202,6 +205,7 @@ jobs:
 
           vars=()
           if [ -n "${BING_SITE_VERIFICATION:-}" ]; then vars=(--var "BING_SITE_VERIFICATION:$BING_SITE_VERIFICATION"); fi
+          if [ -n "${APPLE_TEAM_ID:-}" ]; then vars+=(--var "APPLE_APP_ID:$APPLE_TEAM_ID.lc.context.mobile"); fi
           node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" "${vars[@]}" --env=""
           deployed=true
           # The repository-wide secret-order guard requires deploy-then-secret:
