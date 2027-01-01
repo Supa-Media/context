@@ -9,7 +9,7 @@
  * ## Sabotage record (temporary local edits, reverted; failures measured)
  *
  *   `wouldCreate` treating every note write as a create                    1
- *   `admit` ignoring the relocation window                                 1 (+3 worker)
+ *   `admit` ignoring the relocation window                                 1
  *   the count walking plumbing (`.context/`) as notes                      7
  *   `delete` keeping the stale count                                       1
  *   `copy` delegated without the check                                     1
@@ -17,9 +17,7 @@
  *   the count walking the bucket instead of asking the tree                2
  *   an unanswered count refusing (or caching "no notes") instead of admitting 1
  *
- * And in the worker suite (`noteCapGateway.test.mjs`): the factory no longer
- * applying the cap fails 4 checks; the move tools running outside the
- * relocation window fails 3.
+ * `noteCapGateway.test.mjs` proves the wiring through the worker.
  */
 
 import test from "node:test";
@@ -124,7 +122,7 @@ function storeWithNotes(n) {
 }
 
 /**
- * The Convex tree's count of `view`'s notes, as the control plane answers it:
+ * The tree's count of `view`'s notes, as the workspace's object answers it:
  * read off the objects directly, never through `list`, so a test can tell a
  * bucket listing apart from a count. `asked` counts the questions.
  */

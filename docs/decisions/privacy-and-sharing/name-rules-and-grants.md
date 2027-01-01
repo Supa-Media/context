@@ -412,7 +412,8 @@ address that account holds (`granteeKind: "email"`, counted only when
 `ownedConfirmedEmailsOf` gives it to that account alone). Such a person reads
 what was granted to them, read-only, and nothing else.
 
-- **Found, then re-derived.** `nodeAccess` is found through two global indexes
+- **Found, then re-derived** (until the person's object took this over; the indexes went 2027-01-01).
+  `nodeAccess` was found through two global indexes
   (`by_grantee_user`, `by_grantee_email`), bounded at 200. Each candidate is
   judged again from its workspace's live rows: the names come from
   `accessNamesFor` over `accessRowsOf`, the node must be live, and `canSee` at
