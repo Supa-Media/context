@@ -4,7 +4,7 @@
  *
  * Giving Tex the position is one edit of its note: `actor: tex`. Where that position reports straight to one a person
  * holds, Tex is that person's assistant, whatever bot their card's `delegate:` still names; a position further down is
- * not their assistant's, though its mail is still theirs (`orgChart.js` `withTexSeats`). It is safe from any hand that
+ * not their assistant's, though its mail is still theirs (`seats/texSeats.js`). It is safe from any hand that
  * may edit the chart: Tex reaches only what its own person already does.
  */
 import { orgChart } from "./orgChart.js";

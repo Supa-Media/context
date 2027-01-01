@@ -10,7 +10,7 @@ comparing mail names. A bare mail name still works, and a person's account id
 is left alone.
 
 - **The workspace object resolves the link, and nobody else**
-  (`workspaceStore/actorLinks.js`). It holds every card. The gateway, which
+  (`organization/object/actorLinks.js`). It holds every card. The gateway, which
   sees only the cards its reader may see, takes the object's answer
   (`organization/organizationFiles.js`): resolving it a second time there, a hidden
   card sharing a mail name would seat a bot in one chart and nobody in the

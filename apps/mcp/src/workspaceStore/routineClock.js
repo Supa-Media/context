@@ -76,7 +76,7 @@ function propsOf(json) {
  *
  *   - `work`, Bots' half (`botWork.js`): a bot's use of its week and the list it checks;
  *   - `sources`, whose routines these are, asked in order, the first that answers winning: Organization's positions
- *     (`positionRoutines.js`), then each app's (`apps/bindings/routines.js`). With none, nothing is sent. Each has
+ *     and each app's after them (`apps/bindings/routines.js`). With none, nothing is sent. Each has
  *     `root()`, the folder its routines are under, or null for none now;
  *     `covers(path)`, whether a change at `path` may change its list;
  *     `routineOf(path)`, `{area, folder, name, cadence}` when the note is one of its routines, else null;

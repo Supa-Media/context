@@ -16,7 +16,7 @@
         "^apps/mcp/src/(index|session|sessionPayload|sessionStore|protocol|links|origin|objectPlace|workspaceStore|workspacePath)\\.js$",
         "^apps/mcp/src/(http|session|routing|context)/",
         "^apps/mcp/src/mcp/chatgpt/(call|operations|tools)\\.js$",
-        "^apps/mcp/src/(approvals|organization)/",
+        "^apps/mcp/src/(approvals|organization|seats)/",
         "^apps/mcp/src/(asks|projects|apps/bindings)/decision",
         "^apps/mcp/src/store/",
         "^apps/mcp/src/workspaceStore/(asks/personWake|chatRules|commentReach|mailRows/live|moveWrites|parsedRules|setupRules|shareTokens|treeHead|treeSockets|treeWrites)\\.js$",
