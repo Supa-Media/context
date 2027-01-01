@@ -12,7 +12,7 @@ import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowGroup, RowText } from "./RowText";
-import { useMailLook } from "../../../mail/app/parts/look";
+import { useMailLook } from "../../../appDoors/mail/look";
 import { timeLabel } from "../../mail/model";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";

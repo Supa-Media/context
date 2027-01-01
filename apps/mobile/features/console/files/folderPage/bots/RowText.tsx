@@ -7,7 +7,7 @@ import { StyleSheet, type TextProps } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMailLook } from "../../../mail/app/parts/look";
+import { useMailLook } from "../../../appDoors/mail/look";
 
 /** The text variant a row is drawn in here, for a status whose words are not a `RowText`. */
 export const useRowVariant = (): "tree" | "treeTouch" => (useMailLook().compact ? "treeTouch" : "tree");
