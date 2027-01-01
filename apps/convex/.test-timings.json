@@ -82,7 +82,6 @@
  "__tests__/onboarding.test.ts": 5273,
  "__tests__/personEmail.test.ts": 4367,
  "__tests__/phoneSignIn.test.ts": 2564,
- "__tests__/pinnedAccountsMigration.test.ts": 2381,
  "__tests__/pinnedReaders.test.ts": 4487,
  "__tests__/places.test.ts": 2352,
  "__tests__/provisioning.test.ts": 2675,

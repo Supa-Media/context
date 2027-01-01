@@ -146,7 +146,7 @@ crons.interval(
 
 /**
  * Keeps every workspace's Convex copy of its file tree current
- * (`functions/nodesMigration.ts`). Staff can pause it from admin. The pass imports each workspace's icons, emoji and forwarding
+ * (`functions/nodesMigration.ts`). The pass imports each workspace's icons, emoji and forwarding
  * files once, and writes them from Convex where a write is owed
  * (`lib/smallData/`). Rows are written by the product's seam, never by
  * listing the bucket.

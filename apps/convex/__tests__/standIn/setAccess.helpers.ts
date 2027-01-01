@@ -5,15 +5,13 @@
 import { v } from "convex/values";
 import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../functions/lib/rowWatch/mutations";
-import type { Doc, Id } from "../../_generated/dataModel";
+import type { Doc } from "../../_generated/dataModel";
 import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
 import { setAccessRow, type GranteeInput, type SetAccessAnswer } from "../../functions/lib/nodes/setAccess";
-import { pinnedContextWorkspace } from "../../functions/lib/pinnedContext";
-import { pinReadersAreGuests } from "../../functions/lib/pinnedReaders";
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { visibilityOf } from "../../functions/lib/privacy";
 import { nodeAt } from "../../functions/lib/nodes/paths";
-import { listForTier, type BuiltIn } from "./membersPosition.helpers";
+import { listForTier } from "./membersPosition.helpers";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
 type RawGrantee =
@@ -66,34 +64,23 @@ function granteesOf(ctx: MutationCtx, raw: RawGrantee[]): GranteeInput[] | null 
 
 /**
  * The base and list a tier leaves the row at `path`, for the console and the gateway alike. The list is kept as it is
- * (`undefined`), or rebuilt with a built-in grant set or cleared (`listForTier`). Back to inheriting only for a note
+ * (`undefined`), or rebuilt with its built-in grants cleared (`listForTier`). Back to inheriting only for a note
  * with no list of its own: `inherit` clears the list, and a person named on a note keeps it when the rest of the
  * workspace is let in or shut out.
  */
 async function tierWrite(
   ctx: MutationCtx,
   row: Doc<"nodes">,
-  position: { tier: "private" | "team"; builtIn: BuiltIn },
+  tier: "private" | "team",
   inherited: string,
 ): Promise<{ base: "private" | "team" | "inherit"; grantees: GranteeInput[] | undefined }> {
   const own = (await ctx.db
     .query("nodeAccess")
     .withIndex("by_node", (q) => q.eq("nodeId", row._id))
     .collect()).filter((grant) => grant.source !== "share");
-  const grantees = listForTier(own, position.builtIn);
+  const grantees = listForTier(own);
   const listed = (grantees ?? own).length > 0;
-  return { base: row.kind !== "folder" && position.tier === inherited && !listed ? "inherit" : position.tier, grantees };
-}
-
-/**
- * The base and built-in grant a tier means (`lib/nodes/membersPosition.ts`). `team` in the pinned workspace is Members:
- * plain `team` once the pin readers read as guests, the old position (base `private` plus the members grant) until then.
- */
-async function positionOf(ctx: MutationCtx, args: { workspaceId: Id<"workspaces">; tier: "private" | "team" }): Promise<{ tier: "private" | "team"; builtIn: BuiltIn }> {
-  if (args.tier !== "team") return { tier: args.tier, builtIn: null };
-  const pinned = await pinnedContextWorkspace(ctx);
-  if (pinned === null || pinned._id !== args.workspaceId || (await pinReadersAreGuests(ctx.db))) return { tier: "team", builtIn: null };
-  return { tier: "private", builtIn: "members" };
+  return { base: row.kind !== "folder" && tier === inherited && !listed ? "inherit" : tier, grantees };
 }
 
 /** A base and list on Convex's own rows, for the worlds without a workspace object (`../rowAccess.helpers.ts`). */
@@ -117,8 +104,7 @@ export const setAccess = internalMutation({
       // An editor's `team` is the base alone, since a list is the owner's: `inherit`, which would clear one, is refused.
       if (tier === "team" && args.actor.role !== "owner") return await setAccessRow(ctx, { ...args, grantees: undefined });
       const rules = renderAccess(await scanAccessRows(ctx, args.workspaceId), "member");
-      const position = await positionOf(ctx, { workspaceId: args.workspaceId, tier });
-      const written = await tierWrite(ctx, row, position, visibilityOf(row.path, rules.rules) as string);
+      const written = await tierWrite(ctx, row, tier, visibilityOf(row.path, rules.rules) as string);
       return await setAccessRow(ctx, { ...args, ...written });
     }
     const grantees = args.grantees === undefined || args.grantees === "inherit" ? args.grantees : granteesOf(ctx, args.grantees);

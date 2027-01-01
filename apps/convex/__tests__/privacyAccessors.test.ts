@@ -91,7 +91,7 @@ const RAW_ACCESS = /\boverrides\s*\??\s*\.\s*(get|has)\s*\(/i;
 
 describe("every override read goes through the folding helpers", () => {
   for (const relative of FILES) {
-    test(`${relative} reads overrides only through overrideFor/hasOverride`, () => {
+    test(`${relative} reads overrides only through overrideFor/hasOverride/ownOverride`, () => {
       const files = sourcesAt(relative);
       // A directory that reads as empty would pass by finding nothing.
       expect(files.length, `nothing to read at ${relative}`).toBeGreaterThan(0);
@@ -102,7 +102,7 @@ describe("every override read goes through the folding helpers", () => {
         let depth = 0;
 
         for (const line of lines) {
-          if (!insideHelper && /function (overrideFor|hasOverride)\b/.test(line)) {
+          if (!insideHelper && /function (overrideFor|hasOverride|ownOverride)\b/.test(line)) {
             insideHelper = true;
             depth = 0;
           }

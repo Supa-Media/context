@@ -22,6 +22,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 vi.setConfig({ testTimeout: 30_000 });
+vi.mock("../../functions/lib/workspaceObjects/rowNames", async () => {
+  const rows = await import("../rowNames.helpers");
+  return { rowNamesFromObject: rows.rowNamesFromRows, everyAccountNames: rows.everyAccountFromRows };
+});
 
 import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/api";
@@ -31,6 +35,7 @@ import { LEGACY_PARA_FOLDERS } from "../../functions/lib/scaffold";
 import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
 import { addMember, copyTree, createUser, createWorkspace, gatewayPost, seedStorageBinding, type TestConvex } from "../fixtures.helpers";
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
+import { answerRowNamesFrom } from "../rowNames.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
 
 const PINNED_BUCKET = "pinned-context";
@@ -52,6 +57,7 @@ afterEach(() => {
 async function world() {
   const tenants = await twoConnectedTenants();
   const { t, alice, bob, grantA } = tenants;
+  answerRowNamesFrom(t);
   const staff = await createUser(t, "staff@example.invalid");
   const pinned = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
   backend.seed(PRIVACY_KEY, renderPrivacyManifestForFolders(LEGACY_PARA_FOLDERS));

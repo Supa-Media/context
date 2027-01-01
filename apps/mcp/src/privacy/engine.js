@@ -418,6 +418,14 @@ export function hasOverride(overrides, key) {
 }
 
 /**
+ * The override written for exactly this path, a twin that folds onto it left out. Not who sees the note, which is
+ * `overrideFor`'s to say: it is for telling a row's own setting from one a twin lends it (`workspaceStore/accessMove.js`).
+ */
+export function ownOverride(overrides, key) {
+  return overrides?.get(key);
+}
+
+/**
  * The name a caller holds when they read a workspace as a guest: somebody who reaches the pinned workspace through
  * the pin alone. Mirrors `READS_AS_GUEST` in `apps/convex/functions/lib/privacy.ts`, where the reasoning is. It
  * narrows, never widens: `team` is not open to a holder of it, so a guest handed a member's rules sees no team note.

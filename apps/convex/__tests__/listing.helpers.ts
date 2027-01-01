@@ -8,7 +8,8 @@ import type { Id } from "../_generated/dataModel";
 import { callerId, resolveFileAccess } from "../functions/lib/filesFns/access";
 import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
 import type { asUser } from "./fixtures.helpers";
-import { rowNamesHeld } from "./rowNames.helpers";
+import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
+import { everyAccountHeld, rowNamesHeld } from "./rowNames.helpers";
 
 type SignedIn = ReturnType<typeof asUser>;
 
@@ -16,7 +17,8 @@ async function read(as: SignedIn, workspaceId: Id<"workspaces">, operation: File
   const { scope, grantedNames } = await as.query(async (ctx) => {
     const actorUserId = await callerId(ctx);
     const access = await resolveFileAccess(ctx, { actorUserId, workspaceId, minimum: "member" });
-    return { ...access, grantedNames: [...access.grantedNames, ...(await rowNamesHeld(ctx, workspaceId, actorUserId))] };
+    const held = access.grantedNames.includes(READS_AS_GUEST_NAME) ? await everyAccountHeld(ctx, workspaceId) : await rowNamesHeld(ctx, workspaceId, actorUserId);
+    return { ...access, grantedNames: [...access.grantedNames, ...held] };
   });
   return (await as.action(internal.functions.files.runFileOperation, { workspaceId, scope, grantedNames, operation })) as OperationResult;
 }

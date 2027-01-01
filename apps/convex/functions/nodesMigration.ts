@@ -19,9 +19,7 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { requireAdmin } from "./lib/admin";
 import { toConvexError } from "./lib/adminFns/errors";
 import { workspaceArchived } from "./lib/archivedWorkspaces";
-import { migrationPaused } from "./lib/nodes/pause";
 import { planSmallDataSync } from "./lib/smallData/state";
-import { startIfDue } from "./pinnedAccounts";
 
 /**
  * Which migration phase this deployment runs. Phase 3: the privacy rules held
@@ -118,8 +116,7 @@ export const report = query({
 });
 
 /**
- * Stop or resume what the cron starts for the pinned workspace
- * (`pinnedAccounts.startIfDue`).
+ * The staff page's switch. Nothing it stopped is left to start: it stays only for that page's File tree column.
  */
 export const setPaused = mutation({
   args: { paused: v.boolean() },
@@ -142,8 +139,6 @@ export const keepCurrent = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const paused = await migrationPaused(ctx.db);
-    if (!paused) await startIfDue(ctx);
     const now = Date.now();
     // The binding walk proves storage exists in this mutation. Only inspect
     // accounts for actual work.

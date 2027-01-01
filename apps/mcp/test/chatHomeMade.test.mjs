@@ -107,7 +107,7 @@ test("a file where one of its folders goes takes the whole home back", async () 
 
 test("what is not a home's is refused", async () => {
   const store = object();
-  for (const bad of [{ words: "../seyi" }, { chat: "x" }, { people: "user-a" }, { folders: ["a/b"] }, { actor: {} }, { at: undefined }, { people: Array.from({ length: 101 }, (_, index) => `user-${index}`) }]) assert.equal((await ask(store, bad)).status, 422);
+  for (const bad of [{ words: "../other" }, { chat: "x" }, { people: "user-a" }, { folders: ["a/b"] }, { actor: {} }, { at: undefined }, { people: Array.from({ length: 101 }, (_, index) => `user-${index}`) }]) assert.equal((await ask(store, bad)).status, 422);
 });
 
 test("a set older than this object's own last access change takes no home away", async () => {

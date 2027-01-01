@@ -19,9 +19,9 @@
 import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
-import { fileTeamNote } from "../../bugNotes";
+import { areasFolder, fileTeamNote } from "../../bugNotes";
 import { hashToken } from "../crypto";
-import { parseScores, parseTexts, reviewNotePath, scoresNotePath } from "../feedback/texReviewNote";
+import { parseScores, parseTexts, reviewFolder, reviewNotePath, scoresNotePath } from "../feedback/texReviewNote";
 import { json, stringField } from "../gatewayAuth";
 import type { Id } from "../../../_generated/dataModel";
 
@@ -63,17 +63,21 @@ async function fileNote(ctx: ActionCtx, grantId: Id<"oauthGrants">, body: Record
   if (text === null || note === null) return json({ filed: false, refused: "invalid" });
   const filing = await ctx.runQuery(internal.functions.texReviews.reviewFiling, { grantId });
   if (filing === null) return json({ filed: false });
+  const log = note === "scores" ? "tex_scores_note" : "tex_review_note";
+  const areas = await areasFolder(ctx, filing.destination.workspaceId, log);
+  if (areas === undefined) return json({ filed: false });
+  const folder = reviewFolder(areas);
   let path: string;
   let rendered = text;
   if (note === "scores") {
     if (typeof body.day !== "string" || !DAY.test(body.day)) return json({ filed: false, refused: "invalid" });
-    path = scoresNotePath(filing.destination.folder, body.day);
+    path = scoresNotePath(folder, body.day);
   } else {
     const scores = parseScores(body.scores);
     const now = typeof body.now === "number" && Number.isFinite(body.now) ? body.now : null;
     const id = typeof body.id === "string" && NOTE_ID.test(body.id) ? body.id : null;
     if (scores === null || now === null || id === null) return json({ filed: false, refused: "invalid" });
-    path = reviewNotePath(filing.destination.folder, { now, scores, id });
+    path = reviewNotePath(folder, { now, scores, id });
     rendered = text.split(PEOPLE_MARK).join(JSON.stringify(filing.people.map((handle: string) => `@${handle}`)));
   }
   try {
@@ -82,6 +86,6 @@ async function fileNote(ctx: ActionCtx, grantId: Id<"oauthGrants">, body: Record
     const code = error instanceof ConvexError ? (error.data as { code?: string })?.code : undefined;
     return json({ filed: false, refused: code === "RATE_LIMITED" ? "rate_limited" : "unavailable" });
   }
-  const filed = await fileTeamNote(ctx, filing.destination, path, rendered, note === "scores" ? "tex_scores_note" : "tex_review_note", note === "scores" ? { replace: true } : {});
+  const filed = await fileTeamNote(ctx, filing.destination, path, rendered, log, note === "scores" ? { replace: true } : {});
   return json({ filed });
 }

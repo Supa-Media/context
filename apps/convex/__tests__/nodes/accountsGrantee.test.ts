@@ -89,13 +89,6 @@ async function stateOf(t: TestConvex, workspaceId: Id<"workspaces">) {
   });
 }
 
-async function flipSwitch(t: TestConvex) {
-  await t.run(async (ctx) => {
-    const row = await ctx.db.query("nodeMigration").first();
-    await ctx.db.patch(row!._id, { pinnedAccountsAt: 1 });
-  });
-}
-
 describe("refused outside the pinned workspace", () => {
   test("a named list", async () => {
     const w = await world();
@@ -147,28 +140,23 @@ describe("in the pinned workspace", () => {
 
 describe("one rule for a tier in the pinned workspace, from the gateway", () => {
   for (const folder of ["team", "private"] as const) {
-    for (const migrated of [false, true]) {
-      test(`in a ${folder} folder, ${migrated ? "after" : "before"} the migration`, async () => {
-        for (const to of ["team", "private"] as const) {
-          const w = await world();
-          await w.t.run(async (ctx) => {
-            const row = await treeNodeAt(ctx.db, w.pinned, "guides");
-            await ctx.db.patch(row!._id, { access: { base: folder } });
-            await refreshSnapshot(ctx as unknown as MutationCtx, w.pinned);
-          });
-          if (migrated) await flipSwitch(w.t);
-          expect(await save(w, w.pinned, [{ accounts: true, role: "view" }, { email: "pat@example.invalid", role: "view" }])).toMatchObject({ ok: true });
-          const actor = { userId: w.staff, role: "owner" as const };
-          const answer = await w.t.mutation(internal.functions.testAccess.setAccess, { workspaceId: w.pinned, path: NOTE, base: to === folder ? "inherit" : to, tier: to, actor });
-          expect(answer).toMatchObject({ ok: true });
-          const state = await stateOf(w.t, w.pinned);
-          expect(state.grants).not.toContain("accounts:view");
-          expect(state.grants).toContain("email:view");
-          // Until the pin's readers read as guests they read `team`, so Members there is private plus its members.
-          expect(state.grants.includes("members:view")).toBe(to === "team" && !migrated);
-          if (to === "team" && !migrated) expect(state.access).toEqual({ base: "private" });
-        }
-      });
-    }
+    test(`in a ${folder} folder`, async () => {
+      for (const to of ["team", "private"] as const) {
+        const w = await world();
+        await w.t.run(async (ctx) => {
+          const row = await treeNodeAt(ctx.db, w.pinned, "guides");
+          await ctx.db.patch(row!._id, { access: { base: folder } });
+          await refreshSnapshot(ctx as unknown as MutationCtx, w.pinned);
+        });
+        expect(await save(w, w.pinned, [{ accounts: true, role: "view" }, { email: "pat@example.invalid", role: "view" }])).toMatchObject({ ok: true });
+        const actor = { userId: w.staff, role: "owner" as const };
+        const answer = await w.t.mutation(internal.functions.testAccess.setAccess, { workspaceId: w.pinned, path: NOTE, base: to === folder ? "inherit" : to, tier: to, actor });
+        expect(answer).toMatchObject({ ok: true });
+        const state = await stateOf(w.t, w.pinned);
+        expect(state.grants).not.toContain("accounts:view");
+        expect(state.grants).toContain("email:view");
+        expect(state.grants).not.toContain("members:view");
+      }
+    });
   }
 });

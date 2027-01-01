@@ -20,9 +20,11 @@
  *     fails.
  *  4. `fileBugNote` never setting the note's access. → "a report is base team"
  *     fails.
- *  5c. `destination` handing `pinReaders: []` after the move. → "once the
+ *  5c. `fileTeamNote` leaving `READS_AS_GUEST_NAME` out. → "once the
  *     pinned workspace has moved, a folder open to the members alone takes a
  *     report" fails: judged as a member, the members' folder reads as open.
+ *  5d. `fileTeamNote` reading an unknown list of open rows as an empty one. →
+ *     "nothing is filed while it isn't known what every account may open" fails.
  *  7. `fileBugNote` sharing inside its own try again. → "a grant that throws
  *     leaves the report filed, not reported as unsent" fails: the report is
  *     called unsent though the note holds the person's texts.
@@ -32,9 +34,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 vi.setConfig({ testTimeout: 30_000 });
+vi.mock("../../functions/lib/workspaceObjects/rowNames", async () => {
+  const rows = await import("../rowNames.helpers");
+  return { rowNamesFromObject: rows.rowNamesFromRows, everyAccountNames: vi.fn(rows.everyAccountFromRows) };
+});
 
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
 import { fileBugNote } from "../../functions/bugNotes";
 import { filedAsBugNote } from "../../functions/lib/gatewayRoutes/feedback";
 import { bugFolder, bugNotePath, renderBugNote } from "../../functions/lib/feedback/bugNote";
@@ -48,7 +55,6 @@ import {
   copyTree,
   createUser,
   createWorkspace,
-  drainScheduled,
   gatewayPost,
   seedStorageBinding,
   type TestConvex,
@@ -56,7 +62,11 @@ import {
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { everyAccountNames } from "../../functions/lib/workspaceObjects/rowNames";
 import { setList, setTier } from "../rowAccess.helpers";
+import { factsFrom, forgetFactStores } from "../factsStandIn.helpers";
+import { answerRowNamesFrom } from "../rowNames.helpers";
+import { movePinnedRows } from "../standIn/pinnedMoved.helpers";
 
 const DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42";
 const TEXTS = "Them: find my avocado note\n\nTex: I couldn't find a note about avocados.";
@@ -81,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  forgetFactStores();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -88,6 +99,7 @@ afterEach(() => {
 async function world() {
   const tenants = await twoConnectedTenants();
   const { t, alice, grantA } = tenants;
+  answerRowNamesFrom(t);
   const staff = await createUser(t, "staff@example.invalid");
   const pinned = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
   backend.seed(PRIVACY_KEY, renderPrivacyManifestForFolders(LEGACY_PARA_FOLDERS));
@@ -114,10 +126,9 @@ async function world() {
   return { ...tenants, staff, pinned };
 }
 
-/** The pinned workspace's move to "team means members" (`functions/pinnedAccounts.ts`), run to its end. */
+/** The pinned workspace's rows as production's have been since "team means members". */
 async function movePinned(t: TestConvex) {
-  await t.mutation(internal.functions.pinnedAccounts.page, { phase: "accounts", after: null });
-  await drainScheduled(t);
+  await t.run(async (ctx) => await movePinnedRows(ctx as unknown as MutationCtx));
 }
 
 /** Production's shape: the access rows judge, as in `shareFollowsNoteId.test.ts`. */
@@ -378,6 +389,23 @@ describe("bug reports by text, as notes in the pinned context", () => {
     expect(bugs(await notesIn(t, pinned))).toHaveLength(1);
   });
 
+  test("nothing is filed while it isn't known which folder does the Areas job", async () => {
+    const { t, pinned } = await world();
+    await judgedByRows(t, pinned);
+    factsFrom(pinned, null);
+    expect(await report(t, { message: "where", texts: TEXTS })).toEqual({ report: null, refused: "unavailable" });
+    expect(bugs(await notesIn(t, pinned))).toEqual([]);
+  });
+
+  test("nothing is filed while it isn't known what every account may open", async () => {
+    const { t, pinned } = await world();
+    await judgedByRows(t, pinned);
+    await movePinned(t);
+    vi.mocked(everyAccountNames).mockResolvedValueOnce(null);
+    expect(await report(t, { message: "not now", texts: TEXTS })).toEqual({ report: null, refused: "unavailable" });
+    expect(bugs(await notesIn(t, pinned))).toEqual([]);
+  });
+
   test("once the pinned workspace has moved, a folder open to the members alone takes a report", async () => {
     const { t, pinned } = await world();
     await judgedByRows(t, pinned);
@@ -447,10 +475,11 @@ describe("the note itself", () => {
  * reachable through the gateway route.
  */
 describe("a report that is filed but cannot be shared", () => {
-  const where = { workspaceId: "w1" as Id<"workspaces">, folder: "areas/tex-bugs/user", handle: null, team: false, pinReaders: [] };
+  const where = { workspaceId: "w1" as Id<"workspaces">, handle: null, team: false };
 
   /** `access` is what setting the note's access answers, in place of the workspace object. */
   function stub(access: () => Promise<{ ok: boolean }>) {
+    vi.mocked(everyAccountNames).mockResolvedValueOnce([]);
     const runMutation = async () => await access();
     const written: string[] = [];
     return {
@@ -462,7 +491,8 @@ describe("a report that is filed but cannot be shared", () => {
           return { kind: "ok" };
         },
         // Not on its object here: the stand-in writes through a mutation (`standIn/objectTreeStore.helpers.ts`).
-        runQuery: async () => "someone",
+        // No folder does the Areas job by name there.
+        runQuery: async () => ({ jobs: {}, roots: [] }),
         runMutation,
       },
     };

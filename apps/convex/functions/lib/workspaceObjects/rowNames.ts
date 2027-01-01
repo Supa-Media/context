@@ -22,3 +22,16 @@ export async function rowNamesFromObject(ctx: ActionCtx, workspaceId: Id<"worksp
     return [];
   }
 }
+
+/**
+ * The names of the rows open to every account (`#<noteId>`), which only the pinned workspace has: what somebody reads
+ * there who is no member. `null` where the object can't be reached or can't say yet.
+ */
+export async function everyAccountNames(ctx: ActionCtx, workspaceId: Id<"workspaces">, timeoutMs = ASK_MS): Promise<string[] | null> {
+  try {
+    const answer = (await consoleWorkspaceClient(ctx, workspaceId, { caller: "names", timeoutMs })?.members.everyAccount()) as { everyAccount?: string[] | null } | undefined;
+    return Array.isArray(answer?.everyAccount) ? answer.everyAccount.map((name) => name.replace(/^@/, "")) : null;
+  } catch {
+    return null;
+  }
+}

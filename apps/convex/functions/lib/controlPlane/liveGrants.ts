@@ -17,7 +17,7 @@ import { pinnedContextRow, pinnedContextWorkspace, type PinnedContextRow } from 
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import { homeOnlyRows, homeOnlyStillShares } from "../textGroupHomeOnly";
 import type { RoomPerson, RoomRole } from "../textGroupReach";
-import { guestNamesIn, pinReaderNames } from "../pinnedReaders";
+import { pinReaderNames, READS_AS_GUEST_NAME } from "../pinnedReaders";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { TEXTS_GROUP_CLIENT_ID } from "../../textGroups";
 import { TEXTS_CLIENT_ID } from "../../textLinks";
@@ -388,9 +388,8 @@ async function memberPlace(ctx: QueryCtx, live: LiveGrant, workspace: Doc<"works
 }
 
 /**
- * The pin reader's guest names go to every client, not only the console's: they are what makes the gateway read the
- * pinned workspace as a guest (`lib/pinnedReaders.ts`), and without them an AI client would be judged as a member.
- * None before the migration, as there always were none here.
+ * The pin reader's guest mark goes to every client, not only the console's: it is what makes the gateway read the
+ * pinned workspace as a guest (`lib/pinnedReaders.ts`), and without it an AI client would be judged as a member.
  */
 async function pinPlace(ctx: QueryCtx, live: LiveGrant, pinned: PinnedContextRow, options: ContextsOptions): Promise<GrantPlace> {
   const names = options.withoutNames === true ? [] : ((await pinReaderNames(ctx, pinned.workspaceId, live.grant.userId)) ?? []);
@@ -435,7 +434,7 @@ export function holdsGrantedNames(clientId: string): boolean {
  * workspace is the pin (then the setup is read there already).
  *
  * A chat with a home there (`lib/textGroupHome.ts`) holds its row's token to
- * edit beside the names every pin reader holds, read as a chat reads
+ * edit beside every pin reader's mark, read as a chat reads
  * (`READS_AS_CHAT`, `lib/nodes/chatFolders.ts`): the home is the one row it
  * holds to edit, so the gateway's chat-home session (`sessionForChatHome`)
  * may change that folder and only read the rest. `chatHome` names the folder.
@@ -458,7 +457,7 @@ async function groupSetupRow(ctx: QueryCtx, live: LiveGrant, own: Id<"workspaces
   if (home !== null && home.workspaceId === pinned.workspaceId) {
     if (withoutNames) return [{ ...pinned, role: "editor", chatHome: home.folder, setupOnly: true as const }];
     const token = `#${home.noteId}`;
-    const names = [...new Set([...(await guestNamesIn(ctx, pinned.workspaceId)), READS_AS_CHAT_NAME, token, `${token}!edit`])];
+    const names = [READS_AS_GUEST_NAME, READS_AS_CHAT_NAME, token, `${token}!edit`];
     return [{ ...pinned, role: "editor", grantedNames: names, chatHome: home.folder, setupOnly: true as const }];
   }
   if (withoutNames) return [{ ...pinned, setupOnly: true as const }];

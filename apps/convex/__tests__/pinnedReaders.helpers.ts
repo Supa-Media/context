@@ -21,7 +21,9 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { hashToken } from "../functions/lib/crypto";
 import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
-import { rowNamesHeld } from "./rowNames.helpers";
+import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
+import { answerRowNamesFrom, everyAccountHeld, rowNamesHeld } from "./rowNames.helpers";
+import { movePinnedRows } from "./standIn/pinnedMoved.helpers";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import {
   addMember,
@@ -29,7 +31,6 @@ import {
   copyTree,
   createUser,
   createWorkspace,
-  drainScheduled,
   seedStorageBinding,
   setupTest,
   type TestConvex,
@@ -107,6 +108,7 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   });
 
   const w: PinnedWorld = { t, staff, mel, tess, pinned, backend };
+  answerRowNamesFrom(t);
   await setRow(w, "guides", "team");
   await setRow(w, PLAN, "private", [{ kind: "members", role: "view" }]);
   await setRow(w, "areas", "private", [{ kind: "members", role: "view" }]);
@@ -140,10 +142,15 @@ export async function setRow(
   if (!result.ok) throw new Error(`setAccessRow refused ${path}: ${result.code}`);
 }
 
-/** Run the migration to its end, as the cron starts it after a deploy (`pinnedAccounts.startIfDue`). */
-export async function migrate(w: PinnedWorld, pageSize?: number): Promise<void> {
-  await w.t.mutation(internal.functions.pinnedAccounts.page, { phase: "accounts", after: null, pageSize });
-  await drainScheduled(w.t);
+/** The rows as production's have been since "team means members". */
+export async function migrate(w: PinnedWorld): Promise<void> {
+  await w.t.run(async (ctx) => await movePinnedRows(ctx as unknown as MutationCtx));
+}
+
+/** `names` with what every account may open, as the workspace's object gives it to whoever reads there as a guest. */
+export async function withEveryAccount(w: PinnedWorld, names: string[] | undefined): Promise<string[] | undefined> {
+  if (!names?.includes(READS_AS_GUEST_NAME)) return names;
+  return [...names, ...(await w.t.run(async (ctx) => await everyAccountHeld(ctx as never, w.pinned)))];
 }
 
 /** What `authorizeFileAccess` hands every console read for this person in the pinned workspace. */
@@ -155,7 +162,7 @@ export async function clearanceOf(w: PinnedWorld, userId: Id<"users">) {
   });
   // With what the rows give a member, as `fileAccessOf` adds it.
   const held = await w.t.run(async (ctx) => await rowNamesHeld(ctx as never, w.pinned, userId));
-  return { ...access, grantedNames: [...access.grantedNames, ...held] };
+  return { ...access, grantedNames: [...(await withEveryAccount(w, access.grantedNames))!, ...held] };
 }
 
 /** Which of the world's notes a clearance reaches, through the bucket's own read path. */
