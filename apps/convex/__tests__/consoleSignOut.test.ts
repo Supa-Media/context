@@ -47,13 +47,14 @@ async function world() {
   return { ...base, here, there, tokenHere: await mintOn(here, "page-here"), tokenThere: await mintOn(there, "page-there") };
 }
 
-/** A person whose connections the control plane decides. */
+/** A person whose connections the control plane decides: their object could not take them yet. */
 async function unswitched() {
   const base = await consoleWorld();
   const { t, personal, alice, shared } = base;
   await t.run(async (ctx) => {
     for (const home of await ctx.db.query("workspaceObjectHomes").collect()) if (home.workspaceId === personal) await ctx.db.delete(home._id);
   });
+  base.fail(["person.reach.snapshot"]);
   const token = (await base.mint(shared)).accessToken;
   const read = async () => ((await (await gatewayPost(t, "/gateway/session", { accessToken: token })).json()) as { session?: unknown }).session ?? null;
   return { ...base, here: await provenSessionFor(t, alice), token, read };

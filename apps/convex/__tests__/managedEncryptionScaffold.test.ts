@@ -44,7 +44,11 @@ async function emptyManaged() {
   process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
   const w = await setupWorld((workspaceId) => memoryS3(managedBucketName(workspaceId)), { email: ADMIN });
   await bindManaged(w.t, w.workspaceId, w.owner);
-  await w.t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: w.workspaceId, home: "object", since: Date.now(), backfilledAt: Date.now() }));
+  await w.t.run(async (ctx) => {
+    const record = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique();
+    const opened = { home: "object" as const, since: Date.now(), backfilledAt: Date.now() };
+    await (record === null ? ctx.db.insert("workspaceObjectHomes", { workspaceId: w.workspaceId, ...opened }) : ctx.db.patch(record._id, opened));
+  });
   await w.t.action(internal.functions.workspaceObjectsMove.advance, { workspaceId: w.workspaceId });
   return { ...w, staff: w.owner, ours: w.workspaceId };
 }

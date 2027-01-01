@@ -8,6 +8,7 @@
  */
 
 import { ConvexError } from "convex/values";
+import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { claimName, checkAvailability, nameRejectionError } from "../nameClaims";
@@ -17,6 +18,7 @@ import { isProductionTestAccount } from "../testAccount";
 import { applyFoundingPremium, foundingGrantOf } from "../billing/founding";
 import { normalizeDisplayName } from "./rename";
 import { mayCreateWorkspace } from "../reviewerAccount";
+import { gatewayReachable } from "../workspaceObjects/door";
 import {
   MAX_WORKSPACES_PER_USER,
   WORKSPACE_CREATE_LIMIT,
@@ -137,6 +139,8 @@ export async function createWorkspaceHandler(
     if ((await foundingGrantOf(ctx, userId)) !== null) {
       await applyFoundingPremium(ctx, workspaceId, userId);
     }
+    // Who they are and what they reach is their own object's answer from now on, before there is any storage.
+    if (args.kind === "personal" && gatewayReachable()) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId });
   }
 
   return { workspaceId, slug: availability.normalized };

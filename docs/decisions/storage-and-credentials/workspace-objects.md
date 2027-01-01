@@ -83,6 +83,12 @@ starts on Convex's rows and a bucket and moves off them minutes later.
   reach it (`accessObjects.ts`) and a personal workspace's texting. It asks the
   object where it is first, and never pushes Convex's rules or rows over one
   that is already the home.
+- **A person is on their object before there is any storage.** Making a
+  personal workspace starts the same run, which then does only the person: who
+  they are, what they reach and their texting. A sign-in that comes first puts
+  them there itself (`lib/accessHandOff/objectMint.ts`), so nobody's first
+  minutes are answered by a second list of workspaces. Somebody in others'
+  workspaces with none of their own has no such object; the census counts them.
 - **Until then a read is refused and asked again**, for about a second. A run
   that fails tries again by itself, and the hourly sweep takes one that gave up.
 - **The first folders wait for it** (`lib/scaffold/inObject.ts`) and are laid in

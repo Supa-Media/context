@@ -11,6 +11,7 @@
 import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
+import { personHomeNow } from "../accessHandOff/objectMint";
 import { hashToken, TOKEN_HASH_PATTERN } from "../crypto";
 import {
   badRequest,
@@ -223,7 +224,7 @@ export async function gatewayCodesConsumeHandler(
   // Who the code is for, and whether their connections are held by their object
   // (`apps/mcp/src/oauth/objectGrants.js`): the gateway mints that person's
   // tokens to name it.
-  const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { userId: authorization.userId });
+  const person = await personHomeNow(ctx, authorization.userId);
   return json({ authorization: { ...authorization, person } });
 }
 
