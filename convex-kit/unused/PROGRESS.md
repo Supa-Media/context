@@ -14,6 +14,12 @@ them. Agents still use the existing group handlers.
 - Both removal steps passed type checks. The focused runs passed 244 share
   and block tests, 242 group and workspace tests, and 89 checks covering
   the removals, structure and registered arguments.
-- Both reviewers found no faults. No steps are parked.
+- Reviewers found no faults. No steps are parked.
 
-The full Convex suite, architecture check and final scope check are pending.
+- All four Convex shards passed with 8,670 tests passing and four skipped.
+  Architecture reported 169 warnings and zero errors. The scope check passed
+  with 1,974 entries.
+
+The search covers this repository. It cannot rule out external callers.
+The page cover repair and the calls awaiting an app release remain outside
+the open steps.
