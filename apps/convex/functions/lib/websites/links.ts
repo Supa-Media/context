@@ -1,9 +1,11 @@
 /** Turn author-written note links into public, current-host website links. */
 
 import {
+  PUBLISHED_FILE_LEAF,
   indexByName,
   parseLinks,
   resolveLink,
+  siteFileAddress,
   websiteFileAddressAlias,
   websiteRouteLookupKey,
   type Link,
@@ -28,6 +30,8 @@ export interface WebsiteLinkOptions {
   handle: string;
   ownedHosts: readonly string[];
   catalog: readonly WebsiteLinkCatalogEntry[];
+  /** The page's own address, when anyone may see it: a PDF it links opens from there, and from no other page. */
+  publicRoutePath?: string;
 }
 
 type Destination = WebsiteLinkCatalogEntry & { anchor: string };
@@ -225,6 +229,22 @@ function wikiReplacement(
   return { start, end: close + 2, text: `[${label}](${href})` };
 }
 
+/** Always context.lc, whatever host the page is read on: the one address people are given. */
+const FILE_ORIGIN = "https://context.lc";
+
+/** A stored PDF's link, embedded or not, as a plain link to where it opens; null for a link that names none. */
+function fileReplacements(markdown: string, link: Link, options: WebsiteLinkOptions): { start: number; end: number; text: string }[] | null {
+  const leaf = link.target.trim();
+  if (!PUBLISHED_FILE_LEAF.test(leaf)) return null;
+  if (options.publicRoutePath === undefined) return [];
+  const href = `${FILE_ORIGIN}${siteFileAddress(options.handle, leaf, options.publicRoutePath)}`;
+  const opens = markdown.lastIndexOf(link.kind === "wiki" ? "[[" : "[", link.start);
+  const mark = link.embed && markdown[opens - 1] === "!" ? [{ start: opens - 1, end: opens, text: "" }] : [];
+  if (link.kind === "inline") return [...mark, { start: link.start, end: link.end, text: href }];
+  const named = wikiReplacement(markdown, link, href);
+  return named === null ? [] : [...mark, named.text.startsWith(`[${leaf}]`) ? { ...named, text: `[PDF](${href})` } : named];
+}
+
 /**
  * Rewrite only destinations the server classified as publishable. Everything
  * else stays relative/wikilink-shaped, which the public renderer draws as
@@ -238,7 +258,9 @@ export function rewriteWebsiteLinks(
   const replacements: Array<{ start: number; end: number; text: string }> = [];
   const destinationFor = destinationResolver(options);
   for (const link of parseLinks(markdown)) {
-    if (link.embed) continue;
+    const file = fileReplacements(markdown, link, options);
+    if (file !== null) replacements.push(...file);
+    if (link.embed || file !== null) continue;
     const destination = destinationFor(link);
     if (
       destination === null ||

@@ -21,6 +21,7 @@
  */
 
 import {
+  PUBLISHED_FILE_LEAF,
   SITE_BASE_CSS,
   SITE_SCOPE,
   parseLinks,
@@ -232,11 +233,13 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
     for (const link of parseLinks(markdown)) {
       if (link.embed || !linksIntoSite(link, input.handle, ownedHosts)) continue;
       if (destination(link) !== null) continue;
+      const file = PUBLISHED_FILE_LEAF.test(link.target.trim());
+      if (file && page.audience === "public") continue;
       addLink({
         path: page.objectKey,
         line: lineAt(markdown, link.start),
         target: link.target.trim(),
-        problem: brokenBecause(link, page.objectKey),
+        problem: file ? "a PDF opens only from a page anyone can see, and this one is for members" : brokenBecause(link, page.objectKey),
       });
     }
   }

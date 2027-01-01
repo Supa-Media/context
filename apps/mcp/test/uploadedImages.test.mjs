@@ -50,7 +50,35 @@ function withFetch(routes, run) {
   });
 }
 
+/** A PDF beside the pictures (`notes/notePdfs.js`): kept whole, linked by name, never read. */
+async function pdfChecks() {
+  const PDF = new Uint8Array([...new TextEncoder().encode("%PDF-1.7\n"), 0xff, 0xfe, 0x00, 0x80]);
+  const data = Buffer.from(PDF).toString("base64");
+  const path = "1-projects/portable/shot-list.md";
+  const leafOf = (result) => text(result).match(/file-[0-9a-f]{32}\.pdf/)?.[0];
+  const made = await call("priv-token", "write_note", {
+    path,
+    content: "# Shots\n\n- [more detailed list](<Full list.pdf>)\n- [again](Full%20list.pdf)\n- ![[Full list.pdf]]\n",
+    images: [{ name: "Full list.pdf", data }],
+  });
+  const leaf = leafOf(made);
+  const body = await noteText(path);
+  check("a PDF attached to a write is kept byte for byte", !made.isError && Buffer.from((await storedBytes(`.context/assets/images/${leaf}`)) ?? []).equals(Buffer.from(PDF)));
+  check("...and every link of its name points at the kept copy", body.includes(`- [more detailed list](${leaf})\n- [again](${leaf})\n- ![[${leaf}|Full list.pdf]]`));
+  const loose = "1-projects/portable/shot-list-2.md";
+  const added = await call("priv-token", "write_note", { path: loose, content: "# Shots\n", images: [{ name: "b.pdf", data: `data:application/pdf;base64,${data}` }] });
+  check("a PDF the note doesn't link is linked at the end", !added.isError && (await noteText(loose)).endsWith(`\n\n[b.pdf](${leaf})\n`));
+  const both = await call("priv-token", "write_note", { path: "1-projects/portable/shot-list-3.md", content: "![[a.png]] [x](b.pdf)\n", images: [{ name: "a.png", data: PNG_B64 }, { name: "b.pdf", data }] });
+  check("a picture and a PDF go in one save", !both.isError && leafIn(both) && leafOf(both) === leaf && (await noteText("1-projects/portable/shot-list-3.md")).includes(`![[${leafIn(both)}]] [x](${leaf})`));
+  const tooBig = Buffer.concat([Buffer.from(PDF), Buffer.alloc(12 * 1024 * 1024)]).toString("base64");
+  const refused = await call("priv-token", "write_note", { path: "1-projects/portable/shot-list-4.md", content: "x", images: [{ name: "c.pdf", data: tooBig }] });
+  check("a PDF over 12 MB is refused with the real limit, and nothing is written", refused.isError && text(refused).includes("12582912") && (await noteText("1-projects/portable/shot-list-4.md")) === null);
+  const cut = await call("priv-token", "write_note", { path: "1-projects/portable/shot-list-5.md", content: "x", images: [{ name: "d.pdf", data: `${data.slice(0, 9)}*` }] });
+  check("base64 cut short is refused, never stored as half a PDF", cut.isError && (await noteText("1-projects/portable/shot-list-5.md")) === null);
+}
+
 export async function runUploadedImageChecks() {
+  await pdfChecks();
   // -- base64, embedded by name
   const written = await call("priv-token", "write_note", {
     path: "1-projects/portable/diagram-note.md",

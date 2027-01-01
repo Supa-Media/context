@@ -395,6 +395,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A site can draw an Instagram post or reel](./websites/instagram-posts.md)
 - [A site page reads its address's query, but never draws it as text](./websites/url-params.md)
 - [A site on its workspace object asks the object, never Convex's rows](./websites/object-sites.md)
+- [A page opens the PDFs its note links, from the workspace's own files](./websites/page-files.md)
 - [A site can draw any service's embed, in a frame of ours on another domain](./websites/embeds.md)
 - [A site's page is asked for with its document](./websites/load-speed.md)
 - [A public page is sent finished, without the app](./websites/finished-pages.md)
