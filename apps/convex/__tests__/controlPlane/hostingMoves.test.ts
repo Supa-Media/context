@@ -244,6 +244,8 @@ describe("a workspace born on its computer", () => {
     expect(await approve("cloud")).toMatchObject({ ok: false });
     await status("connected");
     expect(await room()).toMatchObject({ ready: true });
+    await home({ moveNote: "done_texts" }); // What a run said on 2027-01-01, kept on the workspaces it opened.
+    expect(await room()).toMatchObject({ ready: true });
     expect(await opens()).toBe(false);
     expect((await row()).localServerHash).toBeDefined();
     expect(await approve("cloud")).toMatchObject(moved);

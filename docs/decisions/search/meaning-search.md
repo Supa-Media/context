@@ -2,7 +2,8 @@
 
 > A workspace object keeps its own meaning index ([object-meaning-index](./object-meaning-index.md)). The control plane's
 > catch-up pass, its rollout walk and the gateway's `catchup.js`, with their tests, were removed on 2026-12-31. What they
-> did is described below as history; the old Vectorize indexes can still be released.
+> did is described below as history; the gateway's Vectorize client and its writes followed on 2027-01-01. The old indexes
+> can still be released.
 
 ### Search by meaning is on for every workspace, free and Premium, and an owner can turn it off
 
@@ -62,8 +63,8 @@ filter, nothing sent before every vector is checked).
 
 ### Notes reach the index two ways, and a map in the bucket says which are in
 
-Decided 2026-10-07 while building it. A note saved by an AI client or a form is
-embedded behind the response (`apps/mcp/src/search/meaning/store.js`).
+Decided 2026-10-07 while building it. A note saved by an AI client or a form was
+embedded behind the response (gone 2027-01-01: the workspace's object embeds its own notes).
 Everything else reaches the index through a **catch-up pass**
 (`catchup.js`, run by the control plane in `lib/filesFns/meaningPass.ts`):
 notes that existed before the index, what a move adds, edits made outside

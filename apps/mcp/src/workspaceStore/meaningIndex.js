@@ -1,7 +1,7 @@
 /**
  * A workspace object's own meaning index: each note's passages (`search/meaning/project.js` `meaningPassages`), their
  * fingerprints from the same model (`@cf/baai/bge-m3`), kept beside the notes, so a search by meaning is the query's
- * embedding and one call to the object instead of a round trip to Vectorize over Cloudflare's HTTP API (decided
+ * embedding and one call to the object (decided
  * 2026-11-03: Dev chose that every search waits for its meaning results, so they have to be fast;
  * `docs/decisions/search/object-meaning-index.md`).
  *
@@ -9,8 +9,8 @@
  *
  * Each passage is kept twice, both derived from its unit-length fingerprint: one bit a dimension (its sign, 128 bytes)
  * and one byte a dimension (`q`, 1 KB, with its scale). A query reads every passage's bits from memory and keeps the
- * `CANDIDATES` closest by Hamming distance, then scores those by their bytes against the query's own numbers: the
- * cosine the search database's index gives, within the bytes' rounding. A workspace of 40,000 passages is 5 MB of
+ * `CANDIDATES` closest by Hamming distance, then scores those by their bytes against the query's own numbers: their
+ * cosine, within the bytes' rounding. A workspace of 40,000 passages is 5 MB of
  * bits held in memory, and its scan is a few milliseconds.
  *
  * ## Caught up behind, never in front
@@ -19,7 +19,7 @@
  * asks the model, so it never runs in front of an answer: `ws.meaning.build` does it behind a response, at most
  * `BUILD_PASSAGES` passages a call, and the object answers other calls while it waits on the model. A query is served
  * once the first build has finished, from what is held: a note saved a moment ago ranks by its last fingerprint until
- * the next build, as it did in Vectorize. What changed and needs no model (a move, a change of tier, a removal) the
+ * the next build. What changed and needs no model (a move, a change of tier, a removal) the
  * query applies itself before it answers (`settle`), and it says how many changes still wait, so the gateway sends a
  * build behind its response only then, never ahead of the query (2026-11-28). Who may see a match is the gateway's
  * live `canSee`, after this answers.
@@ -528,8 +528,7 @@ export function workspaceMeaning(sql, { rows, objects, embed, together = (work) 
         // The model failed: the round is still on the log, for the next build.
         if (!isRefusedInput(error)) throw error;
         // One passage the model refuses every way (`embed.js` `withInputFallback`) must not hold every other note
-        // back (2026-11-04: @seyi's index never finished its first build, and its Vectorize catch-up failed on the
-        // same refusal). The round is embedded a note at a time; a note refused even so is kept with no passages,
+        // back (2026-11-04: @seyi's index never finished its first build). The round is embedded a note at a time; a note refused even so is kept with no passages,
         // under its etag, so it is not asked again until its text changes.
         ({ vectors, refused } = await embedEach(round));
       }

@@ -79,7 +79,6 @@ const USER = "uAlice";
 function answerFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
-    meaningIndex: null,
     encryptionKey: null,
     rotation: null,
     noteCap: null,

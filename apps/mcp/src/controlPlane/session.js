@@ -92,8 +92,8 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      *
      * ## The extras are siblings of the binding, never inside it
      *
-     * `/gateway/binding` answers `{binding, meaningIndex, encryptionKey, rotation, ...}`: an index's credential or a
-     * note key is not a property of a bucket. Looking for one inside `binding` finds `undefined` on every request.
+     * `/gateway/binding` answers `{binding, encryptionKey, rotation, ...}`: a note key is not a property of a
+     * bucket. Looking for one inside `binding` finds `undefined` on every request.
      *
      * So the envelope is returned whole. `binding` keeps `required`'s
      * null-vs-missing discipline — a missing key is a version skew and throws.
@@ -111,7 +111,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      *
      * @param {{start?: true, complete?: string}} [rotationRequest]
      * @param {{setupRead?: boolean}} [options] Tex reading its setup in the pin (`session.js` `sessionForSetup`)
-     * @returns {Promise<{binding: object|null, meaningIndex: object|null, encryptionKey: object|null, rotation: object|null}>}
+     * @returns {Promise<{binding: object|null, encryptionKey: object|null, rotation: object|null}>}
      */
     async getStorageBinding(accessToken, expectedWorkspaceId, rotationRequest, { setupRead = false, privacyFromObject = false, movingBackFrom = null } = {}) {
       const parsed = await post("/gateway/binding", {
@@ -274,10 +274,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
 export function bindingAnswerOf(parsed, required) {
   return {
     binding: required(parsed, "binding"),
-    // Search by meaning's index: absent until it takes writes.
-    meaningIndex: parsed.meaningIndex ?? null,
-    // Whether the owner's switch for search by meaning is on, whatever that index's health: a workspace whose notes
-    // live in its object answers meaning from its own index (`search/meaning/serve.js` `meaningSearchable`). Only a
+    // Whether the owner's switch for search by meaning is on (`search/meaning/serve.js` `meaningSearchable`). Only a
     // literal `true` is on.
     meaningOn: parsed.meaningOn === true,
     encryptionKey: parsed.encryptionKey ?? null,

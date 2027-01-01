@@ -77,20 +77,12 @@ describe("facts, lease, sweep and census", () => {
     const moved = await workspace(t, "shared", "managed");
     await t.run(async (ctx) => {
       await ctx.db.insert("workspaceObjectHomes", { workspaceId: own, home: "object", since: 1 } as never);
-      await ctx.db.insert("workspaceObjectHomes", { workspaceId: moved, home: "object", since: 1, access: "object", moveNote: "done_texts" } as never);
+      await ctx.db.insert("workspaceObjectHomes", { workspaceId: moved, home: "object", since: 1, access: "object", moveNote: "done" } as never);
     });
     expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own]);
-    // One whose first texts were never looked for comes after it, though newer, and one on a computer not at all.
-    const [looked, atHome] = [await workspace(t, "shared", "managed"), await workspace(t, "shared", "managed")];
-    await t.run(async (ctx) => {
-      for (const workspaceId of [looked, atHome]) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1, access: "object", moveNote: "done" } as never);
-      await ctx.db.patch(atHome, { localServerHash: "hash" } as never);
-    });
-    expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, looked]);
     const [person, there] = [await workspace(t, "personal", "none"), await workspace(t, "personal", "none")];
     await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: there, home: "bucket", since: 1, personAccess: "object", texting: "object" } as never));
-    expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, looked, person]);
-    expect(await t.query(internal.functions.workspaceObjectsMoveRows.census, {})).toMatchObject({ firstTextsLeft: 2 });
+    expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([own, person]);
   });
 
   test("the census counts by storage and home, moved and not, in counts only", async () => {
@@ -108,7 +100,6 @@ describe("facts, lease, sweep and census", () => {
       storage: { none: 1, own: 1, managed: 2 },
       moved: 1,
       notMoved: 2,
-      firstTextsLeft: 1,
       next: { notes: 2 },
       lastNote: { never_tried: 2 },
       notes: { bucket: 2, dual: 0, object: 1 },
@@ -269,42 +260,6 @@ describe("born on its object", () => {
     expect(await textOf(w, "projects/about.md")).toContain("# Projects");
   });
 
-  test("a workspace whose first texts went to the bucket alone gets them once, and keeps what it has since saved", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
-    const w = await newWorkspace("missed-texts", "personal");
-    const backend = keeping(w.workspaceId);
-    await provision(w);
-    await advance(w);
-    await w.t.action(internal.functions.provisioning.verifyStorageBinding, { workspaceId: w.workspaceId, structure: PARA } as never);
-    const { rows, objects } = w.stores.get(`workspace:${w.workspaceId}`)!;
-    const first = await textOf(w, "projects/about.md");
-    await objects.delete(rows.byPath("projects/about.md")!.storageKey!);
-    const older = rows.byPath("index.md")!.storageKey!;
-    backend.objects.set(older, { ...backend.objects.get(older)!, body: "older" });
-    const index = await textOf(w, "index.md");
-    const untried = async () => {
-      const record = (await recordOf(w.t, w.workspaceId))!;
-      await w.t.run((ctx) => ctx.db.patch(record._id, { moveTriedAt: undefined }));
-      return await w.t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: Date.now() });
-    };
-    // The sweep starts it, asking for the texts; a bucket that holds one the object refuses is asked again.
-    expect(await untried()).toContain(w.workspaceId);
-    await w.t.action(internal.functions.workspaceObjectsMove.sweep, {});
-    const asked = { workspaceId: w.workspaceId, texts: true };
-    expect((await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0])).toContainEqual(asked);
-    const put = objects.put;
-    objects.put = (async () => null) as never;
-    await w.t.action(internal.functions.workspaceObjectsMove.advance, asked);
-    objects.put = put;
-    expect((await recordOf(w.t, w.workspaceId))?.moveNote).toMatch(/^failed/);
-    expect((await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0])).toContainEqual({ ...asked, attempt: 1 });
-
-    await w.t.action(internal.functions.workspaceObjectsMove.advance, asked);
-    expect(await textOf(w, "projects/about.md")).toBe(first);
-    expect(await textOf(w, "index.md")).toBe(index);
-    expect(await untried()).not.toContain(w.workspaceId);
-  });
-
   test("the first folders wait for an object that is not open yet, and open it themselves when nothing else has", async () => {
     const w = await newWorkspace("laid-late", "personal");
     w.fail(["ws.home"]);
@@ -449,7 +404,7 @@ test("the hourly sweep skips bindings and members for a finished, leased or cool
   const leased = await workspace(t, "personal", "managed");
   const cooling = await workspace(t, "personal", "managed");
   await t.run(async ctx => {
-    const moved = { home: "object", access: "object", personAccess: "object", texting: "object", moveNote: "done_texts", since: 1 } as const;
+    const moved = { home: "object", access: "object", personAccess: "object", texting: "object", moveNote: "done", since: 1 } as const;
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: done, ...moved });
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: leased, home: "object", since: 1, moveLeaseUntil: 100 });
     await ctx.db.insert("workspaceObjectHomes", { workspaceId: cooling, home: "object", since: 1, moveTriedAt: 1 });

@@ -8,24 +8,21 @@
  *
  * The index's `tier` filter keeps a team caller's top matches from filling up
  * with private notes, and that is all it does. Every match goes through the
- * caller's `isVisible` (the live `privacy.md`, `canSee`) before it is used for
+ * caller's `isVisible` (the live rules, `canSee`) before it is used for
  * anything, ranking included, so a note made private a minute ago is gone from
  * the next search rather than the next re-index. A path under plumbing, or
  * outside the caller's prefix, is dropped the same way.
  *
  * ## It never costs the word search anything
  *
- * Absent index, a model that is down, a Vectorize that refuses: the word
+ * Absent index, a model that is down, an object that does not answer: the word
  * answer comes back exactly as it would have, and the failure is one log line
  * with a closed code. The extra work is bounded: one embedding, one query, and
- * snippets for at most `MEANING_SNIPPET_READS` matches the words missed: one
- * statement to the search database where the context has one, else that many
- * note reads.
+ * snippets for at most `MEANING_SNIPPET_READS` matches the words missed.
  */
 
 import { ACTIVITY_PATH } from "../../../../../packages/shared/src/activity.cjs";
 import { isPlumbing } from "../../privacy/engine.js";
-import { createMeaningClient } from "./client.js";
 import { objectMeaningMatches, objectMeaningSnippets, objectMeaningWarm } from "./objectMeaning.js";
 import { queryEmbedderFor } from "./queryVectors.js";
 import { snippetFromText } from "./snippet.js";
@@ -84,19 +81,9 @@ export const MEANING_SNIPPET_READS_LOOSE = DEFAULT_RANKING.looseReads;
 /** The words a person reads beside a note found only by meaning. */
 export const MEANING_ONLY_LABEL = "Same topic, different words";
 
-
-/** Whether this store's Vectorize index may be asked: one that takes writes. A filling one may: its notes are real. */
-function vectorizeAnswers(store) {
-  const state = store?.meaningIndex?.state;
-  return state === "ready" || state === "backfilling";
-}
-
 /**
- * Does this store have a meaning index worth asking? Its Vectorize index where that takes writes, or, for a workspace
- * whose notes live in its object, the object's own index (`objectMeaning.js`) wherever the owner's switch is on, with
- * the model bound to embed the query. The object's index is built from the notes it holds, so the health of the
- * control plane's Vectorize row says nothing about it: a row that failed on 2026-11-02 silenced @seyi's meaning
- * search for two days while its object's index stood ready (`apps/mcp/test/meaningFromObjectGate.test.mjs`).
+ * Does this store have a meaning index worth asking? The workspace object's own (`objectMeaning.js`), wherever the
+ * owner's switch is on, with the model bound to embed the query.
  */
 export function meaningSearchable(store) {
   return meaningGate(store) === null;
@@ -104,7 +91,6 @@ export function meaningSearchable(store) {
 
 /** Why meaning search is not asked here, as a code, or `null` when it is. */
 export function meaningGate(store) {
-  if (vectorizeAnswers(store)) return null;
   if (!store?.objectMeaning && !store?.searchSplit) return "no_object_index";
   if (store?.meaningOn !== true) return "switch_off";
   if (typeof store?.ai?.run !== "function") return "no_model";
@@ -144,7 +130,7 @@ function logMeaningSkipped(store, reason, waiting = null) {
  *
  * @param {object} store
  * @param {{query: string, scope: string, isVisible: (path: string) => boolean,
- *   prefix?: string, grantedGroups?: boolean, fetchImpl?: Function,
+ *   prefix?: string, grantedGroups?: boolean,
  *   embed?: (texts: string[]) => Promise<number[][]>, minScore?: number}} options
  *   `minScore` is the closeness under which a match is dropped: the store's
  *   setting (`../settings.js`) unless given.
@@ -152,7 +138,7 @@ function logMeaningSkipped(store, reason, waiting = null) {
  */
 export async function meaningMatches(
   store,
-  { query, scope, isVisible, prefix = "", grantedGroups = false, fetchImpl, embed, minScore },
+  { query, scope, isVisible, prefix = "", grantedGroups = false, embed, minScore },
 ) {
   const floor = typeof minScore === "number" ? minScore : searchSettingsOf(store).minScore;
   if (typeof query !== "string" || !query.trim()) return null;
@@ -166,7 +152,7 @@ export async function meaningMatches(
     // The object reads its index into memory while the model is asked, not after it answers (`objectMeaningWarm`).
     objectMeaningWarm(store);
     // Timed as `phase:meaning_embed` and `phase:meaning_query` beside the word search (`mcp/phase.js`).
-    const [vector] = await phase(store, "meaning_embed", () => (embed ?? queryEmbedderFor(store, { fetchImpl }))([query.trim()]));
+    const [vector] = await phase(store, "meaning_embed", () => (embed ?? queryEmbedderFor(store))([query.trim()]));
     // A team caller with no group grants sees team notes only, so asking the
     // index for anything else would only crowd the top of the list. One who
     // answers to a group can see some notes indexed as `private` (a group
@@ -188,12 +174,7 @@ export async function meaningMatches(
         }
         return Array.isArray(answer.matches) ? answer.matches : [];
       }
-      // The workspace's object first, where it holds the notes and has built its index; Vectorize otherwise.
-      // Vectorize only where it takes writes: an object-only store has no index there worth asking.
-      const fromObject = await objectMeaningMatches(store, vector, { tiers, prefix });
-      if (fromObject !== null) return fromObject;
-      if (store?.searchRollback === true && store.meaningBusy === true) return null;
-      return vectorizeAnswers(store) ? await createMeaningClient(store.meaningIndex, { fetchImpl }).query(vector, { tiers }) : null;
+      return await objectMeaningMatches(store, vector, { tiers, prefix });
     });
     if (raw === null) {
       if (store?.meaningBusy !== true) logMeaningSkipped(store, "object_not_built");
