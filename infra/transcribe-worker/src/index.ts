@@ -143,7 +143,7 @@
 import { isAuthorized } from "./auth";
 import { handleDecide } from "./decide";
 import { handleEmbed } from "./embed";
-import { heardLanguage, shouldHearAgain, timeToHearAgain, within } from "./language";
+import { heardLanguage, readLanguage, shouldHearAgain, timeToHearAgain, within } from "./language";
 import { CALLER_HEADER, checkRateLimit, readCaller } from "./rateLimit";
 import type { RateLimiter } from "./rateLimit";
 import type { BoundedBody } from "./transcribe";
@@ -413,6 +413,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return parsed.reason === "too_large" ? tooLarge() : json(400, { error: "invalid request body" });
   }
 
+  // A hint, so an unreadable one is no hint. Refusing would cost the words.
+  const usualLanguage = readLanguage((body as { usualLanguage?: unknown }).usualLanguage);
+
   const started = Date.now();
   let model = TURBO_MODEL;
   let answer: unknown;
@@ -463,10 +466,10 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   */
   const heard = model === TURBO_MODEL ? heardLanguage(answer) : null;
   const spareMs = timeToHearAgain(Date.now() - started);
-  const heardAgain = spareMs > 0 && transcription.text !== "" && shouldHearAgain(heard, parsed.usualLanguage);
+  const heardAgain = spareMs > 0 && transcription.text !== "" && shouldHearAgain(heard, usualLanguage);
   if (heardAgain) {
     try {
-      const input = { audio: parsed.audioBase64, ...TURBO_INPUT, language: parsed.usualLanguage };
+      const input = { audio: parsed.audioBase64, ...TURBO_INPUT, language: usualLanguage };
       const second = await within(spareMs, env.AI.run(TURBO_MODEL, input));
       const again = toTranscription(second, parsed.durationMs);
       // Never fewer words: a second answer with more of it refused as silence is not better.

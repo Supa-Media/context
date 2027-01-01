@@ -112,8 +112,6 @@
  * buffer to find out how big a buffer would have been.
  */
 
-import { readLanguage } from "./language";
-
 /**
  * The most audio one request may carry, decoded.
  *
@@ -397,7 +395,7 @@ export function decodedByteLength(value: string): number | null {
 }
 
 export type TranscribeRequest =
-  | { ok: true; audioBase64: string; durationMs: number | null; usualLanguage: string | null }
+  | { ok: true; audioBase64: string; durationMs: number | null }
   | { ok: false; reason: "malformed" | "too_large" };
 
 const MALFORMED = { ok: false, reason: "malformed" } as const;
@@ -405,7 +403,7 @@ const TOO_LARGE = { ok: false, reason: "too_large" } as const;
 
 /**
  * Read the documented body: `{ audioBase64, mimeType }`, plus an optional
- * `durationMs` and `usualLanguage`.
+ * `durationMs`.
  *
  * `mimeType` is required and then unused, which is worth stating rather than
  * quietly dropping: the binding infers the container from the bytes, so there
@@ -442,8 +440,7 @@ export function readTranscribeRequest(body: unknown): TranscribeRequest {
     durationMs = value;
   }
 
-  // A hint, so an unreadable one is no hint. Refusing would cost the words.
-  return { ok: true, audioBase64, durationMs, usualLanguage: readLanguage(record["usualLanguage"]) };
+  return { ok: true, audioBase64, durationMs };
 }
 
 function isFiniteNumber(value: unknown): value is number {
