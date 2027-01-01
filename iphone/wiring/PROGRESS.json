@@ -10,9 +10,8 @@
     "at": "2027-01-01T20:54:05.155Z"
   },
   "check": {
-    "state": "open",
+    "state": "done",
     "tries": 1,
-    "failed": "node iphone/types.mjs",
-    "at": "2027-01-01T20:56:38.886Z"
+    "at": "2027-01-01T21:28:20.269Z"
   }
 }

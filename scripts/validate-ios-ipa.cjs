@@ -8,9 +8,13 @@ const pathModule = require("node:path");
 const plist = require("@expo/plist").default;
 
 const HOST_BUNDLE_ID = "lc.context.mobile";
-const EXTENSION_BUNDLE_ID = `${HOST_BUNDLE_ID}.widgets`;
-// The Context card in Messages (apps/mobile/plugins/with-context-messages.js).
-const MESSAGES_BUNDLE_ID = `${HOST_BUNDLE_ID}.messages`;
+const EXTENSIONS = [
+  { name: "ContextWidgets", suffix: ".widgets", point: "com.apple.widgetkit-extension" },
+  { name: "ContextMessages", suffix: ".messages", point: "com.apple.message-payload-provider" },
+  { name: "ContextAlerts", suffix: ".alerts", point: "com.apple.usernotifications.service" },
+  { name: "ContextShare", suffix: ".share-extension", point: "com.apple.share-services" },
+  { name: "ContextLive", suffix: ".ContextLive", point: "com.apple.widgetkit-extension" },
+];
 const APP_GROUP = `group.${HOST_BUNDLE_ID}`;
 
 function validateInfoPlistXml(xml) {
@@ -37,8 +41,26 @@ function validateIpa(path, options = {}) {
   const plistEntries = entries.filter((entry) => /^Payload\/[^/]+\.app\/Info\.plist$/.test(entry));
   if (plistEntries.length !== 1) throw new Error("IPA must contain exactly one Payload app Info.plist");
   const appRoot = plistEntries[0].slice(0, -"/Info.plist".length);
-  const extensionPlists = entries.filter((entry) => entry === `${appRoot}/PlugIns/ContextWidgets.appex/Info.plist`);
-  if (extensionPlists.length !== 1) throw new Error("IPA must contain exactly one embedded ContextWidgets.appex");
+  const extensions = EXTENSIONS.map(({ name }) => name);
+  for (const entry of entries) {
+    if (!entry.startsWith(`${appRoot}/`)) continue;
+    const relative = entry.slice(appRoot.length + 1);
+    if (!/^(PlugIns|Extensions)\//.test(relative)) continue;
+    const parts = relative.split("/");
+    for (const [index, part] of parts.entries()) {
+      if (!part.endsWith(".appex")) continue;
+      const name = part.slice(0, -".appex".length);
+      if (!extensions.includes(name)) throw new Error(`IPA contains unknown extension ${part}`);
+      if (parts[0] !== "PlugIns" || index !== 1) throw new Error(`IPA must contain exactly one embedded ${part} in PlugIns`);
+    }
+  }
+  const extensionPlists = extensions.map((name) => {
+    const wanted = `${appRoot}/PlugIns/${name}.appex/Info.plist`;
+    if (entries.filter((entry) => entry === wanted).length !== 1) {
+      throw new Error(`IPA must contain exactly one embedded ${name}.appex`);
+    }
+    return wanted;
+  });
   const archive = require("node:fs").readFileSync(path);
   const eocd = archive.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (eocd < 0) throw new Error("IPA ZIP central directory is missing");
@@ -57,43 +79,29 @@ function validateIpa(path, options = {}) {
     records.push({ name, regular: madeBy === 0 ? (archive.readUInt8(cursor + 38) & 0x10) === 0 : (mode & 0xf000) === 0x8000 });
     cursor += 46 + nameLength + extraLength + commentLength;
   }
-  for (const wanted of [plistEntries[0], extensionPlists[0]]) {
+  for (const wanted of [plistEntries[0], ...extensionPlists]) {
     const record = records.filter((candidate) => candidate.name === wanted);
     if (record.length !== 1 || !record[0].regular) throw new Error("IPA plist must be exactly one regular file");
   }
   const host = validateInfoPlistXml(readPlistXml(path, plistEntries[0]));
-  const extension = parsePlistXml(
-    readPlistXml(path, extensionPlists[0]),
-    "ContextWidgets Info.plist is malformed",
-  );
-  if (!extension.CFBundleName) {
-    throw new Error("ContextWidgets extension is missing CFBundleName");
+  for (const [index, { name, suffix, point }] of EXTENSIONS.entries()) {
+    const extension = parsePlistXml(readPlistXml(path, extensionPlists[index]), `${name} Info.plist is malformed`);
+    if (typeof extension.CFBundleName !== "string" || !extension.CFBundleName.trim()) {
+      throw new Error(`${name} extension is missing CFBundleName`);
+    }
+    if (extension.CFBundleIdentifier !== HOST_BUNDLE_ID + suffix || extension.NSExtension?.NSExtensionPointIdentifier !== point) {
+      throw new Error(`${name} extension has the wrong bundle id or extension point`);
+    }
+    if (
+      typeof extension.CFBundleVersion !== "string" || !extension.CFBundleVersion.trim() ||
+      extension.CFBundleVersion !== host.info.CFBundleVersion ||
+      !host.version.trim() || extension.CFBundleShortVersionString !== host.version
+    ) {
+      throw new Error(`${name} extension version must exactly match its host app`);
+    }
   }
-  if (extension.CFBundleIdentifier !== EXTENSION_BUNDLE_ID || extension.NSExtension?.NSExtensionPointIdentifier !== "com.apple.widgetkit-extension") {
-    throw new Error("ContextWidgets extension has the wrong bundle id or extension point");
-  }
-  if (
-    extension.CFBundleVersion !== host.info.CFBundleVersion ||
-    extension.CFBundleShortVersionString !== host.info.CFBundleShortVersionString
-  ) {
-    throw new Error("ContextWidgets extension version must exactly match its host app");
-  }
-  validateMessagesExtension(path, entries, appRoot, host.info);
   if (options.verifySignatures !== false) verifySignedPayload(path, appRoot);
-  return { version: host.version, audio: host.audio, extension: EXTENSION_BUNDLE_ID };
-}
-
-/** The iMessage extension: one, the right id and extension point, and its host's exact version (App Store Connect refuses drift). */
-function validateMessagesExtension(path, entries, appRoot, hostInfo) {
-  const plists = entries.filter((entry) => entry === `${appRoot}/PlugIns/ContextMessages.appex/Info.plist`);
-  if (plists.length !== 1) throw new Error("IPA must contain exactly one embedded ContextMessages.appex");
-  const extension = parsePlistXml(readPlistXml(path, plists[0]), "ContextMessages Info.plist is malformed");
-  if (extension.CFBundleIdentifier !== MESSAGES_BUNDLE_ID || extension.NSExtension?.NSExtensionPointIdentifier !== "com.apple.message-payload-provider") {
-    throw new Error("ContextMessages extension has the wrong bundle id or extension point");
-  }
-  if (extension.CFBundleVersion !== hostInfo.CFBundleVersion || extension.CFBundleShortVersionString !== hostInfo.CFBundleShortVersionString) {
-    throw new Error("ContextMessages extension version must exactly match its host app");
-  }
+  return { version: host.version, audio: host.audio, extensions };
 }
 
 function readPlistXml(archivePath, entry) {
@@ -129,20 +137,22 @@ function verifySignedPayload(ipaPath, appRoot) {
   try {
     execFileSync("unzip", ["-q", ipaPath, "-d", root]);
     const app = pathModule.join(root, appRoot);
-    const extension = pathModule.join(app, "PlugIns", "ContextWidgets.appex");
+    const targets = [app, ...EXTENSIONS.map(({ name }) => pathModule.join(app, "PlugIns", `${name}.appex`))];
     runAppleTool("codesign", ["--verify", "--deep", "--strict", app], { stdio: "ignore" });
-    const signedGroups = [app, extension].map((target) => {
+    const signedGroups = targets.map((target) => {
       const xml = runAppleTool("codesign", ["-d", "--entitlements", ":-", target], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       const entitlements = parsePlistXml(xml, "IPA signed entitlements are malformed");
       return entitlements["com.apple.security.application-groups"];
     });
-    const provisionedGroups = [app, extension].map((target) => {
+    const provisionedGroups = targets.map((target) => {
       const profile = pathModule.join(target, "embedded.mobileprovision");
       const xml = runAppleTool("security", ["cms", "-D", "-i", profile], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       return parsePlistXml(xml, "IPA provisioning profile is malformed").Entitlements?.["com.apple.security.application-groups"];
     });
-    if (![...signedGroups, ...provisionedGroups].every(hasExactAppGroup)) {
-      throw new Error("host and ContextWidgets signatures must share exactly the Context App Group");
+    for (const [index, { name }] of EXTENSIONS.entries()) {
+      if (![signedGroups[0], provisionedGroups[0], signedGroups[index + 1], provisionedGroups[index + 1]].every(hasExactAppGroup)) {
+        throw new Error(`host and ${name} signatures must share exactly the Context App Group`);
+      }
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -169,7 +179,7 @@ function validateZipEntries(entries) {
 
 if (require.main === module) {
   const result = validateIpa(process.argv[2]);
-  console.log(`iOS IPA validated: ${result.version}, background audio, signed ContextWidgets extension`);
+  console.log(`iOS IPA validated: ${result.version}, background audio, signed extensions: ${result.extensions.join(", ")}`);
 }
 
 module.exports = { hasExactAppGroup, validateInfoPlistXml, validateIpa, validateZipEntries };
