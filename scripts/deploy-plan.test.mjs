@@ -357,3 +357,15 @@ test("the Convex deploy typechecks with apps/convex's own compiler, the one CI c
   const runs = workflow.split("\n").filter((line) => /^\s*(- )?run:.*\btsc\b/.test(line)).map((line) => line.trim());
   assert.deepEqual(runs, ["run: pnpm --dir apps/convex exec tsc --project tsconfig.json"]);
 });
+
+// Both run the worker's whole suite, and the deploy's tests gate the deploy. The check installed the gateway's
+// packages and the deploy did not, so a change green on every check could not ship (2027-01-01, run 53089838216).
+test("the email worker's deploy installs the packages its check installs", () => {
+  const filters = (name) => {
+    const workflow = readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+    const installs = workflow.split("\n").filter((line) => /^\s*run: pnpm install\b/.test(line));
+    assert.equal(installs.length, 1, name);
+    return [...installs[0].matchAll(/--filter "?([^\s"]+)/g)].map(([, name]) => name.replace("./infra/email-worker", "@context/email-worker")).sort();
+  };
+  assert.deepEqual(filters("deploy-email-worker"), filters("email-worker"));
+});
