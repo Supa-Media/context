@@ -126,7 +126,7 @@ const APP = join(MOBILE, "app");
  * `/s/<token>`, `/note/…`, `/authorize`, `/connect/google`, `+not-found` and
  * the root.
  *
- * The two exclusions are Expo Router's own, not this file's opinion:
+ * The exclusions are Expo Router's own, not this file's opinion:
  *
  *  - **`_`-prefixed files and directories are not routes at all.** `_layout` is
  *    the one this app has, and the rule is the router's rather than a statement
@@ -142,6 +142,8 @@ function routeFiles(directory: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(directory).sort()) {
     if (name.startsWith("_")) continue;
+    // Expo Router's own hook for addresses the phone opens the app with: it answers a path and is never a page.
+    if (/^\+native-intent\.[jt]sx?$/.test(name)) continue;
     const full = join(directory, name);
     if (statSync(full).isDirectory()) {
       out.push(...routeFiles(full));
