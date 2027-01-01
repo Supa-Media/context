@@ -121,7 +121,7 @@ function clockOf(sources) {
   };
 }
 const areas = (work) => areaRoutineSource({ areasRoot: () => "areas", work });
-const positions = (work) => positionRoutineSource({ actorAt: () => null, work });
+const positions = (work) => positionRoutineSource({ seatActorAt: () => null, work });
 
 const noSqlite = { skip: DatabaseSync === null ? "node:sqlite is not in this Node" : false };
 

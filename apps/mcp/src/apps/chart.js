@@ -18,7 +18,10 @@ import { chartBindings } from "./bindings/chart.js";
 export const chartAppOf = (bindings) => () => {
   const found = Object.entries(bindings());
   if (found.length > 1) throw new TypeError(`Two apps keep an org chart: ${found.map(([id]) => id).join(", ")}`);
-  return found[0]?.[1] ?? null;
+  if (found.length === 0) return null;
+  const [id, app] = found[0];
+  if (typeof app?.start !== "function") throw new TypeError(`Missing org chart provider: ${id}`);
+  return app;
 };
 
 // Read when asked, never as this file loads.

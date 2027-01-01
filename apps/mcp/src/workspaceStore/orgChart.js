@@ -40,7 +40,9 @@ export function registerOrgSource(sql, { facts = null, orgCore = "", actorLinks 
   const value = typeof orgCore === "string" ? orgCore.trim().toLowerCase() : "";
   const numbered = value !== "" && value !== "off";
   const app = facts ? chartApp() : null;
-  sources.set(sql, { facts, seats, chart: app?.start(sql, { facts, numbered, actorLinks: actorLinks === "on", areasRootNow: () => areasRootOf(sql) }) ?? null });
+  const chart = app === null ? null : app.start(sql, { facts, numbered, actorLinks: actorLinks === "on", areasRootNow: () => areasRootOf(sql) });
+  if (app !== null && typeof chart?.seats !== "function") throw new TypeError("Missing org chart reader");
+  sources.set(sql, { facts, seats, chart });
 }
 
 function grantsRow(sql) {
@@ -58,7 +60,11 @@ function grantsRow(sql) {
 /** The positions there are now, as the chart's app reads them from the notes; none where no app keeps a chart. */
 export function seatsFromNotes(sql) {
   const source = sources.get(sql);
-  return typeof source?.seats === "function" ? source.seats() : (source?.chart?.seats() ?? []);
+  if (typeof source?.seats === "function") return source.seats();
+  if (!source?.chart) return [];
+  const seats = source.chart.seats();
+  if (!Array.isArray(seats)) throw new TypeError("Missing org chart positions");
+  return seats;
 }
 
 /** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
