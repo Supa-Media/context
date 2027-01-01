@@ -44,7 +44,8 @@ which places are open to them. The Mac has the notes, so it holds its live tree 
 **What the owner makes or moves on the Mac is closed to everybody else**, in a shared folder too, until the owner shares
 it or shares that folder again. The Mac keeps where each row was let in (`placed`), and one that is anywhere else is the
 owner's alone. Moving a note is therefore never a way to widen it, whoever moves it. What a member makes in a folder
-they may edit is as open as that folder. A member's delete goes to the owner's trash, which they can't see.
+they may edit is as open as that folder. A member's delete goes to the owner's trash, which they can't see. The app shows no Trash page for
+it: that page lists the cloud's trash, so its owner opens the `trash` folder in the tree instead.
 
 **The owner's own connection is not held to any of this**: the caller's role is `owner`, the connection holds
 `context:private`, and the socket was dialled by that account. Another owner of the workspace is answered as the people
