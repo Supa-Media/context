@@ -18,6 +18,7 @@ import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
 import { keepLogo, keptLogo } from "./keptLogos";
 import { useReachability } from "./reachability";
+import { deviceReads } from "./deviceQuery";
 import { deviceFirst } from "./deviceFirst";
 import { READ_TIMEOUT_MS, withTimeout } from "./useMirrorSync";
 import type { FolderListSource } from "../console/files/listBlock/model";
@@ -115,6 +116,7 @@ export function useFolderLists(
     const id = workspaceId as Id<"workspaces">;
     const queue = createFolderReadQueue({ enabled: queueOn });
     const gatewayToken = async (refresh: false | { rejected: string }) => (await mintGrant.current({ workspaceId: id }, refresh)).accessToken;
+    const onPhone = deviceFirst();
     const source = folderListSource({
       workspaceId,
       scope: tier,
@@ -122,7 +124,7 @@ export function useFolderLists(
       openMirror: openSavedCopies,
       needed: (workspace) => neededEtags(openStore(), workspace),
       online: () => !offline.current,
-      deviceFirst: deviceFirst(),
+      deviceFirst: onPhone,
       queue,
       io: {
         readNote: (path, signal) => {
@@ -260,16 +262,13 @@ export function useFolderLists(
       if (isOffline()) throw new Error("offline");
       return (await folderGateway()).queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
     };
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline };
+    const reads = {
+      ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline,
+      ...(onPhone ? { onDevice: deviceReads({ workspaceId, scope: tier, openMirror: openSavedCopies }) } : {}),
+    };
+    if (!canEdit) return reads;
     return {
-      ...source,
-      queryNotes,
-      queryOffer,
-      isOffline,
-      loadProjects,
-      resolveOwners,
-      readPicture,
-      keptPicture,
+      ...reads,
       storePicture: async (picture: { bytes: ArrayBuffer; contentType: string }) => {
         try {
           return await convex.action(api.functions.files.storeNoteImage, { workspaceId: id, ...picture });
