@@ -6,7 +6,7 @@ import type { MutationCtx } from "../_generated/server";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { migrate, pinnedWorld, PLAN, OLD_BUG, BENCH, GUIDE, SECRET, type PinnedWorld } from "./pinnedReaders.helpers";
 import { hashToken } from "../functions/lib/crypto";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { usageWho } from "../functions/lib/textGroupUsage";
 import { canSee } from "../functions/lib/privacy";

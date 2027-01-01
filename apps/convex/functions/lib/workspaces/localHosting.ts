@@ -29,17 +29,13 @@ export function requireCloudHosting(workspace: Doc<"workspaces">) {
   }
 }
 
-// No migration here. Even a disconnected binding, a pending plan, a deleted
-// note's row or a prior move into an object means we cannot prove it empty.
+// A disconnected binding, a pending plan or a prior move into an object means we cannot prove it empty.
 async function requireUnbound(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
   const occupied = await Promise.all([
     ctx.db.query("storageBindings").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).first(),
     ctx.db.query("workspacePlans").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).first(),
     ctx.db.query("managedStorageMigrations").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).first(),
     ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).first(),
-    ctx.db.query("nodes").withIndex("by_workspace_path", q => q.eq("workspaceId", workspaceId)).first(),
-    ctx.db.query("nodeTrees").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).first(),
-    ctx.db.query("nodeAccess").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).first(),
   ]);
   if (occupied.some(row => row !== null)) {
     throw new ConvexError({ code: "NOT_EMPTY", message: "Local hosting needs an empty workspace without cloud storage." });

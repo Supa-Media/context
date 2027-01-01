@@ -14,7 +14,6 @@ import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/api";
 import { createUser, createWorkspace, gatewayPost, seedAppSecret, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { managedBucketName } from "../../functions/lib/managedStorage";
-import { seedRow } from "../fastSearch/fixtures.helpers";
 import { CLIENT_A, bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 
 async function connected(t: TestConvex, slug: string) {
@@ -70,7 +69,10 @@ describe("the binding answer's siblings, in one query", () => {
     const { workspaceId, accessToken } = await connected(t, "old-database");
     await seedAppSecret(t, "SEARCH_D1_API_TOKEN", "d1_operator_obviously_fake");
     await seedAppSecret(t, "SEARCH_D1_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
-    await seedRow(t, workspaceId);
+    await t.run((ctx) => ctx.db.insert("searchIndexes", {
+      workspaceId, generation: "premium-v1", optedIn: true, optedInAt: 1, status: "ready",
+      databaseId: "db-storage", createdAt: 1, updatedAt: 1,
+    }));
     const text = await (await gatewayPost(t, "/gateway/binding", { accessToken, expectedWorkspaceId: workspaceId })).text();
     expect(JSON.parse(text).binding).toBeTruthy();
     for (const kept of ["searchIndex", "db-storage", "d1_operator_obviously_fake", "0123456789abcdef"]) expect(text).not.toContain(kept);

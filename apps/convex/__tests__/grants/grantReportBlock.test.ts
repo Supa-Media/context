@@ -21,7 +21,7 @@ import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { noteIdOf, PLAN, PLAN_MARKER, readByNoteId, refusalOf, SALARIES, setListFor, world, type World } from "./outsider.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 
 vi.setConfig({ testTimeout: 30_000 });
 

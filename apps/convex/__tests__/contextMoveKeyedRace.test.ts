@@ -28,7 +28,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { asUser, drainScheduled, type TestConvex } from "./fixtures.helpers";
 import { pair as pairOf, type Pair } from "./contextMove.helpers";
 import type { MemoryS3 } from "./storeStub.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 import { saveNote } from "./saveNote.helpers";

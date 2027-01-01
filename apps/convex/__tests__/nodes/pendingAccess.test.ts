@@ -27,14 +27,14 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { canSee } from "../../functions/lib/privacy";
 import { idKeyFor } from "../../functions/lib/nodes/noteIds";
 import { PARA_FOLDERS } from "../../functions/lib/scaffold/store";
-import { PENDING_TTL_MS } from "../../functions/lib/nodes/pendingAccess";
+import { PENDING_TTL_MS } from "../standIn/pendingAccess.helpers";
 import { PENDING_MAX } from "../standIn/pendingAccessRow.helpers";
 import { convexNodeTable } from "../standIn/convexTable.helpers";
 import { rulesForReaders } from "../standIn/readerRules.helpers";
 import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import { NOTE_ID, keyedFixture } from "./keyedFixture.helpers";
 import { listed, type Fixture } from "./moveFixture.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { parentRows } from "./treeRows.helpers";
 
 /** The owner sets one row's base, as the console or the gateway would. */

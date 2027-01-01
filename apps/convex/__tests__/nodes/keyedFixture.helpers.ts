@@ -8,7 +8,7 @@
 import type { Id } from "../../_generated/dataModel";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { fixture, type Fixture } from "./moveFixture.helpers";
-import { nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
+import { nodeAt, nodePaths } from "../standIn/paths.helpers";
 
 export const NOTE_ID = (n: number) => `0190a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 

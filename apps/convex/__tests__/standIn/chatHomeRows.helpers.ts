@@ -4,7 +4,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { nodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt } from "./paths.helpers";
 import { chainAt, standFolders } from "./folderRows.helpers";
 import { CHAT_HOMES_CLIENT_ID } from "../../functions/lib/nodes/sealedChats";
 import { setAccessRow } from "./setAccessRow.helpers";

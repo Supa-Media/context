@@ -6,8 +6,7 @@
  * leaves comes off it, also when the object fails first; a turn the object doesn't answer keeps nothing and answers
  * 503, and the next one makes the same home; a turn overtaken by another of its chat while the object is asked leaves
  * the newer one's people on the home; words another chat has are passed over; a home another chat holds under this
- * chat's own recorded words is refused, never taken; and after a deploy a home from before keeps the token it had, gets
- * its people told, and a telling that ran out of tries starts again.
+ * chat's own recorded words is refused, never taken; and after a deploy a telling that ran out of tries starts again.
  *
  * Sabotage, each confirmed to fail a case here: answer "failed" as done in `tellHomeObject`; carry on with no home when
  * the object is silent (`withHome.ts`); stop at the first `TAKEN`; ask for a new home with this turn's people and time
@@ -122,22 +121,19 @@ describe("a chat's home, asked of its object", () => {
     expect(w.named()).toEqual([[`tex/groups/${chat.homeWords}`, "private", edits(w.ada)]]);
   });
 
-  test("after a deploy a home from before keeps its token and has its people told, and a spent telling starts again", async () => {
+  test("after a deploy a spent telling starts again", async () => {
     const w = await asked();
     await turn(w, [ADA, BO]);
     await homeTold(w.t);
     const chat = (await chatOf(w))!;
     const home = `tex/groups/${chat.homeWords}`;
-    // As before this was asked of the object: the row Convex kept, and no token on the chat.
-    await w.t.run(async (ctx) => {
-      await ctx.db.insert("nodes", { workspaceId: w.workspaceId, noteId: "0190aaaabbbbccccdddd", path: home, name: chat.homeWords!, kind: "folder", observedAt: 1 });
-      await ctx.db.patch(chat._id, { homeNote: undefined, homeAt: undefined, homeUsers: [w.ada] });
-    });
     w.fail([OP]);
-    expect(await w.t.mutation(internal.functions.chatHomesPush.push, {})).toEqual({ queued: 1 });
-    expect((await chatOf(w))!.homeNote).toBe("0190aaaabbbbccccdddd");
-    const job = (await w.t.run(async (ctx) => await ctx.db.query("accessTakeAways").collect())).find((entry) => entry.kind === "home")!;
-    await vi.waitFor(async () => expect((await w.t.run(async (ctx) => await ctx.db.get(job._id)))!.attempt).toBe(1));
+    expect((await turn(w, [ADA])).answer.status).toBe("ready");
+    const job = await vi.waitFor(async () => {
+      const held = (await w.t.run(async (ctx) => await ctx.db.query("accessTakeAways").collect())).find((entry) => entry.kind === "home");
+      if (held === undefined || held.attempt !== 1) throw new Error("not tried yet");
+      return held;
+    });
     await w.t.run(async (ctx) => await ctx.db.patch(job._id, { attempt: MAX_ATTEMPTS }));
     w.fail([]);
     expect(await w.t.mutation(internal.functions.chatHomesPush.push, {})).toEqual({ queued: 1 });

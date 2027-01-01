@@ -1,33 +1,12 @@
-/**
- * What Convex still has to carry to a workspace's object: its old rows, once, as it opens (`workspaceObjectsMove.ts`),
- * and a cleared storage binding, whenever what the kept one is made of changes (`workspaceObjectBinding.ts`). Nothing
- * else goes this way: who may see a note, and every name, is the object's own to change.
- */
+/** Clear a workspace object's storage binding when the kept one changes (`workspaceObjectBinding.ts`). */
 
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
-import { rowsAfter } from "./lib/nodes/paths";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { objectRowOf } from "./lib/workspaceObjects/rows";
 
-/** Rows one page carries to an object. */
-const PAGE_ROWS = 500;
 /** More workspaces than there are. */
 const MAX_WORKSPACES = 4000;
-
-/** One page of a workspace's live rows, for an object that is not its notes' home yet (`workspaceObjectsMove.ts` `openNotes`). */
-export const page = internalQuery({
-  args: { workspaceId: v.id("workspaces"), after: v.optional(v.string()), readAt: v.number() },
-  handler: async (ctx, { workspaceId, after, readAt }) => {
-    const found = await rowsAfter(ctx.db, workspaceId, "", after, PAGE_ROWS);
-    const rows = found.flatMap((doc) => {
-      const row = objectRowOf(doc, readAt);
-      return row === null ? [] : [row];
-    });
-    return { rows, after: found.length < PAGE_ROWS ? null : found[found.length - 1].path };
-  },
-});
 
 async function homeRow(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<Doc<"workspaceObjectHomes"> | null> {
   return await db

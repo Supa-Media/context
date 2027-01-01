@@ -210,22 +210,11 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // as a *public* function and be caught by the next test rather than
       // this one.
       "functions.admin.readIntegrationSecret",
-      // THE UNDERTAKER of an old search database. It opens `SEARCH_D1_API_TOKEN` — a credential of *ours*, not a
-      // customer's — to delete one. An internalAction, reached only by a schedule edge from `fastSearch.releaseForStorage`
-      // and the workspace teardown: scheduling is not calling, so the public mutations that start it are not themselves
-      // paths to the token. Its credential read sits in a module-level helper written *after* a non-function export,
-      // which the analyzer once dropped. See `unattributed` in `analyze`.
-      "functions.fastSearchProvision.releaseIndex",
-      // The meaning index's two, same credential and shape (schedule edges from `meaningSearch.set`, `.disable` and `fastSearch.releaseForStorage`),
-      // and Delete the backup's eraser, which empties the texts rows through it, scheduled only by owner-only `deleteBackup`.
-      "functions.meaningProvision.releaseMeaningIndex",
-      "functions.messagesExport.eraseBackupPage",
       // THE PAYMENT KEY, WHICH IS ALSO OURS AND NOT A CUSTOMER'S.
       //
       // Both open `STRIPE_SECRET_KEY` to mint a hosted Checkout or customer
       // portal URL. internalActions, reached only by a schedule edge from
-      // `billing.startCheckout` / `.startPortal` — the same shape as the two
-      // above and resting on the same decision, and the reason those two
+      // `billing.startCheckout` / `.startPortal` — the reason those two
       // mutations return a row id rather than a URL.
       //
       // What bounds them: the key never leaves this file. What is written back
@@ -264,7 +253,7 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // register, read and delete a hostname there. internalActions, reached
       // only by schedule edges from `customDomains.connect` / `.checkNow` /
       // `.remove`, the sweep, and the workspace-deletion cascade, which is
-      // the shape the D1 and Stripe entries above have and rests on the same
+      // the shape the Stripe entries above have and rests on the same
       // decision. Nothing they write back is Cloudflare's text or the token:
       // a provider id, three booleans and one of our own problem codes, and
       // `__tests__/customDomains/lifecycle.test.ts` asserts the token is in

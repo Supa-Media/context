@@ -45,7 +45,7 @@ import { withLogicalDelete } from "../../../mcp/src/store/logicalDelete.js";
 import { gmailRetry } from "../../../mcp/src/communications/gmail/api.js";
 import { rowsLayoutHooks } from "../standIn/consoleLayer.helpers";
 import { bridge } from "../nodes/moveFixture.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 
 // Gmail's rate-limit retries wait seconds in production; a test waits none.
 gmailRetry.sleep = async () => {};

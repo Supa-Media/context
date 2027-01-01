@@ -7,14 +7,14 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { normalizePath } from "../../functions/lib/fileOps";
-import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
+import { accessRowsOf } from "./accessRows.helpers";
 import { blockedBy } from "../../functions/lib/blocks";
 import { accessNamesFor, editNameFor, renderAccess, viewNameFor, type AccessRow } from "../../functions/lib/nodes/rowAccess";
 import { canSee, type PrivacyOverrides, type PrivacyRule } from "../../functions/lib/privacy";
 import { ownedConfirmedEmailsOf } from "../../functions/lib/signInEmails";
 import { getMembership } from "../../functions/lib/workspaceAuth";
 import { isReservedReviewer } from "../../functions/lib/reviewerAccount";
-import { located, nodeAt } from "../../functions/lib/nodes/paths";
+import { located, nodeAt } from "./paths.helpers";
 
 /** No empty, `.` or `..` segments and no backslash, so the folder a path names by text is the one it is under. */
 function isCanonicalPath(path: string): boolean {

@@ -39,14 +39,7 @@ async function openNotes(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise
   // Asked of the object, not of a record here: one that is the home already has rules newer than Convex's.
   const { home } = (await client.state()) as { home: string };
   if (home === "object") return;
-  // Rows it had before its storage: Tex's notes, whose text is in Tex's store. No body is ever left behind here.
   const at = Date.now();
-  let after: string | undefined;
-  do {
-    const page: { rows: unknown[]; after: string | null } = await ctx.runQuery(internal.functions.workspaceObjectPush.page, { workspaceId, after, readAt: at });
-    if (page.rows.length > 0) await client.rows.snapshot({ epoch: `born-${at}`, rows: page.rows, last: page.after === null, mode: "merge", expectedHome: home });
-    after = page.after ?? undefined;
-  } while (after !== undefined);
   // The rules with the settings they are drawn from: the object writes access only once it has seen the two agree.
   const { rules, access } = await ctx.runQuery(internal.functions.nodesPrivacy.accessSet, { workspaceId });
   await objectDoor(ctx, workspaceId, { caller: "born" })("ws.apply", { rows: [], removed: [], at, rules, access });

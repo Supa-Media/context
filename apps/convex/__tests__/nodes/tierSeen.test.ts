@@ -13,7 +13,7 @@ import { modules } from "../../test.setup";
 import { addMember, createWorkspace } from "../fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { effectiveVisibility } from "../../functions/lib/privacy";
-import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
+import { scanAccessRows } from "../standIn/accessRows.helpers";
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { storePrivacyAuthority } from "../../functions/lib/nodes/storeAuthority";
 import { withPrivacyAuthority } from "../../../mcp/src/store/privacyAuthority.js";

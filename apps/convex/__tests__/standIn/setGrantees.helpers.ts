@@ -16,7 +16,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { parseInvitee } from "../../functions/lib/invitees";
 import type { Visibility } from "../../functions/lib/privacy";
-import { resolveHandle, type Grant } from "../../functions/lib/nodes/accessBackfill";
+import { resolveHandle, type Grant } from "../../functions/lib/nodes/handles";
 import { type GranteeInput, type Role } from "./setAccessRow.helpers";
 import { getMembership } from "../../functions/lib/workspaceAuth";
 

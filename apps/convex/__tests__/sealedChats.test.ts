@@ -30,7 +30,7 @@ import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
 import { setAccessRow, type GranteeInput } from "./standIn/setAccessRow.helpers";
 import { chainAt, standFolders } from "./standIn/folderRows.helpers";
-import { nodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt } from "./standIn/paths.helpers";
 import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { visibleGrantedPaths } from "./standIn/outsider.helpers";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";

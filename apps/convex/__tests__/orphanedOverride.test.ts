@@ -42,7 +42,7 @@ import { type FileStore, writeFile } from "../functions/lib/fileOps";
 import { PRIVACY_KEY, parsePrivacyManifest } from "../functions/lib/privacy";
 import { type KeyedBucket, keyedBucket, liveAt, textAt } from "./fileOps/keyedFixture.fileops1.helpers";
 import { setFolderVisibility, setVisibility } from "./seededRules.helpers";
-import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";
 
 async function bucket(): Promise<KeyedBucket> {
   // A folder's access lives on its row, so the folder a test opens to the team holds a note before it does.

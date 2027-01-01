@@ -8,8 +8,8 @@
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
-import { nodeAt, nodePaths } from "../functions/lib/nodes/paths";
+import { refreshSnapshot } from "./standIn/accessBackfill.helpers";
+import { nodeAt, nodePaths } from "./standIn/paths.helpers";
 import { chainAt, removeReplaced, standFolders } from "./standIn/folderRows.helpers";
 import { nameOf } from "../functions/lib/nodes/table";
 import type { TestConvex } from "./fixtures.helpers";

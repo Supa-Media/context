@@ -34,7 +34,7 @@ import {
   setupTest,
   type TestConvex,
 } from "../fixtures.helpers";
-import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { nodeAt as treeNodeAt } from "../standIn/paths.helpers";
 import { setList } from "../rowAccess.helpers";
 
 export const PLAN = "1-projects/plan.md";
