@@ -22,7 +22,7 @@ import { useOwnerLabels } from "../../useOwnerLabels";
 import type { FolderNotes, FolderPageHost } from "../../useFolderPage";
 import { areaReading, metricOptions } from "../areaMetric";
 import { headlineOf } from "../headline";
-import { RebuiltPicker } from "../rebuiltPicker";
+import { MetricPicker } from "../MetricPicker";
 import { seatChanges } from "../seat";
 import { useAreaProjects } from "../useAreaProjects";
 import { useReadings } from "../useReadings";
@@ -286,13 +286,13 @@ export function AreasAppPage({ compact, isOwner, host, listings, tree, seats, no
           onEdit={canEdit ? () => void edit(seat) : null}
           onAddNumber={canEdit && source.setProperties ? () => { setEveryMetric(true); setPicking(true); } : null}
           onAddCheckIn={canEdit && tasks && dataFolder && me ? () => void addCheckIn(area) : null}
-          onCheckInNote={(folder) => setOpen({ kind: "note", folder })} onProject={onSelect} onBack={home} />
+          onCheckInNote={(folder) => setOpen({ kind: "note", folder })} onProject={onSelect} />
       ) : (
         <AreasHome {...shared} areas={areas} canSay={(folder) => !!me && quickCheckIn(folder, mine, me) !== null} last={last} waiting={asked ? waiting.length : null}
           onCheckIn={asked ? () => setOpen({ kind: "answer", items: waiting }) : null} onAdd={add} onArea={onSelect} />
       )}
       {picking && canEdit && seat && area ? (
-        <RebuiltPicker area={area.name} face={faceOf(seat.owner)} owner={seat.owner === null ? null : label(seat.owner)}
+        <MetricPicker area={area.name} face={faceOf(seat.owner)} owner={seat.owner === null ? null : label(seat.owner)}
           aboutPath={seat.about.target} options={metricOptions(metrics)} known={metrics.known}
           current={null} target={null} sheet={compact}
           onNewMetric={making.newMetric ? () => { setPicking(false); making.newMetric?.(); } : undefined}

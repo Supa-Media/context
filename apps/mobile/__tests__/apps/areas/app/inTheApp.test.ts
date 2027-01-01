@@ -29,7 +29,6 @@ jest.mock("../../../../features/agent/useConsoleGrant", () => ({
 import type { FormSubmission } from "../../../../features/console/files/formBlock";
 import { useAreasAppSlot } from "../../../../features/console/files/folderPage/areasSlotHere";
 import { useAreasAppSlot as noAreasSlot } from "../../../../features/console/files/folderPage/noAreas";
-import { rebuiltAreas } from "../../../../features/console/files/folderPage/areas/rebuiltSwitch";
 import { forgetPageCache } from "../../../../features/console/files/folderPage/pageCache";
 import type { FolderPageHost } from "../../../../features/console/files/folderPage/useFolderPage";
 import { setJobFoldersNow } from "../../../../features/console/files/jobIcons/jobFoldersNow";
@@ -138,13 +137,11 @@ const tap = async (id: string) => (await press(one(id)), await settle());
 
 beforeEach(() => {
   mockView = switched(true);
-  rebuiltAreas.forced = true;
   setJobFoldersNow({ inbox: "inbox", archive: "archive", projects: "projects", areas: "areas", data: "data" });
 });
 afterEach(() => {
   close();
   forgetPageCache();
-  rebuiltAreas.forced = null;
 });
 
 describe("where it opens", () => {
@@ -159,13 +156,9 @@ describe("where it opens", () => {
     }
   });
 
-  test("never with the switch off, the app off, or nobody signed in", async () => {
-    rebuiltAreas.forced = false;
-    const w = await open("areas");
-    expect(all("the-note")).toHaveLength(1);
-    rebuiltAreas.forced = true;
+  test("never with the app off, or nobody signed in", async () => {
     mockView = switched(false);
-    await open("areas", w, { compact: true });
+    const w = await open("areas", undefined, { compact: true });
     expect(all("the-note")).toHaveLength(1);
     mockView = switched(true);
     await open("areas", w, { host: false });
@@ -173,14 +166,13 @@ describe("where it opens", () => {
     expect((noAreasSlot as (...given: unknown[]) => unknown)(false, {})).toBeNull();
   });
 
-  test("an area opens by its own address, from the list, a row and back", async () => {
+  test("an area opens by its own address, from the list and a row", async () => {
     const w = await open("areas");
     await tap("areas-side-areas/search");
     await tap("areas-row-areas/team");
     await open("areas/team", w, { compact: true });
     expect(all("areas-side")).toHaveLength(0);
-    await tap("area-back");
-    expect(w.went).toEqual(["areas/search", "areas/team", "areas"]);
+    expect(w.went).toEqual(["areas/search", "areas/team"]);
   });
 });
 

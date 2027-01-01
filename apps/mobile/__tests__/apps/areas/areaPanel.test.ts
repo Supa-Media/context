@@ -17,7 +17,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { AreaPanelProps } from "../../../features/console/files/folderPage/areas/AreaPanel";
-import { RebuiltPanel } from "../../../features/console/files/folderPage/areas/rebuiltPanel";
+import { AreaPanel } from "../../../features/console/files/folderPage/areas/AreaPanel";
 import { areaTree } from "../../../features/console/files/folderPage/areas/seat";
 import { all, one, press, strip } from "../../projectPage/fixtures";
 
@@ -61,7 +61,7 @@ async function render(properties: ListNote["properties"] = COST, overrides: Part
     ...overrides,
   };
   const metrics = { frame: { x: 0, y: 0, width: 1440, height: 900 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-  await act(async () => mounted!.render(createElement(SafeAreaProvider, { initialMetrics: metrics }, createElement(RebuiltPanel, props))));
+  await act(async () => mounted!.render(createElement(SafeAreaProvider, { initialMetrics: metrics }, createElement(AreaPanel, props))));
 }
 
 const saved = () => calls.filter(([name]) => name === "save").map(([, edit]) => edit as { metrics: unknown[]; contributes?: string | null });

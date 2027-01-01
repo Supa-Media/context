@@ -1,29 +1,13 @@
 /**
- * The area panel's Routines section, as the approved artboards draw it (Dev, 2026-11-27: "please build end to end").
- *
- * One row per note in `<area>/routines/<how often>/`: its name, the schedule in words (`areaRoutineWhen`), when it
- * runs next, and its last run's outcome from the workspace object's state (sent → answered / not answered yet, held,
- * no bot, failed), or the problem that stops it. Above the rows, the bot's share of its week spent here.
- * A row opens its editor in place (the panel edits everything inline: the owner, 2026-11-24); the job itself is the
- * note's text, so "Open the job" opens it. "Run now" sends one out of turn, under the same cap (Dev, 2026-11-27: "add
- * the run now button for every routine"). "Add routine" is the same editor, empty. An area with none offers "Turn
- * on pulse checks", which writes the templates `manage area { pulse: true }` writes (`areaRoutines.ts` `pulsePlan`).
- *
- * Built only from what the panel already uses: Text tree / treeMeta, Icon, Switch, the mode chips' shape, the
- * projects list's row and hover, "+ Attach a project"'s link, the attach list's box, and "Open area"'s button.
+ * The area panel's Routines: one row per note in `<area>/routines/<how often>/`, edited in place, drawn by
+ * `packages/areas/screens/AreaRoutines.tsx`. What is written is `useAreaRoutineTools.ts`'s; only the words are made here.
+ * "Run now" sends one out of turn, under the same cap (Dev, 2026-11-27: "add the run now button for every routine").
  */
-
-import { useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
-import { Text } from "../../../../design/components/Text";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { TextLink } from "../../../../design/components/TextLink";
-import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { AreaRoutines, type RoutineLine } from "@context/areas/screens";
+import { errorWords } from "../../browser/errorWords";
+import type { StatusTone } from "../../../../design/components/StatusWords";
 import { clockAt, type Outcome } from "../routineState";
-import { blankDraft, type Draft, type RoutineBudget, type RoutineRow } from "./areaRoutines";
-import { RoutineEditor } from "./RoutineEditor";
+import { draftWords, ROUTINE_ZONE_WORDS, type Draft, type RoutineBudget, type RoutineRow } from "./areaRoutines";
 
 export interface PanelRoutinesTools {
   /** The area's folder and the Areas folder, for the editor's sentence. */
@@ -55,135 +39,54 @@ export interface PanelRoutinesTools {
   readonly runNow?: (path: string) => Promise<string | null>;
 }
 
-interface HoverState {
-  readonly hovered?: boolean;
-  readonly pressed: boolean;
-}
-
-export function PanelRoutines({ tools }: { tools: PanelRoutinesTools }) {
-  const styles = useThemedStyles(makeStyles);
-  // The routine being edited, and its draft as last written, for the moment after a move before the notes say so.
-  // `opened` names one editing session, so a move (which changes the path) keeps the editor and its draft.
-  const [editingAt, setEditingAt] = useState<{ path: string; draft: Draft | null; opened: number } | null>(null);
-  const editing = editingAt?.path ?? null;
-  // Where the routine is now, set the moment a move lands, before the next render: a queued change writes there.
-  const livePath = useRef<string | null>(null);
-  const setEditing = (path: string | null) => {
-    livePath.current = path;
-    setEditingAt(path === null ? null : { path, draft: null, opened: Date.now() });
-  };
-  const moved = (path: string, draft: Draft) => {
-    livePath.current = path;
-    setEditingAt((now) => (now === null ? null : { ...now, path, draft }));
-  };
-  const [adding, setAdding] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
-  // A second tap before the first render after it would write the pulse notes twice.
-  const turning = useRef(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const { routines, canEdit } = tools;
-  const writes = canEdit && tools.change !== undefined;
-  const botName = tools.budget?.bot ?? null;
-  const editingRow = editing === null ? undefined : routines.find((routine) => routine.path === editing);
-  const editingDraft = editing === null ? null : (tools.draftOf(editing) ?? editingAt?.draft ?? null);
-  const turnOn = async () => {
-    if (tools.pulseOn === undefined || turning.current) return;
-    turning.current = true;
-    setBusy(true);
-    try {
-      setProblem(await tools.pulseOn());
-    } finally {
-      turning.current = false;
-      setBusy(false);
-    }
-  };
-  const editor = (path: string, draft: Draft) => (
-    <RoutineEditor
-      key={`edit:${editingAt?.opened ?? path}`}
-      area={tools.area}
-      root={tools.root}
-      draft={draft}
-      path={path}
-      onChange={async (before, after) => {
-        if (tools.change === undefined) return null;
-        const from = livePath.current ?? path;
-        const done = await tools.change(from, before, after);
-        if ("problem" in done) return done.problem;
-        if (done.path !== from) moved(done.path, after);
-        return null;
+export function PanelRoutines({ tools, compact }: { tools: PanelRoutinesTools; compact: boolean }) {
+  const { area, root, budget, canEdit, pulseOn } = tools;
+  const bot = budget?.bot ?? null;
+  return (
+    <AreaRoutines
+      compact={compact}
+      routines={tools.routines.map((routine) => lineOf(routine, tools))}
+      week={weekOf(budget)}
+      none={bot === null ? "No routines yet. A routine is a job Context sends this area's bot on a schedule." : `No routines yet. Context sends each one to ${bot} on time, and the answer comes back in Mail.`}
+      pulse={!canEdit || pulseOn === undefined || (tools.pulseIsOn === true && tools.routines.length > 0) ? null : { adds: pulseLine(tools.pulse, tools.areaName), turnOn: pulseOn }}
+      draftOf={tools.draftOf}
+      create={canEdit ? (tools.create ?? null) : null}
+      change={canEdit ? (tools.change ?? null) : null}
+      open={tools.open}
+      words={(draft: Draft) => {
+        const said = draftWords(area, root, draft);
+        // Every few hours has no hour of the day to name a zone for.
+        return said === "" ? "" : draft.repeats === "Hourly" ? `${said}.` : `${said}, ${ROUTINE_ZONE_WORDS}.`;
       }}
-      onOpen={() => tools.open(path)}
-      onDone={() => setEditing(null)}
+      errorWords={errorWords}
     />
   );
+}
 
-  return (
-    <View style={styles.list} testID="area-panel-routines">
-      <BudgetLine tools={tools} />
-      {routines.length === 0 && adding === null ? (
-        <View style={styles.empty}>
-          <Text variant="treeMeta" style={styles.muted}>
-            {botName === null
-              ? "No routines yet. A routine is a job Context sends this area's bot on a schedule."
-              : `No routines yet. Context sends each one to ${botName} on time, and the answer comes back in Mail.`}
-          </Text>
-          {canEdit && tools.create !== undefined ? (
-            <>
-              <View style={styles.emptyActions}>
-                {tools.pulseOn === undefined ? null : (
-                  <Button label="Turn on pulse checks" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
-                )}
-                <Pressable hitSlop={8} role="button" onPress={() => setAdding(blankDraft())} style={styles.add} testID="area-panel-routine-add">
-                  <Text variant="treeMeta" style={styles.addWord}>
-                    + Add routine
-                  </Text>
-                </Pressable>
-              </View>
-              {tools.pulseOn === undefined ? null : (
-                <Text variant="treeMeta" style={styles.muted}>
-                  {pulseLine(tools.pulse, tools.areaName)}
-                </Text>
-              )}
-            </>
-          ) : null}
-        </View>
-      ) : null}
-      {/* Turn on pulse checks stays while the area has routines but none of theirs (Dev, 2026-11-27), and goes once they run. */}
-      {routines.length > 0 && canEdit && tools.pulseOn !== undefined && tools.pulseIsOn !== true ? (
-        <View style={styles.empty}>
-          <View style={styles.emptyActions}>
-            <Button label="Turn on pulse checks" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void turnOn()} disabled={busy} testID="area-panel-pulse" />
-          </View>
-          <Text variant="treeMeta" style={styles.muted}>
-            {pulseLine(tools.pulse, tools.areaName)}
-          </Text>
-        </View>
-      ) : null}
-      {routines.map((routine) =>
-        editing === routine.path && editingDraft !== null ? (
-          editor(routine.path, editingDraft)
-        ) : (
-          <Row key={routine.path} routine={routine} tools={tools} onPress={writes ? () => setEditing(routine.path) : undefined} />
-        ),
-      )}
-      {/* A routine just moved to another folder, before the notes say where it went. */}
-      {editing !== null && editingRow === undefined && editingDraft !== null ? editor(editing, editingDraft) : null}
-      {adding !== null && tools.create !== undefined ? (
-        <RoutineEditor key="add" area={tools.area} root={tools.root} draft={adding} onCreate={tools.create} onDone={() => setAdding(null)} />
-      ) : routines.length > 0 && canEdit && tools.create !== undefined ? (
-        <Pressable hitSlop={8} role="button" onPress={() => setAdding(blankDraft())} style={styles.add} testID="area-panel-routine-add">
-          <Text variant="treeMeta" style={styles.addWord}>
-            + Add routine
-          </Text>
-        </Pressable>
-      ) : null}
-      {problem === null ? null : (
-        <Text variant="treeMeta" role="alert" style={styles.crit}>
-          {problem}
-        </Text>
-      )}
-    </View>
-  );
+function lineOf(routine: RoutineRow, { budget, now, runNow }: PanelRoutinesTools): RoutineLine {
+  const { path, title, mode, paused, problem, last } = routine;
+  const bot = budget?.bot ?? null;
+  const next = routine.next == null ? null : clockAt(routine.next, now);
+  const [words, detail, tone] = last ? lastWords(last, bot, now) : ["", "", "muted" as const];
+  return {
+    path,
+    title,
+    when: [paused ? "Paused" : "", routine.when, paused || next === null ? "" : `next ${next}`, mode ?? ""].filter((each) => each !== "").join(" · "),
+    problem,
+    last: last === undefined ? "asking" : last === null ? null : { tone: lastTone(tone), words, detail },
+    label: rowLabel(routine, next, bot, now),
+    run: runNow === undefined || problem !== null || paused || budget === null ? null : () => runNow(path),
+  };
+}
+
+function weekOf(budget: PanelRoutinesTools["budget"]): { words: string; warn: boolean } | "asking" | null {
+  if (budget === undefined) return "asking";
+  if (budget === null) return { words: "This area names no bot, so its routines aren't sent. Pick one under Owner.", warn: true };
+  const { bot, used, cap } = budget;
+  if (used === null) return null;
+  if (cap === null) return { words: `${bot} · ${used}% of its week here this week, no cap`, warn: false };
+  if (used >= cap) return { words: `${bot} has spent its ${cap}% here this week. Routines wait until Monday.`, warn: true };
+  return { words: `${bot} · ${used}% of its ${cap}% here this week`, warn: false };
 }
 
 /** "Adds Improve metric loop and Manager loop, from Finance's modes. Each is a note you can change." */
@@ -191,132 +94,6 @@ export function pulseLine(pulse: readonly string[], area: string): string {
   if (pulse.length <= 1) return `Adds ${pulse[0] ?? "Improve metric loop"}. It's a note you can change.`;
   const list = `${pulse.slice(0, -1).join(", ")} and ${pulse[pulse.length - 1]}`;
   return `Adds ${list}, from ${area}'s modes. Each is a note you can change.`;
-}
-
-/** The bot's week here: a line, and a hairline meter under it when the area has a cap. */
-function BudgetLine({ tools }: { tools: PanelRoutinesTools }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const { budget } = tools;
-  if (tools.routines.length === 0) return null;
-  if (budget === undefined) {
-    return (
-      <View style={styles.budget} testID="area-panel-routines-budget-loading">
-        <View style={[styles.skeleton, { width: "62%" }]} />
-        <View style={[styles.meter, styles.meterTrack]} />
-      </View>
-    );
-  }
-  if (budget === null) {
-    return (
-      <Text variant="treeMeta" style={[styles.warn, styles.budget]} testID="area-panel-routines-budget">
-        This area names no bot, so its routines aren't sent. Pick one under Owner.
-      </Text>
-    );
-  }
-  // Nothing known of its week: no line rather than one that guesses.
-  if (budget.used === null) return null;
-  const spent = budget.cap !== null && budget.used >= budget.cap;
-  const line =
-    budget.cap === null
-      ? `${budget.bot} · ${budget.used}% of its week here this week, no cap`
-      : spent
-        ? `${budget.bot} has spent its ${budget.cap}% here this week. Routines wait until Monday.`
-        : `${budget.bot} · ${budget.used}% of its ${budget.cap}% here this week`;
-  return (
-    <View style={styles.budget} testID="area-panel-routines-budget">
-      <Text variant="treeMeta" style={spent ? styles.warn : styles.muted}>
-        {line}
-      </Text>
-      {budget.cap === null ? null : (
-        <View style={[styles.meter, styles.meterTrack]} aria-hidden>
-          <View
-            style={[
-              styles.meter,
-              { width: `${Math.min(100, (budget.used / Math.max(1, budget.cap)) * 100)}%`, backgroundColor: spent ? colors.warn : colors.muted },
-            ]}
-          />
-        </View>
-      )}
-    </View>
-  );
-}
-
-function Row({ routine, tools, onPress }: { routine: RoutineRow; tools: PanelRoutinesTools; onPress: (() => void) | undefined }) {
-  const styles = useThemedStyles(makeStyles);
-  const [running, setRunning] = useState(false);
-  const [ranProblem, setRanProblem] = useState<string | null>(null);
-  // A second tap before the first answer would send the routine twice.
-  const sending = useRef(false);
-  const { runNow } = tools;
-  // A routine that won't run, is paused, or has no bot to go to has nothing to send.
-  const canRun = runNow !== undefined && routine.problem === null && !routine.paused && tools.budget !== null;
-  const runIt = async () => {
-    if (runNow === undefined || sending.current) return;
-    sending.current = true;
-    setRunning(true);
-    setRanProblem(null);
-    try {
-      setRanProblem(await runNow(routine.path));
-    } finally {
-      sending.current = false;
-      setRunning(false);
-    }
-  };
-  const next = routine.next == null ? null : clockAt(routine.next, tools.now);
-  const sub = `${routine.when}${routine.paused ? " · paused" : next === null ? "" : ` · next ${next}`}`;
-  // Run now sits beside the row, never inside it: a button inside a button is no button on the web.
-  return (
-    <View style={styles.rowLine}>
-      <Pressable
-        onPress={onPress}
-        disabled={onPress === undefined}
-        role={onPress === undefined ? undefined : "button"}
-        accessibilityLabel={rowLabel(routine, next, tools.budget?.bot ?? null, tools.now)}
-        style={({ hovered }: HoverState) => [styles.row, hovered && onPress !== undefined && styles.hover]}
-        testID={`area-panel-routine-${routine.path}`}
-      >
-        <View style={styles.rowText}>
-          <View style={styles.rowHead}>
-            <Text variant="tree" style={[styles.name, routine.paused && styles.muted]} numberOfLines={1}>
-              {routine.title}
-            </Text>
-            {routine.mode === null ? null : (
-              <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-                {routine.mode}
-              </Text>
-            )}
-          </View>
-          {routine.problem !== null ? (
-            <StatusWords tone="blocked" variant="treeMeta">{`Won't run: ${routine.problem}`}</StatusWords>
-          ) : (
-            <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-              {sub}
-            </Text>
-          )}
-          {routine.problem !== null || routine.last === null ? null : routine.last === undefined ? (
-            <View style={[styles.skeleton, styles.lastSkeleton]} />
-          ) : (
-            <Last last={routine.last} bot={tools.budget?.bot ?? null} now={tools.now} />
-          )}
-          {ranProblem === null ? null : (
-            <Text variant="treeMeta" role="alert" style={styles.crit}>
-              {ranProblem}
-            </Text>
-          )}
-        </View>
-      </Pressable>
-      {canRun ? (
-        <TextLink
-          label={running ? "Running…" : "Run now"}
-          onPress={() => void runIt()}
-          disabled={running}
-          accessibilityLabel={`Run ${routine.title} now`}
-          testID={`area-panel-routine-run-${routine.path}`}
-        />
-      ) : null}
-    </View>
-  );
 }
 
 /** What a screen reader says for a row: everything the row shows, in the order it shows it. */
@@ -347,67 +124,7 @@ export function lastWords(last: NonNullable<RoutineRow["last"]>, bot: string | n
   return said[last.outcome];
 }
 
-/** The last run, its outcome first and in its tone, then when. The word carries the meaning, never the colour alone. */
-function Last({ last, bot, now }: { last: NonNullable<RoutineRow["last"]>; bot: string | null; now: number }) {
-  const styles = useThemedStyles(makeStyles);
-  if (last.at === null || last.outcome === null)
-    return (
-      <Text variant="treeMeta" style={styles.muted}>
-        Hasn't run yet
-      </Text>
-    );
-  const [word, rest, tone] = lastWords(last, bot, now);
-  return (
-    <View style={styles.lastLine}>
-      <StatusWords tone={lastTone(tone)} variant="treeMeta">
-        {word}
-      </StatusWords>
-      {rest === "" ? null : <Text variant="treeMeta" style={styles.muted} numberOfLines={2}>{` · ${rest}`}</Text>}
-    </View>
-  );
-}
-
 /** A last run's tone as the status words draw it: green underline answered, amber waiting, red highlighter failed. */
 export function lastTone(tone: "ok" | "muted" | "warn" | "crit"): StatusTone {
   return tone === "ok" ? "ok" : tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : "quiet";
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    list: { gap: 2 },
-    muted: { color: colors.muted },
-    ok: { color: colors.okText },
-    warn: { color: colors.warnText },
-    crit: { color: colors.critText },
-    strong: { fontWeight: "600" },
-    empty: { gap: space.x2 },
-    emptyActions: { flexDirection: "row", alignItems: "center", gap: space.x3, flexWrap: "wrap" },
-    // "Open area"'s button.
-    // "+ Attach a project".
-    add: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    addWord: { color: colors.noteLink },
-    budget: { gap: 6, paddingBottom: space.x2 },
-    meter: { height: 3, borderRadius: 2 },
-    meterTrack: { backgroundColor: colors.line, overflow: "hidden" },
-    skeleton: { height: 10, borderRadius: 3, backgroundColor: colors.chipFill },
-    lastSkeleton: { width: "48%", marginTop: 4 },
-    // A flat row with a hairline under it: no box, no fill.
-    row: {
-      flexGrow: 1,
-      flexShrink: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: space.x2,
-      paddingVertical: 8,
-      paddingHorizontal: space.x1,
-      marginHorizontal: -space.x1,
-      borderRadius: radii.sm,
-    },
-    hover: { backgroundColor: colors.chipFill },
-    rowText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
-    rowHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    rowLine: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, borderBottomWidth: 1, borderBottomColor: colors.line },
-    lastLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 2 },
-  });

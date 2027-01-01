@@ -22,12 +22,7 @@ import type { ListNote } from "../../listBlock/model";
 import type { Face } from "../Glyphs";
 import type { PropertyChanges } from "../useFolderPage";
 import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
-import { AreasChart } from "./AreasChart";
-import { AreasList } from "./AreasList";
-import { RebuiltAreas } from "./rebuiltAreas";
-import { useRebuiltAreas } from "./rebuiltSwitch";
-import { RebuiltPicker } from "./rebuiltPicker";
-import { RebuiltPanel } from "./rebuiltPanel";
+import { AreasDrawn } from "./AreasDrawn";
 import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
@@ -307,8 +302,6 @@ export function AreasView(props: AreasViewProps) {
   useEffect(() => () => onPanel?.(null), [onPanel]);
   const countNotes = useCallback((path: string) => notesUnder(path, notes), [notes]);
   const shared = { tree, rootTitle, notesUnder: countNotes, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(projectTools === null ? {} : { projectsOf: projectTools.of }), ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
-  const rebuilt = useRebuiltAreas();
-  const Picker = rebuilt ? RebuiltPicker : MetricPicker;
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
@@ -318,30 +311,18 @@ export function AreasView(props: AreasViewProps) {
           {problem}
         </Text>
       ) : null}
-      {rebuilt ? (
-        <RebuiltAreas
-          {...shared}
-          key={view}
-          view={view}
-          inside={folder !== root}
-          Mail={SeatMail}
-          onArea={onArea}
-          selected={peek}
-          rootPeeks={onPanel !== undefined}
-          onAdd={canEdit ? setAdding : null}
-          onAssign={canEdit ? (seat) => setEditing({ seat }) : null}
-        />
-      ) : view === "chart" ? (
-        <AreasChart
-          {...shared}
-          onOpen={onSelect}
-          onArea={onArea}
-          onAdd={canEdit ? (parent) => setAdding(parent) : null}
-          onAssign={canEdit ? (seat) => setEditing({ seat }) : null}
-        />
-      ) : (
-        <AreasList {...shared} onOpen={onSelect} onArea={onArea} selected={peek} rootPeeks={onPanel !== undefined} />
-      )}
+      <AreasDrawn
+        {...shared}
+        key={view}
+        view={view}
+        inside={folder !== root}
+        Mail={SeatMail}
+        onArea={onArea}
+        selected={peek}
+        rootPeeks={onPanel !== undefined}
+        onAdd={canEdit ? setAdding : null}
+        onAssign={canEdit ? (seat) => setEditing({ seat }) : null}
+      />
       {menu !== null ? (
         <SeatMenu
           model={seatMenuModel({
@@ -376,7 +357,7 @@ export function AreasView(props: AreasViewProps) {
         />
       ) : null}
       {picking !== null ? (
-        <Picker
+        <MetricPicker
           area={pickingTitle}
           face={faceOf(picking.owner)}
           owner={picking.owner === null ? null : label(picking.owner)}
@@ -454,12 +435,11 @@ function panelSlot() {
 
 function PanelSlot({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
-  const Panel = useRebuiltAreas() ? RebuiltPanel : AreaPanel;
   if (props === null) return null;
   const { lookups, ...panel } = props;
   return (
     <BotLookupsScope lookups={lookups}>
-      <Panel {...panel} width={width} />
+      <AreaPanel {...panel} width={width} />
     </BotLookupsScope>
   );
 }

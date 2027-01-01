@@ -31,7 +31,7 @@ describe("the boxed one-line fields", () => {
     "console/mail/app/parts/PickPeople.tsx",
     "console/files/PlacePicker.tsx",
     "console/files/folderPage/areas/PanelMail.tsx",
-    "console/files/folderPage/areas/RoutineEditor.tsx",
+    "../../../packages/areas/screens/RoutineEditor.tsx",
     "console/files/folderPage/tasks/QuickAddParts.tsx",
     "console/files/sheet/MultiSelectSheet.tsx",
     "../../../packages/meetings/screens/RedoSummary.tsx",

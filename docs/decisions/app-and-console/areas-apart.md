@@ -111,11 +111,11 @@ Organization is to follow. Their screens and the bots' shared one folder,
   and holds each side's answer, so a change to one is a choice somebody makes.
 - **`packages/areas/screens` draws the list, the chart, the side
   panel, the routines and the metric picker**, on
-  `@context/sdk/screens`. `folderPage/areas/rebuiltAreas.tsx` hands them what the
+  `@context/sdk/screens`. `folderPage/areas/AreasDrawn.tsx` hands them what the
   page knows: each area's number already read and judged, whether its sub-areas
-  are showing, and where a press goes. They stand beside today's versions behind
-  `areas.rebuilt-pages`, on for staff since 2026-12-31; the switch
-  lives a week, and the old files go with it. How a number stands is said in
+  are showing, and where a press goes. They are everybody's since
+  2027-01-01 (Dev: "Both now"), and the versions they replaced are gone. On a
+  phone an area's page draws no Back of its own: the console's bar has it. How a number stands is said in
   words, never by its colour, and a target nobody has agreed is marked as proposed.
 - **How a metric's line is written is Context's**
   (`packages/shared/src/areaLines.cjs`), because the Data page and the org

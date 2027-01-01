@@ -168,7 +168,6 @@ describe("a flag on for staff in code", () => {
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
     expect(staffFirst).toEqual([
       "app.browser-copy",
-      "areas.rebuilt-pages",
       "files.share-cards-in-objects",
       "notes.app-visibility-in-objects",
       "shares.shared-with-me-in-objects",

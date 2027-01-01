@@ -9,7 +9,6 @@ import { areasFolderNow } from "../../../jobIcons/jobFoldersNow";
 import { parentPath } from "../../../paths";
 import { workspaceViewsNow } from "../../../workspaceViewsNow";
 import { useFolderNotes, type FolderPageHost } from "../../useFolderPage";
-import { useRebuiltAreas } from "../rebuiltSwitch";
 import { areaTree } from "../seat";
 import { flatSeats } from "./flatSeats";
 import type { WorkspaceAreasProps } from "./WorkspaceAreas";
@@ -36,10 +35,9 @@ function candidate(path: string | null, root: string, listings: Listings) {
 }
 
 export function useAreasAppSlot(compact: boolean, { host, listings, selected, isOwner = false, onSelect, submit }: Given) {
-  const rebuilt = useRebuiltAreas();
   const enabled = useAreasOn();
   const root = areasFolderNow();
-  const active = rebuilt && enabled === true && host && candidate(selected, root, listings) ? host : undefined;
+  const active = enabled === true && host && candidate(selected, root, listings) ? host : undefined;
   const page = useFolderNotes(active, root);
   const notes = page.notes;
   if (!active || !selected || page.failed) return null;

@@ -1,6 +1,5 @@
 {
   "areas to bots": [
-    "console/files/folderPage/areas/AreasChart.tsx takes console/files/folderPage/bots/botHealth.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/HookRows.tsx",
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx",
     "console/files/folderPage/areas/PanelMail.tsx takes console/appDoors/mail/names.ts"

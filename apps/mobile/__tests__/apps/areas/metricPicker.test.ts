@@ -16,7 +16,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { MetricPickerProps } from "../../../features/console/files/folderPage/areas/MetricPicker";
-import { RebuiltPicker } from "../../../features/console/files/folderPage/areas/rebuiltPicker";
+import { MetricPicker } from "../../../features/console/files/folderPage/areas/MetricPicker";
 import { all, one, press, strip } from "../../projectPage/fixtures";
 
 const OPTIONS: MetricPickerProps["options"] = [
@@ -57,7 +57,7 @@ async function render(more: Partial<MetricPickerProps> = {}) {
   container ??= document.body.appendChild(document.createElement("div"));
   mounted ??= createRoot(container);
   const metrics = { frame: { x: 0, y: 0, width: 1440, height: 900 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-  await act(async () => mounted!.render(createElement(SafeAreaProvider, { initialMetrics: metrics }, createElement(RebuiltPicker, props))));
+  await act(async () => mounted!.render(createElement(SafeAreaProvider, { initialMetrics: metrics }, createElement(MetricPicker, props))));
 }
 async function type(id: string, value: string) {
   await act(async () => {

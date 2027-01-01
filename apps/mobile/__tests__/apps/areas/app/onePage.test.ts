@@ -24,7 +24,6 @@ const page = (more: Partial<AreaPageProps> = {}) =>
     onAddCheckIn: go("check-in"),
     onCheckInNote: go("note"),
     onProject: go("project"),
-    onBack: go("back"),
     drafts: new Map(),
     ...more,
   });
@@ -78,15 +77,14 @@ describe("one area", () => {
     expect(went).toEqual(["edit"]);
   });
 
-  test("a phone has one way back, and the side comes after what was said", async () => {
+  test("a phone's one way back is the console's bar, and the side comes after what was said", async () => {
     await page(shared({ compact: true }));
-    await press(one("area-back"));
-    expect(went).toEqual(["back"]);
+    expect(all("area-back")).toHaveLength(0);
+    await press(one("area-page-edit"));
+    expect(went).toEqual(["edit"]);
     const at = words("area-page");
     expect(at.indexOf("Nobody")).toBe(-1);
     expect(at.indexOf("Looked at it.")).toBeLessThan(at.indexOf("Also watching"));
-    await page();
-    expect(all("area-back")).toHaveLength(0);
   });
 });
 

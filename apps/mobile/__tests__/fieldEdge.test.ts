@@ -22,7 +22,6 @@ import { FindList } from "../features/console/mail/app/parts/FindList";
 import { PickPeople } from "../features/console/mail/app/parts/PickPeople";
 import { PlacePicker } from "../features/console/files/PlacePicker";
 import { TagsSheet } from "../features/console/files/TagsSheet";
-import { RoutineEditor } from "../features/e2e/areaPieces";
 import { ShortLinkRow } from "../features/console/files/shareDialog/ShortLinkRow";
 import { TextField } from "../features/design/components/Input";
 import { darkColors } from "../features/design/tokens";
@@ -72,7 +71,6 @@ const nobody = new Set<string>();
 /** Finds nobody: the field is what is looked at. */
 const quiet = { search: async () => ({ found: [], hits: [], older: null }) };
 const none = () => {};
-const routine = { name: "Pipeline check", repeats: "Weekly", folder: "weekly", days: [0], times: ["9 am"], everyHours: 1, paused: false, monthDay: null };
 const link = { shareId: "s1", token: "t", recipient: "Anyone", audience: "anyone", entryPath: "a.md", titleInPreview: false };
 
 const FIELDS: [string, string, () => ReactElement][] = [
@@ -89,8 +87,6 @@ const FIELDS: [string, string, () => ReactElement][] = [
   ["a folder's tags", "Add a tag", () => createElement(TagsSheet, { name: "Acme", initial: [], known: [], workspaceLabel: "Northwind", onCancel: none, onSave: async () => null })],
   ["the place picker", "Find a folder", () => createElement(PlacePicker, { folders: ["people"], rootLabel: "Northwind", initial: "", onBack: none, confirmLabel: () => "Move", onPick: none })],
   ["a short link", "Short link name", () => createElement(ShortLinkRow, { handle: "nora", compact: false, share: link, onSetSlug: async () => true } as never)],
-  ["a new routine's name", "Routine name", () => createElement(RoutineEditor, { area: "growth", root: "areas", draft: routine, onCreate: async () => null, onDone: none } as never)],
-  ["a routine's name", "Routine name", () => createElement(RoutineEditor, { area: "growth", root: "areas", draft: routine, path: "areas/growth/weekly/a.md", onChange: async () => null, onDone: none } as never)],
   // The kit's own, so the two marks cannot part.
   ["the kit's field", "Name", () => createElement(TextField, { label: "Name", labelHidden: true })],
 ];

@@ -65,7 +65,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
-  "areas.rebuilt-pages": { label: "Rebuilt Areas pages", description: "Draws the Areas list, chart, side panel, routines and metric picker from the Areas app in place of their old versions. They read and save the same notes either way; off returns to the old ones.", added: "2026-12-31", expires: "2027-01-07", defaultOn: false, staff: true },
   "bots.shared-harness": { guarded: true, label: "Bot harness on shared logins", description: "A bot that only uses its environment's shared logins can test and change its main provider (Claude, Codex, Google) in Setup, behind the off rollback flag. Off returns Setup to today's own-sign-in path.", added: "2026-12-30", expires: "2027-01-06", defaultOn: false },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
@@ -275,7 +274,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create", "app.quiet-note-bar"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["areas.rebuilt-pages", "design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create", "app.quiet-note-bar"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 

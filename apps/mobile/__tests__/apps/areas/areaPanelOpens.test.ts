@@ -2,10 +2,7 @@
  * @jest-environment jsdom
  */
 /**
- * With the rebuilt pages on, a press on an area opens the Areas app's own panel (`rebuiltPanel.tsx`), and a goal typed
- * there reaches the area's own note as the line today's panel writes.
- *
- * Sabotage, confirmed: `PanelSlot` in `AreasView.tsx` always drawing today's panel.
+ * A press on an area opens its panel (`AreaPanel.tsx`), and a goal typed there reaches the area's own note.
  */
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act } from "react";
@@ -26,7 +23,6 @@ jest.mock("../../../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { rebuiltAreas } from "../../../features/console/files/folderPage/areas/rebuiltSwitch";
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";
 import { entry, host, mount, one, press, strip, unmountAll, windowOf, type Write } from "../../projectPage/fixtures";
@@ -35,12 +31,10 @@ const LISTING: FolderListing = { path: "areas", folderDefault: "team", entries: 
 
 afterEach(() => {
   unmountAll();
-  rebuiltAreas.forced = null;
 });
 
-test("a press draws the new panel, and its goal is written to the area's note", async () => {
+test("a press draws the panel, and its goal is written to the area's note", async () => {
   windowOf(1440);
-  rebuiltAreas.forced = true;
   const writes: Write[] = [];
   const notes: ListNote[] = [
     { path: "areas/about.md", properties: {} },

@@ -4,7 +4,6 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act } from "react";
 import { useAreasAppSlot } from "../../../../features/console/files/folderPage/areasSlotHere";
-import { rebuiltAreas } from "../../../../features/console/files/folderPage/areas/rebuiltSwitch";
 import { forgetPageCache } from "../../../../features/console/files/folderPage/pageCache";
 import type { FolderPageHost } from "../../../../features/console/files/folderPage/useFolderPage";
 import { setJobFoldersNow } from "../../../../features/console/files/jobIcons/jobFoldersNow";
@@ -63,11 +62,9 @@ function writer(workspaceId: string, save: () => Promise<null>): FolderPageHost 
 afterEach(() => {
   close();
   forgetPageCache();
-  rebuiltAreas.forced = null;
 });
 
 beforeEach(() => {
-  rebuiltAreas.forced = true;
   setJobFoldersNow({ inbox: "inbox", archive: "archive", projects: "projects", areas: "areas", data: "data" });
 });
 

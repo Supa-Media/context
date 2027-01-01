@@ -1,10 +1,9 @@
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { MetricPicker, type MetricPickerProps } from "../../console/files/folderPage/areas/MetricPicker";
-import { RebuiltPicker } from "../../console/files/folderPage/areas/rebuiltPicker";
 import { useColors } from "../../design/theme";
 
 /**
- * `screen=metric-picker[&rebuilt=1][&at=none]`: an area picking its metric, with a long name, a hidden value, one still
+ * `screen=metric-picker[&at=none]`: an area picking its metric, with a long name, a hidden value, one still
  * being worked out and a name used twice; `at=none` is a workspace with no metrics. Saving is refused, and nothing here
  * reaches a gateway.
  */
@@ -17,9 +16,8 @@ const METRICS: [name: string, line: string, shown: string, series: number[]][] =
   ["Revenue", "Has the name of the metric above; rename it to pick it", "$2.00", [1, 2]],
 ];
 
-export function MetricPickerFixture({ rebuilt = false, none = false }: { rebuilt?: boolean; none?: boolean }) {
+export function MetricPickerFixture({ none = false }: { none?: boolean }) {
   const colors = useColors();
-  const Picker = rebuilt ? RebuiltPicker : MetricPicker;
   const nothing = () => {};
   const props: MetricPickerProps = {
     area: "Finance",
@@ -38,7 +36,7 @@ export function MetricPickerFixture({ rebuilt = false, none = false }: { rebuilt
   };
   return (
     <View style={[styles.page, { backgroundColor: colors.ground }]} testID="metric-picker-fixture">
-      <Picker {...props} />
+      <MetricPicker {...props} />
     </View>
   );
 }
