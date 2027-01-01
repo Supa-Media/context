@@ -89,6 +89,13 @@ starts on Convex's rows and a bucket and moves off them minutes later.
   the object, their access with them. Convex holds no row of them. When the
   object is not open in 20 seconds the layout is laid later, tried for about
   two days, and access that did not go in is tried again the same way.
+- **The layout's texts go to the object too** (`factory.js`: a store built with
+  `workspaceStore` routes note keys whatever else it was asked for). Until
+  2027-01-01 a layout laid on an object went to the bucket alone, which from
+  context#2875 was every new workspace's: its first notes were listed and did
+  not open. The hourly sweep looks at each workspace once and fills them in,
+  bucket to object, only what the object lacks (`lib/scaffold/fillTexts.ts`,
+  temporary).
 - **Who may reach it is copied holding the push's lease**, and the switch to
   `object` is one transaction that finds nothing waiting in the outbox since the
   copy was read. A member removed or a connection revoked in that second would

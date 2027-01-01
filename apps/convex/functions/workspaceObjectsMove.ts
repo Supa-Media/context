@@ -17,7 +17,9 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import { accessOntoObject } from "./accessObjects";
+import { fillFirstTexts } from "./lib/scaffold/fillTexts";
 import { firstAccessInObject } from "./lib/scaffold/inObject";
+import { TEXTS_DONE } from "./lib/scaffold/missedTexts";
 import { renderedRules } from "./lib/nodes/renderedRules";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
@@ -69,12 +71,13 @@ const firstAccessValidator = v.object({
 
 /**
  * Opens one workspace as far as it is not open yet. Safe to run again, and at once with another run. `firstAccess`: the
- * access of a layout already laid, which did not go in when it was (`lib/scaffold/step.ts`).
+ * access of a layout already laid, which did not go in when it was (`lib/scaffold/step.ts`). `texts`: also look for
+ * first notes whose text never reached the object (`lib/scaffold/fillTexts.ts`).
  */
 export const advance = internalAction({
-  args: { workspaceId: v.id("workspaces"), attempt: v.optional(v.number()), firstAccess: v.optional(firstAccessValidator) },
+  args: { workspaceId: v.id("workspaces"), attempt: v.optional(v.number()), firstAccess: v.optional(firstAccessValidator), texts: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, attempt = 0, firstAccess }): Promise<null> => {
+  handler: async (ctx, { workspaceId, attempt = 0, firstAccess, texts }): Promise<null> => {
     const facts = await ctx.runQuery(internal.functions.workspaceObjectsMoveRows.factsFor, { workspaceId });
     if (!facts.exists || facts.storage === "none") return null;
     if (facts.notes !== "object") {
@@ -99,6 +102,10 @@ export const advance = internalAction({
         const pushed = await ctx.runAction(internal.functions.textingObjects.push, { workspaceId, switchOn: true });
         if (pushed !== "pushed") note = "texting_skipped";
       }
+      if (texts === true && facts.firstTexts) {
+        await fillFirstTexts(ctx, workspaceId);
+        if (note === "done") note = TEXTS_DONE;
+      }
     } catch (error) {
       const failure = failureOf(error);
       note = `failed_${failure.error}`.toLowerCase();
@@ -106,8 +113,8 @@ export const advance = internalAction({
     }
     await ctx.runMutation(internal.functions.workspaceObjectsMoveRows.releaseMove, { workspaceId, now: Date.now(), note });
     const wait = RETRY_MS[attempt] ?? (owed !== undefined && attempt < FIRST_ACCESS_TRIES ? HOUR_MS : undefined);
-    if (note !== "done" && wait !== undefined) {
-      await ctx.scheduler.runAfter(wait, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt: attempt + 1, ...(owed === undefined ? {} : { firstAccess: owed }) });
+    if (!note.startsWith("done") && wait !== undefined) {
+      await ctx.scheduler.runAfter(wait, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt: attempt + 1, ...(texts === true ? { texts } : {}), ...(owed === undefined ? {} : { firstAccess: owed }) });
     }
     return null;
   },
@@ -120,7 +127,7 @@ export const sweep = internalAction({
   handler: async (ctx): Promise<{ started: number; waiting: number }> => {
     const ids: Id<"workspaces">[] = await ctx.runQuery(internal.functions.workspaceObjectsMoveRows.toMove, { now: Date.now() });
     const now = ids.slice(0, SWEEP_MAX);
-    for (const workspaceId of now) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId });
+    for (const workspaceId of now) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId, texts: true });
     return { started: now.length, waiting: ids.length - now.length };
   },
 });

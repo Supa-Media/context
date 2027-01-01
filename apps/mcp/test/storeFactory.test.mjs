@@ -122,7 +122,7 @@ function refused(binding, env) {
   return store === null && error instanceof StorageUnavailable;
 }
 
-export function runStoreFactoryChecks(check) {
+export async function runStoreFactoryChecks(check) {
   /* ---------------------------- the happy paths ---------------------------- */
 
   {
@@ -473,6 +473,17 @@ export function runStoreFactoryChecks(check) {
       check(`a ${home}-home binding whose object cannot be reached is refused`, unreachable.store === null && unreachable.error instanceof StorageUnavailable);
       check(`a ${home}-home binding with its workspace and object is built`, build({ ...NATIVE_BINDING, notesHome: home }, objectStore).store !== null);
     }
+    // A new workspace's layout is written through the store its probe is made with; its texts went to the bucket alone
+    // from context#2875 to 2027-01-01, and opened for nobody. A probe names no object, and sees the bucket it checks.
+    const ID = "019b7000-0000-7000-8000-00000000000";
+    const put = [];
+    const named = (name) => ({ ...fakeBucket(), put: async (key) => (put.push(`${name} ${key}`), { etag: "e1" }) });
+    const laying = { probeCapabilities: true, workspaceStore: () => ({ bodies: named("object") }) };
+    const inBucket = { CONTEXT_BUCKET: named("bucket") };
+    const home = { ...NATIVE_BINDING, notesHome: "object", notesBackfilledAt: 1 };
+    await storeForBinding(home, { ...NATIVE_ENV, ...inBucket }, laying).put(`notes/${ID}a.md`, "x");
+    await storeForBinding(home, { ...NATIVE_ENV, ...inBucket }, { probeCapabilities: true }).put(`notes/${ID}b.md`, "x");
+    check("the layout's store writes a note to the object and its copy, a probe's to the bucket alone", put.join(", ") === `object notes/${ID}a.md, bucket notes/${ID}a.md, bucket notes/${ID}b.md`);
     let asked = 0;
     const counted = () => {
       asked += 1;
