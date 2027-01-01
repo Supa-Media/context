@@ -392,12 +392,6 @@ export const gatewayRevokeLink = internalMutation({
   handler: gatewayOwner.gatewayRevokeLinkHandler,
 });
 
-export const resolveShare = query({
-  args: recipients.resolveShareArgs,
-  returns: recipients.resolveShareReturns,
-  handler: recipients.resolveShareHandler,
-});
-
 export const listSharedWithMe = query({
   args: recipients.listSharedWithMeArgs,
   returns: recipients.listSharedWithMeReturns,

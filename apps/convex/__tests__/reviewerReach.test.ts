@@ -24,6 +24,7 @@
  *     "Google's reviewer can start a Google connection".
  */
 
+import { ask, resolveShare } from "./standIn/uncalled.helpers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { GOOGLE_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, REVIEWER_EMAIL } from "../functions/lib/reviewerAccount";
@@ -156,8 +157,8 @@ describe.each([REVIEWER_EMAIL, DIRECTORY_REVIEW_EMAIL, YC_REVIEW_EMAIL])("the re
       });
     const toLk = (await share("@lk")).token;
     const toReviewer = (await share("@rvw-desk")).token;
-    expect(await asUser(t, lk).query(api.functions.shares.resolveShare, { token: toLk })).not.toBeNull();
-    expect(await asUser(t, reviewer).query(api.functions.shares.resolveShare, { token: toReviewer })).toBeNull();
+    expect(await ask(asUser(t, lk), resolveShare, { token: toLk })).not.toBeNull();
+    expect(await ask(asUser(t, reviewer), resolveShare, { token: toReviewer })).toBeNull();
   });
 
   test("keeps the one address that names it, while a fresh account may add another", async () => {
@@ -252,7 +253,7 @@ describe("the directory reviewers' sample principal reaches only @directory-revi
     // A note shared to it by name.
     const anaOwn = await createWorkspace(t, ana, "ana");
     const share = await asUser(t, ana).mutation(api.functions.shares.createShare, { workspaceId: anaOwn, path: "1-projects/plan.md", recipient: "@directory-review" });
-    expect(await asUser(t, reviewer).query(api.functions.shares.resolveShare, { token: share.token })).toBeNull();
+    expect(await ask(asUser(t, reviewer), resolveShare, { token: share.token })).toBeNull();
 
     // What it can open, read back.
     const reach = await asUser(t, reviewer).query(api.functions.workspaces.listMyWorkspaces, {});
