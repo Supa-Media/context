@@ -1,6 +1,6 @@
 import { isAppId } from "./appId.js";
 import { check, identifier, list, property, record } from "./declare.js";
-import { offerDeclarations, useDeclarations } from "./offers.js";
+import { emitDeclarations, listenDeclarations, offerDeclarations, useDeclarations } from "./offers.js";
 
 const versionNumber = n => Number.isSafeInteger(n) && n > 0;
 const label = s => typeof s === "string" && s.length > 0 && s.length <= 128 && s.trim() === s && !/[\x00-\x1f]/.test(s);
@@ -121,7 +121,7 @@ function appOnlyAction(item) {
 /** Validate and snapshot an app's declarations. Only the host can grant access. */
 export function defineApp(input) {
   const app = record(input, ["id", "name", "version", "schemaVersion", "permissions", "indexes", "actions", "views",
-    ...["hooks", "ui", "migrations", "sheets", "offers", "uses"].filter(key => input != null && Object.hasOwn(input, key))]);
+    ...["hooks", "ui", "migrations", "sheets", "offers", "uses", "emits", "listens"].filter(key => input != null && Object.hasOwn(input, key))]);
   check(isAppId(app.id), "id");
   check(label(app.name), "name");
   check(typeof app.version === "string" && /^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(app.version), "version");
@@ -217,6 +217,8 @@ export function defineApp(input) {
   if (Object.hasOwn(app, "migrations")) app.migrations = migrationSteps(app);
   if (Object.hasOwn(app, "offers")) app.offers = offerDeclarations(app);
   if (Object.hasOwn(app, "uses")) app.uses = useDeclarations(app);
+  if (Object.hasOwn(app, "emits")) app.emits = emitDeclarations(app);
+  if (Object.hasOwn(app, "listens")) app.listens = listenDeclarations(app);
   return Object.freeze(app);
 }
 
