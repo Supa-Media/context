@@ -438,3 +438,4 @@ test/organizationApart.test.mjs
 test/chatViewOnly.test.mjs
 test/workspaceTables.test.mjs
 test/workspaceTables.workerd.test.mjs
+test/historyFromOldDatabase.test.mjs

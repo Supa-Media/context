@@ -100,3 +100,10 @@ test("the erase of the texts needs both proofs, and empties the ticket's workspa
   await assert.rejects(client.query("SELECT * FROM texts_records"), /no such table/);
   assert.equal(await count(other, "texts_records"), 1);
 });
+
+test("an object that does not answer is given up on, so a replay falls back to the bucket", async () => {
+  const env = { SEARCH_STORE: { idFromName: (name) => name, get: () => ({ fetch: () => new Promise(() => {}) }) } };
+  const client = workspaceTablesClient(env, "ws_a", { timeoutMs: 20 });
+  await assert.rejects(client.query("SELECT 1"), /did not answer in time/);
+  await assert.rejects(client.runAll(historyStatements()), /did not answer in time/);
+});

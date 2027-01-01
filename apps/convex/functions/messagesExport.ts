@@ -103,12 +103,15 @@ export const eraseBackupPage = internalAction({
         await ctx.scheduler.runAfter(0, internal.functions.messagesExport.eraseBackupPage, { workspaceId, after: page.next });
         return null;
       }
+      // The index is in the workspace's own tables (`apps/mcp/src/workspaceTables.js`), and goes first. Not being able to
+      // ask the gateway is a failure, tried again and said, never an index left behind in silence.
+      const eraseTexts = consoleTextsErase(ctx, workspaceId);
+      if (eraseTexts === null) throw new Error("the gateway cannot be asked to erase the texts index");
+      await eraseTexts();
+      // The one from before 2027-01-01, in the old search database.
       const target = await ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId });
       const client = target === null ? null : await searchDatabaseClient(ctx, target);
       if (client !== null) await client.runAll(TEXTS_ERASE_STATEMENTS);
-      // The index itself is in the workspace's own tables (`apps/mcp/src/workspaceTables.js`); the database above holds
-      // the one from before 2027-01-01.
-      await consoleTextsErase(ctx, workspaceId)?.();
     } catch {
       // Never left half done in silence: the same page again, later. Idempotent, so a page that did land is passed over.
       if (attempt + 1 < ERASE_ATTEMPTS) {

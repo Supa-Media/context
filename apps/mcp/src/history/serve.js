@@ -54,6 +54,7 @@ import { READ_LOG_MAX_SPAN_MS, readsBetween, storageBudget } from "../live/readL
 import { readFilterFor } from "../live/storedReads.js";
 import { searchBudgetFor } from "../search/budget.js";
 import { backfillHistory, coveredSince, verifyHistoryReads } from "./backfill.js";
+import { copyOldHistory, copyWaits } from "./fromOldDatabase.js";
 import { keepHistoryActivity } from "./record.js";
 import {
   HISTORY_PAGE_ROWS,
@@ -198,10 +199,19 @@ async function fromIndex(store, client, { from, to, now, budget, file, defer, ma
     }
   }
   if (state.activityFrom === null) throw new Error("history has no starting point");
+  // The lines only the old search database has come first: where they begin is where the audit walk starts.
+  let copying = copyWaits(store, state);
+  if (copying) {
+    copying = !(await copyOldHistory(store, client, { budget: keeping(budget, 2) }).catch(() => false));
+    if (!copying) {
+      budget.take();
+      state = await readHistoryState(client);
+    }
+  }
   // The backfill leaves one page's read for the answer: one that spent it all answered with none of the rows already
   // filled, so an answer went from showing them to showing only the file while the job was still running.
-  if (!coveredSince(state, from, now)) state = await backfillHistory(store, client, { since: from, now, budget: keeping(budget, 1), state });
-  const covered = coveredSince(state, from, now);
+  if (!copying && !coveredSince(state, from, now)) state = await backfillHistory(store, client, { since: from, now, budget: keeping(budget, 1), state });
+  const covered = !copying && coveredSince(state, from, now);
   const settled = state;
 
   const rows = [];

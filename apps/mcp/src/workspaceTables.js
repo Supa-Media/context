@@ -15,7 +15,8 @@
  *
  * ## Disposable
  *
- * Every row is rebuilt from the workspace's own storage (`history/backfill.js`, `textsCatchUp`). Deleting the
+ * Rows are rebuilt from the workspace's own storage (`history/backfill.js`, `textsCatchUp`), but for the replay's
+ * oldest lines of changes made in the app, which were carried over (`history/fromOldDatabase.js`). Deleting the
  * workspace empties the object and closes it; deleting the Messages backup empties the texts alone
  * (`searchStoreDoor.js`).
  */
@@ -26,6 +27,9 @@ import { hasTable } from "./workspaceStore/hasTable.js";
 export const TABLES_OP = "ss.tables";
 /** Rows one statement may answer with, far past the longest page a reader asks for (`HISTORY_PAGE_ROWS`). */
 const MOST_ROWS = 5_000;
+
+/** How long a statement is waited for, as the database before it was: past this a reader answers without the tables. */
+export const TABLES_TIMEOUT_MS = 8_000;
 
 const rowsOf = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -39,7 +43,7 @@ export function tablesObjectName(workspaceId) {
  * The gateway's client, `null` without the binding: `query(sql, params)` answers rows, and `runAll(statements)` runs
  * every statement or none. `wipe()` empties and closes the object; `eraseTexts()` empties the texts alone.
  */
-export function workspaceTablesClient(env, workspaceId) {
+export function workspaceTablesClient(env, workspaceId, { timeoutMs = TABLES_TIMEOUT_MS } = {}) {
   const namespace = env?.SEARCH_STORE;
   if (!namespace || typeof namespace.idFromName !== "function") return null;
   const name = tablesObjectName(workspaceId);
@@ -56,13 +60,26 @@ export function workspaceTablesClient(env, workspaceId) {
     return answer;
   };
   return {
-    query: async (sql, params = []) => (await ask({ statements: [{ sql, params }], rows: true })).rows,
+    query: async (sql, params = []) => (await inTime(ask({ statements: [{ sql, params }], rows: true }), timeoutMs)).rows,
     runAll: async (statements) => {
-      if (statements.length > 0) await ask({ statements });
+      if (statements.length > 0) await inTime(ask({ statements }), timeoutMs);
     },
     wipe: () => ask({ wipe: true }),
     eraseTexts: () => ask({ eraseTexts: true }),
   };
+}
+
+/** `work`'s answer, or a throw once `ms` have passed. The work itself is left to land or not. */
+async function inTime(work, ms) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("tables did not answer in time")), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const TEXTS_TABLES = ["texts_records", "texts_fts"];

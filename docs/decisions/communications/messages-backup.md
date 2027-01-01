@@ -256,12 +256,19 @@ They are now in one SQLite Durable Object per workspace, `tables:<workspaceId>` 
 - **An object of its own, holding nothing else.** It is an instance of `SearchStore`'s class under another name, so no
   deployment needs a new binding. It holds no note text, and the instance that does (`search:<workspaceId>`) refuses
   these operations, so the gateway's own statements can only reach these tables.
-- **Nothing was copied.** Both are derivatives: a replay fills the history back as far as somebody asks, and the texts
-  are read again from the log, a few objects a read, saying so until they are all in.
+- **The texts are read again from the log**, the conversations and names first, a few objects before an answer and more
+  behind it, saying so until they are all in.
+- **The replay's mirrored lines are carried over once** (`apps/mcp/src/history/fromOldDatabase.js`). A change made in the
+  app is written to `activity.md` alone, so once its line falls off the file only the old database says it. Lines come
+  over behind the next change or before the next replay, which says it is short until they have. Everything else is
+  rebuilt from the bucket. **The old databases must not be deleted for a workspace whose lines have not come over.**
 - **It is erased with what it came from.** Deleting a workspace wipes it beside the search copy and closes it, so a late
   write lands nowhere. Deleting the Messages backup empties the texts alone, through a door of its own with the same two
-  proofs, and is asked again until it lands. The old database is emptied as well until it is gone.
+  proofs, tried six times over about half an hour and then logged (`messages_backup_erase_failed`). The old database is
+  emptied after it, until it is gone. Rolling Convex back past this and leaving the gateway forward would erase only the
+  old one: roll both back, or neither.
 
-A workspace kept on a person's computer has none: nothing about it is kept here.
-Tests: `apps/mcp/test/workspaceTables.test.mjs`, `texts.test.mjs`, `historyRoute.test.mjs`,
+A workspace kept on a person's computer writes none here. One moved there keeps what was written before the move, as its
+old database and its cloud backup already did.
+Tests: `apps/mcp/test/workspaceTables.test.mjs`, `texts.test.mjs`, `historyRoute.test.mjs`, `historyFromOldDatabase.test.mjs`,
 `apps/convex/__tests__/messagesBackup/messagesExport.test.ts`.

@@ -150,6 +150,19 @@ test("the index in the workspace's own tables goes last, once every key has, and
   }
 });
 
+test("a deployment that cannot ask the gateway tries again and never counts the index as gone", async () => {
+  const f = await withBackup();
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
+  try {
+    await f.t.action(internal.functions.messagesExport.eraseBackupPage, { workspaceId: f.workspaceId, after: undefined });
+    await drainScheduled(f.t);
+    const waiting = await f.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.state.kind === "pending" && job.name.endsWith("eraseBackupPage")));
+    expect(waiting.map((job) => job.args[0].attempt)).toEqual([1]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test("anyone but the owner is refused, and nothing goes", async () => {
   const f = await withBackup();
   await expect(f.member.action(api.functions.messagesExport.deleteBackup, { workspaceId: f.workspaceId })).rejects.toThrow();

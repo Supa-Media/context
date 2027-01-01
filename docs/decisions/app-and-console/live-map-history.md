@@ -78,7 +78,7 @@ sees the moves both of whose ends they can see, and no other"
 
 _Since 2027-01-01 the table is in the workspace's own **tables object**, not its D1 search database
 ([messages-backup](../communications/messages-backup.md#the-macs-texts-index-and-the-replays-history-have-an-object-of-their-own-2027-01-01)).
-Nothing was copied: it is rebuilt from the bucket as somebody asks._
+The mirrored lines were carried over; the rest is rebuilt from the bucket as somebody asks._
 
 A replay used to cost three round trips per workspace — `files.listActivity`
 reading `activity.md`, a console grant, and a gateway walk of

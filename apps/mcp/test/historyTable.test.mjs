@@ -18,14 +18,13 @@ import { MAX_ENTRIES, renderFile } from "../../../packages/shared/src/activity.c
 import { storageBudget } from "../src/live/readLog.js";
 import { timestampSlug } from "../src/notes/paths.js";
 import {
-  auditBoundary,
   auditCoveredFrom,
   auditKeyTime,
   backfillHistory,
   coveredSince,
   verifyHistoryReads,
 } from "../src/history/backfill.js";
-import { ensureStatements, mirrorStatements, readHistoryState } from "../src/history/table.js";
+import { auditBoundary, ensureStatements, mirrorStatements, readHistoryState } from "../src/history/table.js";
 
 const at = (iso) => Date.parse(iso);
 const NOW = at("2026-10-09T12:00:00.000Z");

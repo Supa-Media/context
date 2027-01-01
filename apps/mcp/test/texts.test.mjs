@@ -49,7 +49,8 @@ import {
 } from "./searchProjection/fixtures.mjs";
 import { textsCleared } from "../src/communications/messagesBackup.js";
 import { ftsQueryOf } from "../src/communications/textsRead.js";
-import { TEXTS_LOG, TEXTS_PENDING } from "../src/communications/textsIndex.js";
+import { TEXTS_LOG, TEXTS_PENDING, textsCatchUp } from "../src/communications/textsIndex.js";
+import { workspaceTablesClient } from "../src/workspaceTables.js";
 import { BACKUP_READS_PREFIX } from "../../../packages/communications/src/backupReads.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
@@ -256,6 +257,26 @@ test("a gateway without the tables object leaves markers, and says so rather tha
     assert.match(answer.text, /keeps no index of them/);
   } finally {
     world.restore();
+  }
+});
+
+test("a first walk reads the conversations and the names before the years, and ends having read every object once", async () => {
+  const body = (n) => JSON.stringify(message(`w-${n}`, "2026-10-20T09:00:00.000Z", `words ${n}`));
+  const keys = ["2024/01/1-a.jsonl", "2025/05/2-a.jsonl", "2026/10/3-a.jsonl", "chats/4-a.jsonl", "people/5-a.jsonl"].map((key) => `${TEXTS_LOG}${key}`);
+  const read = [];
+  const store = {
+    list: async ({ prefix, startAfter = "", limit }) => {
+      const left = keys.filter((key) => key.startsWith(prefix) && key > startAfter);
+      return { objects: left.slice(0, limit).map((key) => ({ key })), truncated: left.length > limit };
+    },
+    get: async (key) => (read.push(key), { text: async () => body(keys.indexOf(key)) }),
+  };
+  for (const most of [1, 2, 3, 20]) {
+    read.length = 0;
+    const client = workspaceTablesClient({ SEARCH_STORE: createTables().namespace }, "ws_walk");
+    let asks = 0;
+    while (!(await textsCatchUp(store, client, { most })).complete) assert.ok((asks += 1) < 12, `ends, ${most} at a time`);
+    assert.deepEqual(read, [...keys.slice(3), ...keys.slice(0, 3)], `${most} at a time`);
   }
 });
 
