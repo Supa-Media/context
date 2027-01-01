@@ -26,22 +26,17 @@ export const answerForm = (name, ...args) => CHANGES[name](...args);
 const CLOSED = "@#answers-closed";
 
 /**
- * Whether saving by `config` writes back every line of `text`. A form is a note, and anybody can write one that names the
- * same answers with other fields, or with votes off: its save would drop what others answered, in a file neither they nor
- * whoever answers can look into. A form whose fields only grew loses nothing.
+ * Whether saving by `config` leaves the answers already in `text` as they are. A form is a note, and anybody can write one
+ * that names the same answers with other fields, or with votes off: its save would drop what others answered, or add a
+ * field the real form then can't keep, in a file neither they nor whoever answers can look into. A table is held to its
+ * columns by its reader. After a field is added to a form, somebody who can edit the file answers first.
  */
 function keepsAll(text, config) {
   const parsed = parseResponsesFile(text, config);
   // The form tools have the words for a file that can't be read.
-  if (parsed.error) return true;
-  const plain = (held) => held.split("\n").map((line) => line.replace(/\s+/g, " ").replace(/-{3,}/g, "---").trim()).filter(Boolean);
-  const left = new Map();
-  for (const line of plain(renderResponsesFile(config, parsed.responses))) left.set(line, (left.get(line) ?? 0) + 1);
-  return plain(text).every((line) => {
-    const count = left.get(line) ?? 0;
-    left.set(line, count - 1);
-    return count > 0;
-  });
+  if (parsed.error || config.layout !== "sections") return true;
+  const lines = (held) => held.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).sort().join("\n");
+  return lines(renderResponsesFile(config, parsed.responses)) === lines(text);
 }
 
 /**

@@ -296,10 +296,12 @@ test("somebody who may read a form answers it, and learns nothing of the answers
     assert.match((await say(path, "editor", values.slice(0, name === "fewer" ? 1 : 2))).text, unusable, name);
   }
   assert.equal((await w.fetch(LONG)).text, before);
-  // One that only asks for more loses nothing.
+  // One that asks for more waits for somebody who can edit the file.
   const asks = await w.fetch("projects/long.md");
   const more = real2.replace(/^(.*)name: where(.*)$/m, "$1name: where$2\n$1name: when$2");
   await w.save({ path: "projects/long.md", content: more, expected_etag: /^etag: (\S+)|"etag":"([^"]+)"/m.exec(asks.text).slice(1).find(Boolean) });
+  assert.match((await say("projects/long.md", "editor")).text, unusable);
+  assert.equal((await say("projects/long.md")).error, false);
   assert.equal((await say("projects/long.md", "editor")).error, false);
   assert.match((await w.fetch(LONG)).text, /one\n\ntwo[^]*@editor/);
   // Two forms of an editor's own: one's answers can be made, the other's name is taken by a note they can't see.
