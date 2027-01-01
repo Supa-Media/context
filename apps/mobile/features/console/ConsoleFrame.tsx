@@ -93,9 +93,9 @@ import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRoute
 import { hasTrashPage, TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
 import { useMailFillsWindow } from "./mail/app/fillsWindow";
 import type { MailAddress } from "./mail/page/mailAddress";
-import type { OrgAddress } from "./organization/app/orgAddress";
+import type { OrgAddress } from "./appDoors/organization/address";
 import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./mail/page/MailRouteContext";
-import { OrgRouteProvider, useConsoleOrgRoute } from "./organization/page/OrgRouteContext";
+import { OrgRouteProvider, useConsoleOrgRoute } from "./appDoors/organization/address";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
 import { PhoneNoteMenu } from "./phoneShell/PhoneNoteMenu";

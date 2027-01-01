@@ -6,7 +6,7 @@ import { ConsoleFrame } from "../../../features/console/ConsoleFrame";
 import { routeForPath } from "../../../features/console/nav";
 import { BrowseScreen } from "../../../features/console/BrowseScreen";
 import { useMailAt, useMailRouter } from "../../../features/console/mail/page/useMailAt";
-import { useOrgAt } from "../../../features/console/organization/app/useOrgAt";
+import { useOrgAt } from "../../../features/console/appDoors/organization/address";
 import { useLiveConsoleData } from "../../../features/console/useLiveConsoleData";
 import { useCleanUrls } from "../../../features/urls/cleanUrls";
 /*

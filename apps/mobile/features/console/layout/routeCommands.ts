@@ -14,7 +14,7 @@ import { vaultFromQuery } from "../vault/route";
 import { texFromQuery } from "../aside/texAsk";
 import { mapFromQuery } from "../map/live/route";
 import { mailFromQuery } from "../mail/page/MailRouteContext";
-import { orgFromQuery } from "../organization/page/OrgRouteContext";
+import { orgFromQuery } from "../appDoors/organization/address";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
 import { meetingFromQuery, meetingsPanelFromQuery } from "../../meetings/route";
 import type { ConsoleData } from "../types";
