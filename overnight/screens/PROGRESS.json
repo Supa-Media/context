@@ -16,8 +16,8 @@
   },
   "mail-doors": {
     "state": "open",
-    "tries": 1,
+    "tries": 2,
     "failed": "node scripts/precheck-tests.mjs --suite mobile --base $START",
-    "at": "2027-01-01T15:10:56.777Z"
+    "at": "2027-01-01T15:29:53.396Z"
   }
 }
