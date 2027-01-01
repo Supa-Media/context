@@ -45,11 +45,12 @@ export async function heldIndex(
   store: MirrorStore,
   scope: CacheScope,
   workspaceId: string,
+  refresh = false,
 ): Promise<MirrorIndex | null> {
   const revision = store.revision?.(scope, workspaceId);
   const held = lists.get(store)?.get(keyOf(scope, workspaceId));
   if (held !== undefined) {
-    if (held.revision === revision) return held.index;
+    if (!refresh && held.revision === revision) return held.index;
     lists.get(store)?.delete(keyOf(scope, workspaceId));
   }
   const index = parseIndex(await store.readIndex(scope, workspaceId));

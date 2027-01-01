@@ -2,7 +2,7 @@ import { during } from "../observability/timing/stalls";
 import { Directory, File, Paths } from "expo-file-system";
 import { currentEpoch } from "./epoch";
 import { layeredStore } from "./mirrorStoreLayered";
-import { openPhoneDatabase } from "./phoneDatabase";
+import { damaged, openPhoneDatabase } from "./phoneDatabase";
 import { breathe } from "./breathe";
 import type { CacheScope } from "./keys";
 import { bodyFileName, segmentName, segmentValue } from "./mirrorPath";
@@ -192,6 +192,14 @@ export function openMirrorStore(): Promise<MirrorStore | null> {
       // removal. A failed SQLite deletion may leave the old account's rows
       // intact. Never expose that connection until a verified clear succeeds.
       const reset = new File(Paths.document, "offline-notes-reset");
+      const mark = () => {
+        if (!reset.exists) reset.write("1");
+      };
+      const failed = (error: unknown): never => {
+        // A full disk may prevent the marker too. Report the original failure.
+        try { mark(); } catch {}
+        throw error;
+      };
       let available = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Only a committed replacement or removal schedules cleanup. A busy
@@ -203,17 +211,24 @@ export function openMirrorStore(): Promise<MirrorStore | null> {
       const database = await openPhoneDatabase(async (driver) => {
         const { openSqlNotes } = during("list-read", () =>
           require("@context/offline-store") as typeof import("@context/offline-store"));
-        const notes = await openSqlNotes(driver, scheduleTidy);
+        const notes = await openSqlNotes({
+          run: (steps) => driver.run(steps).catch((error) => {
+            if (damaged(error)) failed(error);
+            throw error;
+          }),
+        }, scheduleTidy, damaged);
         if (reset.exists) {
           await notes.clearAll();
           reset.delete();
         }
-        return notes;
+        // Even a transient clear failure can leave another account's rows.
+        return {
+          ...notes,
+          clearAll: () => notes.clearAll().catch(failed),
+          forgetWorkspace: (ws: string) => notes.forgetWorkspace(ws).catch(failed),
+        };
       }, () => { available = true; });
       if (database === null) {
-        const mark = () => {
-          if (!reset.exists) reset.write("1");
-        };
         try {
           mark();
         } catch {

@@ -43,6 +43,9 @@ test("both ordinary and account-filed ancestors survive replacement of the datab
   await store.writeBody(currentEpoch(), ...root, "base", need.path, body(need.path));
   const again = guardMirror(layeredStore(await database(), old));
   expect(await filedAncestor(again, "one", "ws", "a.md", "v")).toEqual({ text: "filed", etag: "v" });
+  expect(await mirroredAncestor(again, ...root, "a.md", "v")).toBeNull();
+  expect(await old.readBody(...root, "base", "a.md")).toBe(body("a.md"));
+  await again.writeIndex(currentEpoch(), ...root, list("a.md"));
   expect(await mirroredAncestor(again, ...root, "a.md", "v")).toEqual({ text: "a.md", etag: "v" });
   expect(await db.roots()).toEqual([]);
 });

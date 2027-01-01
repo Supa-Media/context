@@ -10,7 +10,7 @@ export const STATEMENTS: Readonly<Record<string, string>>;
 type Scope = "private" | "team";
 type Slot = "current" | "base" | "pictures" | "lists";
 
-export function openSqlNotes(driver: SqlDriver, onDirty?: () => void): Promise<{
+export function openSqlNotes(driver: SqlDriver, onDirty?: () => void, isDamaged?: (error: unknown) => boolean): Promise<{
   readonly kind: "files";
   readonly wholeFirst: true;
   tidy(): Promise<void>;

@@ -28,7 +28,7 @@ function serialDriver(db: import("expo-sqlite").SQLiteDatabase): SqlDriver {
 
 // Expo SQLite renders SQLITE_CORRUPT and SQLITE_NOTADB in decimal on iOS.
 // Android's native binding appends the code as a single character.
-function damaged(error: unknown): boolean {
+export function damaged(error: unknown): boolean {
   return error instanceof Error && /Error code (?:11|26|\x0b|\x1a):/.test(error.message);
 }
 

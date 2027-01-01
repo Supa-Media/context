@@ -56,8 +56,9 @@ const sql = STATEMENTS;
 /**
  * @param {import("./index.js").SqlDriver} driver
  * @param {() => void} [onDirty] Request a later tidy, outside the transaction.
+ * @param {(error: unknown) => boolean} [isDamaged] Interpret driver-specific SQLite errors.
  */
-export async function openSqlNotes(driver, onDirty) {
+export async function openSqlNotes(driver, onDirty, isDamaged) {
   const one = async (statement, params = []) => (await driver.run([[statement, params]]))[0];
   await one(sql.wal);
   await one(sql.secureDelete);
@@ -79,7 +80,13 @@ export async function openSqlNotes(driver, onDirty) {
   }
 
   // Finish a pending cleanup even if the app stopped before its timer fired.
-  await checkpoint();
+  try {
+    await checkpoint();
+  } catch (error) {
+    if (isDamaged?.(error) || error?.errcode === 11 || error?.errcode === 26) throw error;
+    // A busy log does not prevent reads. Leave it pending for the next tidy.
+    changes += 1;
+  }
   return {
     kind: "files",
     wholeFirst: true,

@@ -95,6 +95,8 @@ export interface MirrorStore {
    * itself: another tab's write would not move it.
    */
   revision?(scope: CacheScope, workspaceId: string): number;
+  /** Distinguish a workspace being forgotten from a list repair we can retry. */
+  clearRevision?(workspaceId: string): number | null;
   readBody(
     scope: CacheScope,
     workspaceId: string,
@@ -162,7 +164,11 @@ export type RawMirrorStore = {
   removeBody: MirrorStore["removeBody"];
   readNote?: MirrorStore["readNote"];
   roots: MirrorStore["roots"];
-  carry?(limit: number, changed?: (scope: CacheScope, workspaceId: string) => void): Promise<number>;
+  carry?(
+    limit: number,
+    changed?: (scope: CacheScope, workspaceId: string) => void,
+    blocked?: (workspaceId: string) => boolean,
+  ): Promise<number>;
   forgetWorkspace: MirrorStore["forgetWorkspace"];
   clearAll: MirrorStore["clearAll"];
 };
@@ -214,26 +220,47 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
         void Promise.resolve().then(drain);
       }
     });
-  const gated = (epoch: number, work: () => Promise<void | boolean>, changes?: readonly string[]): Promise<boolean> =>
+  // A failed database clear leaves the old rows on disk. Refuse access
+  // through this handle until the next opening processes the reset marker.
+  let blockedAll = false;
+  const blockedIds = new Set<string>();
+  const blocked = (id: string) => blockedAll || blockedIds.has(id);
+  const gated = (epoch: number, id: string, work: () => Promise<void | boolean>, changes?: readonly string[]): Promise<boolean> =>
     run(async () => {
-      if (epoch !== currentEpoch()) return false;
+      if (epoch !== currentEpoch() || blocked(id)) return false;
       return (await work()) !== false;
     }, changes);
 
-  // One count for every clear and one an index for its writes: both only grow.
+  // Forgetting a workspace invalidates its two clearances, not other workspaces.
   let clears = 0;
+  const forgotten = new Map<string, number>();
+  const clearRevision = (id: string) => clears + (forgotten.get(id) ?? 0);
   const writes = new Map<string, number>();
   const revision = (scope: CacheScope, workspaceId: string) =>
-    clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0);
+    clearRevision(workspaceId) + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0);
   const wrote = (scope: CacheScope, workspaceId: string) => {
     const key = `${scope}${SEP}${workspaceId}`;
     writes.set(key, (writes.get(key) ?? 0) + 1);
   };
   // Counted before and after, so nothing read while it runs is taken for what it left.
-  const clearing = (work: () => Promise<void>): Promise<void> => {
-    clears += 1;
-    return run(work).finally(() => {
-      clears += 1;
+  const clearing = (work: () => Promise<void>, id?: string): Promise<void> => {
+    const invalidate = () => {
+      if (id === undefined) clears += 1;
+      else forgotten.set(id, (forgotten.get(id) ?? 0) + 1);
+    };
+    invalidate();
+    return run(async () => {
+      try {
+        await work();
+      } catch (error) {
+        if (raw.wholeFirst) {
+          if (id === undefined) blockedAll = true;
+          else blockedIds.add(id);
+        }
+        throw error;
+      } finally {
+        invalidate();
+      }
     });
   };
   const { applyIndex } = raw;
@@ -243,13 +270,13 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     ...(raw.wholeFirst ? { wholeFirst: true as const } : {}),
     ...(raw.tidy ? { tidy: () => run(() => raw.tidy!()) } : {}),
     ...(applyIndex !== undefined || raw.alone
-      ? { revision }
+      ? { revision, clearRevision: (id: string) => blocked(id) ? null : clearRevision(id) }
       : {}),
     ...(applyIndex === undefined
       ? {}
       : {
           applyIndex: (epoch, scope, workspaceId, put, remove, meta, expected) =>
-            gated(epoch, () => {
+            gated(epoch, workspaceId, () => {
               if (expected !== undefined && expected !== revision(scope, workspaceId)) return Promise.resolve(false);
               wrote(scope, workspaceId);
               return applyIndex(scope, workspaceId, put, remove, meta);
@@ -257,28 +284,36 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
         }),
     ...(raw.carry === undefined ? {} : {
       carry: (epoch: number, limit: number) => run(async () => {
-        if (epoch !== currentEpoch()) return null;
-        const left = await raw.carry!(limit, wrote).catch((error) => {
+        if (epoch !== currentEpoch() || blockedAll) return null;
+        const left = await raw.carry!(limit, wrote, blocked).catch((error) => {
           if (epoch !== currentEpoch()) return null;
           throw error;
         });
         return epoch === currentEpoch() ? left : null;
       }),
     }),
-    ...(raw.readNote === undefined ? {} : { readNote: raw.readNote.bind(raw) }),
+    ...(raw.readNote === undefined ? {} : {
+      readNote: async (scope: CacheScope, id: string, path: string) => {
+        if (blocked(id)) return null;
+        const before = clearRevision(id);
+        const note = await raw.readNote!(scope, id, path);
+        return before === clearRevision(id) ? note : null;
+      },
+    }),
     readIndex: (scope, workspaceId) =>
-      run(() => raw.readIndex(scope, workspaceId)).catch(() => null),
+      run(async () => blocked(workspaceId) ? null : raw.readIndex(scope, workspaceId)).catch(() => null),
     writeIndex: (epoch, scope, workspaceId, json, expected) =>
-      gated(epoch, () => {
+      gated(epoch, workspaceId, () => {
         if (expected !== undefined && expected !== revision(scope, workspaceId)) return Promise.resolve(false);
         wrote(scope, workspaceId);
         return raw.writeIndex(scope, workspaceId, json);
       }),
     readBody: (scope, workspaceId, slot, path) =>
-      run(() => raw.readBody(scope, workspaceId, slot, path), undefined, bodyKey(scope, workspaceId, slot, path))
+      run(async () => blocked(workspaceId) ? null : raw.readBody(scope, workspaceId, slot, path),
+        undefined, bodyKey(scope, workspaceId, slot, path))
         .catch(() => null),
     writeBody: (epoch, scope, workspaceId, slot, path, text) =>
-      gated(epoch, () => raw.writeBody(scope, workspaceId, slot, path, text), [bodyKey(scope, workspaceId, slot, path)]),
+      gated(epoch, workspaceId, () => raw.writeBody(scope, workspaceId, slot, path, text), [bodyKey(scope, workspaceId, slot, path)]),
     /*
       A note whose words go takes what the lists read out of them with it, now
       and here, so no caller that removes a body can forget to. The whole
@@ -298,7 +333,7 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
       }, changes);
     },
     roots: () => run(() => raw.roots()),
-    forgetWorkspace: (workspaceId) => clearing(() => raw.forgetWorkspace(workspaceId)),
+    forgetWorkspace: (workspaceId) => clearing(() => raw.forgetWorkspace(workspaceId), workspaceId),
     clearAll: () => clearing(() => raw.clearAll()),
   };
 }

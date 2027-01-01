@@ -5,6 +5,7 @@ import type { MirrorRoot, RawMirrorStore } from "./mirrorStoreCore";
 interface Pending extends MirrorRoot {
   copy: Set<string>;
   remove: Set<string>;
+  removing: boolean;
 }
 
 /** Both stores share the outer guard, so copying a file cannot race a save or a clear. */
@@ -46,9 +47,10 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
 
   // Keep the original list as a restart log until all its bodies are safe.
   // Only current note bodies migrate. Ancestors and pictures can be irreplaceable.
-  async function plan(): Promise<Pending[]> {
+  async function plan(blocked: (id: string) => boolean): Promise<Pending[]> {
     const roots: Pending[] = [];
     for (const { scope, workspaceId } of await old.roots()) {
+      if (blocked(workspaceId)) continue;
       const index = parseIndex(await old.readIndex(scope, workspaceId));
       if (!index) continue;
       if (await next.readIndex(scope, workspaceId) === null) {
@@ -57,7 +59,9 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
       const copy = new Set<string>();
       for (const entry of index.entries.values()) if (entry.body) copy.add(entry.path);
       if (index.entries.size || index.folders.size || index.listedComplete !== false) {
-        roots.push({ scope, workspaceId, copy, remove: new Set(copy) });
+        // A previous run may have stopped halfway through removal, after
+        // clearing every body flag. The paths are still the cleanup list.
+        roots.push({ scope, workspaceId, copy, remove: new Set(index.entries.keys()), removing: false });
       }
     }
     return roots;
@@ -84,11 +88,16 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     return true;
   }
 
-  const carry: NonNullable<RawMirrorStore["carry"]> = async (limit, changed) => {
-    pending ??= await plan();
+  const carry: NonNullable<RawMirrorStore["carry"]> = async (limit, changed, blocked = () => false) => {
+    pending ??= await plan(blocked);
     let budget = Math.max(0, Math.floor(limit));
     while (pending.length) {
-      const { scope, workspaceId, copy, remove } = pending[pending.length - 1]!;
+      const root = pending[pending.length - 1]!;
+      const { scope, workspaceId, copy, remove } = root;
+      if (blocked(workspaceId)) {
+        pending.pop();
+        continue;
+      }
       for (const path of copy) {
         if (!budget) break;
         if (await next.readBody(scope, workspaceId, "current", path) === null) {
@@ -102,14 +111,25 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
         copy.delete(path);
         budget -= 1;
       }
-      // No file goes until the entire workspace has been copied.
+      if (copy.size) break;
+      if (!root.removing && remove.size) {
+        // A files-only restart must download the same versions again. Keep
+        // the paths so another opening can finish removing their files.
+        const index = parseIndex(await old.readIndex(scope, workspaceId));
+        if (!index) throw new Error("Cannot mark the file list for cleanup");
+        for (const entry of index.entries.values()) entry.body = false;
+        await old.writeIndex(scope, workspaceId, serialiseIndex({
+          ...INTERRUPTED_LIST, v: index.v, folders: index.folders, entries: index.entries,
+        }));
+        root.removing = true;
+      }
       for (const path of remove) {
         if (!budget) break;
         await old.removeBody(scope, workspaceId, "current", path);
         remove.delete(path);
         budget -= 1;
       }
-      if (copy.size || remove.size) break;
+      if (remove.size) break;
       // A zero-body root still needs retiring, even at the batch boundary.
       await old.writeIndex(scope, workspaceId, serialiseIndex({ ...emptyIndex(), ...INTERRUPTED_LIST }));
       pending.pop();
