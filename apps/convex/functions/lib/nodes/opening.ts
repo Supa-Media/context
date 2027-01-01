@@ -123,7 +123,8 @@ async function comparedByObject(ctx: ActionCtx, { workspaceId, action, items, ow
   }
 }
 
-/** Who `asked` would newly open something to, or `null` for a question that names nothing to answer. Nothing is written. */
+/** Who `asked` would newly open something to, or `null` where nobody can say: the object did not answer, or the question names nothing. Never
+ * read it as "nobody new". Nothing is written. */
 export async function openingFor(ctx: ActionCtx, asked: Asked): Promise<Opening | null> {
   const { workspaceId, userId, action, items, before, asEditor = false } = asked;
   if (items.length === 0 || items.length > MAX_ITEMS) return null;

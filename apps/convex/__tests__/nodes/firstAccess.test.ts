@@ -55,6 +55,27 @@ test("the object renders the same rules: everything private and the chat homes s
   }
 });
 
+test("settings made before there was storage go along, so a note somebody closed stays closed", async () => {
+  const t = setupTest();
+  const owner = await createUser(t, "owner@example.invalid");
+  const workspaceId = await createWorkspace(t, owner, "acme", { kind: "personal" });
+  const [folder, note, friend] = [crypto.randomUUID(), crypto.randomUUID(), await createUser(t, "friend@example.invalid")];
+  await t.run(async (ctx) => {
+    const row = { workspaceId, observedAt: 1 };
+    await ctx.db.insert("nodes", { ...row, path: "tex/shared", name: "shared", kind: "folder", noteId: folder, access: { base: "team" } } as never);
+    const closed = await ctx.db.insert("nodes", { ...row, path: "tex/shared/mine.md", name: "mine.md", kind: "file", noteId: note, access: { base: "private" } } as never);
+    await ctx.db.insert("nodeAccess", { workspaceId, nodeId: closed, granteeKind: "user", granteeUserId: friend, role: "view", grantedBy: owner, at: 1, source: "owner" } as never);
+  });
+  const { rules, access } = await firstOf(t, workspaceId);
+  expect(rules.member.folders).toContainEqual({ prefix: "tex/shared", visibility: "team" });
+  expect(rules.member.notes).toEqual([{ path: "tex/shared/mine.md", visibility: `@#${note}` }]);
+  const sql = durableSql();
+  workspaceRows(sql);
+  const held = object.workspaceAccess(sql);
+  held.put(access as never);
+  expect(held.check(access as never, rules as never)).toMatchObject({ audiences: { member: { equal: true }, guest: { equal: true } } });
+});
+
 test("the object's chat homes folder is the control plane's", () => {
   expect(object.CHAT_HOMES_FOLDER).toBe(CHAT_HOMES_FOLDER);
 });

@@ -112,7 +112,7 @@ async function grantOf(t: T) {
   return await t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).filter((grant) => grant.texGroup !== undefined).sort((a, b) => b._creationTime - a._creationTime)[0] ?? null);
 }
 
-type Held = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[]; readOnly?: { folders: string[]; notes: string[] } };
+type Held = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
 
 /** The rules the gateway holds for a session's one row, read as that chat reads. */
 async function rulesFor(w: PinnedWorld, names: string[]): Promise<Held> {
@@ -277,7 +277,6 @@ describe("what a home-only grant reads", () => {
     for (const path of [GUIDE, PLAN, BENCH, OLD_BUG, SECRET, "guides/bug-reports.md", "index.md"]) {
       expect(reads(held, row!.grantedNames!, path), path).toBe(false);
     }
-    expect(held.readOnly?.folders ?? []).not.toContain("guides");
   });
 
   test("another chat's home is closed to it", async () => {

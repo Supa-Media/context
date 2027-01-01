@@ -290,6 +290,17 @@ test("an AI client's question is answered with the people and any refusal, and n
   expect(await ask("owner", { action: "copy", items })).not.toHaveProperty("opening");
 });
 
+test("an AI client is told nobody could say, never that nobody is new, when the object does not answer", async () => {
+  const f = await sharedFolders();
+  await registerClient(f.t, CLIENT_A);
+  await seedConnectedClient(f.t, { workspaceId: f.workspaceId, userId: f.people.owner, clientId: CLIENT_A, accessToken: token("opening_owner"), scopes: connections.full });
+  f.fail(["ws.share.opening"]);
+  const answer = await gatewayPost(f.t, "/gateway/privacy", { accessToken: token("opening_owner"), expectedWorkspaceId: f.workspaceId, op: "opening", action: "move", items: [{ from: "just/plain.md", to: "pair/a.md" }] });
+  // The gateway makes no move it could not ask about (`apps/mcp/src/tools/session.js`), and only an error tells it so.
+  expect(answer.status).toBe(503);
+  expect(await bodyOf(answer)).not.toHaveProperty("opening");
+});
+
 test("an owner's AI client that may not act as an owner is answered as an editor: no name, no number, and any refusal", async () => {
   const f = await sharedFolders();
   await f.share("pair", "private", ["owner", "ann", "ben"]);

@@ -23,8 +23,10 @@ gateway holding none gets none, and the rollbacks and parity runs described here
 **Since 2027-01-01** Convex renders no rules at all: `nodesPrivacy.authority` is deleted, `/gateway/binding` never
 sends `privacy`, for any workspace, and the notice before a copy, move or archive (`lib/nodes/opening.ts`) compares
 settings in the object alone. Where the object does not answer, the gateway judges everything private and the app says
-it can't tell who would be able to open it. Convex still states the access a new object opens with, which holds no
-setting (`lib/nodes/firstAccess.ts`), and the object checks it against its own rendering before it takes it. Tests:
+it can't tell who would be able to open it. An AI client's move the object can't judge is not made
+(`/gateway/privacy` answers 503). Convex still states the access a new object opens with (`lib/nodes/firstAccess.ts`:
+no setting, or those somebody without storage made before then), and the object checks it against its own rendering
+before it takes it. Tests:
 `apps/convex/__tests__/bindingPrivacyStopped.test.ts`, `sharedFoldersOpening.test.ts`, `nodes/firstAccess.test.ts`.
 
 **Decision.**
@@ -108,7 +110,7 @@ open, and one added there is missing.
    (`nodeAccessState.snapshotGranters`); an older snapshot sends `granters: false` until its next rebuild. The object
    keeps each writer through its own writes (a grant kept as it was keeps its writer; one added or given another role
    names the actor, as `setAccess` does) and never sends a writer on to the mirror or the share list. Tests:
-   `apps/convex/__tests__/accessSetGranters.test.ts`, `apps/mcp/test/accessWrite.test.mjs`.
+   `apps/mcp/test/accessWrite.test.mjs`.
    *Landed (2026-12-24, second PR):* the object's grant view (`ws.grants.view`, `workspaceStore/grantView.js`) takes
    the caller's blocked accounts and leaves out a row's view and edit names when every grant naming the caller on it
    was written by one of them (a grant with no writer is kept), as `blockedGrantNames` does. The control plane's

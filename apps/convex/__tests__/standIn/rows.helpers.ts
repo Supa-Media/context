@@ -11,7 +11,7 @@ import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
 import { accessVersionOf } from "../../functions/lib/nodes/accessRows";
 import { copyStale } from "../../functions/lib/nodes/treeCopyStop";
 import { objectAccessSet } from "./accessSet.helpers";
-import { chatRules } from "./chatRules.helpers";
+import { chatRulesFrom, chatTokens } from "../../../mcp/src/workspaceStore/chatRules.js";
 import { listFolderFromNodes, treeServesNow } from "./listingRows.helpers";
 import { authorizeGrant, visibleGrantedPaths } from "./outsider.helpers";
 import { privacyEtagAt, readerMirror, readerViewFor } from "./readerRules.helpers";
@@ -188,20 +188,17 @@ export const authority = internalQuery({
     folders: v.array(v.object({ prefix: v.string(), visibility: v.string() })),
     notes: v.array(v.object({ path: v.string(), visibility: v.string() })),
     accessVersion: v.number(),
-    readOnly: v.optional(v.object({ folders: v.array(v.string()), notes: v.array(v.string()) })),
   }),
   handler: async (ctx, { workspaceId, audience = "member", chatNames }) => {
     const view = await readerViewFor(ctx, workspaceId, chatNames === undefined ? audience : "guest");
-    const chat = chatNames === undefined ? null : chatRules(view.judged, chatNames);
-    const rendered = chat ?? view.judged;
     const accessVersion = await accessVersionOf(ctx, workspaceId);
-    return {
-      etag: privacyEtagAt(view.mirror, accessVersion),
-      folders: rendered.rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis as string })),
-      notes: [...rendered.overrides].map(([path, visibility]) => ({ path, visibility: visibility as string })),
+    const held = {
+      folders: view.judged.rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis as string })),
+      notes: [...view.judged.overrides].map(([path, visibility]) => ({ path, visibility: visibility as string })),
       accessVersion,
-      ...(chat !== null ? { readOnly: chat.readOnly } : {}),
     };
+    // A chat's reading is the object's own code, not a copy of it.
+    return { etag: privacyEtagAt(view.mirror, accessVersion), ...(chatNames === undefined ? held : chatRulesFrom(held, chatTokens(chatNames)!)) };
   },
 });
 

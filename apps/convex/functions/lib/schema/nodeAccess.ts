@@ -118,10 +118,10 @@ export const nodeAccessTables = {
     /**
      * Whether `snapshot` was built carrying each grant's `grantedBy` (`accessBackfill.ts` `refreshSnapshot`). A snapshot
      * from before cannot tell a grant with no granter from one whose granter was not copied, so the access set sent to
-     * the workspace object says it carries no granters (`accessSet.ts` `granters`) until the next rebuild.
+     * the workspace object says it carries no granters (`firstAccess.ts` `granters`) until the next rebuild.
      */
     snapshotGranters: v.optional(v.boolean()),
-    /** The same for each grant's date (`grantedAt`): a snapshot from before carries none (`accessSet.ts` `dated`). */
+    /** The same for each grant's date (`grantedAt`): a snapshot from before carries none (`firstAccess.ts` `dated`). */
     snapshotDates: v.optional(v.boolean()),
   }).index("by_workspace", ["workspaceId"]),
 

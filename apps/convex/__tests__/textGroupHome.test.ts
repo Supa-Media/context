@@ -236,7 +236,6 @@ describe("what the chat's session carries in the pin", () => {
     expect(ruleAt("areas")).toBe("private");
     // Only the home (E1): not even the guides every account reads.
     expect(ruleAt("guides")).toBe("private");
-    expect(held.readOnly?.folders ?? []).not.toContain(folder);
   });
 
   test("another chat's home is closed to it", async () => {

@@ -1,7 +1,9 @@
 /**
- * The access a workspace's object opens with (`workspaceObjectsMove.ts` `openNotes`): no setting on any row, so
- * everything is private to the owners but the sealed chat homes, and the two facts about the workspace only Convex holds. Every setting after
- * that is made in the object.
+ * The access a workspace's object opens with (`workspaceObjectsMove.ts` `openNotes`): a new one has no setting on any
+ * row, so everything is private to the owners but the sealed chat homes. Every setting after that is made in the object.
+ *
+ * Somebody with no storage yet may hold rows from before 2027-01-01 (Tex's notes, which `openNotes` carries), and
+ * the settings on them go along, so a note they closed stays closed.
  *
  * Sent with the rules it renders to, which the object compares with its own before it lets itself write access
  * (`apps/mcp/src/workspaceStore/accessRows.js` `check`).
@@ -10,14 +12,15 @@
 import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { pinnedContextWorkspace } from "../pinnedContext";
-import { renderAccess, rowsEtag, type Audience } from "./rowAccess";
+import { accessStateOf, settingRowsOf, withAccountsHonoured } from "./accessRows";
+import { renderAccess, rowsEtag, type AccessRow, type Audience, type Grantee } from "./rowAccess";
 import { sealsChatHomes, withSealedChats } from "./sealedChats";
 
 export interface FirstAccess {
-  rules: Record<Audience, { etag: string; folders: { prefix: string; visibility: string }[]; notes: []; accessVersion: 0 }>;
+  rules: Record<Audience, { etag: string; folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[]; accessVersion: 0 }>;
   access: {
     version: 0;
-    rows: [];
+    rows: { token: string; kind: AccessRow["kind"]; path: string; base?: "private" | "team"; grantees: Grantee[] }[];
     pending: [];
     /** `accounts` grants are honoured here: the pinned workspace. */
     accounts: boolean;
@@ -29,32 +32,36 @@ export interface FirstAccess {
      * Convex). Words two chats share are left out, as `chatKeyOfHome` answers none for them.
      */
     chatHomes?: Record<string, string>;
-    /** What the object still reads: no move is made part way, and every grant, of which there is none, says who gave it and when. */
+    /** What the object still reads: no move is made part way, and whether every grant says who gave it and when. */
     moving: 0;
-    granters: true;
-    dated: true;
+    granters: boolean;
+    dated: boolean;
   };
 }
 
 export async function firstAccess(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<FirstAccess> {
-  const rows = await withSealedChats(ctx, workspaceId, []);
+  const state = await accessStateOf(ctx, workspaceId);
+  const settings = await settingRowsOf(ctx, workspaceId, state);
+  const rows = await withSealedChats(ctx, workspaceId, await withAccountsHonoured(ctx, workspaceId, settings));
   const rendered = (audience: Audience) => {
-    const folders = renderAccess(rows, audience).rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis as string }));
-    return { etag: `${rowsEtag(folders, [])}.0`, folders, notes: [] as [], accessVersion: 0 as const };
+    const { rules, overrides } = renderAccess(rows, audience);
+    const folders = rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis as string }));
+    const notes = [...overrides].map(([path, visibility]) => ({ path, visibility: visibility as string }));
+    return { etag: `${rowsEtag(folders, notes)}.0`, folders, notes, accessVersion: 0 as const };
   };
   const sealsChats = await sealsChatHomes(ctx, workspaceId);
   return {
     rules: { member: rendered("member"), guest: rendered("guest") },
     access: {
       version: 0,
-      rows: [],
+      rows: settings.map(({ noteId, kind, path, base, grantees }) => ({ token: noteId, kind, path, ...(base === undefined ? {} : { base }), grantees })),
       pending: [],
       accounts: (await pinnedContextWorkspace(ctx))?._id === workspaceId,
       sealsChats,
       ...(sealsChats ? { chatHomes: await chatHomeKeys(ctx) } : {}),
       moving: 0,
-      granters: true,
-      dated: true,
+      granters: state?.snapshot === undefined || state.snapshotGranters === true,
+      dated: state?.snapshot === undefined || state.snapshotDates === true,
     },
   };
 }

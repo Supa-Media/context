@@ -3,7 +3,7 @@
  * (`workspaceStore/rows.js`), and the member and guest rules rendered from them here
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "The object renders its own rules").
  *
- * A new object opens with the empty set the control plane states (`apps/convex/functions/lib/nodes/firstAccess.ts`),
+ * A new object opens with the set the control plane states (`apps/convex/functions/lib/nodes/firstAccess.ts`),
  * with the rules it renders to, and `check` compares those with its own rendering (`renderAccess`,
  * `privacy/rowAccess.js`, and the overlays: private pending paths, `accounts` only in the pinned workspace, the sealed
  * chat homes). Every setting after that is written here, and every read is judged by what the object renders.
@@ -23,7 +23,7 @@ import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
 /**
  * The pinned workspace's chat homes folder (`@context/shared` `CHAT_HOMES_FOLDER`), written out so the object's own
- * code loads no TypeScript; `apps/convex/__tests__/nodes/objectAccessParity.test.ts` pins the two equal.
+ * code loads no TypeScript; `apps/convex/__tests__/nodes/firstAccess.test.ts` pins the two equal.
  */
 export const CHAT_HOMES_FOLDER = "tex/groups";
 

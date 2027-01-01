@@ -5,7 +5,8 @@
 //
 // Sabotage: drop `asMember` in `setupRules.js` → the first test fails; drop the `setupRead` branch in `serve.js`
 // `judgeFor` → the lookup test fails; count any grantee kind in `membersTokensOf` →
-// the ATTACK test fails.
+// the ATTACK test fails; match a folder by its first letters (`under`), or drop the
+// rules beneath a setup folder → "only the setup folders" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -64,4 +65,25 @@ test("a setup-door lookup in the object is judged by the setup rules, not by who
   assert.equal(door.sees(row("staff/plan.md")), false, "nothing outside the setup folders");
   assert.throws(() => judgeFor(rows, { ...person, setupRead: true, groups: ["@#note-2"] }, members, access), /setup read/);
   assert.throws(() => judgeFor(rows, { ...person, setupRead: true, scope: "private" }, members, access), /setup read/);
+});
+
+test("only the setup folders are read, each as a member reads it, with what is closed beneath it", () => {
+  const rules = setupHeldRules({
+    accessVersion: 3,
+    etag: "e.1",
+    folders: [
+      { prefix: "ai", visibility: "team" },
+      { prefix: "ai/agentsx", visibility: "team" },
+      { prefix: "ai/productionx", visibility: "team" },
+      { prefix: "ai/agents/helpers", visibility: "private" },
+      { prefix: "staff", visibility: "team" },
+    ],
+    notes: [
+      { path: "ai/production/closed.md", visibility: "private" },
+      { path: "ai/agentsx/leak.md", visibility: "team" },
+    ],
+  });
+  const read = ["ai/production/texting-assistant.md", "ai/production/closed.md", "ai/agents/helper.md", "ai/agents/helpers/one.md", "ai/agentsx/leak.md", "ai/agentsx/other.md", "ai/productionx/leak.md", "ai/other.md", "staff/secret.md", "top.md"].filter((path) => sees(rules, path));
+  assert.deepEqual(read, ["ai/production/texting-assistant.md", "ai/agents/helper.md"]);
+  assert.deepEqual([rules.accessVersion, rules.etag], [3, "e.1"]);
 });

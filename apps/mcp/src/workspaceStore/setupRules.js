@@ -2,17 +2,16 @@
  * Tex's setup read, answered by the pinned workspace's own object (decided 2026-11-04, Dev: "can we do setup
  * without convex?"; `docs/decisions/texting-assistant/setup-read.md`).
  *
- * The same narrowing the control plane makes for it (`apps/convex/functions/lib/texSetupRead.ts` `setupRules`), over
- * the member rules the object keeps: each setup folder keeps the visibility a member reads it at, written out so a
+ * The member rules the object keeps, narrowed (who may ask: `apps/convex/functions/lib/texSetupRead.ts`): each setup folder keeps the visibility a member reads it at, written out so a
  * dropped parent cannot change it, with every rule and note exception beneath it, and nothing else. A path outside
  * them matches no rule and is `private`, which a read at `team` never sees.
- * `apps/convex/__tests__/texSetupReadParity.test.ts` holds the two to the same answers.
+ * Tests: `apps/mcp/test/setupRulesMembers.test.mjs`.
  */
 
 import { visibilityOf } from "../privacy/engine.js";
 import { tokenFor } from "../privacy/rowAccess.js";
 
-/** The only folders the setup read opens, with no trailing slash (the control plane's `SETUP_FOLDERS`). */
+/** The only folders the setup read opens, with no trailing slash. */
 export const SETUP_FOLDERS = Object.freeze(["ai/production", "ai/agents"]);
 
 const under = (path, folder) => path === folder || path.startsWith(`${folder}/`);
@@ -37,7 +36,7 @@ export function setupHeldRules(member, membersTokens = new Set()) {
   const seen = new Set();
   for (const note of member.notes) {
     if (!SETUP_FOLDERS.some((folder) => under(note.path, folder))) continue;
-    // A map in the control plane: the last exception for a path wins, at the place its first one stood.
+    // The last exception for a path wins, at the place its first one stood.
     if (seen.has(note.path)) {
       notes[notes.findIndex((held) => held.path === note.path)] = { path: note.path, visibility: asMember(note.visibility) };
       continue;
