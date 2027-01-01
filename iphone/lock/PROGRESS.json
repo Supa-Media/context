@@ -1,8 +1,7 @@
 {
   "card": {
-    "state": "open",
+    "state": "done",
     "tries": 2,
-    "failed": "node iphone/types.mjs",
-    "at": "2027-01-01T20:55:17.553Z"
+    "at": "2027-01-01T21:32:36.704Z"
   }
 }
