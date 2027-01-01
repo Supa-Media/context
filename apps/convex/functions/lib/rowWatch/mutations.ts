@@ -58,8 +58,8 @@ export async function flushRowChanges(
     }
     const ids = [...change.nodeIds];
     const all = ids.length > OUTBOX_MAX_IDS;
-    // A write that may narrow should have told the object first. One that did not is let through as before (the
-    // gateway's behind check still covers it) and named in the log, so every such writer can be found and moved.
+    // A write that may narrow should have told the object first. One that did not is let through
+    // (the push opens a mark before it lands) and named in the log, so every such writer can be found and moved.
     const unmarked = change.narrows && !(await markOpen(ctx, workspaceId));
     if (unmarked) {
       console.warn(JSON.stringify({ event: "workspace_object_unmarked_narrowing", workspaceId, source, rows: ids.length, access: change.access }));

@@ -7,8 +7,8 @@
  * so it answers in one call to the object.
  *
  * Which reader goes to the object, and when it may not, is the row lookup's own rule (`objectLookup.js`
- * `objectReader`): notes at home there, a known scope, and not behind. The per-call behind check runs beside the
- * object call, so a share just taken back is never listed from the object's older rows.
+ * `objectReader`): notes at home there, and a known scope. The object says itself when a change is on its way,
+ * so a share just taken back is never listed from the object's older rows.
  *
  * The control plane still answers:
  * - a reader the object cannot judge (no rules held: `served: false`) and a malformed answer, logged.

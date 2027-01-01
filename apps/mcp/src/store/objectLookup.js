@@ -463,8 +463,8 @@ export function objectFirstGrep(options) {
   const reader = objectReader(options);
   if (split !== null && typeof split.grep === "function") {
     // Routed to SearchStore: the gateway never falls back to reading notes one by one, and every failure is busy.
-    // An object that refuses this reader (behind, or its home is not the object) fails closed busy rather than
-    // falling back note-by-note during the behind window (design.md R3/2.6).
+    // An object that refuses this reader (its home is not the object) fails closed busy rather than
+    // falling back note-by-note (design.md R3/2.6).
     if (reader === null) return busy;
     return async (request) => {
       const started = Date.now();

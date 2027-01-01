@@ -278,7 +278,8 @@ export function treeSockets(state, sql, store, deps = {}) {
       if (reader === null) return new Response(JSON.stringify({ error: "bad_reader" }), { status: 400 });
       const [client, server] = pair();
       state.acceptWebSocket(server, ["tree"]);
-      if (store.rows.home() !== HOMES.OBJECT) {
+      // A change is on its way (`marks.js`): these rows may be older than it. Refused, and the app asks again.
+      if (store.rows.home() !== HOMES.OBJECT || store.marks?.behind() === true) {
         server.send(notServedFrame());
         close(server, TREE_CLOSE_NOT_SERVED, "not served");
         return upgraded(client);

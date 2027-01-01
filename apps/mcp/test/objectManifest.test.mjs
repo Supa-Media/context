@@ -194,8 +194,8 @@ test("an object-home member's listing is the object's, with the reader judged as
   assert.deepEqual(cp.asked, []);
 });
 
-test("a workspace whose notes are not at home in its object, or that is behind, lists from the control plane", async () => {
-  for (const extra of [{ home: "bucket" }, { home: "dual" }, { behind: true }, { client: null }]) {
+test("a workspace whose notes are not at home in its object lists from the control plane", async () => {
+  for (const extra of [{ home: "bucket" }, { home: "dual" }, { client: null }]) {
     const cp = controlRead();
     const ob = objectClient(OBJECT_PAGE);
     const manifest = objectFirstManifest(cp.read, reading(ob.client, extra));

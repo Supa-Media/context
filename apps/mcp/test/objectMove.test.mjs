@@ -224,13 +224,6 @@ test("a home other than object falls back (null) without asking the object", asy
   assert.equal(sent.length, 0);
 });
 
-test("a workspace still behind falls back (null) without asking the object", async () => {
-  const { store, sent } = objectStore({ ok: true, files: [] });
-  store.objectReading.behind = true;
-  assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
-  assert.equal(sent.length, 0);
-});
-
 test("a read-only caller falls back (null) without asking the object", async () => {
   const { store, sent } = objectStore({ ok: true, files: [] });
   store.objectReading.canWrite = false;

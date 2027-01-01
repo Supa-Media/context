@@ -129,13 +129,10 @@ test("a list the object cannot decide just now is refused whole, as one to try a
   }
 });
 
-test("a workspace whose object has no batch op, or that its object does not serve: null, and nothing is asked", async () => {
+test("a workspace whose object has no batch op: null, and nothing is asked", async () => {
   const without = objectStore(OK, { batchOp: false });
   assert.equal(await startObjectMoveBatch(without.store, "team", ITEMS, FOLDERS), null);
-  const behind = objectStore(OK);
-  behind.store.objectReading.behind = true;
-  assert.equal(await startObjectMoveBatch(behind.store, "team", ITEMS, FOLDERS), null);
-  assert.equal(behind.batches.length, 0);
+  assert.equal(without.batches.length, 0);
 });
 
 const NOTE_MOVES = [
