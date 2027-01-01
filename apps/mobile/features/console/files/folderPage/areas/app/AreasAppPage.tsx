@@ -265,7 +265,7 @@ export function AreasAppPage({ compact, isOwner, host, listings, tree, seats, no
     return at !== undefined && (latest === null || at > latest) ? at : latest;
   }, null);
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, !compact && styles.fills]}>
       {!compact ? (
         <AreasSide {...shared} areas={areas} open={area?.folder ?? null} onHome={home} onArea={onSelect} onAdd={add} />
       ) : null}
@@ -314,4 +314,8 @@ export function AreasAppPage({ compact, isOwner, host, listings, tree, seats, no
   );
 }
 
-const styles = StyleSheet.create({ page: { flex: 1, minWidth: 0, flexDirection: "row" } });
+const styles = StyleSheet.create({
+  page: { flex: 1, minWidth: 0, flexDirection: "row" },
+  // On a computer: to the edges of the slot, over the margin a folder's files have, so its list and its page each scroll alone.
+  fills: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+});
