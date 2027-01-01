@@ -487,6 +487,7 @@ export class FinalizeRecoveryMixin {
           if (held !== this.held || !record || record.discarding) return false;
           this.put({ ...record, leftOver: [...segmentIds] }, { immediate: false });
           this.cancelPersist(meetingId);
+          // A full browser may refuse this, and the note is finished all the same: what was typed may be in memory alone.
           await this.persist(this.find(meetingId)!);
           return held === this.held && this.find(meetingId)?.discarding === undefined && !this.discards.has(meetingId) && this.find(meetingId) !== undefined;
         },

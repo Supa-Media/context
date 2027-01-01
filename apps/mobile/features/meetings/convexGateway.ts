@@ -453,9 +453,10 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
           if (landed === null && options.readNote !== undefined) {
             throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.unverifiedNote);
           }
-          // Another tab may have finished it short. It named the words on this device before it did.
-          if (leaving?.finished && !leaving.left) {
-            leaving.left = await leaving.stored?.();
+          // Another tab may have finished it short. It named the words on this device before it did. Written down before
+          // the meeting is marked finished, so an app that stops in between still knows.
+          if (leaving?.finished) {
+            leaving.left ??= await leaving.stored?.();
             if (leaving.left) await leaving.keep(leaving.left);
           }
           return finalAck(session, landed ?? path);

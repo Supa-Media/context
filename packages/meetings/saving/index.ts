@@ -18,3 +18,4 @@ export { EMPTY_MEETING_REPORT, drainMeetings, writerFor, type DrainDeps, type Me
 export { createNoteSplicer, assertOwnTranscript } from "./noteSplice";
 export { mayLetGo, meetingIdOf, KEPT_MS, KEPT_WHEN_FULL_MS } from "./letGo";
 export { removalLanding } from "./removal";
+export { lacking } from "./lacking";
