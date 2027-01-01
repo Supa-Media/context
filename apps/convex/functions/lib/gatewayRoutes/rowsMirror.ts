@@ -15,6 +15,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { badRequest, json } from "../gatewayAuth";
+import { markNestedSite } from "../websites/routeChangeAt";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -34,6 +35,11 @@ const OPS = new Set(["wrote", "tree", "adopt", "access", "accessPending", "dropG
 
 const fieldsOf = (value: unknown) => (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
 
+/** A change under a site's folder nested somewhere else. Never fails the change, which is recorded: the sweep looks again. */
+async function markNested(ctx: ActionCtx, workspaceId: Id<"workspaces">, paths: unknown[]): Promise<void> {
+  await markNestedSite(ctx, { workspaceId, paths: paths.filter((path): path is string => typeof path === "string"), unsafe: true }).catch(() => {});
+}
+
 /** What the control plane writes for one change: nothing, for most. */
 async function record(ctx: ActionCtx, workspaceId: Id<"workspaces">, op: unknown, change: Record<string, unknown>): Promise<void> {
   if (op === "dropGrantee") {
@@ -45,18 +51,20 @@ async function record(ctx: ActionCtx, workspaceId: Id<"workspaces">, op: unknown
     if (change.audit === undefined) return;
     const { added, removed, rowId: nodeId } = change;
     const lists = fieldsOf(change.audit).action === "access.list" ? { added, removed, nodeId } : {};
-    await ctx.runMutation(internal.functions.objectAccessMirror.access, { workspaceId, path: change.path, change: change.audit, ...lists } as never);
+    const nested = await ctx.runMutation(internal.functions.objectAccessMirror.access, { workspaceId, path: change.path, change: change.audit, ...lists } as never);
+    if (nested) await markNested(ctx, workspaceId, [change.path]);
   } else if (op === "tree") {
     const moves = (Array.isArray(change.moves) ? change.moves : []).map(fieldsOf);
     // Nothing moved: nothing to say.
     if (moves.length === 0) return;
-    await ctx.runMutation(internal.functions.objectRowsMirror.tree, {
+    const nested = await ctx.runMutation(internal.functions.objectRowsMirror.tree, {
       workspaceId,
       moves: moves.map(({ kind, from, to }) => ({ kind, from, to })),
       trash: change.trash === true,
       at: Date.now(),
       ...(change.audit === undefined ? {} : { asked: change.audit }),
     } as never);
+    if (nested) await markNested(ctx, workspaceId, moves.flatMap(({ from, to }) => [from, to]));
   }
 }
 

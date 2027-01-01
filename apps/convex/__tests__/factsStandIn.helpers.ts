@@ -122,7 +122,7 @@ async function heldRows(ctx: ActionCtx, workspaceId: Id<"workspaces">, paths: re
   if (served === null) return null;
   if (served.mirror?.invalid === true) return [];
   const { rules, overrides } = await mirrorRules(served.mirror);
-  const root = await ctx.runQuery(internal.functions.websites.siteRootNow, { workspaceId });
+  const root = await ctx.runQuery(internal.functions.testRows.siteRoot, { workspaceId });
   const live = new Map((await liveRows(ctx, workspaceId)).map((row) => [row.path, row]));
   const found: { path: string; at: string; row: Row }[] = [];
   for (const path of new Set(paths)) {
@@ -149,6 +149,14 @@ export async function standInPublished(ctx: ActionCtx, workspaceId: Id<"workspac
 export async function standInVisible(ctx: ActionCtx, workspaceId: Id<"workspaces">, paths: readonly string[], clearance: { scope: "private" | "team"; names: ReadonlySet<string> }): Promise<string[] | null> {
   const held = await heldRows(ctx, workspaceId, paths, clearance.scope, clearance.names).catch(() => null);
   return held === null ? null : held.map(({ path }) => path);
+}
+
+/** What the website folder holds beside `form`, as `formSiteStartFor` asks an object. */
+export async function standInFormStart(ctx: ActionCtx, workspaceId: Id<"workspaces">, form: string): Promise<{ formFound: boolean; others: number }> {
+  const root = await ctx.runQuery(internal.functions.testRows.siteRoot, { workspaceId });
+  const files = (await liveRows(ctx, workspaceId, root)).map(({ path }) => path);
+  const others = files.filter((path) => path !== realSitePath(root, form)).length;
+  return { formFound: others < files.length, others };
 }
 
 /** Every live file under these roots, with the key of its text, as `objectFileKeys` answers. */

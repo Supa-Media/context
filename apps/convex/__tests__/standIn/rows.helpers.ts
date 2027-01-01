@@ -15,6 +15,7 @@ import { chatRulesFrom, chatTokens } from "../../../mcp/src/workspaceStore/chatR
 import { listFolderFromNodes, treeServesNow } from "./listingRows.helpers";
 import { authorizeGrant, visibleGrantedPaths } from "./outsider.helpers";
 import { privacyEtagAt, readerMirror, readerViewFor } from "./readerRules.helpers";
+import { siteRootOfRows } from "./siteRoot.helpers";
 import { TAKEN_PATHS, treeTaken } from "./treeTaken.helpers";
 
 /** Rows one `listLive` call returns at most. */
@@ -207,4 +208,11 @@ export const accessSet = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   returns: v.any(),
   handler: async (ctx, { workspaceId }) => await objectAccessSet(ctx, workspaceId),
+});
+
+/** The folder doing the website's job (`siteRoot.helpers.ts`). */
+export const siteRoot = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.string(),
+  handler: async (ctx, { workspaceId }) => await siteRootOfRows(ctx.db, workspaceId),
 });

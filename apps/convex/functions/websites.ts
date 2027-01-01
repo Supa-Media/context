@@ -14,7 +14,7 @@ import {
   refreshRouteStatusesHandler,
   sweepRouteReconciliationHandler,
 } from "./lib/websites/routes";
-import { recordRouteChangeAtHandler } from "./lib/websites/routeChangeAt";
+import { recordRouteChangeAtHandler, routeChangeValidator } from "./lib/websites/routeChangeAt";
 import {
   resolveWebsiteAddressHandler,
   websiteAddressPlanHandler,
@@ -34,9 +34,7 @@ import {
   siteFactsValidator,
 } from "./lib/websites/agentSite";
 import { websiteLinkCatalogHandler } from "./lib/websites/linkCatalog";
-import { siteRoot } from "./lib/websites/siteRoot";
 import { siteShotTargetHandler } from "./lib/websites/siteShots";
-import { formSiteStartHandler } from "./lib/websites/agentSiteOn";
 import { forgetKeptPagesHandler, keptVersionsHandler } from "./lib/websites/history";
 import { siteIconHandler, siteIconPlanHandler } from "./lib/websites/siteIcon";
 import {
@@ -322,13 +320,6 @@ export const websiteResolutionPlan = internalQuery({
   handler: websiteResolutionPlanHandler,
 });
 
-/** Where the website's folder is now, wherever it is nested (`lib/websites/siteRoot.ts`). Unfiltered. INTERNAL. */
-export const siteRootNow = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.string(),
-  handler: async (ctx, { workspaceId }) => await siteRoot(ctx.db, workspaceId),
-});
-
 export const websiteLinkCatalog = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   returns: linkCatalogValidator,
@@ -353,13 +344,6 @@ export const siteFacts = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   returns: siteFactsValidator,
   handler: siteFactsHandler,
-});
-
-/** What the website folder holds beside a form's page, for an agent turning the site on for it (`lib/websites/agentSiteOn.ts`). INTERNAL. */
-export const formSiteStart = internalQuery({
-  args: { workspaceId: v.id("workspaces"), form: v.string() },
-  returns: v.object({ formFound: v.boolean(), others: v.number() }),
-  handler: formSiteStartHandler,
 });
 
 /** The one public page an agent may have photographed, counted against the hour's budget. INTERNAL. */
@@ -478,9 +462,10 @@ export const recordRouteChangeAt = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
     paths: v.array(v.string()),
+    root: v.optional(v.string()),
     unsafe: v.optional(v.boolean()),
   },
-  returns: v.boolean(),
+  returns: routeChangeValidator,
   handler: recordRouteChangeAtHandler,
 });
 

@@ -1,9 +1,10 @@
 /** Database-only catalog of public destinations a website page may name. */
 
 import { DEFAULT_WEBSITE_ROOT, SHARE_ROUTE } from "@context/shared";
-import { siteRoot } from "./siteRoot";
+import { siteRootFor } from "./siteNotes";
 import type { Id } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
+import { internal } from "../../../_generated/api";
+import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { workspacePaying } from "../customDomains/handlers";
 import { shareStillStands } from "../shares/standing";
 import type { WebsiteLinkCatalogEntry } from "./links";
@@ -14,6 +15,17 @@ export interface WebsiteLinkCatalog {
 }
 
 const EMPTY_CATALOG: WebsiteLinkCatalog = { entries: [], ownedHosts: [] };
+
+/**
+ * The catalog a page is drawn with. A share of a site page under its folder's real name, wherever the folder is nested,
+ * is the page's, and only the workspace's object says where that is, so it is asked only when there are shares.
+ */
+export async function siteLinkCatalog(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<WebsiteLinkCatalog> {
+  const catalog: WebsiteLinkCatalog = await ctx.runQuery(internal.functions.websites.websiteLinkCatalog, { workspaceId });
+  if (!catalog.entries.some((entry) => entry.kind === "share")) return catalog;
+  const root = await siteRootFor(ctx, workspaceId);
+  return { ...catalog, entries: catalog.entries.filter((entry) => entry.kind !== "share" || !entry.objectKey.startsWith(`${root}/`)) };
+}
 
 /**
  * Only currently publishable locators. Content visibility for share entries
@@ -63,14 +75,11 @@ export async function websiteLinkCatalogHandler(
     )
     .collect();
   const now = Date.now();
-  // A share of a site page under its folder's real name, wherever it is nested, is the page's.
-  const root = await siteRoot(ctx.db, args.workspaceId);
   for (const share of shares) {
     if (
       share.recipientKind !== "anyone" ||
       (share.entryKind ?? "note") !== "note" ||
       share.entryPath.startsWith(`${DEFAULT_WEBSITE_ROOT}/`) ||
-      share.entryPath.startsWith(`${root}/`) ||
       (await shareStillStands(ctx, share, null, now)) === null
     ) {
       continue;

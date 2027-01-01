@@ -50,8 +50,8 @@ async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Prom
 
 /** Where the website's folder is now, wherever it is nested (`./siteRoot.ts`). Throws where nobody can say. */
 export async function siteRootFor(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string> {
-  if (await onObject(ctx, workspaceId)) return await rootInObject(ctx, workspaceId);
-  return await ctx.runQuery(internal.functions.websites.siteRootNow, { workspaceId });
+  // With no storage there are no folders, so nothing was moved.
+  return (await onObject(ctx, workspaceId)) ? await rootInObject(ctx, workspaceId) : DEFAULT_WEBSITE_ROOT;
 }
 
 /** The notes among `paths` the object holds and `clearance` may see, judged by the object's own rules. Throws where it does not answer. */
@@ -221,13 +221,14 @@ export async function visibleSiteNotes(
   }
 }
 
-/** What the website folder holds beside `form` (`agentSiteOn.ts` `formSiteStartHandler`), wherever the notes live. */
+/** What the website folder holds beside `form` , at the folder doing the website's job now: whether the form's
+ * page is there, and whether any other live file is. Throws where the object does not answer. */
 export async function formSiteStartFor(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   form: string,
 ): Promise<{ formFound: boolean; others: number }> {
-  if (!(await onObject(ctx, workspaceId))) return await ctx.runQuery(internal.functions.websites.formSiteStart, { workspaceId, form });
+  if (!(await onObject(ctx, workspaceId))) return { formFound: false, others: 0 };
   const root = await rootInObject(ctx, workspaceId);
   const formAt = realSitePath(root, form);
   const call = objectDoor(ctx, workspaceId, { caller: "website" });

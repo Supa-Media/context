@@ -13,7 +13,9 @@ every check, `folder:` references and every visitor read go on naming pages
 nothing off the site. The folder doing the website's job is found by its row
 (`role: "website"`, written with its first move by the workspace's object),
 unless a root folder really called `website` exists, which keeps that name as
-`jobPath` has it (`apps/convex/functions/lib/websites/siteRoot.ts`).
+`jobPath` has it. Only that object is asked (`lib/websites/siteNotes.ts` `siteRootFor`,
+since 2027-01-01): Convex keeps no row of it. A change the object reports is
+matched to a nested folder by asking it back (`markNestedSite`).
 
 **Reads are judged where the folder is.** Every read the site makes by that
 name, and only those, is carried to the real folder before anyone's privacy is

@@ -5,19 +5,21 @@
  * SABOTAGE (temporary local edits, reverted): answer no rows in `consoleLayer.ts` `rowsInto` → "a page made after"
  * fails; make `publishedNotes` answer an empty list whatever the object says → the served, private and unanswered
  * cases fail; make `siteLens` guess `website` when nobody can say → the "never reading as an empty site" case fails;
- * drop the `canSee` filter in `heldNotes` → the private case fails.
+ * drop the `canSee` filter in `heldNotes` → the private case fails; drop `markNested` in `rowsMirror.ts` → the closed
+ * and moved nested cases fail; drop the filter in `siteLinkCatalog` → the nested share case fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
+import { siteLinkCatalog } from "../functions/lib/websites/linkCatalog";
 import { formSiteStartFor, publishedNotes, siteNoteNow, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
 import { noteStillPublishes } from "../functions/lib/websites/treeFacts";
 import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
 import { readDocument, replaceText } from "@context/collaboration";
 import { engineStore } from "../../mcp/src/workspaceStore/collabReplace.js";
-import { asUser, captureError, errorCode } from "./fixtures.helpers";
+import { asUser, captureError, errorCode, gatewayPost } from "./fixtures.helpers";
 import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -243,6 +245,46 @@ describe("a site over notes that live in the workspace's object", () => {
     await w.make("website/briefings.md", NEW);
     expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/sign-up.md")).toMatchObject({ formFound: true, others: 1 });
     expect(await formSiteStartFor(w.ctx, w.workspaceId, "website/none.md")).toMatchObject({ formFound: false });
+  });
+});
+
+describe("a site's folder nested where only the object knows", () => {
+  /** The folder doing the website's job is `Work/site`, by the object's row; Convex's own rows never heard of it. */
+  const nested = async () => {
+    const w = await site();
+    w.held.rows.put([
+      { id: "site-folder", path: "Old site", kind: "folder", at: Date.now() },
+      { id: "nested", path: "Work/site", kind: "folder", role: "website", at: Date.now() },
+    ] as never);
+    await w.t.run(async (ctx) => await ctx.db.insert("websiteStates", { workspaceId: w.workspaceId, state: "enabled", routeGeneration: 1, routeReconciledGeneration: 1, updatedAt: 1 } as never));
+    const unsafe = async () => (await w.t.run(async (ctx) => await ctx.db.query("websiteStates").first()))!.routeUnsafeGeneration !== undefined;
+    return { ...w, unsafe };
+  };
+  const mirror = (w: World, change: object) => gatewayPost(w.t, "/gateway/rows/mirror", { workspaceId: w.workspaceId, changes: [{ seq: 1, op: "access", objectAt: 5, record: change }] });
+  const closed = (w: World, path: string) => ({ path, audit: { actorUserId: w.owner, action: "visibility.note", to: "private", visibility: "private", exception: true } });
+
+  test("a page closed there withholds the site's menu; a note elsewhere does not", async () => {
+    const w = await nested();
+    await mirror(w, closed(w, "Work/plans.md"));
+    expect(await w.unsafe()).toBe(false);
+    await mirror(w, closed(w, "Work/site/about.md"));
+    expect(await w.unsafe()).toBe(true);
+  });
+
+  test("a page moved out of it withholds the menu too", async () => {
+    const w = await nested();
+    await gatewayPost(w.t, "/gateway/rows/mirror", { workspaceId: w.workspaceId, changes: [{ seq: 1, op: "tree", objectAt: 5, record: { trash: false, moves: [{ kind: "file", from: "Work/site/a.md", to: "Work/a.md" }] } }] });
+    expect(await w.unsafe()).toBe(true);
+  });
+
+  test("a share of a page there is the page's, never a second address; one elsewhere is offered", async () => {
+    const w = await nested();
+    await w.t.run(async (ctx) => {
+      for (const entryPath of ["Work/site/about.md", "Work/plans.md"]) {
+        await ctx.db.insert("noteShares", { workspaceId: w.workspaceId, entryPath, entryKind: "note", recipientKind: "anyone", recipient: "anyone", titleInPreview: false, token: entryPath, status: "active", createdBy: w.owner, createdAt: 1 } as never);
+      }
+    });
+    expect((await siteLinkCatalog(w.ctx, w.workspaceId)).entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
   });
 });
 
