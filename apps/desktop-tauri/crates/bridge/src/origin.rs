@@ -26,6 +26,44 @@ const FRAME_PLAYER: (&str, &str) = ("open.spotify.com", "/embed/");
 /// An Instagram post on a designed site page: a post's embed page and nothing else there.
 const FRAME_POSTS: (&str, &[&str]) = ("www.instagram.com", &["/p/", "/reel/", "/tv/"]);
 const FRAME_HOST_SUFFIXES: &[&str] = &[".ctxlc.site"];
+/// Services whose embed our own frame draws at once (`KNOWN` in
+/// `packages/shared/src/siteDesign/embed.ts`, one row each, held by
+/// `tests/origin.rs`): the hosts, then how the path starts. None can be made to
+/// look like a page of ours, so one that took the window is only sent back.
+const FRAME_EMBEDS: &[(&[&str], &[&str])] = &[
+    (
+        &["www.youtube.com", "www.youtube-nocookie.com"],
+        &["/embed/"],
+    ),
+    (&["player.vimeo.com"], &["/"]),
+    (&["www.tiktok.com"], &["/embed/"]),
+    (&["platform.twitter.com"], &["/embed/"]),
+    (&["w.soundcloud.com"], &["/player"]),
+    (
+        &["embed.music.apple.com", "embed.podcasts.apple.com"],
+        &["/"],
+    ),
+    (&["bandcamp.com"], &["/EmbeddedPlayer/"]),
+    (&["player.twitch.tv"], &["/"]),
+    (&["www.loom.com"], &["/embed/"]),
+    (&["fast.wistia.com"], &["/embed/"]),
+    (&["www.dailymotion.com"], &["/embed/"]),
+    (&["streamable.com"], &["/e/", "/o/"]),
+    (&["www.google.com"], &["/maps/", "/maps?"]),
+    (&["maps.google.com"], &["/maps?"]),
+    (&["www.openstreetmap.org"], &["/export/embed.html"]),
+    (&["docs.google.com"], &["/forms/"]),
+    (&["calendar.google.com"], &["/calendar/"]),
+    (&["calendly.com"], &["/"]),
+    (&["www.facebook.com"], &["/plugins/"]),
+];
+
+fn is_known_embed(host: &str, url: &Url) -> bool {
+    let path = &url[url::Position::BeforePath..];
+    FRAME_EMBEDS
+        .iter()
+        .any(|(hosts, starts)| hosts.contains(&host) && starts.iter().any(|s| path.starts_with(s)))
+}
 
 fn is_loopback(url: &Url) -> bool {
     // The parsed host, never a substring: `127.0.0.1.attacker.invalid` is a
@@ -135,6 +173,7 @@ pub fn may_navigate(target: &Url, live: &Url, callback: Option<&Url>) -> bool {
         "blob" => target.origin().ascii_serialization() == live.origin().ascii_serialization(),
         "https" => target.host_str().is_some_and(|host| {
             FRAME_HOSTS.contains(&host)
+                || is_known_embed(host, target)
                 || FRAME_HOST_SUFFIXES.iter().any(|s| host.ends_with(s))
                 || (host == FRAME_PLAYER.0 && target.path().starts_with(FRAME_PLAYER.1))
                 || (host == FRAME_POSTS.0

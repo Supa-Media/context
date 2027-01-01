@@ -34,6 +34,14 @@ one of them commits in the window itself, the window goes back to the console.
 In between, that page has no bridge, because the window's address is not the
 pinned one. Held by `page::tests`.
 
+A site page's embeds are let through by name: the services our embed frame draws
+at once, each by host and path. Any other service's embed stays empty in this app.
+Letting a frame go anywhere once an embed is open was written and dropped
+(2026-12-31): the hook can't tell a frame from the window, so an ordinary link
+beside the embed would move the window to a stranger's page, and that page could
+keep the trip home from finishing. `the_embeds_drawn_at_once_are_the_ones_let_through`
+fails when the site's list changes and this one was not looked at.
+
 ### The page has no way to ask for the screen
 
 `on_permission_request` refuses every request it hears about, and on a Mac wry

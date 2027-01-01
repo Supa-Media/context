@@ -48,4 +48,10 @@ describe("the frame an embed stands in", () => {
     }
     expect((await get("https://page.ctxlc.site/_page/embed")).status).toBe(404);
   });
+
+  it("asks first for a Wistia address that can carry a script of the author's own", async () => {
+    const html = await (await get(at("https://fast.wistia.net/embed/iframe/abc?plugin[a][src]=x"))).text();
+    expect(html).toContain("Show this from fast.wistia.net");
+    expect(html).not.toContain("<iframe");
+  });
 });

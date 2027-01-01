@@ -85,6 +85,10 @@ fn a_navigation_goes_to_the_console_or_a_frame_it_embeds() {
         "https://a1.ctxlc.site/page",
         "https://open.spotify.com/embed/playlist/x",
         "https://www.instagram.com/reel/AbCdEfGhIjK/embed/",
+        "https://www.youtube-nocookie.com/embed/x?start=3",
+        "https://www.google.com/maps?q=Brooklyn&output=embed",
+        "https://www.google.com/maps/embed?pb=x",
+        "https://streamable.com/e/x",
         "about:srcdoc",
         "blob:https://context.lc/1234",
     ];
@@ -96,6 +100,13 @@ fn a_navigation_goes_to_the_console_or_a_frame_it_embeds() {
         "https://ctxlc.site.attacker.invalid/",
         "https://evilctxlc.site/",
         "https://open.spotify.com/playlist/x",
+        "https://www.youtube.com/redirect?q=https://attacker.invalid/",
+        "https://www.youtube.com/watch?v=x",
+        "https://www.youtube.com.attacker.invalid/embed/x",
+        "https://www.google.com/url?q=https://attacker.invalid/",
+        "https://docs.google.com/document/d/x",
+        "http://www.youtube.com/embed/x",
+        "https://fast.wistia.net/embed/iframe/x?plugin[a][src]=data:x",
         "https://www.instagram.com/reel/AbCdEfGhIjK/",
         "https://www.instagram.com/accounts/login/",
         "https://www.instagram.com.attacker.invalid/reel/AbCdEfGhIjK/embed/",
@@ -121,6 +132,37 @@ fn a_navigation_goes_to_the_console_or_a_frame_it_embeds() {
         &live(),
         None
     ));
+}
+
+/// The list `FRAME_EMBEDS` was written from. A change there has to be made here too.
+#[test]
+fn the_embeds_drawn_at_once_are_the_ones_let_through() {
+    let source = include_str!("../../../../../packages/shared/src/siteDesign/embed.ts");
+    let known = source.split("const KNOWN = [").nth(1).unwrap();
+    let known = known.split("\n];").next().unwrap();
+    let known: String = known.split_whitespace().collect();
+    let read = [
+        r"/^www\.youtube(?:-nocookie)?\.com\/embed\//",
+        r"/^player\.vimeo\.com\//",
+        r"/^www\.tiktok\.com\/embed\//",
+        r"/^platform\.twitter\.com\/embed\//",
+        r"/^w\.soundcloud\.com\/player/",
+        r"/^embed\.(?:music|podcasts)\.apple\.com\//",
+        r"/^bandcamp\.com\/EmbeddedPlayer\//",
+        r"/^player\.twitch\.tv\//",
+        r"/^www\.loom\.com\/embed\//",
+        r"/^fast\.wistia\.com\/embed\//",
+        r"/^www\.dailymotion\.com\/embed\//",
+        r"/^streamable\.com\/[eo]\//",
+        r"/^www\.google\.com\/maps[/?]/",
+        r"/^maps\.google\.com\/maps\?/",
+        r"/^www\.openstreetmap\.org\/export\/embed\.html/",
+        r"/^docs\.google\.com\/forms\//",
+        r"/^calendar\.google\.com\/calendar\//",
+        r"/^calendly\.com\//",
+        r"/^www\.facebook\.com\/plugins\//",
+    ];
+    assert_eq!(known.trim_end_matches(','), read.join(","));
 }
 
 #[test]
