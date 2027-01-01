@@ -10,7 +10,8 @@
     "apps/mcp/src/workspaceStore/serve.js",
     "apps/mcp/src/workspaceStore/mailRows/reader.js",
     "apps/mcp/src/workspaceStore/phoneAlertWatch.js",
-    "apps/mcp/src/workspaceStore/phoneSend.js"
+    "apps/mcp/src/workspaceStore/phoneSend.js",
+    "apps/mcp/test/unit.list"
   ],
   "later": [],
   "steps": [
@@ -27,13 +28,14 @@
         "apps/mcp/src/tools/readImage.js",
         "apps/mcp/src/workspaceStore/commentReach.js",
         "apps/mcp/src/workspaceStore/mailRows/sameChat.js",
-        "apps/mcp/src/workspaceStore/serve.js"
+        "apps/mcp/src/workspaceStore/serve.js",
+        "apps/mcp/test/unit.list"
       ],
-      "do": "iOS hands an alert to a small part of the app that has no sign-in, so the alert will carry a sealed key. New src/live/alertPicture.js: ALERT_PICTURE_PATH '/api/alert-picture', KEY_MS 15 minutes, MAX_PICTURE_BYTES 2,000,000; alertPicture(env, { workspaceId, userId, card, image }, now) answers { picture: PUBLIC_ORIGIN + path, key } or null where there is no GATEWAY_SECRET of 16 characters, no https origin or no picture name that imageRefFor accepts; the key is AES-GCM with a fresh 12-byte iv, under an HMAC of GATEWAY_SECRET over this file's own label, the label also as additional data, base64url, at most 1,200 characters; openPictureKey(env, key, now) answers what it holds or null. handleAlertPicture(request, env): GET only (405 otherwise), the key from 'Authorization: Bearer', never from the address. It asks the workspace's object each time (workspaceClient(...).alertPicture) and only on a true fetches the bytes: openedFromObject({ workspaceId, actorUserId, scope: 'team', grantedGroups: [] }, env), storeForOpenedBinding and getWithLegacyFallback, as the attachment route does. Every refusal, and every error, is the same empty 404 with Cache-Control no-store; a picture is no-store and nosniff. New src/workspaceStore/alertPictures.js: ALERT_PICTURE_OP 'ws.alerts.picture'; pictureFor(store, mailName, opens) answers { card: path, image: leaf } from avatar: on that bot's card, only where opens(card.path) is true; servePictureCheck(store, { userId, card, image }) answers { may }: the card is still there, still names this picture, and personReader says this person may open it now. Add the op to serve.js, alertPicture({ userId, card, image }) to api.js, and the path to http/route.js beside the image upload, before anything reads a workspace from the address.",
+      "do": "iOS hands an alert to a small part of the app that has no sign-in, so the alert will carry a sealed key. New src/live/alertPicture.js: ALERT_PICTURE_PATH '/api/alert-picture', KEY_MS 15 minutes, MAX_PICTURE_BYTES 2,000,000; alertPicture(env, { workspaceId, userId, card, image }, now) answers { picture: PUBLIC_ORIGIN + path, key } or null where there is no GATEWAY_SECRET of 16 characters, no https origin or no picture name that imageRefFor accepts; the key is AES-GCM with a fresh 12-byte iv, under an HMAC of GATEWAY_SECRET over this file's own label, the label also as additional data, base64url, at most 1,200 characters; openPictureKey(env, key, now) answers what it holds or null. handleAlertPicture(request, env): GET only (405 otherwise), the key from 'Authorization: Bearer', never from the address. It asks the workspace's object each time (workspaceClient(...).alertPicture) and only on a true fetches the bytes: openedFromObject({ workspaceId, actorUserId, scope: 'team', grantedGroups: [] }, env), storeForOpenedBinding and getWithLegacyFallback, as the attachment route does. Every refusal, and every error, is the same empty 404 with Cache-Control no-store; a picture is no-store and nosniff. New src/workspaceStore/alertPictures.js: ALERT_PICTURE_OP 'ws.alerts.picture'; pictureFor(store, mailName, opens) answers { card: path, image: leaf } from avatar: on that bot's card, only where opens(card.path) is true; servePictureCheck(store, { userId, card, image }) answers { may }: the card is still there, still names this picture, and personReader says this person may open it now. Add the op to serve.js, alertPicture({ userId, card, image }) to api.js, and the path to http/route.js beside the image upload, before anything reads a workspace from the address. Add the two new test files to the end of test/unit.list.",
       "breaks": "Trusting the key for what only the object may decide: a person who left, or a card made private, must get nothing at once. And a refusal that differs from another tells a stranger something.",
       "prove": [
         "node --test apps/mcp/test/alertPicture.test.mjs",
-        "node --test apps/mcp/test/phonesRoute.test.mjs apps/mcp/test/routeWords.test.mjs",
+        "node --test apps/mcp/test/phonesRoute.test.mjs apps/mcp/test/routeWords.test.mjs apps/mcp/test/gatewaySourceGuards.test.mjs",
         "pnpm -s architecture"
       ]
     },
