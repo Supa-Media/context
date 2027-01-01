@@ -18,7 +18,7 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { OUTSIDE_HINT, POSITIONS, filesOf, outsideFacts, seatsOf, statusOf } from "../../../mail/app/live/botFiles";
+import { OUTSIDE_HINT, POSITIONS, filesOf, outsideFacts, seatsOf, statusOf } from "../../../appDoors/mail/botFiles";
 import { CloseKey } from "../../../mail/app/parts/Bits";
 import { BotDetails, type PanelLink } from "../../../mail/app/parts/BotDetails";
 import { Section } from "../../../mail/app/parts/Section";
