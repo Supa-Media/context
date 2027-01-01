@@ -28,5 +28,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:46:42.454Z"
+  },
+  "metrics-7-rows": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:49:16.203Z"
   }
 }
