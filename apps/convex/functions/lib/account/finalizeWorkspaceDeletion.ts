@@ -10,6 +10,7 @@
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { voidCapabilitiesAddressedTo } from "./addressedTo";
+import { endRunsOn } from "../accessHandOff/boundMint";
 import { deleteWorkspacePlaces } from "../places";
 import { deleteWorkspaceRoutines } from "../routines/app";
 import { forgetWorkspaceTree } from "../../nodesPurge";
@@ -121,6 +122,7 @@ export async function finalizeWorkspaceDeletion(
     .collect();
   for (const machine of machines) {
     for (const chat of await ctx.db.query("texMachineChats").withIndex("by_machine", (q) => q.eq("machineId", machine._id)).collect()) await ctx.db.delete(chat._id);
+    await endRunsOn(ctx, machine._id);
     await ctx.db.delete(machine._id);
   }
 

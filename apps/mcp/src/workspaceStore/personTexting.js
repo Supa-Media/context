@@ -79,6 +79,7 @@ export function personTexting(sql, person) {
       if (row.clientId !== TEXTS_CLIENT_ID || row.status !== "active") continue;
       if (person.revoke(row.grantId, at).revoked) revoked += 1;
     }
+    person.bound?.endTexts();
     return revoked;
   }
 

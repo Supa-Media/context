@@ -7,6 +7,7 @@
 
 import { ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { neverRefreshed, sessionFor, withoutHashes } from "./personRows.js";
+import { BOUND_OPS, BOUND_PREFIX } from "./personBound.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
 import { PHONES_OPS } from "./personPhones.js";
@@ -74,6 +75,7 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
       case ACCESS_OPS.TOUCH:
         return Response.json(touch(person, fields, now));
       case ACCESS_OPS.CONNECTIONS_REVOKE:
+        if (String(fields.grantId).startsWith(BOUND_PREFIX)) return Response.json(person.bound.end(fields.grantId, now));
         return Response.json(person.revoke(fields.grantId, fields.at));
       case ACCESS_OPS.CONNECTIONS_ROTATE:
         return Response.json(person.rotate(fields, now));
@@ -93,6 +95,8 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
         return Response.json(person.texting.open(fields, now));
       case TEXTING_OPS.OPEN_FOR:
         return Response.json(person.texting.openFor(fields, now));
+      case BOUND_OPS.KEEP:
+        return Response.json(person.bound.keep(fields.row, now));
       case FLAGS_OPS.PUT:
         return Response.json(person.flags.put(fields.record));
       case FLAGS_OPS.GET:

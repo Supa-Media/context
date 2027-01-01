@@ -89,7 +89,7 @@
     "apps/convex/functions/texChatHomeCensus.ts": 1,
     "apps/convex/functions/texMachineChats.ts": 1,
     "apps/convex/functions/texMachineDevices.ts": 2,
-    "apps/convex/functions/texMachines.ts": 5,
+    "apps/convex/functions/texMachines.ts": 4,
     "apps/convex/functions/texMachineTexts.ts": 1,
     "apps/convex/functions/textGroups.ts": 1,
     "apps/convex/functions/textLinks.ts": 9,

@@ -12,7 +12,9 @@ import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { badRequest, json, randomOpaqueToken, stringField, tokenHashField } from "../gatewayAuth";
+import { boundSecret, boundToken } from "../accessHandOff/boundMint";
+import { notKept } from "../accessHandOff/chatMint";
+import { badRequest, json, stringField, tokenHashField } from "../gatewayAuth";
 import { workspaceNotFound } from "../workspaceAuth";
 import {
   isValidMachineName,
@@ -254,17 +256,21 @@ async function issueRunGrantHandler(ctx: ActionCtx, body: Record<string, unknown
   if (parentToken === null || machineId === null || runId === null || typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) {
     return badRequest();
   }
-  const accessToken = `${RUN_TOKEN_PREFIX}${randomOpaqueToken(32)}`;
+  const mint = await boundSecret(RUN_TOKEN_PREFIX);
   try {
     const issued = await ctx.runMutation(internal.functions.texMachines.issueTexMachineRunGrant, {
       hashedParentToken: await hashToken(parentToken),
-      hashedAccessToken: await hashToken(accessToken),
+      ...mint,
       machineId,
       runId,
       ...(jobId !== null ? { jobId } : {}),
       expiresAt,
     });
-    return json({ accessToken, expiresAt: issued.expiresAt });
+    const accessToken = await boundToken(ctx, RUN_TOKEN_PREFIX, mint.secret, issued.kept);
+    if (accessToken !== null) return json({ accessToken, expiresAt: issued.expiresAt });
+    // Nobody was given it: its row goes, and the part is refused, to be asked for again.
+    await ctx.runMutation(internal.functions.texMachines.revokeTexMachineRunGrant, { runId });
+    return notKept();
   } catch (error) {
     return refusal(error);
   }

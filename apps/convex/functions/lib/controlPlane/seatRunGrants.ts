@@ -30,6 +30,7 @@ import { TOKEN_HASH_PATTERN } from "../crypto";
 import { phoneSignInPaused } from "../emailProof";
 import { noteSharedOutside } from "./seatNoteShares";
 import { getMembership } from "../workspaceAuth";
+import { type BoundSecret, boundKey, type KeptBound, keptBound } from "../accessHandOff/boundMint";
 import { recordAudit } from "../audit";
 import { SCOPE_READ, SCOPE_WRITE } from "../consentScopes";
 import { TEXTS_CLIENT_ID } from "../../textLinks";
@@ -124,13 +125,14 @@ export async function liveSeatAsks(
 /**
  * Mint a seat run's token for a claimed run, or null for every reason it may not run alike: the person paused sign-ins,
  * holds no live texting grant, is no longer a member of the workspace, the workspace is not a shared one, or no ask
- * is left whose writer is still a member. Writes one `textsEarlierTokens` row and nothing else.
+ * is left whose writer is still a member. Writes one `textsEarlierTokens` row and nothing else, and answers the row the
+ * person's object is to keep (`accessHandOff/boundMint.ts`).
  */
 export async function mintSeatRunToken(
   ctx: MutationCtx,
   run: Doc<"texMailRuns">,
-  token: { hashedAccessToken: string },
-): Promise<"linked" | null> {
+  token: BoundSecret,
+): Promise<{ kept?: KeptBound } | null> {
   if (run.seat === undefined || !TOKEN_HASH_PATTERN.test(token.hashedAccessToken)) return null;
   if (await phoneSignInPaused(ctx, run.userId)) return null;
   const grants = await ctx.db
@@ -165,19 +167,17 @@ export async function mintSeatRunToken(
       mailboxId: run.mailboxId,
     },
   });
-  await ctx.db.insert("textsEarlierTokens", {
-    grantId: texts._id,
-    hashedAccessToken: token.hashedAccessToken,
-    expiresAt: Date.now() + SEAT_RUN_TOKEN_TTL_MS,
-    seatRun: {
-      workspaceId: run.workspaceId,
-      path: run.path,
-      mailboxId: run.mailboxId,
-      asks: asks.map(({ at, from, writer, attempt }) => ({ at, from, writer, ...(attempt !== undefined ? { attempt } : {}) })),
-      ...(person.length > 0 ? { person } : {}),
-    },
-  });
-  return "linked";
+  const key = await boundKey(ctx, run.userId, token);
+  const expiresAt = Date.now() + SEAT_RUN_TOKEN_TTL_MS;
+  const seatRun = {
+    workspaceId: run.workspaceId,
+    path: run.path,
+    mailboxId: run.mailboxId,
+    asks: asks.map(({ at, from, writer, attempt }) => ({ at, from, writer, ...(attempt !== undefined ? { attempt } : {}) })),
+    ...(person.length > 0 ? { person } : {}),
+  };
+  await ctx.db.insert("textsEarlierTokens", { grantId: texts._id, hashedAccessToken: key.hashedAccessToken, expiresAt, seatRun });
+  return keptBound(key, { kind: "seat", grantId: texts._id, expiresAt, seat: seatRun });
 }
 
 export type SeatRunGrant = LiveGrant & { seatRun: SeatRunInfo; seatWorkspace: Doc<"workspaces">; seatRole: "editor" | "member" };

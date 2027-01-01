@@ -23,11 +23,15 @@
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
+import { boundSecret, type BoundSecret, boundToken } from "../accessHandOff/boundMint";
 import { textsAhead, textsNotKept } from "../accessHandOff/textsMint";
 import { hashToken } from "../crypto";
 import { json, randomOpaqueToken, stringArrayField, stringField } from "../gatewayAuth";
 import { OWN_SESSION } from "../../texMail";
 import { TEXTS_GRANT_TTL_MS } from "../../textLinks";
+
+/** A seat run's token has this prefix where Convex still answers it. */
+const SEAT_TOKEN_PREFIX = "cat_";
 
 export async function gatewayMailJoinHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
@@ -243,15 +247,16 @@ export async function agentTexMailDueHandler(ctx: ActionCtx, body: Record<string
   const expiresAt = Date.now() + TEXTS_GRANT_TTL_MS;
   const own = record === null || record.paused || record.scopes.length === 0 ? null : await textsAhead(ctx, record.userId, expiresAt);
   if (own === null && record !== null && !record.paused && record.scopes.length > 0) return textsNotKept();
-  const plaintext: string[] = [];
-  const tokens: Array<{ hashedAccessToken: string; hashedRefreshToken: string }> = [];
+  const tokens: BoundSecret[] = [];
   const runIds: string[] = [];
   for (let i = 0; i < 3; i += 1) {
-    const accessToken = `cat_${randomOpaqueToken(32)}`;
-    plaintext.push(accessToken);
-    tokens.push({ hashedAccessToken: await hashToken(accessToken), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) });
+    tokens.push(await boundSecret(SEAT_TOKEN_PREFIX));
     runIds.push(`texmail_${randomOpaqueToken(16)}`);
   }
   const claimed = await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds, tokens, ...(own === null ? {} : { own: { ...own.hashes, expiresAt } }) });
-  return json({ runs: claimed.map(({ token, ...run }) => ({ ...run, accessToken: token === OWN_SESSION ? own!.accessToken : plaintext[token]! })) });
+  const runs = await Promise.all(claimed.map(async ({ run: _id, token, kept, ...run }) => ({ ...run, accessToken: token === OWN_SESSION ? own!.accessToken : await boundToken(ctx, SEAT_TOKEN_PREFIX, tokens[token]!.secret, kept) })));
+  if (runs.every((run) => run.accessToken !== null)) return json({ runs });
+  // A seat run its object did not take would be lost, claimed: all go back to waiting, and the Worker asks again.
+  await ctx.runMutation(internal.functions.texMail.claimTexMailRuns, { ownerWorkspaceId: owner, runIds: [], tokens: [], giveBack: claimed.map(({ run }) => run) });
+  return textsNotKept();
 }
