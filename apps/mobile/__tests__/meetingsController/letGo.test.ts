@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { fakeSegment } from "../../features/meetings/capture/fake";
+import { roomWasRefused } from "../../features/meetings/controller/letGo";
 import { meetingKey } from "../../features/meetings/keys";
 import type { MeetingRecord } from "../../features/meetings/record";
-import { mayLetGo } from "../../features/meetings/protocol";
+import { mayLetGo, PROTOCOL_VERSION } from "../../features/meetings/protocol";
 import { recordings } from "../../features/meetings/recordings";
-import { createSession } from "@context/meetings/session";
+import { renderMeetingNote } from "../../features/meetings/note";
 import { createNoteSplicer } from "../../features/meetings/noteSplice";
-import { saysAll } from "../../../../packages/meetings/saving/noteSplice";
-import { renderMeetingNote } from "@context/meetings/note";
+import { seedSession } from "../../features/meetings/session";
 import { quiet, world, type World } from "./stopWorld";
 
 /**
@@ -281,6 +281,30 @@ test("a write the browser refuses is enough, whatever the count of what is there
   expect(stored(id)).toBeNull();
 });
 
+test("nor is a refusal lost because finished ones were being looked at just then", async () => {
+  const id = await finished(2);
+  const older = await finished(8);
+  const set = here.device.set.bind(here.device);
+  const get = here.notes.get.bind(here.notes);
+  const app = here.launch();
+  let started = false;
+  jest.spyOn(here.notes, "get").mockImplementation((path) => {
+    if (!started) {
+      started = true;
+      jest.spyOn(here.device, "set").mockImplementation((each, value) => {
+        if (here.device.has(key(id)) && each !== key(id)) throw new Error("QuotaExceededError");
+        return set(each, value);
+      });
+      roomWasRefused(app.controller as unknown as Parameters<typeof roomWasRefused>[0]);
+    }
+    return get(path);
+  });
+  await app.configured;
+  await quiet();
+  await quiet();
+  expect([started, stored(older), stored(id)]).toEqual([true, null, null]);
+});
+
 test("the first part goes once a later one has landed, and the later one stays", async () => {
   const id = await finished();
   const part = stored(id)!;
@@ -306,26 +330,25 @@ describe("what a note says of a meeting", () => {
   const at = Date.parse("2026-12-31T15:00:00Z");
   const row = (n: number, startMs: number, text: string, more = {}) => ({ ...fakeSegment(`${OTHER}-mic-${n}-s000`, startMs, text), ...more });
   const session = (transcript: ReturnType<typeof row>[]) => ({
-    ...createSession({ id: OTHER, startedAt: new Date(at).toISOString(), title: "Planning" }),
+    ...seedSession({ id: OTHER, version: PROTOCOL_VERSION, title: "Planning", startedAt: new Date(at).toISOString(), source: { kind: "in-person" }, device: { platform: "web", name: "a browser" }, transcription: null }),
     state: "complete" as const, endedAt: new Date(at + 120_000).toISOString(), notes: "- typed\n\n## A heading", transcript,
   });
   const whole = session([
     row(0, 0, "Yes."), row(1, 4_000, "Yes, exactly — **that**."), row(2, 9_000, "On the other side", { channel: "system" }),
     row(3, 60_000, "  after a  long silence "), row(4, 64_000, "No.", { speaker: "Sam" }), row(5, 68_000, "Yes.", { speaker: "Sam" }),
   ]);
-  test("all of it, by several people and sides, in turns", () => {
-    expect(saysAll(renderMeetingNote(whole), whole)).toBe(true);
-    expect(saysAll(renderMeetingNote({ ...whole, transcript: [...whole.transcript].reverse() }), whole)).toBe(true);
+  const says = (text: string, encrypted = false) =>
+    createNoteSplicer({ ...({} as Parameters<typeof createNoteSplicer>[0]), peekNote: async () => ({ path: "a.md", text, etag: "1", encrypted }), workspaceFor: () => "ws-1" })
+      .holds(null, whole, "a.md");
+  test("all of it, by several people and sides, in turns", async () => {
+    expect(await says(renderMeetingNote(whole))).toBe(true);
+    expect(await says(renderMeetingNote({ ...whole, transcript: [...whole.transcript].reverse() }))).toBe(true);
   });
-  test("not when what was typed isn't there", () => {
-    expect(saysAll(renderMeetingNote({ ...whole, notes: "- other" }), whole)).toBe(false);
+  test("not when what was typed isn't there, or it is encrypted", async () => {
+    expect(await says(renderMeetingNote({ ...whole, notes: "- other" }))).toBe(false);
+    expect(await says(renderMeetingNote(whole), true)).toBe(false);
   });
-  test("an encrypted note, or a gateway that can't look, says nothing", async () => {
-    const note = (encrypted: boolean) => async () => ({ path: "a.md", text: renderMeetingNote(whole), etag: "1", encrypted });
-    const holds = (peekNote?: ReturnType<typeof note>) => createNoteSplicer({ ...({} as Parameters<typeof createNoteSplicer>[0]), peekNote, workspaceFor: () => "ws-1" }).holds(null, whole, "a.md");
-    expect([await holds(note(false)), await holds(note(true)), await holds()]).toEqual([true, false, false]);
-  });
-  test.each(whole.transcript.map((_row, index) => index))("without line %i it doesn't", (index) => {
-    expect(saysAll(renderMeetingNote({ ...whole, transcript: whole.transcript.filter((_each, at) => at !== index) }), whole)).toBe(false);
+  test.each(whole.transcript.map((_row, index) => index))("without line %i it doesn't", async (index) => {
+    expect(await says(renderMeetingNote({ ...whole, transcript: whole.transcript.filter((_each, at) => at !== index) }))).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ let mockServer: { notes?: unknown } = {};
 const mockWent: string[] = [];
 let mockAsked: { quickAction?: string } = {};
 jest.mock("../../../features/meetings/usePastMeetings", () => ({ usePastMeetings: (_from: unknown, within?: number) => mockServer.notes ?? (within === undefined ? mockServer.notes : []) }));
-jest.mock("../../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], ownId: null, openId: null }) }));
+jest.mock("../../../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => ({ from: [], others: [], ownId: null, openId: null }) }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
 let mockFrame: object | null = null;
 jest.mock("../../../features/app/AppFrame", () => {

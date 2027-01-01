@@ -20,9 +20,12 @@ const sameWords = (one: MeetingRecord, other: MeetingRecord) => wordsOf(one) ===
 
 const ASK_AGAIN_MS = 5 * 60_000;
 const asked = new WeakMap<object, number>();
+/** Refused while a run was already going, which may have been keeping what this needs. */
+const refusedMeanwhile = new WeakSet<object>();
 
 /** The browser refused to write a meeting down: see whether finished ones can make room for it. */
 export function roomWasRefused(owner: MeetingsControllerShape): void {
+  if (busy.has(owner)) return void refusedMeanwhile.add(owner);
   const now = Date.now();
   if (now - (asked.get(owner) ?? -Infinity) < ASK_AGAIN_MS) return;
   asked.set(owner, now);
@@ -95,5 +98,6 @@ export async function letFinishedGo(owner: MeetingsControllerShape, refused = fa
     console.warn("meeting_let_go_unavailable");
   } finally {
     busy.delete(owner);
+    if (refusedMeanwhile.delete(owner)) roomWasRefused(owner);
   }
 }
