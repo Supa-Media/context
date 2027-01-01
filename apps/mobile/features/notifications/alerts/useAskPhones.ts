@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
-import { askMailGatewayFor } from "../../console/mailPage/useMailNotes";
+import { askMailGatewayFor } from "../../console/mail/page/useMailNotes";
 import { MCP_ENDPOINT } from "../../console/placeholderData";
 import { gatewayOriginFrom } from "../../meetings/gateway";
 import { ownPersonalWorkspace } from "../../onboarding/resume";

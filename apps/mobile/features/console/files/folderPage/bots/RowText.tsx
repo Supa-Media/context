@@ -1,5 +1,5 @@
 /**
- * The words of a row in a bot's panel, at the size its other rows are drawn in (`agentMail/parts/look.ts`): the
+ * The words of a row in a bot's panel, at the size its other rows are drawn in (`mail/app/parts/look.ts`): the
  * tree's on a computer, a phone's own under a finger. One place, so no part of the panel falls back to small text.
  */
 
@@ -7,7 +7,7 @@ import { StyleSheet, type TextProps } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMailLook } from "../../../agentMail/parts/look";
+import { useMailLook } from "../../../mail/app/parts/look";
 
 /** The text variant a row is drawn in here, for a status whose words are not a `RowText`. */
 export const useRowVariant = (): "tree" | "treeTouch" => (useMailLook().compact ? "treeTouch" : "tree");

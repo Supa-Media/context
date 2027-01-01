@@ -3,7 +3,7 @@ import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
 import { emptyTabs, tabsReducer, tabsToClose, type TabsState } from "./tabs";
 import { findEntry } from "./tree";
-import { stopWaitingForMail } from "../mailPage/openWhenHere";
+import { stopWaitingForMail } from "../mail/page/openWhenHere";
 
 /**
  * The tab strip, wired to the file browser.

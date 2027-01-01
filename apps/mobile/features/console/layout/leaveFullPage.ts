@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { useMailRoute } from "../mailPage/MailRouteContext";
-import { stopWaitingForMail } from "../mailPage/openWhenHere";
+import { useMailRoute } from "../mail/page/MailRouteContext";
+import { stopWaitingForMail } from "../mail/page/openWhenHere";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useOrgRoute } from "../organization/page/OrgRouteContext";

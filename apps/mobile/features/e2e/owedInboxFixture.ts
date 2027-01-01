@@ -5,7 +5,7 @@
  */
 
 import type { Request } from "../console/organization/settings/projectAuthority";
-import type { OwedAsk } from "../console/mailPage/useOwed";
+import type { OwedAsk } from "../console/mail/page/useOwed";
 
 const MIN = 60_000;
 

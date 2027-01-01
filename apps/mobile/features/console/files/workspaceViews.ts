@@ -16,7 +16,7 @@ export { FolderPage } from "./folderPage/FolderPage";
 export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";
-export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
+export { LiveAgentMail } from "../mail/app/live/LiveAgentMail";
 // The org's Office and Chart (`../organization/page/OrgSlot.tsx`).
 export { OrgViews } from "../organization/page/OrgViews";
 // The Organization app (`../organization/app/OrgAppSlot.tsx`).
@@ -30,10 +30,10 @@ export { MeetingPage, MeetingsListScreen, MeetingsTab, MeetingsTable } from "../
 // The rebuilt Meetings pages' parts in the first load's places, whose switch waits for them (`../../meetings/rebuiltViews.tsx`).
 export * as meetingViews from "../../meetings/eitherViews";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
-export { liveSender } from "../agentMail/live/mailSender";
+export { liveSender } from "../mail/app/live/mailSender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
-// The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
-export { MailPage } from "../mailPage/MailPage";
+// The older Mail page, for a person without the Agent Mail app (`../mail/page/MailPageEntry.tsx`).
+export { MailPage } from "../mail/page/MailPage";
 // A workspace's keys, on the vault's page and in the panel's Vault tab (`../vault/VaultListEntry.tsx`).
 export { VaultList } from "../vault/VaultList";

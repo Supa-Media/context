@@ -12,7 +12,7 @@ import { PressRow } from "../../../../design/components/PressRow";
 import { Text } from "../../../../design/components/Text";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMailLook } from "../../../agentMail/parts/look";
+import { useMailLook } from "../../../mail/app/parts/look";
 import { endedLine, isLive, statusWords, type Helper } from "./botHelpers";
 
 export function BotHelpers({

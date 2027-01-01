@@ -1,7 +1,7 @@
 /**
  * What a bot's panel keeps under More settings beside how it runs: how it is reached, where it works with its caps, its
  * routines, how it answers its mail, its backup and Refresh. The same rows from the Bots page and from Agent Mail
- * (`agentMail/live/LiveBotMore.tsx`), each handing it the notes it has read.
+ * (`mail/app/live/LiveBotMore.tsx`), each handing it the notes it has read.
  */
 
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
@@ -12,7 +12,7 @@ import { Text } from "../../../../design/components/Text";
 import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowGroup, RowText } from "./RowText";
-import { useMailLook } from "../../../agentMail/parts/look";
+import { useMailLook } from "../../../mail/app/parts/look";
 import { timeLabel } from "../../mail/model";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";

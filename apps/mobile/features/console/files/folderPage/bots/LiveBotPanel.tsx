@@ -4,7 +4,7 @@
  */
 
 import { LoadingGroup } from "../../../../design/components/LoadingGroup";
-import { useMailIO } from "../../../mailPage/useMailIO";
+import { useMailIO } from "../../../mail/page/useMailIO";
 import { BotPanel, type BotPanelProps } from "./BotPanel";
 import { BotLookupsScope, type BotLookups } from "./botHealth";
 

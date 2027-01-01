@@ -5,9 +5,8 @@
     "at": "2027-01-01T13:03:35.049Z"
   },
   "mail-move": {
-    "state": "open",
+    "state": "done",
     "tries": 2,
-    "failed": "node scripts/precheck-tests.mjs --suite mobile --base $START",
-    "at": "2027-01-01T13:32:28.491Z"
+    "at": "2027-01-01T13:45:01.430Z"
   }
 }

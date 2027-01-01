@@ -4,7 +4,7 @@
  */
 import { normalizeWorkspaceSlug } from "../../../urls/cleanUrls";
 import { safeNotePath, slugFromSegment } from "../../nav";
-import { paramsUnder, type MailParams } from "../../mailPage/mailAddress";
+import { paramsUnder, type MailParams } from "../../mail/page/mailAddress";
 
 export const ORG_ROOT = "/org";
 

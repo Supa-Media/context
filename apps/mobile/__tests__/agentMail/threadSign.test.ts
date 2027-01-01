@@ -3,7 +3,7 @@
  */
 
 /**
- * The sign at a thread's foot as it is drawn (`agentMail/parts/ThreadSign.tsx`, SUPA-290): it ends by itself, it is
+ * The sign at a thread's foot as it is drawn (`mail/app/parts/ThreadSign.tsx`, SUPA-290): it ends by itself, it is
  * said to a screen reader, and under reduced motion the face is still.
  *
  * Sabotage, each confirmed to fail a case here: the timer dropped from `ThreadSign` → "it goes when its time is up";
@@ -14,10 +14,10 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo } from "react-native";
-import { ThreadSign } from "../../features/console/agentMail/parts/ThreadSign";
-import type { BotNow } from "../../features/console/agentMail/data/signs";
-import type { MessageRow } from "../../features/console/agentMail/data/types";
-import { ME, PEOPLE } from "../../features/console/agentMail/fake/people";
+import { ThreadSign } from "../../features/console/mail/app/parts/ThreadSign";
+import type { BotNow } from "../../features/console/mail/app/data/signs";
+import type { MessageRow } from "../../features/console/mail/app/data/types";
+import { ME, PEOPLE } from "../../features/console/mail/app/fake/people";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

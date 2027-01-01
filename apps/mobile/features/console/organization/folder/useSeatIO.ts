@@ -3,7 +3,7 @@
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
-import { askMailGatewayFor } from "../../mailPage/useMailNotes";
+import { askMailGatewayFor } from "../../mail/page/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import type { SeatField, SeatIO, SeatState } from "./DelegateBar";
 

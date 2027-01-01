@@ -14,7 +14,7 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { space } from "../../../design/tokens";
 import type { Listings } from "../../files/data/useDataWorkspace";
 import type { FolderPageHost } from "../../files/folderPage/useFolderPage";
-import { useMailRoute } from "../../mailPage/MailRouteContext";
+import { useMailRoute } from "../../mail/page/MailRouteContext";
 import type { OrgRoute } from "../page/OrgRouteContext";
 import { PhoneWorkTop } from "../../phoneShell/PhoneWorkTop";
 import { usePositionMail } from "../page/positionMailClient";

@@ -22,7 +22,7 @@ const FEATURES = "apps/mobile/features/";
 const OWNERS = {
   areas: ["console/files/folderPage/areas/"],
   organization: ["console/organization/folder/", "console/organization/app/", "console/organization/page/"],
-  bots: ["console/files/folderPage/bots/", "console/agentMail/", "botChat/"],
+  bots: ["console/files/folderPage/bots/", "console/mail/app/", "botChat/"],
 };
 
 const ownerOf = file => Object.keys(OWNERS).find(owner => OWNERS[owner].some(folder => file.startsWith(folder)));

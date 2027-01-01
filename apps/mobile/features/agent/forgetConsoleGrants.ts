@@ -1,6 +1,6 @@
 import { forgetHeldGrants } from "./consoleGrantCache";
 import { noteReaderHandoff } from "../console/files/noteReaderHandoff";
-import { mailAhead } from "../console/mailPage/mailAhead";
+import { mailAhead } from "../console/mail/page/mailAhead";
 
 /**
  * Drop every token this page holds, wherever it is waiting: the grant cache, the note reader's hand-over and Agent

@@ -4,18 +4,18 @@ import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { sameAccountCheck } from "../../offline/account";
 import { anyMailWaiting, onMailOutbox, sendWaitingMail } from "../../offline/mailOutbox";
 import { knownOffline, useReachability } from "../../offline/reachability";
-import { askMailGatewayFor, mailNotesUrl } from "../mailPage/useMailNotes";
+import { askMailGatewayFor, mailNotesUrl } from "../mail/page/useMailNotes";
 
 /** How soon what did not go is tried again, doubling to the longest. */
 const AGAIN_MS = 15_000;
 const LONGEST_MS = 5 * 60_000;
 
 /** Loaded only when something is waiting, with the views it shares code with (`files/workspaceViews.ts`). */
-const loadSender = async (): Promise<typeof import("../agentMail/live/mailSender").liveSender> =>
+const loadSender = async (): Promise<typeof import("../mail/app/live/mailSender").liveSender> =>
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? (await import("../files/workspaceViews")).liveSender
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      (require("../agentMail/live/mailSender") as typeof import("../agentMail/live/mailSender")).liveSender;
+      (require("../mail/app/live/mailSender") as typeof import("../mail/app/live/mailSender")).liveSender;
 
 /**
  * Sends mail written on Agent Mail while offline, whether or not that page is open: at launch, when the device is back

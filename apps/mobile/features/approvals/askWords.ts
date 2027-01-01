@@ -5,7 +5,7 @@
  */
 
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
-import { pageName } from "../console/agentMail/data/words";
+import { pageName } from "../console/mail/app/data/words";
 import type { Approval } from "./gateway";
 
 const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);

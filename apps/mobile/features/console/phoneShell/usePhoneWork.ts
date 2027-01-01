@@ -4,7 +4,7 @@ import { projectsFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { parentPath } from "../files/paths";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import type { ConsoleRouter } from "../layout/types";
-import type { MailRoute } from "../mailPage/MailRouteContext";
+import type { MailRoute } from "../mail/page/MailRouteContext";
 import { browseHref } from "../nav";
 import type { OrgRoute } from "../organization/page/OrgRouteContext";
 import { selectedContext, type ConsoleData } from "../types";

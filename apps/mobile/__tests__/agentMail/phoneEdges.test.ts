@@ -31,10 +31,10 @@ jest.mock("react-native-keyboard-controller", () => ({
 import { AppFrame } from "../../features/app/AppFrame";
 import { useSurfacePadding } from "../../features/app/Screen";
 import { DocumentSurface } from "../../features/console/panes/browsePane/DocumentSurface";
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import { fakeMail } from "../../features/console/agentMail/fake/api";
-import { fakePorts, fakeSaved } from "../../features/console/agentMail/fake/ports";
-import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import { fakeMail } from "../../features/console/mail/app/fake/api";
+import { fakePorts, fakeSaved } from "../../features/console/mail/app/fake/ports";
+import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
 import { ThemeProvider } from "../../features/design/theme";
 import { coveredBy } from "../../features/design/keyboardRoom.web";
 import { ancestorsOf, ownPadding } from "../safeAreaGeometry";

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { askMailGatewayFor } from "../features/console/mailPage/useMailNotes";
+import { askMailGatewayFor } from "../features/console/mail/page/useMailNotes";
 import { appStamp } from "../features/updates/appVersion";
 
 // SUPA-490: a repeated send could not be tied to an old or a new build, so a send names its build.

@@ -1,5 +1,5 @@
 import { gatewayOriginFrom } from "../../meetings/gateway";
-import { liveFiles } from "../agentMail/live/liveFiles";
+import { liveFiles } from "../mail/app/live/liveFiles";
 import { dataUrlFor } from "./imageBytes";
 
 type Token = Parameters<typeof liveFiles>[0]["token"];
