@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import type { MutationCtx } from "../../_generated/server";
-import { setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { fixture, share, type Fixture } from "./fixtures.helpers";
 import { rowsAuthority } from "./memberEditRows.helpers";

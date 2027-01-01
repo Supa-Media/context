@@ -87,7 +87,7 @@ async function memberCountOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Prom
 }
 
 /**
- * One grant as the share list reads it, whatever holds it: a Convex `nodeAccess` row (`granteesOf`) or a grant the
+ * One grant as the share list reads it, whatever holds it: a Convex `nodeAccess` row or a grant the
  * workspace object names (`nodesAccessObjects.ts`). Ids are strings, as the object sends them.
  */
 export type Grantee = { kind: "user" | "group" | "email" | "members" | "accounts"; id: string; role: "view" | "edit" };
@@ -97,19 +97,6 @@ export const granteeValidator = v.object({
   id: v.string(),
   role: roleValidator,
 });
-
-/** The neutral grantees of a row's Convex grants, as `accessRows.ts` `granteeOf` reads them. */
-export function granteesOf(grants: Doc<"nodeAccess">[]): Grantee[] {
-  const out: Grantee[] = [];
-  for (const grant of grants) {
-    if (grant.granteeKind === "user" && grant.granteeUserId !== undefined) out.push({ kind: "user", id: grant.granteeUserId, role: grant.role });
-    else if (grant.granteeKind === "group" && grant.granteeGroupId !== undefined) out.push({ kind: "group", id: grant.granteeGroupId, role: grant.role });
-    else if (grant.granteeKind === "email" && grant.granteeEmail !== undefined) out.push({ kind: "email", id: grant.granteeEmail, role: grant.role });
-    else if (grant.granteeKind === "members") out.push({ kind: "members", id: "members", role: grant.role });
-    else if (grant.granteeKind === "accounts") out.push({ kind: "accounts", id: "accounts", role: grant.role });
-  }
-  return out;
-}
 
 export async function entriesOf(ctx: QueryCtx, workspace: Doc<"workspaces">, grantees: Grantee[]): Promise<ShareEntry[]> {
   const out: ShareEntry[] = [];

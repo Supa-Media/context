@@ -77,9 +77,11 @@ describe("a page outside Settings is drawn from the settings rows", () => {
     expect(BANNED.filter((pattern) => pattern.test(source)).map(String)).toEqual([]);
   });
 
-  // The username page alone stands on the sign-in's frame, as the number and code pages before it do (Dev2, 2026-12-30).
+  // The username page stands on the sign-in's frame, as the number and code pages before it do (Dev2, 2026-12-30), and so
+  // does a group chat's note link, which is only a number and a code.
+  const ON_SIGN_IN_FRAME = ["onboarding/steps/NameStep.tsx", "guest/GuestNoteScreen.tsx"];
   test("and it is built on the shared frame or rows", () => {
-    const shared = (screen: string) => (screen === "onboarding/steps/NameStep.tsx" ? /<OneSignInFrame\b/ : /flow\/Flow(End)?"|SettingsRow"/);
+    const shared = (screen: string) => (ON_SIGN_IN_FRAME.includes(screen) ? /<OneSignInFrame\b/ : /flow\/Flow(End)?"|SettingsRow"/);
     const loose = SCREENS.filter((screen) => !shared(screen).test(readFileSync(join(FEATURES, screen), "utf8")));
     expect(loose).toEqual([]);
   });

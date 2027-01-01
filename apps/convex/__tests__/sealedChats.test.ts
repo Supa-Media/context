@@ -28,7 +28,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
-import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
+import { setAccessRow, type GranteeInput } from "./standIn/setAccessRow.helpers";
 import { chainAt, standFolders } from "./standIn/folderRows.helpers";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";

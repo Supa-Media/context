@@ -8,23 +8,15 @@
  * key derived from the deployment's storage key, so the rows alone can't be walked back to numbers the way a plain
  * or chat-salted hash of a ten-digit number can.
  *
- *  - **Rewritten on every tag** from the participants the message came with (`syncChatPhones`, and `syncHomePhones`
- *    for a chat answered from its home), so someone who left is gone at the next tag and someone who joined is there.
- *  - **Emptied when guest mode goes off** (`clearChatPhones`), and ignored anyway for a chat that is no longer a
- *    guest chat: what a number opens is worked out from the live chat row on every read (`guestReach`).
- *  - **Reach is the chat's group, read as a guest.** The names are the tokens of the rows granted to the chat's
- *    group, and the rows are rendered for a guest (`renderAccess(rows, "guest")`), so `team` notes, private notes
- *    and notes shared with anyone else stay shut: exactly what Tex reads for the chat (`chatFolders.ts`).
+ *  - **Rewritten on every tag** from the participants the message came with (`syncHomePhones`), so someone who left is
+ *    gone at the next tag and someone who joined is there.
+ *  - **A number opens nothing by itself.** It may be texted a code, and the code makes an account named on the chat's
+ *    home (`functions/guestPass.ts`); what that account reads is decided where every account's reads are.
  */
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requireEncryptionKey } from "./crypto";
-import { normalizePath } from "./fileOps";
-import { guestCanSee, type GuestView } from "./grants/outsider";
-import { accessRowsOf } from "./nodes/accessRows";
-import { nodeAt } from "./nodes/paths";
-import { accessNamesFor, renderAccess } from "./nodes/rowAccess";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { isPhoneNumber } from "../textLinks";
 
@@ -56,15 +48,10 @@ export async function guestPhoneHash(phone: string): Promise<string | null> {
   return hex(await hmac(key, phone));
 }
 
-/** Keep the chat's numbers as they are now: the ones gone come off, the new ones go on. Best effort. */
-export async function syncChatPhones(ctx: MutationCtx, chat: Doc<"textGroups">, phones: readonly string[]): Promise<void> {
-  if (chat.workspaceId === undefined || chat.guestGroupId === undefined) return;
-  await keepPhones(ctx, chat._id, chat.workspaceId, phones);
-}
-
 /**
- * The same for a chat answered from its home (E1, `lib/textGroupHomeOnly.ts`): its numbers are kept against the pinned
- * workspace its home is in, so a number in the chat may open a note link there. Nothing for a chat with no home.
+ * Keep the numbers of a chat answered from its home (E1, `lib/textGroupHomeOnly.ts`) as they are now: the ones gone come
+ * off, the new ones go on. They are kept against the pinned workspace its home is in, so a number in the chat may open
+ * a note link there. Nothing for a chat with no home. Best effort.
  */
 export async function syncHomePhones(
   ctx: MutationCtx,
@@ -107,19 +94,7 @@ async function keepPhones(ctx: MutationCtx, chatId: Id<"textGroups">, workspaceI
   }
 }
 
-/** Every number kept for the chat, gone: guest mode is off. */
-export async function clearChatPhones(ctx: MutationCtx, chatId: Id<"textGroups">): Promise<void> {
-  const rows = await ctx.db
-    .query("chatGuestPhones")
-    .withIndex("by_chat", (q) => q.eq("chatId", chatId))
-    .take(MAX_PHONES_PER_CHAT * 2);
-  for (const row of rows) await ctx.db.delete(row._id);
-}
-
-/**
- * The live chats this number is in, in one workspace or any: a legacy guest chat, or a chat answered from its home in
- * the pinned workspace. The chat row decides, not the number's row.
- */
+/** The live chats this number is in, each answered from its home in the pinned workspace. The chat row decides, not the number's row. */
 export async function guestChatsOf(ctx: QueryCtx, phoneHash: string, workspaceId?: Id<"workspaces">): Promise<Doc<"textGroups">[]> {
   const rows = await ctx.db
     .query("chatGuestPhones")
@@ -131,46 +106,8 @@ export async function guestChatsOf(ctx: QueryCtx, phoneHash: string, workspaceId
     if (workspaceId !== undefined && row.workspaceId !== workspaceId) continue;
     const chat = await ctx.db.get(row.chatId);
     if (chat === null) continue;
-    // A chat out of guest mode, or bound elsewhere since, reaches nothing; a home counts only in the pin it is in.
-    const legacy = chat.guestGroupId !== undefined && chat.workspaceId === row.workspaceId;
-    const home = chat.homeWords !== undefined && pinned !== null && row.workspaceId === pinned._id;
-    if (legacy || home) chats.push(chat);
+    // A home counts only in the pin it is in.
+    if (chat.homeWords !== undefined && pinned !== null && row.workspaceId === pinned._id) chats.push(chat);
   }
   return chats;
-}
-
-/**
- * What this number may read in one workspace, as a guest of the chats it is in there: the guest view the chats'
- * groups give, or `null` when it is in none or they hold nothing.
- */
-export async function guestReach(ctx: QueryCtx, phoneHash: string, workspaceId: Id<"workspaces">): Promise<GuestView | null> {
-  const chats = await guestChatsOf(ctx, phoneHash, workspaceId);
-  const groupIds: string[] = [];
-  for (const chat of chats) {
-    const group = chat.guestGroupId === undefined ? null : await ctx.db.get(chat.guestGroupId);
-    if (group !== null && group.workspaceId === workspaceId) groupIds.push(group._id);
-  }
-  if (groupIds.length === 0) return null;
-  const rows = await accessRowsOf(ctx, workspaceId);
-  const names = accessNamesFor({ groupIds }, rows);
-  if (names.length === 0) return null;
-  const { rules, overrides } = renderAccess(rows, "guest");
-  return { workspaceId, names, rules, overrides, rows };
-}
-
-/** The live note at `path` this number may read in the workspace, with the names to read it by; else `null`. */
-export async function guestNote(
-  ctx: QueryCtx,
-  phoneHash: string,
-  workspaceId: Id<"workspaces">,
-  path: string,
-): Promise<{ path: string; names: string[] } | null> {
-  const normalized = normalizePath(path);
-  if (normalized === null || !normalized.toLowerCase().endsWith(".md")) return null;
-  const view = await guestReach(ctx, phoneHash, workspaceId);
-  if (view === null) return null;
-  const node = await nodeAt(ctx.db, workspaceId, normalized);
-  if (node === null || node.goneAt !== undefined || node.kind !== "file") return null;
-  if (!guestCanSee(view, node.path)) return null;
-  return { path: node.path, names: [...view.names] };
 }

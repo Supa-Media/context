@@ -298,7 +298,6 @@ describe("an invited chat", () => {
     const tagged = await turn(t, NORA, FAMILY);
     expect(tagged).toMatchObject({ status: "ready", slug: "harbor-care", handle: "nora" });
     expect(tagged.guest).toBeUndefined();
-    expect(await t.run(async (ctx) => (await ctx.db.query("textGroups").collect())[0]?.guestGroupId ?? null)).toBeNull();
     // Dad's own tag still answers, through Nora, as an invited person's does.
     expect(await turn(t, DAD, FAMILY)).toMatchObject({ status: "ready", handle: "", guestTagger: expect.stringMatching(/^guest-/) });
   });

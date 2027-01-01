@@ -54,30 +54,9 @@ export const textGroupTables = {
     introducedAt: v.optional(v.number()),
     /** Hashes of senders who are not set up and were told so once (`groupKey`-salted, never a number). */
     toldUnknown: v.optional(v.array(v.string())),
-    /**
-     * Legacy guest mode (`lib/textGroupGuests.ts`, decided by the owner 2026-10-25, retired 2026-10-31): the chat's own group in
-     * `workspaceId`, named with three words, and its folder, shared with that group to edit. Nothing sets these now;
-     * old rows keep them until `clearGuests` clears them, and `guestBinder` reads them.
-     */
-    guestGroupId: v.optional(v.id("workspaceGroups")),
-    guestFolder: v.optional(v.string()),
-    /** The token the folder is shared behind until it has a row of its own (`lib/nodes/chatFolders.ts`). */
+    /** Left by guest mode (retired 2026-10-31). Nothing reads or sets them. TODO: drop once no row holds one. */
     guestToken: v.optional(v.string()),
-    /** The folder's row has been given the group's grant once; from then on the row is the owner's to change. */
     guestFolderGranted: v.optional(v.boolean()),
-    /**
-     * The accounts in the chat who aren't members of the workspace, named on the chat's folder row to edit so they
-     * reach it in the app, and taken off it when they leave the chat (`lib/textGroupGuestSync.ts`). Account ids only,
-     * never a phone number.
-     */
-    guestFolderUsers: v.optional(v.array(v.id("users"))),
-    /**
-     * The same folder and accounts once `clearGuests` has cleared the fields above, kept only when it could not be told
-     * which folder is the chat's, or the folder refused: a later member list still has them to take off.
-     */
-    guestLeft: v.optional(
-      v.object({ workspaceId: v.id("workspaces"), path: v.string(), groupId: v.optional(v.id("workspaceGroups")), users: v.array(v.id("users")) }),
-    ),
     /**
      * When Tex speaks up (Dev2, 2026-11-01, mute folded in as `off`; `docs/decisions/texting-assistant.md`).
      * Absent: never chosen, so the Worker asks before its first answer and uses `followAlong` meanwhile. `off`: nothing

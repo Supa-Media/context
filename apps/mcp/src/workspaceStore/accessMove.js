@@ -1,6 +1,5 @@
 /**
- * A move's narrowing, decided in the workspace object (`apps/convex/functions/lib/nodes/setAccess.ts`
- * `narrowRowsForMoves`, the control plane's): a row moved from a narrower place into a folder open to the whole team
+ * A move's narrowing, decided in the workspace object: a row moved from a narrower place into a folder open to the whole team
  * takes base `private` on its own row, before the move, so the move carries it. A row whose base is already that is left
  * alone, its list included, and nothing else is rewritten: a child that inherits follows its parent.
  *

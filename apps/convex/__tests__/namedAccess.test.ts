@@ -54,7 +54,7 @@ import {
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { grantedNamesFor } from "../functions/lib/grantedNames";
 import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
-import { setAccessRow } from "../functions/lib/nodes/setAccess";
+import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import {
   FAKE_STORAGE,

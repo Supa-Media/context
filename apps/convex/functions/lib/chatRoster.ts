@@ -16,8 +16,6 @@
  *  - **An entry with no number or email may be anybody** (WhatsApp lists some members by a private id). While a list
  *    holds one, whoever is not found on it stays and the answer is `unsure`, unless both were on the last list.
  *
- * The same goes for the older folder and group of a chat that still has them (`lib/textGroupGuestSync.ts`).
- *
  * Kept on the chat's row as keyed hashes (`lib/guestPhones.ts`), never as numbers, and never logged.
  */
 
@@ -27,7 +25,6 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { guestPhoneHash } from "./guestPhones";
 import { accountForPhone } from "./identities";
 import { confirmedEmailsOf } from "./signInEmails";
-import { chatPeopleOf, narrowChatPeople } from "./textGroupGuestSync";
 import { narrowChatHome } from "./textGroupHome";
 import { isPhoneNumber } from "../textLinks";
 
@@ -98,16 +95,10 @@ async function peopleHere(ctx: QueryCtx, named: readonly Id<"users">[], seen: Ro
   return kept;
 }
 
-/** Everyone the chat names: on its home, and on the older folder and group of a chat that still has them. */
-async function everyoneNamed(ctx: QueryCtx, chat: Doc<"textGroups">): Promise<Id<"users">[]> {
-  return [...new Set([...(chat.homeUsers ?? []), ...(await chatPeopleOf(ctx, chat))])];
-}
-
-/** The chat naming only `staying` of the people it names now, wherever it names them. False when its older folder refused. */
-async function narrowTo(ctx: MutationCtx, chat: Doc<"textGroups">, staying: ReadonlySet<Id<"users">>): Promise<boolean> {
+/** The chat's home naming only `staying` of the people it names now. */
+async function narrowTo(ctx: MutationCtx, chat: Doc<"textGroups">, staying: ReadonlySet<Id<"users">>): Promise<void> {
   const home = chat.homeUsers ?? [];
   if (!home.every((userId) => staying.has(userId))) await narrowChatHome(ctx, chat, home.filter((userId) => staying.has(userId)));
-  return await narrowChatPeople(ctx, chat, staying);
 }
 
 async function keptNumbers(ctx: QueryCtx, chatId: Id<"textGroups">) {
@@ -129,7 +120,7 @@ export async function applyList(ctx: MutationCtx, chat: Doc<"textGroups">, liste
     const mark = await markOf(address);
     if (!since.has(mark)) here.set(mark, address.trim());
   }
-  const named = await everyoneNamed(ctx, chat);
+  const named = chat.homeUsers ?? [];
   const kept = await peopleHere(ctx, named, roster.seen, here);
   // An entry with no number or email may be anybody not found on the list, unless both it and they were on the last
   // list: then it is somebody else. "?" is one the app gave no id at all, so two of them are never the same.
@@ -156,12 +147,12 @@ export async function applyList(ctx: MutationCtx, chat: Doc<"textGroups">, liste
   }
   const counts = { outcome: unsure ? ("unsure" as const) : ("applied" as const), people: named.length - kept.size, numbers: off.length };
   if (look) return counts;
-  const narrowed = kept.size === named.length || (await narrowTo(ctx, chat, kept));
+  if (kept.size < named.length) await narrowTo(ctx, chat, kept);
   for (const id of [...off, ...stray]) await ctx.db.delete(id);
   await ctx.db.patch(chat._id, {
     roster: { at, present: [...here.keys()], gone: roster.gone.filter((row) => row.at >= at), seen: roster.seen.filter((row) => here.has(row.mark)) },
   });
-  return narrowed ? counts : { ...counts, outcome: "unsure" };
+  return counts;
 }
 
 /** Who the app said went, each at the report's own time, for when no list could be read. One a newer list covers is passed over. */
@@ -179,7 +170,7 @@ export async function applyGone(ctx: MutationCtx, chat: Doc<"textGroups">, repor
   const went = new Set(news.keys());
   const present = roster.present?.filter((mark) => !went.has(mark));
   const seen = roster.seen.filter((row) => !went.has(row.mark));
-  const named = await everyoneNamed(ctx, chat);
+  const named = chat.homeUsers ?? [];
   const own = new Map<Id<"users">, Addresses>();
   for (const userId of named) own.set(userId, await addressesOf(ctx, userId));
   // Still here under another of their addresses, as the last list or the last turn had them.
@@ -188,14 +179,14 @@ export async function applyGone(ctx: MutationCtx, chat: Doc<"textGroups">, repor
   const off = new Set(named.filter((userId) => (meets(own.get(userId)!.all, went) || roster.seen.some((row) => row.userId === userId && went.has(row.mark))) && !stays(userId)));
   const theirs = new Set([...off].flatMap((userId) => [...own.get(userId)!.numbers]));
   for (const userId of named) if (meets(own.get(userId)!.numbers, theirs) && !stays(userId)) off.add(userId);
-  const narrowed = off.size === 0 || (await narrowTo(ctx, chat, new Set(named.filter((userId) => !off.has(userId)))));
+  if (off.size > 0) await narrowTo(ctx, chat, new Set(named.filter((userId) => !off.has(userId))));
   const rows = (await keptNumbers(ctx, chat._id)).filter((row) => went.has(row.phoneHash.slice(0, 32)));
   for (const row of rows) await ctx.db.delete(row._id);
   const gone = [...roster.gone.filter((row) => !went.has(row.mark)), ...[...news].map(([mark, at]) => ({ mark, at: Math.max(at, roster.gone.find((row) => row.mark === mark)?.at ?? 0) }))];
   await ctx.db.patch(chat._id, {
     roster: { ...roster, ...(present === undefined ? {} : { present }), gone: gone.sort((a, b) => b.at - a.at).slice(0, MAX_NOTES), seen },
   });
-  return { outcome: narrowed ? "applied" : "unsure", people: off.size, numbers: rows.length };
+  return { outcome: "applied", people: off.size, numbers: rows.length };
 }
 
 /** One person a turn found in the chat: their account and the address it was found by. */

@@ -16,7 +16,7 @@ import { nodePath, type LeftAudiences, type NodeTable, type StoredNode } from ".
 import { readerMirror } from "../../functions/lib/nodes/readerRules";
 import { NODE_LOG_PRUNE, audiencesNow, expiredBefore, mirrorRules, nextSeq, type Rules } from "../../functions/lib/nodes/log";
 import { newNoteId } from "../../functions/lib/nodes/noteIds";
-import { applyPendingAccess } from "../../functions/lib/nodes/pendingAccess";
+import { applyPendingAccess } from "./pendingAccessRow.helpers";
 import { pathsBuilt, storedPaths, treePaths, type TreePaths } from "../../functions/lib/nodes/paths";
 
 /**

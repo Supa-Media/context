@@ -199,7 +199,7 @@ async function groupStillShares(ctx: QueryCtx, grant: Doc<"oauthGrants">): Promi
   if (texGroup.homeOnly === true) return await homeOnlyStillShares(ctx, grant, group);
   // Guest mode is retired (E2, 2026-10-31): a grant minted under it (`texGroup.guestGroupId`) reads nothing. Its chat is
   // answered from its home from the next turn, so a stale guest grant never reads its workspace at the binder's tier.
-  if (texGroup.guestGroupId !== undefined || group.guestGroupId !== undefined) return false;
+  if (texGroup.guestGroupId !== undefined) return false;
   if (group.workspaceId !== grant.workspaceId) return false;
   for (const userId of texGroup.coViewerIds) {
     if ((await getMembership(ctx, grant.workspaceId, userId)) === null) return false;

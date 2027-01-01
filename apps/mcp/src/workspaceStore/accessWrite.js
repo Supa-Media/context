@@ -2,7 +2,7 @@
  * `ws.write.access`: a row's access decided and committed in the workspace object
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Access writes in the object").
  *
- * The same decision `apps/convex/functions/lib/nodes/setAccess.ts` `setAccessRow` makes, over the object's own rows
+ * Decided over the object's own rows
  * and grant rows (`accessRows.js`): set a row's base (`private` | `team` | `inherit`), replace or add to its grantee
  * list, or both. The object mints the access version (`max(now, held + 1)`), renders the member and guest rules from
  * the changed set and keeps them as the rules reads are judged by, all in the op's one transaction, and hands the
@@ -61,7 +61,7 @@ export function touchesChatHomes(path) {
 
 /**
  * Whether an access change at `path` is refused to all but the chat homes' client, in every workspace: at or beneath
- * the homes folder, or a folder above it where `tex/groups` is there (`lib/nodes/sealedChats.ts` `sealedChange`).
+ * the homes folder, or a folder above it where `tex/groups` is there.
  */
 export function sealedHere(ctx, path) {
   const folded = fold(path);
@@ -133,7 +133,7 @@ export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, r
 /**
  * `list` as the object keeps it, with who wrote each `user` and `email` grant and when (`accessRows.js` `grantedBy`,
  * `grantedAt`, SUPA-93 step 2): a grantee still held with the same role keeps both; one added, or given another role,
- * was written by this actor now, as `lib/nodes/setAccess.ts` records them. No actor account, no writer. A grant held
+ * was written by this actor now. No actor account, no writer. A grant held
  * without a date stays without one: none is made up for it.
  */
 export function withGranters(list, heldList, actorUserId, now) {

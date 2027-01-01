@@ -4,15 +4,14 @@
  * `docs/decisions/texting-assistant.md`).
  *
  * A routine in a shared workspace runs only when its `chat:` names a group
- * chat bound to that workspace now, not muted and not in guest mode. Its run
+ * chat bound to that workspace now, not muted. Its run
  * names the chat's key and its writer's phone, and carries no grant: the
  * chat's own turn mints one.
  *
  * Sabotage record (2026-10-27), each fails a test here:
  *  - `routineChat` ignoring `workspaceId`: "a chat bound to another workspace
  *    is no chat";
- *  - `routineChat` ignoring `mutedAt` / `guestGroupId`: "a muted chat, or a
- *    guest chat, is no chat";
+ *  - `routineChat` ignoring `mutedAt`: "a muted chat is no chat";
  *  - `runsRoutine` true for every shared routine: "one with no chat still
  *    never runs".
  */
@@ -28,19 +27,15 @@ const PATH = "tex/routines/daily/shifts.md";
 const PHONE = "+15555550103";
 const text = (chat: string | null) => `---\nat: 8:00 am\n${chat ? `chat: ${chat}\n` : ""}---\nPost who is on shift today.\n`;
 
-async function bindChat(f: RoutineFixture, fields: { workspaceId?: Id<"workspaces">; mutedAt?: number; guest?: boolean } = {}) {
+async function bindChat(f: RoutineFixture, fields: { workspaceId?: Id<"workspaces">; mutedAt?: number } = {}) {
   return await f.t.run(async (ctx) => {
     const workspaceId = fields.workspaceId ?? f.workspaceId;
-    const guestGroupId = fields.guest
-      ? await ctx.db.insert("workspaceGroups", { workspaceId, name: "blue-fox-tide", createdBy: f.owner, createdAt: Date.now() } as never)
-      : undefined;
     return await ctx.db.insert("textGroups", {
       groupKey: KEY,
       workspaceId,
       boundBy: f.owner,
       lastSeenAt: Date.now(),
       ...(fields.mutedAt !== undefined ? { mutedAt: fields.mutedAt } : {}),
-      ...(guestGroupId !== undefined ? { guestGroupId, guestFolder: "tex/chats/blue-fox-tide" } : {}),
     });
   });
 }
@@ -87,8 +82,8 @@ describe("a shared workspace's chat routine", () => {
     expect(row?.nextRunAt).toBeGreaterThan(Date.now());
   });
 
-  test("a muted chat, or a guest chat, is no chat", async () => {
-    for (const fields of [{ mutedAt: Date.now() }, { guest: true }]) {
+  test("a muted chat is no chat", async () => {
+    for (const fields of [{ mutedAt: Date.now() }]) {
       const f = await routineFixture({ kind: "shared" });
       await linkPhone(f.t, f.editor, PHONE);
       await bindChat(f, fields);

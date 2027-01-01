@@ -5,7 +5,7 @@
  */
 
 import type { Doc } from "../../_generated/dataModel";
-import { granteeInputOf, type GranteeInput } from "../../functions/lib/nodes/setAccess";
+import { granteeInputOf, type GranteeInput } from "./setAccessRow.helpers";
 
 const BUILT_IN = new Set(["members", "accounts"]);
 

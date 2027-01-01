@@ -61,12 +61,12 @@ export async function mayWriteRoutine(
 
 /**
  * The chat a home routine row answers into, asked again when it is handed out: the home's chat, still the one the row
- * names, not muted and not a guest chat (which reads only a corner, `chats.ts`), with its writer still among its
+ * names, not muted, with its writer still among its
  * people. Else null, and the slot passes with `no_chat`.
  */
 export async function homeRoutineChat(db: DatabaseReader, row: Pick<Doc<"routines">, "path" | "chat" | "writerUserId">): Promise<Doc<"textGroups"> | null> {
   const chat = await chatOfHome(db, row.path);
-  if (chat === null || chat.mutedAt !== undefined || chat.guestGroupId !== undefined) return null;
+  if (chat === null || chat.mutedAt !== undefined) return null;
   if (chatRoutineId(chat.groupKey) !== row.chat) return null;
   return (chat.homeUsers ?? []).includes(row.writerUserId) ? chat : null;
 }

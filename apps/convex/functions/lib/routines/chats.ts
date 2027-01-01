@@ -3,9 +3,7 @@
  * `chat:` names, asked again each time it is handed out.
  *
  * The chat must reach the routine's own workspace now (it is not bound there: every person in the chat is a live
- * member of it, `lib/textGroupReach.ts`), not muted, and
- * not in guest mode: a guest chat reads only what is shared with its group,
- * and a routine runs on the whole workspace's team notes. The run itself goes
+ * member of it, `lib/textGroupReach.ts`) and not muted. The run itself goes
  * through the chat's own turn (`textGroups.applyGroupTurn`), which asks again
  * who is in the chat, so a stranger joining stops it there.
  */
@@ -35,6 +33,6 @@ export async function routineChat(
   // Two chats sharing sixteen hex is a collision nobody chose: neither is it.
   if (named.length !== 1) return null;
   const row = named[0]!;
-  if (speaksUpOf(row) === "off" || row.guestGroupId !== undefined) return null;
+  if (speaksUpOf(row) === "off") return null;
   return (await chatReaches(ctx, row, workspaceId)) ? row : null;
 }

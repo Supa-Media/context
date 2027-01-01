@@ -22,7 +22,7 @@ import { api } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
-import { setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
 import {
   addMember,

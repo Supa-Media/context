@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { chainAt, standFolders } from "./standIn/folderRows.helpers";
-import { setAccessRow } from "../functions/lib/nodes/setAccess";
+import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
 import { nodeAt } from "../functions/lib/nodes/paths";

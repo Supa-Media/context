@@ -10,7 +10,7 @@ import { texUpdatesValidator, type TexUpdates } from "./lib/texInstructions";
 import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { isPhoneNumber, personalWorkspaceOf } from "./textLinks";
-import { clearGuests, guestLabel, mayOpenToGuests } from "./lib/textGroupGuests";
+import { guestLabel, mayOpenToGuests } from "./lib/textGroupGuests";
 import { homeOnlyTurn } from "./lib/textGroupHomeOnly";
 import { inviteEveryone, invitedChat, type InvitedChat } from "./lib/textGroupInvited";
 import { cleanAddress, cleanShareQuery, askerMailNamed, mailSharesNamed, shareMail, unshareMail } from "./lib/textGroupMail";
@@ -309,7 +309,6 @@ async function groupTurn(ctx: MutationCtx, args: GroupTurnArgs): Promise<GroupAn
     const role = args.command.role ?? "editor";
     const added = senderUser === null ? null : await inviteEveryone(ctx, senderUser, slug, others, role);
     if (added === null || senderUser === null) return { status: "not_allowed", slug };
-    await clearGuests(ctx, group);
     await ctx.db.patch(group._id, { workspaceId: added.workspace._id, boundBy: senderUser });
     return { status: "invited", slug: added.workspace.slug, count: added.count, role };
   }
@@ -318,13 +317,6 @@ async function groupTurn(ctx: MutationCtx, args: GroupTurnArgs): Promise<GroupAn
   // members or invited there works on that whole workspace. Every other chat is answered by its reach, below.
   const counted = group.workspaceId !== undefined ? await ctx.db.get(group.workspaceId) : null;
   const invited = counted === null ? null : await invitedChat(ctx, counted, others, now);
-  // A guest chat (retired, E2) answers from its home, as any chat with people who aren't all here shares a workspace.
-  if (group.guestGroupId !== undefined) {
-    const answer = invited === null || invited.invited.size === 0 ? null : await invitedTurn(ctx, args, group, invited);
-    if (invited === null || (answer === null && invited.invited.size > 0)) return (await homeAnswer(ctx, args, group, senderUser, others)) ?? { status: "no_shared" };
-    await clearGuests(ctx, group);
-    if (answer !== null) return answer;
-  }
   if (invited !== null && invited.invited.size > 0) {
     const fresh = (await ctx.db.get(group._id)) ?? group;
     const answer = await invitedTurn(ctx, args, fresh, invited);

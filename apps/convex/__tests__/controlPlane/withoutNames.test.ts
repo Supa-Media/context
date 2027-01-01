@@ -22,7 +22,7 @@ import { hashToken } from "../../functions/lib/crypto";
 import { contextsForGrant, placesForGrant, resolveLiveGrant, type LiveGrant } from "../../functions/lib/controlPlane/liveGrants";
 import * as grantedNames from "../../functions/lib/grantedNames";
 import * as pinnedReaders from "../../functions/lib/pinnedReaders";
-import { setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import { addMember, asUser, createUser, createWorkspace } from "../fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 import { GUIDE, MEL_TOKEN, TESS_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "../pinnedReaders.helpers";

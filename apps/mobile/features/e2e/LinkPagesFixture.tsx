@@ -12,7 +12,6 @@ import { ShopifyCallbackBody, type ShopifyPhase } from "../console/files/data/Sh
 import { ShopifyInstallBody } from "../console/files/data/ShopifyInstallScreen";
 import { GoogleCallbackBody } from "../console/google/GoogleCallbackScreen";
 import { DeadLinkScreen } from "../app/DeadLinkScreen";
-import { GuestNote } from "../guest/GuestNoteScreen";
 import { InstallPage } from "../install/InstallPage";
 import { DeadEnd } from "../invite/InviteScreen";
 import { privacyContent, supportContent, termsContent } from "../legal/content";
@@ -157,7 +156,6 @@ export const LINK_PAGES: Readonly<Record<string, () => ReactNode>> = {
   "share-note": () => <Note note={note} bar={{}} onOpen={none} onEdit={none} address={null} foot={null} />,
   "share-folder": () => <Folder note={folder} bar={{}} onOpen={none} foot={null} />,
   "share-gone": () => <Unavailable />,
-  "guest-note": () => <GuestNote path="projects/trip-plan.md" text={TEXT} onSignOut={none} />,
   login: () => <LoginScreen />,
   join: () => <LoginScreen join={{ kind: "invite", inviterHandle: "mara" }} />,
   "join-expired": () => <LoginScreen join={{ kind: "expired" }} />,

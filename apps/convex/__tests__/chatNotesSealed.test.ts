@@ -28,7 +28,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { setAccessRow } from "../functions/lib/nodes/setAccess";
+import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { recordAudit } from "../functions/lib/audit";
 import { memoryS3 } from "./storeStub.helpers";
 import { addMember, asUser, captureError, copyTree, createUser, createWorkspace, errorCode, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";

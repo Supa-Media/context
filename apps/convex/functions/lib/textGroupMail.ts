@@ -14,10 +14,8 @@
  *   chat's sealed home names). A chat is bound to no workspace (the owner,
  *   2026-10-31 and 2026-11-11: every chat has its own home, and reaches
  *   whatever all its people share), so the share belongs to the chat, not to a
- *   workspace. A guest chat too (Dev2, 2026-10-29: "it should work even in
- *   guest mode if I'm sharing my email explicitly"): the sharer chose to show
- *   it to whoever is in that chat. A guest chat reads it when asked; its looks
- *   stay off.
+ *   workspace. A chat with people who have no account too (Dev2,
+ *   2026-10-29): the sharer chose to show it to whoever is in that chat.
  * - It is read live, by any call on that chat's own grant (its home, or a
  *   workspace it reaches), while the chat is not muted and the sharer is still
  *   one of its people with that Gmail connected; every read is narrowed by the
@@ -346,8 +344,7 @@ export async function chatsWatching(ctx: QueryCtx, userId: Id<"users">, address:
   const slugs = new Set<string>();
   for (const share of shares) {
     const group = (await ctx.db.query("textGroups").withIndex("by_key", (q) => q.eq("groupKey", share.groupKey)).first()) ?? null;
-    // A guest chat reads it only when asked, never on its own, so it watches nothing for the person's check-in.
-    if (group === null || speaksUpOf(group) === "off" || group.guestGroupId !== undefined) continue;
+    if (group === null || speaksUpOf(group) === "off") continue;
     if (!(await inChat(ctx, group, userId))) continue;
     // Named by the workspace the chat reaches, the way the person knows it; a chat that reaches none has no handle yet.
     const workspace = await chatWorkspace(ctx, group);

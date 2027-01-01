@@ -416,7 +416,7 @@ export function workspaceAccess(sql) {
     },
     /**
      * A base asked for a path with no row yet, kept as pending access at a version the object minted (the write side of
-     * `ws.write.access` on a path with no row, as `lib/nodes/setAccess.ts` `setPendingAccess`). A base of `null`
+     * `ws.write.access` on a path with no row). A base of `null`
      * (inherit) drops the entry. `PENDING_FULL` when a new entry would pass the cap. Inside the caller's transaction.
      */
     writePending({ path, kind, base }, version, now) {
