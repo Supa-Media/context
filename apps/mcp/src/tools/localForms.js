@@ -5,7 +5,8 @@
  * - Whoever may read a form may answer it, as in the cloud. Where they can't edit the answers file, the computer reads
  *   and saves it for the gateway by the form itself (`answersFor`), and they are told nothing of what is in it.
  * - Nobody is emailed about an answer: the cloud reads the answer back to write that mail, and keeps none of these.
- * - Answers are kept in a Markdown note. A `.csv` answers sheet is a file there, not a note.
+ * - A new answers sheet (`.csv`) is its owner's alone, as in the cloud. What anybody else makes on a computer is as open
+ *   as its folder, so only the computer's owner makes one; whoever may read the form answers it after that.
  */
 import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
 import { parseFormBlocks, parseResponsesFile, renderResponsesFile } from "../forms.js";
@@ -28,13 +29,14 @@ const CLOSED = "@#answers-closed";
 /**
  * Whether saving by `config` leaves the answers already in `text` as they are. A form is a note, and anybody can write one
  * that names the same answers with other fields, or with votes off: its save would drop what others answered, or add a
- * field the real form then can't keep, in a file neither they nor whoever answers can look into. A table is held to its
+ * field the real form then can't keep, in a file neither they nor whoever answers can look into. A sheet keeps columns
+ * the form doesn't name. A table is held to its
  * columns by its reader. After a field is added to a form, somebody who can edit the file answers first.
  */
 function keepsAll(text, config) {
   const parsed = parseResponsesFile(text, config);
   // The form tools have the words for a file that can't be read.
-  if (parsed.error || config.layout !== "sections") return true;
+  if (parsed.error || isCsvResponses(config) || config.layout !== "sections") return true;
   const lines = (held) => held.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).sort().join("\n");
   return lines(renderResponsesFile(config, parsed.responses)) === lines(text);
 }
@@ -51,7 +53,7 @@ export async function answersFor(mac, store, overrides, form) {
   const closed = new Map();
   for (const { config } of parseFormBlocks(text)) {
     const path = config === undefined ? null : normalizePath(config.responses);
-    if (path === null || path === form.path || isCsvResponses(config)) continue;
+    if (path === null || path === form.path) continue;
     const editable = (await mac.find(path))?.editable === true;
     overrides.set(path, editable ? "team" : CLOSED);
     if (!editable) closed.set(path, [...(closed.get(path) ?? []), config]);
@@ -89,7 +91,6 @@ export function formProblem(markdown) {
 
 /** Why a computer can't keep a form's answers where it says, or null. */
 function wrongPlace(config) {
-  if (isCsvResponses(config)) return "on a computer its answers need a .md note, not a .csv";
   return normalizePath(config.responses) === ACTIVITY_PATH ? `${ACTIVITY_PATH} is Context's own; name another note` : null;
 }
 
@@ -100,8 +101,8 @@ export function newForm(args) {
   return wrong === null ? form : { refusal: toolError(`that form can't be made: ${wrong}. Nothing was written.`) };
 }
 
-/** Makes the answers file of each form in a note just saved, and says what came of each. Never throws. */
-export async function formLines(store, rules, overrides, markdown, path) {
+/** Makes the answers file of each form in a note just saved, and says what came of each. Never throws. `own`: for the computer's owner. */
+export async function formLines(store, rules, overrides, markdown, path, own) {
   const blocks = parseFormBlocks(markdown);
   const lines = [];
   for (const block of blocks) {
@@ -113,6 +114,10 @@ export async function formLines(store, rules, overrides, markdown, path) {
       continue;
     }
     try {
+      if (!own && isCsvResponses(config) && await store.head(normalizePath(config.responses)) === null) {
+        not(`${config.id} → ${config.responses} (a new answers sheet is its owner's alone, so the computer's owner has to make it: ask them to save this form, or keep the answers in a .md note)`);
+        continue;
+      }
       const { created, occupied } = await ensureFormResponseFiles(store, "private", rules, overrides, [block], path);
       for (const made of created) lines.push(`response file created: ${made} (${overrideFor(overrides, made)}). Anybody who can read the form can answer it, once the computer that keeps it has the newest Context app.`);
       occupied.forEach(not);

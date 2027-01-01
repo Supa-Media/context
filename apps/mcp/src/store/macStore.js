@@ -16,6 +16,7 @@
  */
 import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { isSheetPath } from "../sheets/csv.js";
 import { isPlumbing, PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../privacy/engine.js";
 
 const stored = (etag, text) => ({ etag, text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
@@ -32,7 +33,11 @@ export function macStore(mac, { actor, about = null, makes = false }) {
     /** @type {{path: string, etag: string}|null} */
     landed: null,
     capabilities: { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false },
-    rowAccess: { setTier: async () => ({ ok: false, code: "FORBIDDEN" }) },
+    rowAccess: {
+      setTier: async () => ({ ok: false, code: "FORBIDDEN" }),
+      // What its owner makes is private, whatever its folder; a sheet is made by nobody else (`tools/localForms.js`).
+      inherits: (path, tier) => tier === "private" && isSheetPath(path),
+    },
 
     async get(key) {
       if (key === PRIVACY_KEY) return { ...stored("rows", ""), [PRE_PARSED_RULES]: { rules: [], overrides } };
@@ -95,7 +100,7 @@ export function macStore(mac, { actor, about = null, makes = false }) {
   };
 
   async function make(key, value) {
-    if (!makes || typeof value !== "string" || !isNotePath(key)) throw new Error("only a Markdown note is made on a computer from here");
+    if (!makes || typeof value !== "string" || !(isNotePath(key) || isSheetPath(key))) throw new Error("only a note or a sheet is made on a computer from here");
     try {
       const cut = key.lastIndexOf("/");
       const node = await mac.create(await mac.folder(key.slice(0, Math.max(0, cut))), key.slice(cut + 1), "note", value);

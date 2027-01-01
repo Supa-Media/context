@@ -354,7 +354,9 @@ async function savedWithForms(mac, { target }, path, markdown, run) {
   const answer = await run();
   const store = macStore(mac, { actor: actorFor(target), makes: true });
   const { rules, overrides } = await loadPrivacyState(store);
-  const lines = await formLines(store, rules, overrides, markdown, path);
+  // Only an answer to somebody whose computer it isn't says `editable`.
+  const own = (await mac.find(path))?.editable === undefined;
+  const lines = await formLines(store, rules, overrides, markdown, path, own);
   return lines.length === 0 ? answer : toolText([answer.content[0].text, ...lines].join("\n"));
 }
 

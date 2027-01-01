@@ -201,6 +201,12 @@ has no such check yet. Somebody who may make notes there can still hold a form u
 answered before anybody else, leaves a line the real form doesn't know. Nothing is lost or shown by it, and the next
 answer from somebody who can edit the file puts it right.
 
+A sheet of answers (`.csv`) carries no form's id, there or in the cloud
+([answers-sheet](../forms/answers-sheet.md)). So the computer takes its first columns, `Id,By,At`, for the mark, and a
+save has to keep them: any form that names a sheet of answers may add to it, and no form reaches another kind of sheet.
+It keeps every column a form doesn't name, so a lookalike with fewer fields drops nothing and needs no check. Losing the
+look at the columns would let a form rewrite any sheet on the computer. An app there from before this answers that the form isn't collecting.
+
 In the app, answering, changing, taking back and voting are `{op: "form", action, args}` to `/device-workspace/own`, also
 from the computer's own window: the gateway runs the tool an AI app would call (`formFromApp`), so there is one set of
 rules, and the refusal the person reads is the tool's. It needs a connection even on that computer.
@@ -218,7 +224,8 @@ Tests: `engine/src/people/tests.rs`, `apps/mcp/test/localWorkspace.test.mjs`.
   and restored by the ordinary tools for its owner alone; one saved before their times were kept, or that arrived from
   elsewhere, has no time. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
 - Forms are answered by the ordinary form tools (`tools/localForms.js`), by whoever may read the form. Answers go to a
-  `.md` note, never a `.csv`, and nobody is emailed about one.
+  `.md` note or a `.csv` sheet, and nobody is emailed about one. A new sheet is its owner's alone, as in the cloud; what
+  anybody else makes on a computer is as open as its folder, so only the computer's owner makes one (by an AI app's save).
 - A move on a computer, or to or from one, does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is
