@@ -45,7 +45,14 @@ export async function toolReadActivity(store, scope, rules, overrides, args) {
     it was shared, which is the direction that fails closed. The historical
     path is not lost: `.context/audit/` keeps it, and `list_changes` prints it.
   */
-  const forwarding = await readForwarding(store);
+  let forwarding;
+  try {
+    // Without the ledger a note moved out of this caller's sight can't be told from one that stayed: only the owner,
+    // who sees both, is answered without it.
+    forwarding = await readForwarding(store, { strict: scope !== "private" });
+  } catch {
+    return toolError("the workspace couldn't be read just now. Try again in a moment.");
+  }
   const forwarded = parseActivityFile(await object.text()).map((entry) => ({
     ...entry,
     paths: entry.paths.map((path) => forwardPath(forwarding, path)),

@@ -492,7 +492,8 @@ async function recordActivity(store, change) {
     // clients writing notes in the same second — and a third would be a queue
     // this file has no business growing.
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const existing = await store.get(ACTIVITY_PATH);
+      // The file is private: a teammate's own lookup of it finds nothing, and their change would go unrecorded.
+      const existing = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
       // Plain Markdown, never an editing history (`@context/collaboration` `eligible`): the file is rebuilt whole
       // from what was read, so the conditional put below refuses a write that landed since, and this reads again.
       const current = existing ? await existing.text() : "";
