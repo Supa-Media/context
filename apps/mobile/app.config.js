@@ -54,8 +54,8 @@ module.exports = ({ config }) => {
   // infra/router/src/appLinks.ts decides which production links open in the app.
   // Staging must omit the key because Expo turns [] into an empty entitlement
   // that fails the build against the staging provisioning profile.
-  if (process.env.APP_ENV === "staging") delete ios.associatedDomains;
-  else ios.associatedDomains = ["applinks:context.lc"];
+  if ((process.env.APP_ENV ?? "production") === "production") ios.associatedDomains = ["applinks:context.lc"];
+  else delete ios.associatedDomains;
 
   return {
     ...config,
