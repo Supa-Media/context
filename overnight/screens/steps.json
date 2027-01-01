@@ -1,0 +1,138 @@
+{
+  "thread": "screens",
+  "goal": "Organization's and Mail's screens each sit in one folder, and the rest of the app reaches them only through doors. Nobody using the app sees any difference.",
+  "owns": [
+    "apps/mobile/features/console/orgApp/**",
+    "apps/mobile/features/console/orgPage/**",
+    "apps/mobile/features/console/office/**",
+    "apps/mobile/features/console/settings/organization/**",
+    "apps/mobile/features/console/files/folderPage/organization/**",
+    "apps/mobile/features/console/agentMail/**",
+    "apps/mobile/features/console/mailPage/**",
+    "apps/mobile/features/console/organization/**",
+    "apps/mobile/features/console/mail/**",
+    "apps/mobile/features/console/appDoors/**",
+    "scripts/sdkScreenDoors.test.mjs",
+    "scripts/sdkAreaFolders.test.mjs",
+    "scripts/area-folder-crossings.json",
+    "scripts/hand-set-styles-baseline.json",
+    "docs/decisions/app-and-console/screens-behind-doors.md",
+    "docs/decisions/README.md",
+    "apps/mobile/features/console/files/webview/**"
+  ],
+  "steps": [
+    {
+      "id": "organization-move",
+      "title": "Organization's five folders become one",
+      "needs": [],
+      "read": [
+        "overnight/move.mjs",
+        "scripts/sdkScreenDoors.test.mjs"
+      ],
+      "do": "Run exactly: node overnight/move.mjs apps/mobile/features/console/orgApp apps/mobile/features/console/organization/app apps/mobile/features/console/orgPage apps/mobile/features/console/organization/page apps/mobile/features/console/office apps/mobile/features/console/organization/office apps/mobile/features/console/settings/organization apps/mobile/features/console/organization/settings apps/mobile/features/console/files/folderPage/organization apps/mobile/features/console/organization/folder . It rewrites every path for you; don't move anything by hand. Then read the lines it says still name an old folder and fix those that do (a test folder called office or organization elsewhere is not one of them). In scripts/sdkAreaFolders.test.mjs check that OWNERS.organization names the new folders. Sort scripts/area-folder-crossings.json if its test asks. Last, run node scripts/build-editor-bundle.mjs: the editor keeps a built copy of a file that names an old path.",
+      "prove": [
+        "node --test --test-name-pattern='organization: its screens' scripts/sdkScreenDoors.test.mjs",
+        "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "node scripts/sdk-guard.mjs > /dev/null",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node scripts/precheck-tests.mjs --suite mobile --base $START"
+      ],
+      "breaks": "Running it on a tree with changes: it refuses, so commit first. If it goes wrong, git reset --hard HEAD and run it again."
+    },
+    {
+      "id": "mail-move",
+      "title": "Mail's two folders become one",
+      "needs": [
+        "organization-move"
+      ],
+      "read": [
+        "overnight/move.mjs"
+      ],
+      "do": "Run exactly: node overnight/move.mjs apps/mobile/features/console/agentMail apps/mobile/features/console/mail/app apps/mobile/features/console/mailPage apps/mobile/features/console/mail/page . Fix any line it says still names an old folder. The test folder apps/mobile/__tests__/agentMail keeps its name. In scripts/sdkAreaFolders.test.mjs, OWNERS.bots should now name console/mail/app/. Last, run node scripts/build-editor-bundle.mjs: the editor keeps a built copy of a file that names an old path.",
+      "prove": [
+        "node --test --test-name-pattern='mail: its screens' scripts/sdkScreenDoors.test.mjs",
+        "node --test scripts/sdkAreaFolders.test.mjs",
+        "node scripts/sdk-guard.mjs > /dev/null",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node scripts/precheck-tests.mjs --suite mobile --base $START"
+      ],
+      "breaks": "The same as organization-move."
+    },
+    {
+      "id": "organization-doors",
+      "title": "The app reaches Organization's screens only through doors",
+      "needs": [
+        "organization-move"
+      ],
+      "read": [
+        "scripts/sdkScreenDoors.test.mjs",
+        "apps/mobile/features/console/files/folderPage/areasHere.ts",
+        "apps/mobile/features/console/files/workspaceViews.ts",
+        "apps/mobile/features/app/lazyView.tsx"
+      ],
+      "do": "Make doors in apps/mobile/features/console/appDoors/organization/. A door is a file that holds only lines like `export { name } from \"../../organization/...\"` or `export type { Name } from ...`. Every file outside apps/mobile/features/console/organization/ that takes something from it (fixtures in features/e2e/ and tests aside) takes it from a door instead. `node --test --test-name-pattern='organization: the rest' scripts/sdkScreenDoors.test.mjs` lists what is left. Use these doors: address.ts (orgAddress, OrgRouteContext, useOrgAt), names.ts (people, peopleNames, useOrgChart, orgTree, HolderFace), seats.ts (projectAuthority, useSeatSettings, useSeatIO), folder.ts (DelegateBar, PanelSeatFields, SeatDialog), entries.ts (OrgSlot, OrgAppSlot, OrganizationFolderEntry, OrganizationSettings, visibility), draft.ts, and opened.ts, which only console/files/workspaceViews.ts may import (OrgViews, OrgApp). Do one door, then its importers, then typecheck, then commit, and go on to the next.",
+      "prove": [
+        "node --test --test-name-pattern='^organization:' scripts/sdkScreenDoors.test.mjs",
+        "node --test scripts/sdkAreaFolders.test.mjs",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node scripts/precheck-tests.mjs --suite mobile --base $START"
+      ],
+      "breaks": "The app's first load growing: a door loads everything it names. If `nothing more of it loads` fails, split that door in two; never raise the number. An import circle shows up as `undefined is not a function` in a test: give the thing a door of its own. jest.mock lines mock the real file, so they stay as they are."
+    },
+    {
+      "id": "mail-doors",
+      "title": "The app reaches Mail's screens only through doors",
+      "needs": [
+        "mail-move",
+        "organization-doors"
+      ],
+      "read": [
+        "scripts/sdkScreenDoors.test.mjs",
+        "apps/mobile/features/console/files/workspaceViews.ts"
+      ],
+      "do": "Make doors in apps/mobile/features/console/appDoors/mail/. A door is a file that holds only lines like `export { name } from \"../../mail/...\"` or `export type { Name } from ...`. Every file outside apps/mobile/features/console/mail/ that takes something from it (fixtures in features/e2e/ and tests aside) takes it from a door instead. `node --test --test-name-pattern='mail: the rest' scripts/sdkScreenDoors.test.mjs` lists what is left. Use these doors: address.ts (mailAddress, MailRouteContext, useMailAt, openWhenHere), ahead.ts (mailAhead), io.ts (useMailIO, useMailNotes, mailSender, liveFiles, botFiles), comments.ts (commentInbox, CommentParts, commentThread, MailThread), look.ts (parts/look, Bits, Section, keepFocus, useEscape), names.ts (positionNames, threads, ThreadState), words.ts (data/words, data/compose), entries.ts (MailSlot, useNewMail, fillsWindow), bot.ts (BotDetails, ports), and opened.ts, which only console/files/workspaceViews.ts may import (LiveAgentMail, MailPage). An `import()` stays an `import()`. Do one door, then its importers, then typecheck, then commit, and go on to the next.",
+      "prove": [
+        "node --test scripts/sdkScreenDoors.test.mjs",
+        "node --test scripts/sdkAreaFolders.test.mjs",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node scripts/precheck-tests.mjs --suite mobile --base $START"
+      ],
+      "breaks": "The same as organization-doors. features/agent and features/approvals load very early: they get doors of their own that name only what they use."
+    },
+    {
+      "id": "record",
+      "title": "Write down the doors, and check how it looks",
+      "needs": [
+        "mail-doors"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/areas-apart.md",
+        "docs/decisions/README.md"
+      ],
+      "do": "Write docs/decisions/app-and-console/screens-behind-doors.md, half a page: what a door is, that it only hands things on, why opened.ts is apart, and that Organization and Mail still take many things from the rest of the app (the numbers in scripts/sdkScreenDoors.test.mjs). Link it next to areas-apart.md in docs/decisions/README.md. Change no words, colours or sizes on any screen tonight.",
+      "prove": [
+        "grep -q screens-behind-doors docs/decisions/README.md",
+        "pnpm -s architecture",
+        "node scripts/build-editor-bundle.mjs && git diff --exit-code --stat -- apps/mobile/features/console/files/webview"
+      ],
+      "breaks": "The editor bundle changing here: then something other than a path changed."
+    },
+    {
+      "id": "review",
+      "title": "Two reviewers who haven't seen the work try to break it",
+      "needs": [
+        "record"
+      ],
+      "read": [
+        "overnight/RULES.md"
+      ],
+      "do": "Start two subagents that did not write this. One reads the whole change with `git diff -M $(node overnight/run.mjs start)` and looks for any line that is not a path, a door or a test. One looks for imports that now load earlier or in a circle. Undo whatever isn't a path or a door. Write what they found in PROGRESS.md.",
+      "prove": [
+        "node --test scripts/sdkScreenDoors.test.mjs",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "Calling your own rereading a review."
+    }
+  ],
+  "pathLinesOnly": "(organization|mail|appDoors)/"
+}

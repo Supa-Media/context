@@ -1,0 +1,101 @@
+{
+  "thread": "signals",
+  "goal": "An app can say that something happened to a note, and any other app can hear it, without either knowing the other.",
+  "owns": [
+    "packages/sdk/offers.js",
+    "packages/sdk/offers.d.ts",
+    "packages/sdk/app.js",
+    "packages/sdk/app.d.ts",
+    "scripts/sdk-offers.mjs",
+    "scripts/sdkSignals.test.mjs",
+    "apps/mcp/src/apps/objectSignals.js",
+    "apps/mcp/src/apps/objectApps.js",
+    "apps/mcp/src/apps/objectHost.js",
+    "apps/mcp/test/objectSignals.test.mjs",
+    "apps/mcp/test/unit.list",
+    "docs/decisions/app-and-console/gateway-app-folders.md",
+    "docs/decisions/app-and-console/app-signals.md",
+    "docs/decisions/README.md"
+  ],
+  "steps": [
+    {
+      "id": "declare",
+      "title": "An app's manifest says which signals it sends and hears",
+      "needs": [],
+      "read": [
+        "packages/sdk/declare.js",
+        "packages/sdk/offers.js",
+        "packages/sdk/app.js",
+        "scripts/sdk-offers.mjs",
+        "scripts/sdkSignals.test.mjs",
+        "scripts/sdkOffers.test.mjs"
+      ],
+      "do": "Add two optional manifest keys in packages/sdk. `emits: [{id, about: \"note\", data: {<name>: \"note\"}, was?}]` copies how `offeredAction` in offers.js is checked: the ID starts with the app's own ID, `was` holds old names, 16 signals at most, 8 data names at most, every data value is the word \"note\". `listens: [{id}]` copies `useDeclarations`: another app's signal only. Both need the notes.read permission. Read them in `defineApp` the way `offers` and `uses` are read (the optional keys list near the top, and the two lines before the last Object.freeze). `offeredBy` adds a `signals` key only when some app sends one, so offered.json must not change. A data name's type is a key, as columns are: {bed: {note: true}}. Signal names share the `taken` set with actions. `brokenPromises` refuses a signal that is gone, renamed without `was`, or that lost a data name. `usesProblems` in scripts/sdk-offers.mjs names a signal in `listens` that no app sends, old names included. Then write the types in app.d.ts and offers.d.ts.",
+      "prove": [
+        "node --test scripts/sdkSignals.test.mjs scripts/sdkOffers.test.mjs scripts/sdkApp.test.mjs",
+        "node scripts/sdk-guard.mjs > /dev/null",
+        "git diff --exit-code $START -- packages/sdk/offered.json"
+      ],
+      "breaks": "offered.json gaining an empty `signals` key. No bundled app may send or hear a signal tonight: the names of real ones wait for a person."
+    },
+    {
+      "id": "deliver",
+      "title": "The workspace object keeps signals and tells the listeners",
+      "needs": [
+        "declare"
+      ],
+      "read": [
+        "apps/mcp/src/apps/objectApps.js",
+        "apps/mcp/src/apps/objectHost.js",
+        "apps/mcp/src/workspaceStore/dueTimes.js",
+        "apps/mcp/src/workspaceStore/appsOff.js",
+        "apps/mcp/test/objectSignals.test.mjs",
+        "packages/projects/object/projectStalls.js"
+      ],
+      "do": "Write apps/mcp/src/apps/objectSignals.js and use it from objectApps.js only. An app registers `{id, emits, listens, start}`. When no registered app has either, nothing changes: no job, no table, no `events`. Otherwise `kinds()` adds one job named \"signals\", `run()` runs it last with the failure name app_signals_failed, and an app that sends gets `host.events.emit(type, {about, data, key})`. Two tables: ws_app_signals (id, type, key, about, data, at; unique on type and key) and ws_app_signal_tells (id, app, due, tries; one row for each listener that was on when it was sent). `emit` checks the signal against what the app declared and throws TypeError when it doesn't match: that type, those data names and no others, every value a note ID (letters, digits and hyphens, 128 at most), a key of 1 to 200 characters. It answers false, and keeps nothing, when the app is off, the note is gone (`rows.byNoteId`), or the same type and key was kept in the last 30 days. It writes both tables in one `given.together(...)`, calls `given.arm(\"signals\")` and answers true. `run` takes at most 50 tells that are due, oldest first. It skips and deletes one whose app is off or was turned on after the signal was sent (`onSince` in appsOff.js). It calls the listener's `heard(event)` with a frozen {id, type, created, about, data}, type being the name that listener declared. When `heard` throws: log {event: \"app_signal_failed\", app, reason: error.name} and nothing else, try again after 5 minutes, doubling each time, and after the 8th failure delete it and log app_signal_dropped. While a listener is being told, `emit` throws TypeError. Delete signals older than 30 days. `wake` answers the earliest due tell, or else when the oldest signal turns 30 days. Describe `emits`, `listens`, `heard` and `events` in the comment at the top of objectApps.js.",
+      "prove": [
+        "cd apps/mcp && node --test test/objectSignals.test.mjs test/objectApps.test.mjs test/appFolders.test.mjs",
+        "node scripts/check-do-sqlite-scans.mjs",
+        "node scripts/check-note-walks.mjs"
+      ],
+      "breaks": "Logging error.message: it can hold a person's words, so only error.name. An index is needed for every WHERE and ORDER BY, or check-do-sqlite-scans fails; add the index, never a full-scan-ok comment. Calling `heard` inside the save."
+    },
+    {
+      "id": "record",
+      "title": "Write down how signals work, and list the new test",
+      "needs": [
+        "declare",
+        "deliver"
+      ],
+      "read": [
+        "docs/decisions/README.md",
+        "docs/decisions/app-and-console/gateway-app-folders.md",
+        "apps/mcp/test/unit.list"
+      ],
+      "do": "Write docs/decisions/app-and-console/app-signals.md, one page in plain words: what a signal is, that it carries note IDs and never words, that a listener must check who can open the note before it shows anything, that it may arrive twice after a crash so a listener goes by its ID, and why it is sent from the alarm. Link it where docs/decisions/README.md lists gateway-app-folders.md. Add test/objectSignals.test.mjs to apps/mcp/test/unit.list, next to test/objectApps.test.mjs.",
+      "prove": [
+        "grep -q objectSignals apps/mcp/test/unit.list",
+        "grep -q app-signals docs/decisions/README.md",
+        "node --test scripts/sdkAppRemoval.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "A note about a real workspace or person. This repository is public."
+    },
+    {
+      "id": "review",
+      "title": "Three reviewers who haven't seen the work try to break it",
+      "needs": [
+        "record"
+      ],
+      "read": [
+        "overnight/RULES.md"
+      ],
+      "do": "Start three subagents that did not write this, at once. One looks for a way a signal could carry or log a person's words, or tell an app something it couldn't read. One looks for a signal lost, told twice after success, or told after the app was turned off. One looks for a way a sender or a listener could slow or stop the object: loops, unbounded rows, an alarm that never rests. Each gives a way to trigger the fault, or says none. Fix what is real, add a test for it in a new file, and write what they found in PROGRESS.md.",
+      "prove": [
+        "cd apps/mcp && node --test test/objectSignals.test.mjs test/objectApps.test.mjs",
+        "node --test scripts/sdkSignals.test.mjs"
+      ],
+      "breaks": "Calling your own rereading a review."
+    }
+  ]
+}

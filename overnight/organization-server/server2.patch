@@ -1,0 +1,1302 @@
+diff --git a/apps/mcp/src/apps/bindings/chart.js b/apps/mcp/src/apps/bindings/chart.js
+new file mode 100644
+index 000000000..368051434
+--- /dev/null
++++ b/apps/mcp/src/apps/bindings/chart.js
+@@ -0,0 +1,6 @@
++// The app that keeps the org chart inside the workspace object (`../chart.js`). One at most: who decides and who is asked
++// is read from it.
++import { organizationChart } from "../../organization/object/chart.js";
++export const chartBindings = {
++  organization: organizationChart,
++};
+diff --git a/apps/mcp/src/apps/bindings/routines.js b/apps/mcp/src/apps/bindings/routines.js
+index 9557c991d..0c16db78c 100644
+--- a/apps/mcp/src/apps/bindings/routines.js
++++ b/apps/mcp/src/apps/bindings/routines.js
+@@ -1,4 +1,9 @@
+ // Apps whose folders hold routines the workspace object sends to bots on time (`../../workspaceStore/routineClock.js`).
+-// Asked in order, and Areas answers for any folder nobody else does, so it stays last. `app` is whose switch stops them.
++// Asked in order, and Areas answers for any folder nobody else does, so it stays last. `app` is whose switch stops them;
++// Organization has none yet.
+ import { areaRoutineSource } from "../../areas/routineSource.js";
+-export const routineSources = Object.freeze([{ app: "areas", source: areaRoutineSource }]);
++import { positionRoutineSource } from "../../organization/object/positionRoutines.js";
++export const routineSources = Object.freeze([
++  { source: positionRoutineSource },
++  { app: "areas", source: areaRoutineSource },
++]);
+diff --git a/apps/mcp/src/apps/chart.js b/apps/mcp/src/apps/chart.js
+new file mode 100644
+index 000000000..f5cb03a91
+--- /dev/null
++++ b/apps/mcp/src/apps/chart.js
+@@ -0,0 +1,25 @@
++/**
++ * The org chart inside the workspace object, asked of the one app that keeps it (SUPA-541,
++ * `docs/decisions/app-and-console/organization-apart.md`). Context decides who a position reaches
++ * (`workspaceStore/orgChart.js`); the app says which positions there are and who holds them. With no such app there are no
++ * positions, as in a workspace with no position notes. An app that can't read its notes throws, and never answers none.
++ *
++ * It registers `{prepareLinks, prepare, start, rowsReplaced}`:
++ *  - `prepareLinks(sql, on)`, as the object wakes, before anything moves: note which bot's card leaves a path.
++ *  - `prepare(sql)`: make its tables, if the notes' own are there.
++ *  - `start(sql, {facts, numbered, actorLinks, areasRootNow})`, over the object's own readers: `seats()`, every position
++ *    now, for the object alone (`seatsSeen` narrows them to a reader); `stale()`, whether a note of the chart changed since;
++ *    `areas(sees)`, `{areas, unread}` as one reader may see them, or null; `check(now)`, its own check, which changes no answer.
++ *  - `rowsReplaced(sql)`: every row was replaced at once.
++ */
++import { chartBindings } from "./bindings/chart.js";
++
++/** `() => app | null`. Two apps are refused: a second could otherwise decide who approves. */
++export const chartAppOf = (bindings) => () => {
++  const found = Object.entries(bindings());
++  if (found.length > 1) throw new TypeError(`Two apps keep an org chart: ${found.map(([id]) => id).join(", ")}`);
++  return found[0]?.[1] ?? null;
++};
++
++// Read when asked, never as this file loads.
++export const chartApp = chartAppOf(() => chartBindings);
+diff --git a/apps/mcp/src/apps/noApps.js b/apps/mcp/src/apps/noApps.js
+index ab6170fc9..175f69192 100644
+--- a/apps/mcp/src/apps/noApps.js
++++ b/apps/mcp/src/apps/noApps.js
+@@ -9,6 +9,7 @@ export const appAsks = objectAsks([]);
+ export const appFacts = objectFacts([]);
+ export const appMail = folderMail([]);
+ export const bundledApps = Object.freeze([]);
++export const chartBindings = {};
+ export const copyBindings = {};
+ export const decisionBindings = {};
+ export const editBindings = {};
+diff --git a/apps/mcp/src/apps/objectPeople.js b/apps/mcp/src/apps/objectPeople.js
+index d7c786a75..4380be61b 100644
+--- a/apps/mcp/src/apps/objectPeople.js
++++ b/apps/mcp/src/apps/objectPeople.js
+@@ -8,7 +8,7 @@
+ 
+ import { delegateOf, propsOf } from "../workspaceStore/commentReach.js";
+ import { personNamed } from "../workspaceStore/personNamed.js";
+-import { positionHolderBot } from "../workspaceStore/positionRoutines.js";
++import { positionHolderBot } from "../seats/positionHolder.js";
+ import { deadLetterOwnerOf, delegateOfPrincipal, principalOf, texAssists } from "../workspaceStore/principals.js";
+ 
+ /**
+diff --git a/apps/mcp/src/workspaceStore/actorLinks.js b/apps/mcp/src/organization/object/actorLinks.js
+similarity index 96%
+rename from apps/mcp/src/workspaceStore/actorLinks.js
+rename to apps/mcp/src/organization/object/actorLinks.js
+index 5c7622d89..99e37f2f8 100644
+--- a/apps/mcp/src/workspaceStore/actorLinks.js
++++ b/apps/mcp/src/organization/object/actorLinks.js
+@@ -18,9 +18,9 @@
+  * Only while CONTEXT_POSITION_ACTOR_LINKS is `on`; anything else drops the triggers and both tables, which are never
+  * the only copy of anything a person wrote.
+  */
+-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+-import { wholeLinkPath } from "../organization/positionsFromNotes.js";
+-import { hasTable } from "./hasTable.js";
++import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
++import { wholeLinkPath } from "../../seats/actorLink.js";
++import { hasTable } from "../../workspaceStore/hasTable.js";
+ 
+ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+ 
+diff --git a/apps/mcp/src/organization/object/chart.js b/apps/mcp/src/organization/object/chart.js
+new file mode 100644
+index 000000000..3490b8f5a
+--- /dev/null
++++ b/apps/mcp/src/organization/object/chart.js
+@@ -0,0 +1,103 @@
++/**
++ * The org chart inside the workspace object: the position notes and area notes it holds, copied into tables that change
++ * with them (`orgTables.js`). Context asks for it through `apps/chart.js`, which has the contract, and decides by it
++ * (`workspaceStore/orgChart.js`). The notes stay the source of truth
++ * (`docs/decisions/identity-and-access/org-chart-is-the-notes.md`).
++ */
++import { isLinkedActor } from "../../seats/actorLink.js";
++import { isPositionNotePath, preferFolders } from "../../seats/positionPaths.js";
++import { hasTable } from "../../workspaceStore/hasTable.js";
++import { positionsFromNotes } from "../positionsFromNotes.js";
++import { forgetCardsLeft, linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
++import { orgRowsCheck } from "./orgRowsCheck.js";
++import { areasFromTables, orgRowsReplaced, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
++
++const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
++const POSITIONS_ROOT = "organization/positions/";
++/** Paths one facts ask names (`workspaceStore/facts.js` `PROPS_ASK_PATHS`). */
++const ASK_PATHS = 1_000;
++/** An `about.md`, in the words of `ws_rows_abouts` (`workspaceStore/rows.js` `IS_ABOUT`). */
++const IS_ABOUT = " AND substr(r.path, -9) = '/about.md'";
++
++function propsOf(facts, paths) {
++  const found = new Map();
++  for (let i = 0; i < paths.length; i += ASK_PATHS) {
++    const answer = facts.props({ paths: paths.slice(i, i + ASK_PATHS) }, () => true);
++    for (const row of answer?.props ?? []) {
++      if (row.sealed || typeof row.props !== "string") continue;
++      try {
++        const parsed = JSON.parse(row.props);
++        if (parsed?.properties && typeof parsed.properties === "object") found.set(row.path, parsed.properties);
++      } catch {
++        // A note whose facts do not parse has no seat, like one with invalid front matter.
++      }
++    }
++  }
++  return found;
++}
++
++/** The seats worked out from the notes, with what the tables keep beside them. */
++function readSeats(sql, { facts, numbered, actorLinks, areasRootNow }) {
++  const areasRoot = areasRootNow();
++  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes, each with its
++  // text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
++  // (`collabReplace.js` `recordVersion` never fails the save).
++  const textVersion = hasTable(sql, "objects") ? TEXT_VERSION : "r.etag";
++  const under = (prefix, only = "") =>
++    all(sql.exec(`SELECT r.id AS id, r.path AS path, COALESCE(r.storage_key, 'notes/' || r.note_id || '.md') AS key, ${textVersion} AS version FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
++  const abouts = (root) => under(root + "/", IS_ABOUT);
++  const positionRows = under(POSITIONS_ROOT);
++  const cardRows = actorLinks ? abouts("bots") : [];
++  const areaRows = abouts(areasRoot);
++  const positionPaths = preferFolders([...positionRows, ...areaRows].map((row) => row.path).filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
++  const areaPaths = [...positionRows, ...areaRows].map((row) => row.path).filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
++  const props = propsOf(facts, [...positionPaths, ...areaPaths]);
++  const positionNotes = positionPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
++  const areaNotes = areaPaths
++    .filter((path) => props.has(path))
++    .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
++  const unread = areaPaths.filter((path) => !props.has(path));
++  const linked = actorLinks && positionNotes.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
++  const cards = linked ? propsOf(facts, cardRows.map((row) => row.path)) : null;
++  const actorOf = cards === null ? undefined : linkedActors(sql, { rows: positionRows, cardRows, propsAt: (path) => cards.get(path) });
++  const seats = positionsFromNotes(positionNotes, areaNotes, numbered, undefined, actorOf).positions;
++  const keys = [...positionRows.filter((row) => isPositionNotePath(row.path)), ...areaRows, ...cardRows].map((row) => row.key).filter((key) => typeof key === "string");
++  return { seats, areasRoot, areaNotes, unread, keys };
++}
++
++/** One object's chart, over its `facts` (`apps/chart.js`). */
++function start(sql, source) {
++  const build = () => readSeats(sql, source);
++  return {
++    /**
++     * The seats the notes describe now: `positionsFromNotes` positions. Kept as
++     * tables (`orgTables.js`) that a change to one of the notes marks in the same statement, so reading them again costs one
++     * row until something changed: a check-in asked for the chart more than thirty times, about 1,600 rows each (2026-12-26).
++     */
++    seats() {
++      if (prepareOrgTables(sql)) return orgSeats(sql, build);
++      return hasTable(sql, "ws_rows") ? build().seats : [];
++    },
++    stale: () => orgStale(sql),
++    /** Every area the reader may see with the position it names and its metrics. `unread` is the areas the gateway must open itself. */
++    areas(sees) {
++      if (!prepareOrgTables(sql)) return null;
++      orgSeats(sql, build);
++      return areasFromTables(sql, sees);
++    },
++    /** The tables compared with the notes, now and then, counted only (`orgRowsCheck.js`, SUPA-476). Answers nobody. */
++    check(now) {
++      if (prepareOrgTables(sql)) orgRowsCheck(sql, build, now);
++    },
++  };
++}
++
++export const organizationChart = Object.freeze({
++  prepareLinks: prepareActorLinks,
++  prepare: prepareOrgTables,
++  start,
++  rowsReplaced(sql) {
++    forgetCardsLeft(sql);
++    orgRowsReplaced(sql);
++  },
++});
+diff --git a/apps/mcp/src/workspaceStore/orgRowsCheck.js b/apps/mcp/src/organization/object/orgRowsCheck.js
+similarity index 98%
+rename from apps/mcp/src/workspaceStore/orgRowsCheck.js
+rename to apps/mcp/src/organization/object/orgRowsCheck.js
+index f3563c835..fa4ccec05 100644
+--- a/apps/mcp/src/workspaceStore/orgRowsCheck.js
++++ b/apps/mcp/src/organization/object/orgRowsCheck.js
+@@ -9,7 +9,7 @@
+  * change, and the next chart read works the rows out again before this runs, so a skip is never a difference.
+  */
+ 
+-import { hasTable } from "./hasTable.js";
++import { hasTable } from "../../workspaceStore/hasTable.js";
+ import { stateOf } from "./orgTables.js";
+ 
+ /** How often one workspace object compares the tables with the notes. */
+@@ -47,7 +47,7 @@ export function orgRowsOfTables(sql) {
+ 
+ /**
+  * The same rows as the notes give them now, worked out the way `orgTables.js` writes them, without writing: `built` is
+- * `readSeats` (`orgChart.js`): `{seats, areasRoot, areaNotes}`.
++ * `readSeats` (`chart.js`): `{seats, areasRoot, areaNotes}`.
+  */
+ export function orgRowsOfNotes({ seats, areasRoot, areaNotes }) {
+   const positions = new Map();
+diff --git a/apps/mcp/src/workspaceStore/orgTables.js b/apps/mcp/src/organization/object/orgTables.js
+similarity index 99%
+rename from apps/mcp/src/workspaceStore/orgTables.js
+rename to apps/mcp/src/organization/object/orgTables.js
+index 2a225a53f..ecd3100ec 100644
+--- a/apps/mcp/src/workspaceStore/orgTables.js
++++ b/apps/mcp/src/organization/object/orgTables.js
+@@ -16,7 +16,7 @@
+  * a read that finds the mark does so first, so nobody is answered from an older chart. That is what the snapshot removed
+  * on 2026-12-20 did not do: it was written only by some savers, and kept a position with the bot that had left it.
+  */
+-import { hasTable } from "./hasTable.js";
++import { hasTable } from "../../workspaceStore/hasTable.js";
+ 
+ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+ 
+diff --git a/apps/mcp/src/organization/object/positionRoutines.js b/apps/mcp/src/organization/object/positionRoutines.js
+new file mode 100644
+index 000000000..d6366a146
+--- /dev/null
++++ b/apps/mcp/src/organization/object/positionRoutines.js
+@@ -0,0 +1,39 @@
++/**
++ * A position's routines (Dev, 2026-12-21: "since we moved to org charts now they should be position routines", and
++ * "remove hard coded routines entirely"). A routine is a note in the position's own folder,
++ * `organization/positions/<slug>/routines/<how often>/<name>.md`, in the format an area's routines use
++ * (`packages/shared/src/areaRoutines.cjs`). It goes to whichever bot holds the seat when it comes due: the position
++ * note's `actor:` (its mail name), else its `holder:`. A person's seat, or one nobody holds, is sent nothing. So a
++ * seat that changes hands takes its routines with it, and nothing names a bot ahead of time.
++ *
++ * The clock, the one-at-a-time rule and the run record are the object's own (`routineClock.js`): this module
++ * only says which notes are position routines and who holds the seat.
++ */
++
++import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
++import { isPositionFolder, positionHolderBot, SEAT } from "../../seats/positionHolder.js";
++import { POSITIONS_ROOT } from "../../seats/positionPaths.js";
++
++const { areaRoutineOf } = areaRoutines;
++
++/** The routine a note at `path` is, when it is a position's (`{area, folder, name, cadence}`, `area` the seat's folder), or null. */
++export function positionRoutineOf(path) {
++  const routine = areaRoutineOf(path, POSITIONS_ROOT);
++  return routine !== null && SEAT.test(routine.area) ? routine : null;
++}
++
++/**
++ * Positions' routines, for the clock (`routineClock.js`, which says what a source answers). Each goes to whoever holds the
++ * seat now, and a seat has no share of a week to spend. `seatActorAt(path)` answers a seat's linked actor.
++ */
++export const positionRoutineSource = ({ seatActorAt, work }) => ({
++  root: () => POSITIONS_ROOT,
++  covers: (path) => path.startsWith(`${POSITIONS_ROOT}/`),
++  routineOf: positionRoutineOf,
++  owns: isPositionFolder,
++  rescans: () => false,
++  holderOf(props, _said, folder) {
++    const bot = positionHolderBot(props, () => seatActorAt(`${folder}/about.md`));
++    return bot === null ? null : { bot, name: work.mailName(bot), cap: null };
++  },
++});
+diff --git a/apps/mcp/src/organization/organizationFiles.js b/apps/mcp/src/organization/organizationFiles.js
+index 6e6f2d9f8..e765c3eb0 100644
+--- a/apps/mcp/src/organization/organizationFiles.js
++++ b/apps/mcp/src/organization/organizationFiles.js
+@@ -10,9 +10,10 @@ import { factJobs } from "../tree/facts.js";
+ import { folderEntries } from "../tree/level.js";
+ import { organizationPermissions } from "./organizationPermission.js";
+ import { orgCoreOn } from "../seats/orgCore.js";
+-import { isLinkedActor, positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
++import { isLinkedActor } from "../seats/actorLink.js";
++import { positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
+ import { readPublishedChart } from "./publishedChart.js";
+-import { isPositionNotePath, positionNotePath, preferFolders } from "./positionPaths.js";
++import { isPositionNotePath, positionNotePath, preferFolders } from "../seats/positionPaths.js";
+ 
+ const positionsRoot = "organization/positions";
+ 
+@@ -59,7 +60,7 @@ const FACTS_PATHS = 1_000;
+ 
+ /**
+  * Every area's position and metrics in one ask of the workspace's object, which keeps them as a table that changes with
+- * the notes (`workspaceStore/orgTables.js`), or null where it does not answer: the areas are listed and read as before.
++ * the notes (`organization/object/orgTables.js`), or null where it does not answer: the areas are listed and read as before.
+  */
+ async function areasTable(store) {
+   if (typeof store?.objectFacts !== "function") return null;
+diff --git a/apps/mcp/src/organization/positionMemory.js b/apps/mcp/src/organization/positionMemory.js
+index 7df612716..4a1e6bd88 100644
+--- a/apps/mcp/src/organization/positionMemory.js
++++ b/apps/mcp/src/organization/positionMemory.js
+@@ -27,7 +27,7 @@
+  */
+ import { ACTING_POWERS, actingLabel, assistantsWithPower } from "../seats/assistantPowers.js";
+ import { positionByIdOrAlias } from "../seats/positionIds.js";
+-import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
++import { folderOfSeat, POSITIONS_ROOT } from "../seats/positionPaths.js";
+ 
+ export { POSITIONS_ROOT };
+ /** Records a holder keeps; the rest of a position folder is an owner's (instructions and policy are not lessons). */
+diff --git a/apps/mcp/src/organization/positionNumbering.js b/apps/mcp/src/organization/positionNumbering.js
+index dfaa8f72f..38d531237 100644
+--- a/apps/mcp/src/organization/positionNumbering.js
++++ b/apps/mcp/src/organization/positionNumbering.js
+@@ -18,7 +18,7 @@ import { isEncryptedNote } from "../encryption.js";
+ import { replaceNoteText } from "../tools/notes/replaceInObject.js";
+ import { announceCommittedToPresence } from "../live/presence.js";
+ import { positionNumber } from "../seats/positionIds.js";
+-import { positionSlugOf } from "./positionPaths.js";
++import { positionSlugOf } from "../seats/positionPaths.js";
+ import { orgCoreOn } from "../seats/orgCore.js";
+ 
+ const KEY = "pos";
+diff --git a/apps/mcp/src/organization/positionsFromNotes.js b/apps/mcp/src/organization/positionsFromNotes.js
+index c6b550e29..21c0b6012 100644
+--- a/apps/mcp/src/organization/positionsFromNotes.js
++++ b/apps/mcp/src/organization/positionsFromNotes.js
+@@ -1,42 +1,26 @@
+ /**
+  * The org chart's structure, read from the notes and nothing else (Dev, 2026-12-20: "keep the notes as the source of
+  * truth for the org chart structure, we should not be duplicating state"). Every reader of the chart, the gateway's
+- * (`organizationFiles.js`) and the workspace object's (`workspaceStore/orgChart.js`), runs this one function over the
++ * (`organizationFiles.js`) and the workspace object's (`object/chart.js`), runs this one function over the
+  * position notes' and area notes' front matter, so the two can never disagree and nothing is published. The object keeps
+- * its answer as tables that change with the notes (`workspaceStore/orgTables.js`).
++ * its answer as tables that change with the notes (`organization/object/orgTables.js`).
+  *
+  * A position is `organization/positions/<slug>/about.md` (a flat `<slug>.md` is still read until it moves, and loses
+  * to its folder): `kind` (bot or human), `actor`, `reports_to`, `title`, and under CONTEXT_ORG_CORE a permanent `pos:`
+  * (pos-N) whose slug stays an alias. A seat's areas come from `<areas>/<name>/about.md` naming it with `position:`.
+  * A bot's `actor:` is its mail name, or under CONTEXT_POSITION_ACTOR_LINKS a link to its card (SUPA-321), which only the
+- * workspace object turns into the card's mail name (`workspaceStore/actorLinks.js`).
++ * workspace object turns into the card's mail name (`organization/object/actorLinks.js`).
+  * Pure.
+  */
+-import { linkTargetOf, parseLinks } from "../links.js";
++import { actorText, isLinkedActor } from "../seats/actorLink.js";
+ import { canonicalPositionIds, positionNumber } from "../seats/positionIds.js";
+-import { positionSlugOf } from "./positionPaths.js";
++import { positionSlugOf } from "../seats/positionPaths.js";
+ 
+ const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+ /** A person's handle as a position note says it. */
+ const HANDLE = /^@[a-z0-9][a-z0-9._-]{0,63}$/i;
+ const field = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
+ 
+-/** An `actor:` as text. Front matter reads an unquoted `[[bots/ada/muse/about]]` as a list holding `[bots/ada/muse/about]`. */
+-export const actorText = (value) =>
+-  field(Array.isArray(value) && value.length === 1 && /^\[[^\[\]]+\]$/.test(value[0]) ? `[${value[0]}]` : value);
+-
+-/** Whether a bot seat's `actor:` is written as a link rather than a mail name. */
+-export const isLinkedActor = (kind, actor) => kind === "bot" && (actorText(actor)?.startsWith("[") ?? false);
+-
+-/** The path a value that is one link and nothing else names, from the note at `fromPath`; null for anything else. */
+-export function wholeLinkPath(value, fromPath) {
+-  const text = value.trim();
+-  if (!/^(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]*\))$/.test(text)) return null;
+-  const links = parseLinks(text);
+-  const target = links.length === 1 ? linkTargetOf(links[0], fromPath) : null;
+-  return target?.kind === "path" ? target.path : null;
+-}
+-
+ function removeCycles(positions) {
+   const visited = new Set();
+   const cyclic = new Set();
+diff --git a/apps/mcp/src/orient/orgGuide.js b/apps/mcp/src/orient/orgGuide.js
+index 68ad81d51..0c547e6cd 100644
+--- a/apps/mcp/src/orient/orgGuide.js
++++ b/apps/mcp/src/orient/orgGuide.js
+@@ -21,7 +21,7 @@ import { disabledToolNames } from "../plugins/enablement.js";
+ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+ import { boundBotsOf } from "../mail/boundBot.js";
+ import { ACTING_POWERS, assistantsWithPower } from "../seats/assistantPowers.js";
+-import { folderOfSeat, POSITIONS_ROOT } from "../organization/positionPaths.js";
++import { folderOfSeat, POSITIONS_ROOT } from "../seats/positionPaths.js";
+ import { POLICIES_ROOT, preferNewPolicies } from "../approvals/policyPaths.js";
+ import { readPublishedChart } from "../organization/publishedChart.js";
+ import { factProps } from "../tree/facts.js";
+diff --git a/apps/mcp/src/orient/texSeat.js b/apps/mcp/src/orient/texSeat.js
+index 476b6eaf3..61abcb69c 100644
+--- a/apps/mcp/src/orient/texSeat.js
++++ b/apps/mcp/src/orient/texSeat.js
+@@ -9,13 +9,13 @@
+  * about a shared one, would never be told (found on a preview, 2026-12-24). A position note it may not open says nothing.
+  */
+ import { canSee } from "../privacy/engine.js";
+-import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../organization/positionPaths.js";
++import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../seats/positionPaths.js";
+ import { positionsFromNotes } from "../organization/positionsFromNotes.js";
+ import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
+ import { texSeated } from "../tools/notes/personSeat.js";
+ import { factProps } from "../tree/facts.js";
+ import { folderEntries } from "../tree/level.js";
+-import { withTexSeats } from "../workspaceStore/orgChart.js";
++import { withTexSeats } from "../seats/texSeats.js";
+ 
+ /** The position Tex holds straight under one of the person's own (`workspaceStore/texAssistant.js` rule), or null. */
+ async function texPosition(store, sees) {
+diff --git a/apps/mcp/src/seats/actorLink.js b/apps/mcp/src/seats/actorLink.js
+new file mode 100644
+index 000000000..679206f69
+--- /dev/null
++++ b/apps/mcp/src/seats/actorLink.js
+@@ -0,0 +1,23 @@
++/**
++ * A position's `actor:` as its note writes it: a bot's mail name, or a link to the bot's card (SUPA-321;
++ * `docs/decisions/identity-and-access/position-actor-links.md`). Pure.
++ */
++import { linkTargetOf, parseLinks } from "../links.js";
++
++const field = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
++
++/** An `actor:` as text. Front matter reads an unquoted `[[bots/ada/muse/about]]` as a list holding `[bots/ada/muse/about]`. */
++export const actorText = (value) =>
++  field(Array.isArray(value) && value.length === 1 && /^\[[^\[\]]+\]$/.test(value[0]) ? `[${value[0]}]` : value);
++
++/** Whether a bot seat's `actor:` is written as a link rather than a mail name. */
++export const isLinkedActor = (kind, actor) => kind === "bot" && (actorText(actor)?.startsWith("[") ?? false);
++
++/** The path a value that is one link and nothing else names, from the note at `fromPath`; null for anything else. */
++export function wholeLinkPath(value, fromPath) {
++  const text = value.trim();
++  if (!/^(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]*\))$/.test(text)) return null;
++  const links = parseLinks(text);
++  const target = links.length === 1 ? linkTargetOf(links[0], fromPath) : null;
++  return target?.kind === "path" ? target.path : null;
++}
+diff --git a/apps/mcp/src/seats/positionHolder.js b/apps/mcp/src/seats/positionHolder.js
+new file mode 100644
+index 000000000..86a40a613
+--- /dev/null
++++ b/apps/mcp/src/seats/positionHolder.js
+@@ -0,0 +1,29 @@
++// Which bot a position's note says holds it, for mail, for a routine and for what an app asks of a seat.
++import { isLinkedActor } from "./actorLink.js";
++
++/** A position's folder. */
++export const SEAT = /^organization\/positions\/[a-z0-9][a-z0-9-]{0,62}$/;
++
++/** Whether `area` is a position's folder rather than an area. */
++export function isPositionFolder(area) {
++  return typeof area === "string" && SEAT.test(area);
++}
++
++/**
++ * The bot that holds a position, from its note's properties (the facts' JSON): its `actor:`, else `holder:`. Null for a
++ * person's seat (`kind: human`, or a holder written `@name`), Tex, or nobody. `linked()` answers an `actor:` written as
++ * a link to the bot's card (`workspaceStore/orgChart.js` `seatActorAt`); one that names no bot is nobody's, whatever `holder:` says.
++ */
++export function positionHolderBot(propsJson, linked = () => null) {
++  let properties;
++  try {
++    properties = JSON.parse(propsJson ?? "null")?.properties ?? {};
++  } catch {
++    return null;
++  }
++  const word = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
++  if (String(properties.kind ?? "").trim().toLowerCase() === "human") return null;
++  const bot = isLinkedActor("bot", properties.actor) ? word(linked()) : word(properties.actor) ?? word(properties.holder);
++  if (bot === null || bot.startsWith("@") || bot.toLowerCase() === "tex") return null;
++  return bot;
++}
+diff --git a/apps/mcp/src/organization/positionPaths.js b/apps/mcp/src/seats/positionPaths.js
+similarity index 100%
+rename from apps/mcp/src/organization/positionPaths.js
+rename to apps/mcp/src/seats/positionPaths.js
+diff --git a/apps/mcp/src/seats/texSeats.js b/apps/mcp/src/seats/texSeats.js
+new file mode 100644
+index 000000000..cc5ca33a5
+--- /dev/null
++++ b/apps/mcp/src/seats/texSeats.js
+@@ -0,0 +1,18 @@
++// Pure: the chart as it is read for mail and asks, in the gateway and in the workspace object.
++
++/**
++ * A position Tex holds is worked by the person above it (Seyi, 2026-12-23: "Tex should be able to be my EA and figure
++ * out my asks if I give it that position"). Tex is each person's own app and never a bot that checks in, so `actor: tex`
++ * read as a bot's lost every ask sent there. The seat answers as the nearest person it reports up to, marked `tex`: what
++ * reaches it is that person's, for their Tex to go through (`texAssistant.js`). With nobody above, it is as written.
++ */
++export function withTexSeats(seats) {
++  const byId = new Map(seats.map((seat) => [seat.id, seat]));
++  return seats.map((seat) => {
++    if (seat.kind !== "bot" || String(seat.actor ?? "").toLowerCase() !== "tex") return seat;
++    let above = byId.get(seat.parent);
++    for (let hops = 0; above && !(above.kind === "human" && above.actor) && hops < seats.length; hops += 1) above = byId.get(above.parent);
++    if (!(above?.kind === "human" && above.actor)) return seat;
++    return { ...seat, kind: "human", actor: above.actor, tex: true, ...(above.handle ? { handle: above.handle } : {}) };
++  });
++}
+diff --git a/apps/mcp/src/texStore/objects.js b/apps/mcp/src/texStore/objects.js
+index 39ecd7330..fa93fce8a 100644
+--- a/apps/mcp/src/texStore/objects.js
++++ b/apps/mcp/src/texStore/objects.js
+@@ -172,7 +172,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
+    * `bytes` and their row at `key`, over whatever was there: the row is updated where it stands, a chunk is written
+    * only where its bytes differ, and the chunks a shorter body no longer has are deleted. Deleting both rows and adding
+    * them again wrote 7 rows a save (SUPA-399). The row always takes its new time, which a note's version is read from
+-   * (`workspaceStore/actorLinks.js` `TEXT_VERSION`).
++   * (`organization/object/actorLinks.js` `TEXT_VERSION`).
+    */
+   function store(key, bytes, { etag, uploaded, contentType, custom }) {
+     // An empty body keeps no chunk: SQLite stores an empty blob as NULL.
+diff --git a/apps/mcp/src/tools/notes/askLead.js b/apps/mcp/src/tools/notes/askLead.js
+index f5f97da94..b496d81c7 100644
+--- a/apps/mcp/src/tools/notes/askLead.js
++++ b/apps/mcp/src/tools/notes/askLead.js
+@@ -23,7 +23,7 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
+ import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
+ import { cellText as cellOf } from "../../sheets/cells.js";
+ import { DECISIONS, HEADER, KINDS, readRun, RESERVED, sameQuestion, STATES, writeRun } from "../../asks/decisionSheet.js";
+-import { positionSlugOf } from "../../organization/positionPaths.js";
++import { positionSlugOf } from "../../seats/positionPaths.js";
+ import { readPublishedChart } from "../../organization/publishedChart.js";
+ import { changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
+ import { toolError, toolText } from "../results.js";
+diff --git a/apps/mcp/src/tools/notes/mailRoleTo.js b/apps/mcp/src/tools/notes/mailRoleTo.js
+index 183c1fed4..c4e935307 100644
+--- a/apps/mcp/src/tools/notes/mailRoleTo.js
++++ b/apps/mcp/src/tools/notes/mailRoleTo.js
+@@ -4,7 +4,7 @@ import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
+ import { factProps } from "../../tree/facts.js";
+ import { areasRootOf, onceFor } from "./botCards.js";
+ import { botCardOf } from "./botBind.js";
+-import { withTexSeats } from "../../workspaceStore/orgChart.js";
++import { withTexSeats } from "../../seats/texSeats.js";
+ import { seatOfPerson, texSeated } from "./personSeat.js";
+ import { servedListingStore } from "../../tree/served.js";
+ 
+diff --git a/apps/mcp/src/tools/notes/personSeat.js b/apps/mcp/src/tools/notes/personSeat.js
+index ae9eec421..6864099d1 100644
+--- a/apps/mcp/src/tools/notes/personSeat.js
++++ b/apps/mcp/src/tools/notes/personSeat.js
+@@ -30,7 +30,7 @@ import { personCardHandle } from "../../orient/assistants.js";
+ import { toolError, toolText } from "../results.js";
+ import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
+ import { cutOverSeat, mailAssistants } from "../../seats/assistantSeat.js";
+-import { withTexSeats } from "../../workspaceStore/orgChart.js";
++import { withTexSeats } from "../../seats/texSeats.js";
+ import { orgRouting } from "../../workspaceStore/positionMail.js";
+ 
+ const { cardMailName, cardName, cardOwner } = botFolders;
+diff --git a/apps/mcp/src/tools/notes/positionMemorySave.js b/apps/mcp/src/tools/notes/positionMemorySave.js
+index 71e1dc113..70f2e47b6 100644
+--- a/apps/mcp/src/tools/notes/positionMemorySave.js
++++ b/apps/mcp/src/tools/notes/positionMemorySave.js
+@@ -68,7 +68,7 @@ export async function positionMemoryEdit(store, path, content, { now = Date.now(
+   if (!on(store)) return null;
+   if (wrongPlace(path, content)) return { refusal: WRONG_PLACE_REFUSAL };
+   const found = memoryPathOf(path);
+-  // The position's own note is written like any note (`organization/positionPaths.js`).
++  // The position's own note is written like any note (`seats/positionPaths.js`).
+   if (!found || found.part === NOTE_PART) return null;
+   const [chart, caller] = await Promise.all([publishedChart(store), callerOf(store)]);
+   const access = memoryAccess({ ...chart, ...caller, folder: found.folder, mode: "write", part: found.part, under: underOf(content), now });
+diff --git a/apps/mcp/src/tools/notes/remember.js b/apps/mcp/src/tools/notes/remember.js
+index 9aa5050f8..1410d8e8f 100644
+--- a/apps/mcp/src/tools/notes/remember.js
++++ b/apps/mcp/src/tools/notes/remember.js
+@@ -22,7 +22,7 @@ import { MEMORY_FOLDER } from "../../../../../packages/shared/src/texContract/to
+ import { boundBotsOf } from "../../mail/boundBot.js";
+ import { seatsHeldBy } from "../../orient/orgGuide.js";
+ import { positionByIdOrAlias } from "../../seats/positionIds.js";
+-import { folderOfSeat, POSITIONS_ROOT } from "../../organization/positionPaths.js";
++import { folderOfSeat, POSITIONS_ROOT } from "../../seats/positionPaths.js";
+ import { readPublishedChart } from "../../organization/publishedChart.js";
+ 
+ const MAX_FACT_LENGTH = 500;
+diff --git a/apps/mcp/src/workspaceStore.js b/apps/mcp/src/workspaceStore.js
+index cc97d0e56..f2e9a3749 100644
+--- a/apps/mcp/src/workspaceStore.js
++++ b/apps/mcp/src/workspaceStore.js
+@@ -250,7 +250,7 @@ export class WorkspaceStore {
+         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
+         if (change?.changed === true) this.store?.facts?.noteIndexNoted?.(key);
+         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
+-        // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
++        // First, so who holds a position is already right for everything told of this save (`apps/chart.js`).
+         orgSaved(sql);
+         botMail?.noted(key, change);
+         commentTags?.noted(key, change);
+diff --git a/apps/mcp/src/workspaceStore/asks/rules.js b/apps/mcp/src/workspaceStore/asks/rules.js
+index ccfb6a3fa..6d3323d53 100644
+--- a/apps/mcp/src/workspaceStore/asks/rules.js
++++ b/apps/mcp/src/workspaceStore/asks/rules.js
+@@ -15,7 +15,7 @@ import { appAsks } from "../../apps/bindings/asks.js";
+ import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+ import { settle } from "../../asks/ruleMatch.js";
+ import { readRule, RULES_PART } from "../../asks/ruleNote.js";
+-import { folderOfSeat, POSITIONS_ROOT } from "../../organization/positionPaths.js";
++import { folderOfSeat, POSITIONS_ROOT } from "../../seats/positionPaths.js";
+ import { isApproval } from "../mailRows/asks.js";
+ import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
+ import { mailReader } from "../mailRows/reader.js";
+diff --git a/apps/mcp/src/workspaceStore/asks/texSeatWake.js b/apps/mcp/src/workspaceStore/asks/texSeatWake.js
+index 4fb4aaacb..ffeb64309 100644
+--- a/apps/mcp/src/workspaceStore/asks/texSeatWake.js
++++ b/apps/mcp/src/workspaceStore/asks/texSeatWake.js
+@@ -2,7 +2,7 @@
+  * An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254; Seyi, 2026-12-23: "ok, lets
+  * have a new ask wake my EA whoever it is, thats important"). Tex holds Sayo's executive assistant seat (pos-12) in
+  * @supa, and an ask there from another person's bot (Steve Jobs, under @seyi) woke nobody: mail to a position Tex holds
+- * is its person's to answer (`orgChart.js` `withTexSeats`), and `personWake.js` wakes only assistant bots.
++ * is its person's to answer (`seats/texSeats.js`), and `personWake.js` wakes only assistant bots.
+  *
+  * After each saved mail note, on the object's alarm like `personWake.js`, every line this save brought is read:
+  *
+diff --git a/apps/mcp/src/workspaceStore/botCards.js b/apps/mcp/src/workspaceStore/botCards.js
+index 5b21ed2ec..96e1b5ce4 100644
+--- a/apps/mcp/src/workspaceStore/botCards.js
++++ b/apps/mcp/src/workspaceStore/botCards.js
+@@ -8,7 +8,7 @@
+  * - `ws_bot_card_state`: whether one changed since (`stale`), which build the rows are, and the Areas folder they were
+  *   read for.
+  *
+- * The notes stay the source of truth, and it cannot fall behind unseen, both as `orgTables.js`: triggers on the notes'
++ * The notes stay the source of truth, and it cannot fall behind unseen, both as `organization/object/orgTables.js`: triggers on the notes'
+  * rows and text set `stale` in the same statement as the change, a save writes the rows again before it ends
+  * (`botCardsSaved`), and a read that finds the mark does so first.
+  *
+diff --git a/apps/mcp/src/workspaceStore/botMail.js b/apps/mcp/src/workspaceStore/botMail.js
+index f15fea919..d6681dabb 100644
+--- a/apps/mcp/src/workspaceStore/botMail.js
++++ b/apps/mcp/src/workspaceStore/botMail.js
+@@ -172,7 +172,7 @@ import { GROUP_FOLDER, groupMembersOf, isGroupNote, isPersonMember } from "../ma
+ import { obligations } from "./obligations.js";
+ import { answerBy } from "./asks/answerBy.js";
+ import { seatActorAt } from "./orgChart.js";
+-import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
++import { isPositionFolder, positionHolderBot } from "../seats/positionHolder.js";
+ 
+ /**
+  * A direct conversation: two positions (SUPA-234), two bots (`mail/botPairs.js`) or a named group of three or more
+@@ -199,7 +199,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () =>
+     const area = routines?.areaOfRoutine?.(path) ?? null;
+     if (area === null) return;
+     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
+-    // A position's routine went to the bot holding the seat (its note's `actor:`, `positionRoutines.js`), which an
++    // A position's routine went to the bot holding the seat (its note's `actor:`, `seats/positionHolder.js`), which an
+     // area's `owner:` rule never finds: read it the way the clock sent it, or its answer is never counted.
+     const holder = isPositionFolder(area) ? positionHolderBot(about?.props, () => seatActorAt(sql, `${area}/about.md`)) : botOfArea(about?.props, bots);
+     if (holder === null || about?.sealed) return;
+diff --git a/apps/mcp/src/workspaceStore/mailRows/yourPeople.js b/apps/mcp/src/workspaceStore/mailRows/yourPeople.js
+index d52016b13..e934b5664 100644
+--- a/apps/mcp/src/workspaceStore/mailRows/yourPeople.js
++++ b/apps/mcp/src/workspaceStore/mailRows/yourPeople.js
+@@ -6,7 +6,7 @@
+  * - A boss is the nearest position above one of the reader's that somebody holds: a vacant one is passed over.
+  * - A peer is held and reports straight to the same position. Two positions with nothing above them are not peers.
+  * - Someone who is two of these is the closer one: a direct first, then a boss.
+- * - A position Tex holds is worked by the person above it (`orgChart.js` `withTexSeats`), so it is nobody's boss or peer.
++ * - A position Tex holds is worked by the person above it (`seats/texSeats.js`), so it is nobody's boss or peer.
+  */
+ 
+ export const YOUR_PEOPLE = Object.freeze(["bosses", "peers", "directs"]);
+diff --git a/apps/mcp/src/workspaceStore/orgChart.js b/apps/mcp/src/workspaceStore/orgChart.js
+index 2734648cf..b889d49cf 100644
+--- a/apps/mcp/src/workspaceStore/orgChart.js
++++ b/apps/mcp/src/workspaceStore/orgChart.js
+@@ -1,7 +1,7 @@
+ /**
+- * The org chart as the workspace object reads it: the position notes and area notes it holds, copied into tables that
+- * change with them (`orgTables.js`). Nothing is published, and the notes stay the source of truth
+- * (`docs/decisions/identity-and-access/org-chart-is-the-notes.md`).
++ * The org chart as the workspace object reads it. Which positions there are is the chart app's to say, from the notes
++ * (`apps/chart.js`); what is decided by them is here and in what reads this. Nothing is published, and the notes stay the
++ * source of truth (`docs/decisions/identity-and-access/org-chart-is-the-notes.md`).
+  *
+  * Every reader here (role mail, reviews, the owed list, the live office, assistant cut-over) calls `orgChart(sql)`,
+  * which works the seats out from the notes' front matter whenever one of them changed (`facts.js`), with the same
+@@ -14,30 +14,23 @@
+  * `since` (when a holder took a seat, so a new holder sees no role mail from before: `former-position-holders.md`) is
+  * history, not structure: `ws_seat_since` records the first time this object read each (seat, holder) pair.
+  */
+-import { isPositionNotePath, preferFolders } from "../organization/positionPaths.js";
+-import { isLinkedActor, positionsFromNotes } from "../organization/positionsFromNotes.js";
+-import { linkedActors, TEXT_VERSION } from "./actorLinks.js";
++import { chartApp } from "../apps/chart.js";
++import { withTexSeats } from "../seats/texSeats.js";
+ import { lookedUp } from "./askedOnce.js";
+-import { IS_ABOUT } from "./rows.js";
+ import { hasTable } from "./hasTable.js";
+ import { botCardsSaved } from "./botCards.js";
+-import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
+-import { orgRowsCheck } from "./orgRowsCheck.js";
+ 
+ /** One of the seats, by its id or a name it had. */
+ export { positionByIdOrAlias } from "../seats/positionIds.js";
+ 
+ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+-const POSITIONS_ROOT = "organization/positions/";
+-/** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */
+-const ASK_PATHS = 1_000;
+ 
+-/** Each object's facts and whether CONTEXT_ORG_CORE numbers its positions, keyed by its SQLite handle. */
++/** Each object's facts and its chart (null with no app that keeps one), keyed by its SQLite handle. */
+ const sources = new WeakMap();
+ 
+ /**
+  * Called once where the object builds its store (`workspaceStore.js`): `facts` is its `workspaceFacts`, `orgCore`
+- * its CONTEXT_ORG_CORE, `actorLinks` its CONTEXT_POSITION_ACTOR_LINKS (`actorLinks.js`). A test of a reader that
++ * its CONTEXT_ORG_CORE, `actorLinks` its CONTEXT_POSITION_ACTOR_LINKS (`organization/object/actorLinks.js`). A test of a reader that
+  * holds no notes passes
+  * `seats`, a function answering the positions the notes would.
+  */
+@@ -45,7 +38,9 @@ export function registerOrgSource(sql, { facts = null, orgCore = "", actorLinks
+   // A `pos:` is a position's permanent ID wherever CONTEXT_ORG_CORE is set; the object does not know its own name to
+   // narrow a list of workspaces by, and production runs it `on`.
+   const value = typeof orgCore === "string" ? orgCore.trim().toLowerCase() : "";
+-  sources.set(sql, { facts, numbered: value !== "" && value !== "off", actorLinks: actorLinks === "on", seats });
++  const numbered = value !== "" && value !== "off";
++  const app = facts ? chartApp() : null;
++  sources.set(sql, { facts, seats, chart: app?.start(sql, { facts, numbered, actorLinks: actorLinks === "on", areasRootNow: () => areasRootOf(sql) }) ?? null });
+ }
+ 
+ function grantsRow(sql) {
+@@ -60,40 +55,16 @@ function grantsRow(sql) {
+   return { version: row?.version ?? null, record };
+ }
+ 
+-function propsOf(facts, paths) {
+-  const found = new Map();
+-  for (let i = 0; i < paths.length; i += ASK_PATHS) {
+-    const answer = facts.props({ paths: paths.slice(i, i + ASK_PATHS) }, () => true);
+-    for (const row of answer?.props ?? []) {
+-      if (row.sealed || typeof row.props !== "string") continue;
+-      try {
+-        const parsed = JSON.parse(row.props);
+-        if (parsed?.properties && typeof parsed.properties === "object") found.set(row.path, parsed.properties);
+-      } catch {
+-        // A note whose facts do not parse has no seat, like one with invalid front matter.
+-      }
+-    }
+-  }
+-  return found;
+-}
+-
+-/**
+- * The seats the notes describe now: `positionsFromNotes` positions. Empty when this object has no facts source. Kept as
+- * tables (`orgTables.js`) that a change to one of the notes marks in the same statement, so reading them again costs one
+- * row until something changed: a check-in asked for the chart more than thirty times, about 1,600 rows each (2026-12-26).
+- */
++/** The positions there are now, as the chart's app reads them from the notes; none where no app keeps a chart. */
+ export function seatsFromNotes(sql) {
+   const source = sources.get(sql);
+-  if (typeof source?.seats === "function") return source.seats();
+-  if (!source?.facts) return [];
+-  if (prepareOrgTables(sql)) return orgSeats(sql, () => readSeats(sql, source));
+-  return hasTable(sql, "ws_rows") ? readSeats(sql, source).seats : [];
++  return typeof source?.seats === "function" ? source.seats() : (source?.chart?.seats() ?? []);
+ }
+ 
+ /** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
+ export function orgSaved(sql) {
+   botCardsSaved(sql);
+-  if (orgStale(sql)) seatsFromNotes(sql);
++  if (sources.get(sql)?.chart?.stale()) seatsFromNotes(sql);
+ }
+ 
+ /** The folder this workspace keeps its areas in, wherever it was renamed to. */
+@@ -115,44 +86,12 @@ export function seatsSeen(sql, seats, sees) {
+ }
+ 
+ /**
+- * `{ask: "orgAreas"}`: every area the reader may see with the position it names and its metrics, from the chart's
+- * tables, for the gateway's reading of the chart (`organization/organizationFiles.js`). `unread` is the areas it must open
+- * itself.
++ * `{ask: "orgAreas"}`: every area the reader may see with the position it names and its metrics, for the gateway's reading
++ * of the chart (`organization/organizationFiles.js`).
+  */
+ export function orgAreasAsk(sql, sees) {
+-  const source = sources.get(sql);
+-  if (!source?.facts || !prepareOrgTables(sql)) return { served: false };
+-  seatsFromNotes(sql);
+-  return { served: true, areasRoot: areasRootOf(sql), ...areasFromTables(sql, sees) };
+-}
+-
+-/** The seats worked out from the notes, with what the tables keep beside them. */
+-function readSeats(sql, source) {
+-  const areasRoot = areasRootOf(sql);
+-  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes, each with its
+-  // text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
+-  // (`collabReplace.js` `recordVersion` never fails the save).
+-  const textVersion = hasTable(sql, "objects") ? TEXT_VERSION : "r.etag";
+-  const under = (prefix, only = "") =>
+-    all(sql.exec(`SELECT r.id AS id, r.path AS path, COALESCE(r.storage_key, 'notes/' || r.note_id || '.md') AS key, ${textVersion} AS version FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
+-  const abouts = (root) => under(root + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`);
+-  const positionRows = under(POSITIONS_ROOT);
+-  const cardRows = source.actorLinks ? abouts("bots") : [];
+-  const areaRows = abouts(areasRoot);
+-  const positionPaths = preferFolders([...positionRows, ...areaRows].map((row) => row.path).filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
+-  const areaPaths = [...positionRows, ...areaRows].map((row) => row.path).filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
+-  const props = propsOf(source.facts, [...positionPaths, ...areaPaths]);
+-  const positionNotes = positionPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
+-  const areaNotes = areaPaths
+-    .filter((path) => props.has(path))
+-    .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
+-  const unread = areaPaths.filter((path) => !props.has(path));
+-  const linked = source.actorLinks && positionNotes.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
+-  const cards = linked ? propsOf(source.facts, cardRows.map((row) => row.path)) : null;
+-  const actorOf = cards === null ? undefined : linkedActors(sql, { rows: positionRows, cardRows, propsAt: (path) => cards.get(path) });
+-  const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, actorOf).positions;
+-  const keys = [...positionRows.filter((row) => isPositionNotePath(row.path)), ...areaRows, ...cardRows].map((row) => row.key).filter((key) => typeof key === "string");
+-  return { seats, areasRoot, areaNotes, unread, keys };
++  const found = sources.get(sql)?.chart?.areas(sees) ?? null;
++  return found === null ? { served: false } : { served: true, areasRoot: areasRootOf(sql), ...found };
+ }
+ 
+ /** Who the seat at the note `path` is held by now, as the chart reads it (a linked `actor:` as its mail name), or null. */
+@@ -187,23 +126,6 @@ function sinceOf(sql, seats, legacy, now) {
+   });
+ }
+ 
+-/**
+- * A position Tex holds is worked by the person above it (Seyi, 2026-12-23: "Tex should be able to be my EA and figure
+- * out my asks if I give it that position"). Tex is each person's own app and never a bot that checks in, so `actor: tex`
+- * read as a bot's lost every ask sent there. The seat answers as the nearest person it reports up to, marked `tex`: what
+- * reaches it is that person's, for their Tex to go through (`texAssistant.js`). With nobody above, it is as written.
+- */
+-export function withTexSeats(seats) {
+-  const byId = new Map(seats.map((seat) => [seat.id, seat]));
+-  return seats.map((seat) => {
+-    if (seat.kind !== "bot" || String(seat.actor ?? "").toLowerCase() !== "tex") return seat;
+-    let above = byId.get(seat.parent);
+-    for (let hops = 0; above && !(above.kind === "human" && above.actor) && hops < seats.length; hops += 1) above = byId.get(above.parent);
+-    if (!(above?.kind === "human" && above.actor)) return seat;
+-    return { ...seat, kind: "human", actor: above.actor, tex: true, ...(above.handle ? { handle: above.handle } : {}) };
+-  });
+-}
+-
+ /** The chart as mail, asks and reviews read it: `orgChartAsWritten`, each position Tex holds worked by its person. */
+ export function orgChart(sql, now = Date.now()) {
+   const chart = orgChartAsWritten(sql, now);
+@@ -220,21 +142,15 @@ export function orgChartAsWritten(sql, now = Date.now()) {
+   return { ...chart, seats: chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] })) };
+ }
+ 
+-/** The org tables compared with the notes, now and then, counted only (`orgRowsCheck.js`, SUPA-476). Answers nobody. */
+-function checkRows(sql, source, now) {
+-  if (!source?.facts || !prepareOrgTables(sql)) return;
+-  orgRowsCheck(sql, () => readSeats(sql, source), now);
+-}
+-
+-/** The comparison as a chart read makes it, for tests: once per interval, and only over an object that holds the chart. */
++/** The chart app's own check of what it keeps, made with each reading of the chart. It changes no answer. */
+ export function checkOrgRows(sql, now) {
+-  checkRows(sql, sources.get(sql), now);
++  sources.get(sql)?.chart?.check(now);
+ }
+ 
+ function chartNow(sql, now) {
+   const { version, record } = grantsRow(sql);
+   const fromNotes = seatsFromNotes(sql);
+-  checkRows(sql, sources.get(sql), now);
++  checkOrgRows(sql, now);
+   const seats = sinceOf(sql, fromNotes, record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
+     id,
+     kind,
+diff --git a/apps/mcp/src/workspaceStore/orgChartFacts.js b/apps/mcp/src/workspaceStore/orgChartFacts.js
+index b319006b0..2a52f2f61 100644
+--- a/apps/mcp/src/workspaceStore/orgChartFacts.js
++++ b/apps/mcp/src/workspaceStore/orgChartFacts.js
+@@ -1,15 +1,15 @@
+ // Apart from `orgChart.js`, which the apps' own asks read: `facts.js` loads those asks as it loads.
+-import { prepareActorLinks } from "./actorLinks.js";
++import { chartApp } from "../apps/chart.js";
+ import { workspaceFacts } from "./facts.js";
+ import { orgAreasAsk, registerOrgSource } from "./orgChart.js";
+-import { prepareOrgTables } from "./orgTables.js";
+ 
+ /** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
+ export function orgChartFacts(sql, objects, orgCore, actorLinks, moveLog) {
+   const facts = workspaceFacts(sql, objects, { followsMoves: moveLog === "on" });
+-  prepareActorLinks(sql, actorLinks === "on");
++  const chart = chartApp();
++  chart?.prepareLinks(sql, actorLinks === "on");
+   registerOrgSource(sql, { facts, orgCore, actorLinks });
+-  prepareOrgTables(sql);
++  chart?.prepare(sql);
+   // An ask like the notes' own (`serve.js` `answerFacts`), answered from the chart's tables.
+   return Object.assign(facts, { orgAreas: (_fields, sees) => orgAreasAsk(sql, sees) });
+ }
+diff --git a/apps/mcp/src/workspaceStore/positionNumbers.js b/apps/mcp/src/workspaceStore/positionNumbers.js
+index 0536cf39d..7c15e219f 100644
+--- a/apps/mcp/src/workspaceStore/positionNumbers.js
++++ b/apps/mcp/src/workspaceStore/positionNumbers.js
+@@ -5,7 +5,7 @@
+  */
+ 
+ import { positionNumber } from "../seats/positionIds.js";
+-import { POSITIONS_ROOT, positionSlugOf } from "../organization/positionPaths.js";
++import { POSITIONS_ROOT, positionSlugOf } from "../seats/positionPaths.js";
+ import { atomicCounters } from "./atomicCounters.js";
+ import { notePropertiesOf } from "./noteProperties.js";
+ 
+diff --git a/apps/mcp/src/workspaceStore/positionRoutines.js b/apps/mcp/src/workspaceStore/positionRoutines.js
+deleted file mode 100644
+index 68b649de8..000000000
+--- a/apps/mcp/src/workspaceStore/positionRoutines.js
++++ /dev/null
+@@ -1,67 +0,0 @@
+-/**
+- * A position's routines (Dev, 2026-12-21: "since we moved to org charts now they should be position routines", and
+- * "remove hard coded routines entirely"). A routine is a note in the position's own folder,
+- * `organization/positions/<slug>/routines/<how often>/<name>.md`, in the format an area's routines use
+- * (`packages/shared/src/areaRoutines.cjs`). It goes to whichever bot holds the seat when it comes due: the position
+- * note's `actor:` (its mail name), else its `holder:`. A person's seat, or one nobody holds, is sent nothing. So a
+- * seat that changes hands takes its routines with it, and nothing names a bot ahead of time.
+- *
+- * The clock, the one-at-a-time rule and the run record are the object's own (`routineClock.js`): this module
+- * only says which notes are position routines and who holds the seat.
+- */
+-
+-import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
+-import { POSITIONS_ROOT } from "../organization/positionPaths.js";
+-import { isLinkedActor } from "../organization/positionsFromNotes.js";
+-
+-const { areaRoutineOf } = areaRoutines;
+-
+-export { POSITIONS_ROOT };
+-
+-const SEAT = /^organization\/positions\/[a-z0-9][a-z0-9-]{0,62}$/;
+-
+-/** The routine a note at `path` is, when it is a position's (`{area, folder, name, cadence}`, `area` the seat's folder), or null. */
+-export function positionRoutineOf(path) {
+-  const routine = areaRoutineOf(path, POSITIONS_ROOT);
+-  return routine !== null && SEAT.test(routine.area) ? routine : null;
+-}
+-
+-/** Whether `area` is a position's folder rather than an area. */
+-export function isPositionFolder(area) {
+-  return typeof area === "string" && SEAT.test(area);
+-}
+-
+-/**
+- * The bot that holds a position, from its note's properties (the facts' JSON): its `actor:`, else `holder:`. Null for a
+- * person's seat (`kind: human`, or a holder written `@name`), Tex, or nobody. `linked()` answers an `actor:` written as
+- * a link to the bot's card (`orgChart.js` `seatActorAt`); one that names no bot is nobody's, whatever `holder:` says.
+- */
+-export function positionHolderBot(propsJson, linked = () => null) {
+-  let properties;
+-  try {
+-    properties = JSON.parse(propsJson ?? "null")?.properties ?? {};
+-  } catch {
+-    return null;
+-  }
+-  const word = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+-  if (String(properties.kind ?? "").trim().toLowerCase() === "human") return null;
+-  const bot = isLinkedActor("bot", properties.actor) ? word(linked()) : word(properties.actor) ?? word(properties.holder);
+-  if (bot === null || bot.startsWith("@") || bot.toLowerCase() === "tex") return null;
+-  return bot;
+-}
+-
+-/**
+- * Positions' routines, for the clock (`routineClock.js`, which says what a source answers). Each goes to whoever holds the
+- * seat now, and a seat has no share of a week to spend. `actorAt(path)` answers a seat's linked actor.
+- */
+-export const positionRoutineSource = ({ actorAt, work }) => ({
+-  root: () => POSITIONS_ROOT,
+-  covers: (path) => path.startsWith(`${POSITIONS_ROOT}/`),
+-  routineOf: positionRoutineOf,
+-  owns: isPositionFolder,
+-  rescans: () => false,
+-  holderOf(props, _said, folder) {
+-    const bot = positionHolderBot(props, () => actorAt(`${folder}/about.md`));
+-    return bot === null ? null : { bot, name: work.mailName(bot), cap: null };
+-  },
+-});
+diff --git a/apps/mcp/src/workspaceStore/routineClock.js b/apps/mcp/src/workspaceStore/routineClock.js
+index 5e1ca6dd0..19d2c60e6 100644
+--- a/apps/mcp/src/workspaceStore/routineClock.js
++++ b/apps/mcp/src/workspaceStore/routineClock.js
+@@ -76,7 +76,7 @@ function propsOf(json) {
+  *
+  *   - `work`, Bots' half (`botWork.js`): a bot's use of its week and the list it checks;
+  *   - `sources`, whose routines these are, asked in order, the first that answers winning: Organization's positions
+- *     (`positionRoutines.js`), then each app's (`apps/bindings/routines.js`). With none, nothing is sent. Each has
++ *     and each app's after them (`apps/bindings/routines.js`). With none, nothing is sent. Each has
+  *     `root()`, the folder its routines are under, or null for none now;
+  *     `covers(path)`, whether a change at `path` may change its list;
+  *     `routineOf(path)`, `{area, folder, name, cadence}` when the note is one of its routines, else null;
+diff --git a/apps/mcp/src/workspaceStore/routinesWatch.js b/apps/mcp/src/workspaceStore/routinesWatch.js
+index 92ffae5c1..d58f4b1df 100644
+--- a/apps/mcp/src/workspaceStore/routinesWatch.js
++++ b/apps/mcp/src/workspaceStore/routinesWatch.js
+@@ -10,7 +10,6 @@ import { appsOff } from "./appsOff.js";
+ import { botWork } from "./botWork.js";
+ import { cutOverOf } from "./cutOver.js";
+ import { seatActorAt } from "./orgChart.js";
+-import { positionRoutineSource } from "./positionRoutines.js";
+ import { routineClock } from "./routineClock.js";
+ 
+ const { DEFAULT_ROUTINE_ZONE, weekOf } = areaRoutines;
+@@ -36,7 +35,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
+   const cutOver = (handle, bots) => cutOverOf(sql, orgCore(), handle, bots, now());
+   const work = botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, arm, now });
+   const switches = appsOff(sql, { now });
+-  const sources = [positionRoutineSource({ actorAt: (path) => seatActorAt(sql, path), work }), ...routineSources.map(({ app, source }) => ({ ...source({ areasRoot, work }), app, isOn: () => switches.isOn(app), onSince: () => switches.onSince(app) }))];
++  const given = { areasRoot, work, seatActorAt: (path) => seatActorAt(sql, path) };
++  const sources = routineSources.map(({ app, source }) => ({ ...source(given), ...(app === undefined ? {} : { app, isOn: () => switches.isOn(app), onSince: () => switches.onSince(app) }) }));
+   const clock = routineClock(sql, { rows, objects, facts, tell, work, sources, arm, defer, now });
+ 
+   return {
+diff --git a/apps/mcp/src/workspaceStore/rows.js b/apps/mcp/src/workspaceStore/rows.js
+index b60974bed..874d45c82 100644
+--- a/apps/mcp/src/workspaceStore/rows.js
++++ b/apps/mcp/src/workspaceStore/rows.js
+@@ -4,9 +4,8 @@
+  * A removal leaves a timestamped tombstone so late upserts cannot restore a deleted row.
+  */
+ 
+-import { forgetCardsLeft } from "./actorLinks.js";
++import { chartApp } from "../apps/chart.js";
+ import { botCardRowsReplaced } from "./botCards.js";
+-import { orgRowsReplaced } from "./orgTables.js";
+ import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
+ import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
+ import { lookedUp } from "./askedOnce.js";
+@@ -492,9 +491,8 @@ export function workspaceRows(sql) {
+         sql.exec("UPDATE ws_rows SET ord = iif(?, ?, ord), sort = iif(?, ?, sort), role = iif(?, ?, role), arranged = ? WHERE id = ?", marks & ARRANGED.order, ord, marks & ARRANGED.sort, sort, marks & ARRANGED.role, role, marks, id);
+       }
+       sql.exec("DELETE FROM ws_stage");
+-      // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
+-      forgetCardsLeft(sql);
+-      orgRowsReplaced(sql);
++      // The swap moved rows without moving them: which card last left a path (`organization/object/actorLinks.js`) is no longer known.
++      chartApp()?.rowsReplaced(sql);
+       botCardRowsReplaced(sql);
+       return { staged: page.length, swapped: true, rows: staged.length };
+     },
+diff --git a/apps/mcp/src/workspaceStore/texAssistant.js b/apps/mcp/src/workspaceStore/texAssistant.js
+index d218441bc..56532f08d 100644
+--- a/apps/mcp/src/workspaceStore/texAssistant.js
++++ b/apps/mcp/src/workspaceStore/texAssistant.js
+@@ -4,7 +4,7 @@
+  *
+  * Giving Tex the position is one edit of its note: `actor: tex`. Where that position reports straight to one a person
+  * holds, Tex is that person's assistant, whatever bot their card's `delegate:` still names; a position further down is
+- * not their assistant's, though its mail is still theirs (`orgChart.js` `withTexSeats`). It is safe from any hand that
++ * not their assistant's, though its mail is still theirs (`seats/texSeats.js`). It is safe from any hand that
+  * may edit the chart: Tex reaches only what its own person already does.
+  */
+ import { orgChart } from "./orgChart.js";
+diff --git a/apps/mcp/test/areaOwners.test.mjs b/apps/mcp/test/areaOwners.test.mjs
+index 8e3c0cfdf..0f950a519 100644
+--- a/apps/mcp/test/areaOwners.test.mjs
++++ b/apps/mcp/test/areaOwners.test.mjs
+@@ -15,7 +15,7 @@ import { WITHOUT_ORG as NO_CHART, areaAnswer } from "../src/areas/area.js";
+ import { WITHOUT_ORG, setAreaSettings } from "../src/areas/areaSettings.js";
+ import { routineSources } from "../src/apps/bindings/routines.js";
+ import { areaRoutineSource } from "../src/areas/routineSource.js";
+-import { positionRoutineSource } from "../src/workspaceStore/positionRoutines.js";
++import { positionRoutineSource } from "../src/organization/object/positionRoutines.js";
+ import { routineClock } from "../src/workspaceStore/routineClock.js";
+ import { FINANCE, RULES, said, world } from "./setAreaWorld.mjs";
+ 
+diff --git a/apps/mcp/test/orgTables.test.mjs b/apps/mcp/test/orgTables.test.mjs
+index 3ac094cb4..58fbfc91e 100644
+--- a/apps/mcp/test/orgTables.test.mjs
++++ b/apps/mcp/test/orgTables.test.mjs
+@@ -1,4 +1,4 @@
+-// The org chart's tables (`src/workspaceStore/orgTables.js`; Dev2, 2026-12-26: "lets have the table, but make sure that
++// The org chart's tables (`src/organization/object/orgTables.js`; Dev2, 2026-12-26: "lets have the table, but make sure that
+ // editing the note also edits the table atomically"). Over the real workspace object. Every check compares the tables
+ // with the chart worked out from the notes by an object that never kept any. Fake values only.
+ //
+@@ -16,7 +16,7 @@ import test from "node:test";
+ import { WorkspaceStore } from "../src/workspaceStore.js";
+ import { orgAreasAsk, orgChart, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+ import { orgChartFacts } from "../src/workspaceStore/orgChartFacts.js";
+-import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
++import { seatsFromTables } from "../src/organization/object/orgTables.js";
+ import { workspaceClient } from "../src/workspaceStore/api.js";
+ import { noteProperties } from "../src/lists/properties.js";
+ import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
+@@ -254,13 +254,13 @@ test("tables made before `names` get it, and their areas read whole", async () =
+   assert.deepEqual(orgAreasAsk(fresh, () => true).areas.map(({ area, position }) => [area, position]), [["infra", "cto"], ["infra/ci", "pos-3"], ["unheld", null]]);
+ });
+ 
+-// SUPA-476: the positions, areas and area metrics tables checked against the notes (`src/workspaceStore/orgRowsCheck.js`).
++// SUPA-476: the positions, areas and area metrics tables checked against the notes (`src/organization/object/orgRowsCheck.js`).
+ // Sabotage, confirmed (applied, run, named case failing, reverted): `Object.is(norm(...))` made always true in
+ // `compareOrgRows` → "a changed column is counted" fails; `due.set` dropped → "one check per interval" fails.
+ test("the tables are compared with the notes: a changed, a missing and a metric row are counted by column, never named", async () => {
+   const { checkOrgRows } = await import("../src/workspaceStore/orgChart.js");
+-  const { orgParityOf } = await import("../src/workspaceStore/orgRowsCheck.js");
+-  const { ORG_CHECK_EVERY_MS } = await import("../src/workspaceStore/orgRowsCheck.js");
++  const { orgParityOf } = await import("../src/organization/object/orgRowsCheck.js");
++  const { ORG_CHECK_EVERY_MS } = await import("../src/organization/object/orgRowsCheck.js");
+   const w = await world();
+   same(w, "before the check");
+   const lines = [];
+@@ -291,7 +291,7 @@ test("the tables are compared with the notes: a changed, a missing and a metric
+ 
+ test("a check is skipped while the tables are behind the notes, and never throws into a read", async () => {
+   const { checkOrgRows } = await import("../src/workspaceStore/orgChart.js");
+-  const { orgParityOf } = await import("../src/workspaceStore/orgRowsCheck.js");
++  const { orgParityOf } = await import("../src/organization/object/orgRowsCheck.js");
+   const w = await world();
+   same(w, "built");
+   w.plain.exec("UPDATE ws_org_state SET stale = 1 WHERE id = 1");
+diff --git a/apps/mcp/test/positionActorLinks.test.mjs b/apps/mcp/test/positionActorLinks.test.mjs
+index de144139e..89ae8fc99 100644
+--- a/apps/mcp/test/positionActorLinks.test.mjs
++++ b/apps/mcp/test/positionActorLinks.test.mjs
+@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
+ import test from "node:test";
+ import mail from "../../../packages/shared/src/mail.cjs";
+ import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
+-import { positionHolderBot } from "../src/workspaceStore/positionRoutines.js";
++import { positionHolderBot } from "../src/seats/positionHolder.js";
+ import { WorkspaceStore } from "../src/workspaceStore.js";
+ import { workspaceClient } from "../src/workspaceStore/api.js";
+ import { orgChart, seatActorAt } from "../src/workspaceStore/orgChart.js";
+diff --git a/apps/mcp/test/positionPaths.test.mjs b/apps/mcp/test/positionPaths.test.mjs
+index 3a44fadef..93e88a899 100644
+--- a/apps/mcp/test/positionPaths.test.mjs
++++ b/apps/mcp/test/positionPaths.test.mjs
+@@ -1,7 +1,7 @@
+ import assert from "node:assert/strict";
+ import { test } from "node:test";
+ 
+-import { folderOfSeat, isPositionNotePath, positionNotePath, positionSlugOf, preferFolders } from "../src/organization/positionPaths.js";
++import { folderOfSeat, isPositionNotePath, positionNotePath, positionSlugOf, preferFolders } from "../src/seats/positionPaths.js";
+ 
+ test("a position note is <slug>/about.md, or a flat <slug>.md not yet moved", () => {
+   assert.equal(positionNotePath("cto"), "organization/positions/cto/about.md");
+diff --git a/apps/mcp/test/positionRoutines.test.mjs b/apps/mcp/test/positionRoutines.test.mjs
+index 0b1a65d41..9ac79bd15 100644
+--- a/apps/mcp/test/positionRoutines.test.mjs
++++ b/apps/mcp/test/positionRoutines.test.mjs
+@@ -1,11 +1,12 @@
+-// A position's routines (`src/workspaceStore/positionRoutines.js`; Dev, 2026-12-21: routines belong to positions now
++// A position's routines (`src/organization/object/positionRoutines.js`; Dev, 2026-12-21: routines belong to positions now
+ // that the org chart seats bots, and nothing hardcodes one): a note under the seat's folder goes to whoever holds it.
+ import test from "node:test";
+ import assert from "node:assert/strict";
+ import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
+ import { botMailWatch } from "../src/workspaceStore/botMail.js";
+ import mail from "../../../packages/shared/src/mail.cjs";
+-import { isPositionFolder, positionHolderBot, positionRoutineOf } from "../src/workspaceStore/positionRoutines.js";
++import { positionRoutineOf } from "../src/organization/object/positionRoutines.js";
++import { isPositionFolder, positionHolderBot } from "../src/seats/positionHolder.js";
+ 
+ let DatabaseSync = null;
+ try {
+diff --git a/apps/mcp/wrangler.toml b/apps/mcp/wrangler.toml
+index 403e9ddb4..675155734 100644
+--- a/apps/mcp/wrangler.toml
++++ b/apps/mcp/wrangler.toml
+@@ -136,7 +136,7 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
+ # Organization and authority core (SUPA-228 Step 0, `src/seats/orgCore.js`): assistant powers on Acts-for
+ # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+ CONTEXT_ORG_CORE = "on"
+-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
++# A position's `actor:` may be a link to its bot's card (SUPA-321, src/organization/object/actorLinks.js): "on", or anything else
+ # for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+ CONTEXT_POSITION_ACTOR_LINKS = "on"
+ # Links follow a note that moves, from each object's log of moves (SUPA-378, src/workspaceStore/moveLog.js): "on", else off.
+diff --git a/docs/decisions/app-and-console/area-routines.md b/docs/decisions/app-and-console/area-routines.md
+index d7c2ef66c..7ba9d170d 100644
+--- a/docs/decisions/app-and-console/area-routines.md
++++ b/docs/decisions/app-and-console/area-routines.md
+@@ -354,7 +354,7 @@ from Context.
+ - **A position routine is a note in the seat's folder**:
+   `organization/positions/<slug>/routines/<how often>/<name>.md`, in the same
+   format as an area's. The same clock in the workspace object runs it
+-  (`workspaceStore/positionRoutines.js` says which notes are position
++  (`organization/object/positionRoutines.js` says which notes are position
+   routines; `routineClock.js` runs them).
+ - **It goes to whoever holds the seat when it comes due**: the position note's
+   `actor:` (its mail name), else `holder:`. A person's seat (`kind: human`, or a
+diff --git a/docs/decisions/app-and-console/gateway-app-folders.md b/docs/decisions/app-and-console/gateway-app-folders.md
+index db0395e0d..615abf006 100644
+--- a/docs/decisions/app-and-console/gateway-app-folders.md
++++ b/docs/decisions/app-and-console/gateway-app-folders.md
+@@ -64,7 +64,8 @@ The labels say who owns the files of other apps still in it.
+ 
+ | Owner | Files |
+ |---|---|
+-| Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
++| Who a position reaches, Context's ([organization-apart](./organization-apart.md)) | `orgChart*`, `position*`, `cutOver`, `commentRoles` |
++| Organization, to move | `orgLive`, `orgOwed`, `positionNumbers` |
+ | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
+ | Bots | `bot*`, `darkRelay`, `serveBotCheck` |
+ | Shared by Areas and Bots | `routinesWatch` |
+diff --git a/docs/decisions/identity-and-access/org-chart-is-the-notes.md b/docs/decisions/identity-and-access/org-chart-is-the-notes.md
+index fe23069dd..e683a2932 100644
+--- a/docs/decisions/identity-and-access/org-chart-is-the-notes.md
++++ b/docs/decisions/identity-and-access/org-chart-is-the-notes.md
+@@ -38,7 +38,7 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
+   from the seats the chart row used to carry. A seat taken since a bot's last
+   check-in gets it the full orient, as a republish used to
+   (`orgGuide.js` `orgCheckIn`).
+-- **The tables** (`workspaceStore/orgTables.js`): `ws_org_positions`, a row a
++- **The tables** (`organization/object/orgTables.js`): `ws_org_positions`, a row a
+   position; `ws_org_areas`, a row an area, the seat it belongs to and its own `position:`;
+   `ws_org_metrics`, a row for each metric an area lists. Triggers on the notes'
+   rows and on their stored text mark them stale **in the same statement as the
+diff --git a/docs/decisions/identity-and-access/position-actor-links.md b/docs/decisions/identity-and-access/position-actor-links.md
+index c30c4830f..38b1e83c1 100644
+--- a/docs/decisions/identity-and-access/position-actor-links.md
++++ b/docs/decisions/identity-and-access/position-actor-links.md
+@@ -10,7 +10,7 @@ comparing mail names. A bare mail name still works, and a person's account id
+ is left alone.
+ 
+ - **The workspace object resolves the link, and nobody else**
+-  (`workspaceStore/actorLinks.js`). It holds every card. The gateway, which
++  (`organization/object/actorLinks.js`). It holds every card. The gateway, which
+   sees only the cards its reader may see, takes the object's answer
+   (`organization/organizationFiles.js`): resolving it a second time there, a hidden
+   card sharing a mail name would seat a bot in one chart and nobody in the
+diff --git a/docs/decisions/identity-and-access/position-memory.md b/docs/decisions/identity-and-access/position-memory.md
+index 246f0cf81..907d37b16 100644
+--- a/docs/decisions/identity-and-access/position-memory.md
++++ b/docs/decisions/identity-and-access/position-memory.md
+@@ -35,7 +35,7 @@ organization/positions/<slug>/
+   here"). The position is the folder: its `about.md` is the position note and
+   its records sit beside it. A save under its `pos-N` is pointed to the slug
+   folder. Records are signed with the permanent `pos-N`, so a rename moves the
+-  folder and changes no record. Paths in `organization/positionPaths.js`.
++  folder and changes no record. Paths in `seats/positionPaths.js`.
+ - **A position's record never goes in a bot's folder:** a save in `bots/` whose
+   front matter names a `position:` is refused with where it belongs.
+ - **Search:** a search aimed at a position's folder runs only for whoever acts
+diff --git a/docs/decisions/identity-and-access/tex-as-assistant.md b/docs/decisions/identity-and-access/tex-as-assistant.md
+index 47c46e6e5..8c4232f58 100644
+--- a/docs/decisions/identity-and-access/tex-as-assistant.md
++++ b/docs/decisions/identity-and-access/tex-as-assistant.md
+@@ -11,7 +11,7 @@ assistant: nobody was shown their asks, and mail to the position was refused.
+ - **Tex is the person's own app, not a bot that checks in.** It has no queue and no card, and it reaches only what its
+   person does. Their asks stay on them, their Tex goes through the same list, and closes or leaves each one as them, "Tex"
+   named on it. A bot named before it is shown their asks no more. Mail to the position itself is Tex's to work, below.
+-- **What went to the bot's queue is an ask on the person.** Mail to a position Tex holds (`orgChart.js` `withTexSeats`:
++- **What went to the bot's queue is an ask on the person.** Mail to a position Tex holds (`seats/texSeats.js`:
+   the nearest person above it works it), a project assigned to them, and a project's step that waits on them
+   (`ownSteps.js`). None of these may wait where nobody looks.
+ - **What a bot must still do.** Late asks and stalled projects of the person's other bots are passed up only to a bot, so
+diff --git a/scripts/pr-size-paths.json b/scripts/pr-size-paths.json
+index dd2632f35..794171227 100644
+--- a/scripts/pr-size-paths.json
++++ b/scripts/pr-size-paths.json
+@@ -16,7 +16,7 @@
+         "^apps/mcp/src/(index|session|sessionPayload|sessionStore|protocol|links|origin|objectPlace|workspaceStore|workspacePath)\\.js$",
+         "^apps/mcp/src/(http|session|routing|context)/",
+         "^apps/mcp/src/mcp/chatgpt/(call|operations|tools)\\.js$",
+-        "^apps/mcp/src/(approvals|organization)/",
++        "^apps/mcp/src/(approvals|organization|seats)/",
+         "^apps/mcp/src/(asks|projects|apps/bindings)/decision",
+         "^apps/mcp/src/store/",
+         "^apps/mcp/src/workspaceStore/(asks/personWake|chatRules|commentReach|mailRows/live|moveWrites|parsedRules|pushBehind|setupRules|shareTokens|treeHead|treeSockets|treeWrites)\\.js$",
+diff --git a/scripts/staging-position-memory.mjs b/scripts/staging-position-memory.mjs
+index b430d2dfa..f8811f9e8 100644
+--- a/scripts/staging-position-memory.mjs
++++ b/scripts/staging-position-memory.mjs
+@@ -4,7 +4,7 @@
+  * runs it in CI.
+  */
+ 
+-/** The positions folder every chart reads (`apps/mcp/src/organization/positionPaths.js`). */
++/** The positions folder every chart reads (`apps/mcp/src/seats/positionPaths.js`). */
+ export const POSITIONS_ROOT = "organization/positions";
+ /** The refusal code the app's live editor and whole-note save answer for a position's record (`positionMemorySave.js`). */
+ export const POSITION_READ_ONLY = "POSITION_READ_ONLY";
