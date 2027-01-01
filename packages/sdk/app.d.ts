@@ -68,6 +68,8 @@ export type OfferedFolder = Readonly<{ folder: string; columns: Readonly<Record<
 export type OfferedIndex = Readonly<{ index: string; columns: Readonly<Record<string, "text" | "list">>; filter: readonly string[] }>;
 /** What an app may show from others, when it is there: an action or an index by its public name, a folder by its job. Nothing here makes another app required. */
 export type AppUse = Readonly<{ id: string }> | Readonly<{ folder: string }> | Readonly<{ index: string }>;
+/** A signal about one note. Its data names refer to other notes by ID. */
+export type AppSignal = Readonly<{ id: string; about: "note"; data: Readonly<Record<string, "note">>; was?: readonly string[] }>;
 
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
@@ -92,6 +94,9 @@ export type AppManifest<View extends string = string> = Readonly<{
   /** What other apps may show of this one. A promise: see `offered.json`. */
   offers?: readonly (OfferedAction | OfferedFolder | OfferedIndex)[];
   uses?: readonly AppUse[];
+  emits?: readonly AppSignal[];
+  /** Signals sent by other apps, by current or former name. */
+  listens?: readonly Readonly<{ id: string }>[];
 }>;
 
 /** Validate and snapshot an app's declarations. Only the host can grant access. */

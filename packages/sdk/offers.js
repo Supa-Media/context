@@ -19,16 +19,44 @@ function actionName(id) {
   return id;
 }
 
-function offeredAction(app, item) {
-  const action = record(item, ["id", "permission", ...(has(item, "was") ? ["was"] : [])]);
-  check(appOf(actionName(action.id)) === app.id, "offered action");
-  check(app.permissions.includes(action.permission), "offer permission");
-  if (has(action, "was")) {
+function namedOffer(app, item, fields) {
+  const offer = record(item, ["id", ...fields, ...(has(item, "was") ? ["was"] : [])]);
+  check(appOf(actionName(offer.id)) === app.id, "offer name");
+  if (has(offer, "was")) {
     // Names of this app, which none of its other offers has: `offeredBy` looks across apps.
-    action.was = list("offer was", action.was, 16, actionName);
-    check(action.was.length > 0 && action.was.every(name => appOf(name) === app.id && name !== action.id), "offer was");
+    offer.was = list("offer was", offer.was, 16, actionName);
+    check(offer.was.length > 0 && offer.was.every(name => appOf(name) === app.id && name !== offer.id), "offer was");
   }
+  return offer;
+}
+
+function offeredAction(app, item) {
+  const action = namedOffer(app, item, ["permission"]);
+  check(app.permissions.includes(action.permission), "offer permission");
   return Object.freeze(action);
+}
+
+export function emitDeclarations(app) {
+  check(app.permissions.includes("notes.read"), "emits permission");
+  return list("emits", app.emits, 16, item => {
+    const signal = namedOffer(app, item, ["about", "data"]);
+    check(signal.about === "note", "signal about");
+    const names = Reflect.ownKeys(signal.data);
+    check(names.length <= 8 && names.every(name => identifier(name) && property(name)), "signal data names");
+    const data = record(signal.data, names);
+    check(names.every(name => data[name] === "note"), "signal data type");
+    signal.data = Object.freeze(data);
+    return Object.freeze(signal);
+  });
+}
+
+export function listenDeclarations(app) {
+  check(app.permissions.includes("notes.read"), "listens permission");
+  return list("listens", app.listens, 64, item => {
+    const signal = record(item, ["id"]);
+    check(appOf(actionName(signal.id)) !== app.id, "listens");
+    return Object.freeze(signal);
+  });
 }
 
 function offeredFolder(app, item) {
@@ -97,7 +125,15 @@ export function offeredBy(apps) {
   const actions = new Map();
   const folders = new Map();
   const indexes = new Map();
+  const signals = new Map();
   const taken = new Set();
+  function reserve({ id, was = [] }) {
+    for (const name of [id, ...was]) {
+      if (taken.has(name)) throw new TypeError("Two offers have the name " + name);
+      taken.add(name);
+    }
+    return was.length ? { was: [...was].sort() } : {};
+  }
   const columns = offer => ({ columns: sorted(Object.entries(offer.columns).map(([name, type]) =>
     [name, { [type]: true, ...(offer.filter?.includes(name) ? { filter: true } : {}) }])) });
   for (const [app, offer] of apps.flatMap(app => (app.offers ?? []).map(offer => [app, offer]))) {
@@ -108,41 +144,50 @@ export function offeredBy(apps) {
     }
     if (offer.index !== undefined) {
       const name = indexName(app, offer.index);
-      if (taken.has(name)) throw new TypeError("Two offers have the name " + name);
-      taken.add(name);
+      reserve({ id: name });
       indexes.set(name, columns(offer));
       continue;
     }
-    for (const name of [offer.id, ...(offer.was ?? [])]) {
-      if (taken.has(name)) throw new TypeError("Two offers have the name " + name);
-      taken.add(name);
-    }
-    actions.set(offer.id, { permission: offer.permission, ...(offer.was ? { was: [...offer.was].sort() } : {}) });
+    actions.set(offer.id, { permission: offer.permission, ...reserve(offer) });
   }
-  return { actions: sorted(actions), folders: sorted(folders), indexes: sorted(indexes) };
+  for (const signal of apps.flatMap(app => app.emits ?? [])) {
+    const data = sorted(Object.entries(signal.data).map(([name, type]) => [name, { [type]: true }]));
+    signals.set(signal.id, { about: signal.about, data, ...reserve(signal) });
+  }
+  return { actions: sorted(actions), folders: sorted(folders), indexes: sorted(indexes), ...(signals.size ? { signals: sorted(signals) } : {}) };
 }
 
-/** The name an action has now, given that name or one it used to have. Undefined for one nobody offers. */
-export function currentName(offered, id) {
-  if (Object.hasOwn(offered.actions, id)) return id;
-  return Object.keys(offered.actions).find(name => offered.actions[name].was?.includes(id));
+/** The name an action or signal has now, given that name or one it used to have. Undefined for one nobody offers. */
+export function currentName(offered, id, kind = "actions") {
+  const offers = offered[kind] ?? {};
+  if (Object.hasOwn(offers, id)) return id;
+  return Object.keys(offers).find(name => offers[name].was?.includes(id));
 }
 
 /** What `after` takes back of what `before` promised, one sentence each. */
 export function brokenPromises(before, after) {
   const broken = [];
-  for (const [id, { permission, was = [] }] of Object.entries(before.actions)) {
-    const now = currentName(after, id);
-    for (const name of [id, ...was]) {
-      const found = currentName(after, name);
-      if (found === undefined) {
-        broken.push(`${name} is offered to other apps and is gone. If it has a new name, keep this one: was: ["${name}"].`);
-      } else if (found !== now) {
-        broken.push(`${name} was another name for ${id} and is now ${found}. Give the new action a name nobody has had.`);
+  for (const kind of ["actions", "signals"]) {
+    for (const [id, offer] of Object.entries(before[kind] ?? {})) {
+      const now = currentName(after, id, kind);
+      const { was = [] } = offer;
+      for (const name of [id, ...was]) {
+        const found = currentName(after, name, kind);
+        if (found === undefined) {
+          broken.push(`${name} is offered to other apps and is gone. If it has a new name, keep this one: was: ["${name}"].`);
+        } else if (found !== now) {
+          broken.push(`${name} was another name for ${id} and is now ${found}. Give the new offer a name nobody has had.`);
+        }
       }
-    }
-    if (now !== undefined && permission === "notes.read" && after.actions[now].permission !== "notes.read") {
-      broken.push(`${now} was for every reader and now needs notes.write, so it would disappear for some. Offer a new action beside it.`);
+      if (now === undefined) continue;
+      if (kind === "actions" && offer.permission === "notes.read" && after.actions[now].permission !== "notes.read") {
+        broken.push(`${now} was for every reader and now needs notes.write, so it would disappear for some. Offer a new action beside it.`);
+      }
+      if (kind === "signals") {
+        for (const name of Object.keys(offer.data)) {
+          if (!has(after.signals[now].data, name)) broken.push(`${now} no longer sends ${name}, which other apps may need.`);
+        }
+      }
     }
   }
   // A list from before indexes were offered has none.

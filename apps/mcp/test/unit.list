@@ -405,6 +405,7 @@ test/moveWholeFolderMerge.test.mjs
 test/moveWholeFolderFoldAccess.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
+test/objectSignals.test.mjs
 test/objectPeople.test.mjs
 test/objectAsks.test.mjs
 test/folderMail.test.mjs

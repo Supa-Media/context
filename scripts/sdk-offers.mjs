@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { bundledApps } from "../apps/mcp/src/apps/catalog.js";
-import { offeredBy } from "../packages/sdk/offers.js";
+import { currentName, offeredBy } from "../packages/sdk/offers.js";
 
 export const LIST = "packages/sdk/offered.json";
 export const APPS = bundledApps.map(({ manifest }) => manifest);
@@ -60,6 +60,9 @@ export function usesProblems(app, folder, offered = offeredBy(APPS)) {
   const files = filesIn(folder).filter(file => /\.[jt]sx?$/.test(file) && !TESTS.test(file));
   const shown = new Set();
   const problems = [];
+  for (const { id } of app.listens ?? []) {
+    if (!currentName(offered, id, "signals")) problems.push(`${app.id} listens for ${id}, which no app sends`);
+  }
   for (const file of files) {
     const found = shownIn(file, readFileSync(join(folder, file), "utf8"));
     for (const name of found.shown) shown.add(name);

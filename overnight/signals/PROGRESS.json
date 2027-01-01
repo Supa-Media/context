@@ -1,0 +1,22 @@
+{
+  "declare": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:35:08.753Z"
+  },
+  "deliver": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:37:36.290Z"
+  },
+  "record": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:39:08.505Z"
+  },
+  "review": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:43:24.509Z"
+  }
+}
