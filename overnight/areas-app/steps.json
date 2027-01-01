@@ -191,6 +191,7 @@
       "do": "Make CheckInNote.tsx in packages/areas/screens/app/, and index.ts there that exports the six pages and contract.ts's types. The words, ids, names for screen readers and what each press does are the test's; the look is the picture's and the mock's. It must look like a note and not like a settings form: the note's title, one line of details (when, who it asks, what it is about, `Paused` when it is), the note's own words, then Questions and Answers as headings with plain rows under them. Pressing when opens one menu: how often, then the day for a week or two weeks, then the time; each choice is saved at once by onWhen with the whole setting. Going from a week to a day makes `on` null, from a day or a month to a week makes it 1 (Monday), and to a month makes it 1 (the 1st). Who and about open the note as text (onText). Add a question opens a small dialog: the question, and Words, A number or Yes or no. The ⋯ menu has Pause (or Start asking again) and Open as text. The repository's own rules must pass too. Don't add anything to a package.json. The whole app's types are checked at app-9.",
       "prove": [
         "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/checkInNote.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/appBoundary.test.ts",
         "pnpm -s architecture",
         "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
       ],
@@ -248,6 +249,7 @@
       "prove": [
         "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app/inTheApp.test.ts",
         "pnpm --dir apps/mobile exec jest __tests__/apps/areas/app",
+        "pnpm --dir apps/mobile exec jest __tests__/appBoundary.test.ts __tests__/withoutAreas.test.ts",
         "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
         "pnpm -s architecture",
         "node --test scripts/sdkAreaFolders.test.mjs scripts/sdkAppRemoval.test.mjs"
