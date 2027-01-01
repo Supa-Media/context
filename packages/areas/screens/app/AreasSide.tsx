@@ -42,7 +42,7 @@ export function AreasSide({ areas, open, draw, onHome, onArea, onAdd }: AreasSid
                 <draw.Ring seed={folder} state={state} part={part} size={space.x5} />
                 <View style={styles.grow}>
                   <PickedName seed={folder} on={open === folder}>
-                    <Text numberOfLines={1} style={[styles.name, open === folder && styles.selected]}>{name}</Text>
+                    <Text style={[styles.name, open === folder && styles.selected]}>{name}</Text>
                   </PickedName>
                 </View>
               </PressRow>
@@ -67,7 +67,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   head: { flexDirection: "row", gap: space.x4, paddingHorizontal: space.x4, alignItems: "center", minHeight: layout.phoneTopBar },
   title: { fontFamily: fonts.reading, fontSize: pointerType.h3, fontWeight: "600" },
   list: { padding: space.x2, paddingBottom: space.x6 },
-  row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x2, minHeight: space.x8 + space.x1, borderRadius: radii.sm },
+  row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x2, paddingVertical: space.x1, minHeight: space.x8 + space.x1, borderRadius: radii.sm },
   grow: { flex: 1, minWidth: 0 },
   heading: { paddingTop: space.x6, paddingHorizontal: space.x2, paddingBottom: space.x2, fontSize: pointerType.ui, fontWeight: "600", color: colors.chromeMuted },
   name: { fontSize: pointerType.ui, color: colors.text },

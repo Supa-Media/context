@@ -40,7 +40,7 @@ export function AreaPage(page: AreaPageProps) {
         )}
         {onEdit ? (
           <View>
-            {compact ? <TextLink label="Edit" onPress={onEdit} testID="area-page-edit" />
+            {compact ? <TextLink style={styles.touchLink} label="Edit" onPress={onEdit} testID="area-page-edit" />
               : <Button label="Edit" kind="quiet" onPress={onEdit} testID="area-page-edit" />}
           </View>
         ) : null}
@@ -57,7 +57,7 @@ export function AreaPage(page: AreaPageProps) {
             {good ? (
               <Text testID="area-page-good" style={[styles.good, compact && styles.phoneGood]}>{good}</Text>
             ) : onEdit ? (
-              <TextLink testID="area-add-good" label="What does good look like?" onPress={onEdit} />
+              <TextLink style={compact ? styles.touchLink : undefined} testID="area-add-good" label="What does good look like?" onPress={onEdit} />
             ) : null}
             {number || state !== "quiet" || compact ? (
               <View style={styles.heading}>
@@ -201,7 +201,7 @@ function Say({ compact, onSay }: { compact: boolean; onSay: NonNullable<AreaPage
         <Text style={styles.muted}>How’s it going?</Text>
         {(["Good", "Slipping"] as const).map((choice) => (
           <SwipeChoice key={choice} testID={`area-say-${choice}`} radio label={choice} on={standing === choice}
-            disabled={saving} onPress={() => setStanding(choice)} />
+            style={compact && styles.target} disabled={saving} onPress={() => setStanding(choice)} />
         ))}
       </View>
       <View style={styles.entry}>
@@ -236,6 +236,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   meta: { fontSize: pointerType.meta, color: colors.muted },
   bold: { fontWeight: "600", fontSize: pointerType.ui },
   words: { fontSize: areasType.value, lineHeight: touchType.h2 },
+  target: { minHeight: layout.minTouchTarget },
+  touchLink: { paddingVertical: space.x3, lineHeight: space.x5 },
   touch: { fontSize: touchType.ui, lineHeight: space.x6 },
   extra: { marginTop: space.x1, gap: space.x2, flexDirection: "row", alignItems: "baseline", flexWrap: "wrap" },
   side: { width: SIDE_WIDTH, flexGrow: 0, flexShrink: 0, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.line },

@@ -21,7 +21,7 @@ export function AreaTitle({ children, compact = false }: { children: ReactNode; 
 }
 
 /** Keep the value and the aim together when a long aim takes a second line. */
-export function AreaTape({ area, draw, lines }: { area: AppArea; draw: Drawings; lines?: number }) {
+export function AreaTape({ area, draw }: { area: AppArea; draw: Drawings }) {
   const colors = useColors();
   const { number, standing, weeks } = area;
   const previous = weeks[weeks.length - 2];
@@ -30,7 +30,7 @@ export function AreaTape({ area, draw, lines }: { area: AppArea; draw: Drawings;
   return (
     <View style={styles.tape}>
       <draw.Tape seed={area.folder}>
-        <Text numberOfLines={lines} style={[styles.measure, { color: colors.muted }]}>
+        <Text style={[styles.measure, { color: colors.muted }]}>
           <Text style={[styles.value, { color: colors.text }]}>{value}</Text>
           {detail ? ` · ${detail}` : null}
         </Text>

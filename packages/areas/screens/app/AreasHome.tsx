@@ -35,7 +35,7 @@ export function AreasHome(page: AreasHomeProps) {
         <AreaBar>
           <View style={[styles.grow, styles.barText]}>
             <Text style={styles.all}>All areas</Text>
-            {last !== null ? <Text numberOfLines={1} style={[styles.meta, styles.shrink]}>Last check-in {dayOf(last)}</Text> : null}
+            {last !== null ? <Text style={[styles.meta, styles.shrink]}>Last check-in {dayOf(last)}</Text> : null}
           </View>
           {add && <View>{add}</View>}
           {checkIn && <View>{checkIn}</View>}
@@ -113,11 +113,11 @@ function Slipping({ area, page }: Item) {
         style={compact ? styles.phoneCard : styles.card} radius={compact ? radii.sm : radii.popup} hoverStyle={styles.hover}>
         <View style={styles.nameLine}>
           <draw.Ring seed={folder} state="slipping" part={area.part} size={compact ? space.x6 : space.x5} />
-          <Text numberOfLines={1} style={[styles.name, compact && styles.touch, styles.shrink]}>{name}</Text>
-          {compact && number ? <Text numberOfLines={1} style={[styles.meta, styles.touch, styles.shrink]}>{number.value}</Text> : null}
-          {since ? <Text numberOfLines={1} style={[styles.since, compact && styles.meta]}>Since {since}</Text> : null}
+          <Text style={[styles.name, compact && styles.touch, styles.shrink]}>{name}</Text>
+          {compact && number ? <Text style={[styles.meta, styles.touch, styles.shrink]}>{number.value}</Text> : null}
+          {since ? <Text style={[styles.since, compact && styles.meta]}>Since {since}</Text> : null}
         </View>
-        {!compact ? <AreaTape area={area} draw={draw} lines={2} /> : null}
+        {!compact ? <AreaTape area={area} draw={draw} /> : null}
         <View style={!compact && styles.chart}>
           {line ? <draw.Line {...line} seed={folder} state="slipping" height={compact ? ROW_HEIGHT : 7 * space.x5} />
             : <Weeks area={area} draw={draw} compact={compact} />}
@@ -125,7 +125,7 @@ function Slipping({ area, page }: Item) {
         {said ? (
           <View style={styles.why}>
             <draw.Face who={said.by} size={compact ? touchType.h2 : space.x5} />
-            <Text numberOfLines={compact ? 3 : 2} style={[styles.grow, styles.words, compact && styles.phoneWords]}>
+            <Text style={[styles.grow, styles.words, compact && styles.phoneWords]}>
               {!compact ? <Text style={styles.strong}>{label(said.by)} </Text> : null}
               {said.words}
             </Text>
@@ -157,15 +157,15 @@ function AreaRow({ area, page, ruled }: Item & { ruled: boolean }) {
       accessibilityLabel={`${name}, ${groupNames[state].toLowerCase()}. ${fact}`} hoverStyle={styles.hover}>
       <draw.Ring seed={folder} state={state} part={area.part} size={compact ? space.x6 : space.x5} />
       <View style={styles.grow}>
-        <Text numberOfLines={1} style={compact ? styles.touch : styles.strong}>{name}</Text>
-        {!compact || !number || quiet ? <Text numberOfLines={1} style={styles.meta}>{fact}</Text> : null}
+        <Text style={compact ? styles.touch : styles.strong}>{name}</Text>
+        {!compact || !number || quiet ? <Text style={styles.meta}>{fact}</Text> : null}
       </View>
       {line || area.weeks.length ? (
         <View style={styles.smallChart}>
           {line ? <draw.Line {...line} seed={folder} state={state} thin height={space.x5 * 2} /> : <Weeks area={area} draw={draw} thin />}
         </View>
       ) : null}
-      {compact && number && !quiet ? <Text numberOfLines={1} style={[styles.under, styles.shrink]}>{number.value}</Text> : null}
+      {compact && number && !quiet ? <Text style={[styles.under, styles.shrink]}>{number.value}</Text> : null}
     </PressRow>
   );
 }
@@ -187,13 +187,13 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   grid: { flexDirection: "row", gap: space.x4 },
   rowGap: { gap: space.x8 },
   cards: { gap: space.x4 },
-  card: { height: CARD_HEIGHT, padding: space.x4, gap: space.x3, backgroundColor: colors.cardSurface,
+  card: { minHeight: CARD_HEIGHT, padding: space.x4, gap: space.x3, backgroundColor: colors.cardSurface,
     borderRadius: radii.popup, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
   phoneCard: { paddingTop: space.x3, paddingBottom: space.x4, gap: space.x2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   nameLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
   name: { fontWeight: "600", fontSize: pointerType.lede, lineHeight: space.x6 },
   since: { fontSize: pointerType.meta, color: colors.muted, marginLeft: "auto" },
-  chart: { flex: 1, justifyContent: "center", overflow: "hidden" },
+  chart: { flexGrow: 1, justifyContent: "center" },
   why: { flexDirection: "row", gap: space.x2, alignItems: "flex-start" },
   words: { fontSize: pointerType.ui, lineHeight: space.x5, color: colors.text2 },
   strong: { fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
@@ -202,7 +202,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   touch: { fontSize: touchType.ui, lineHeight: space.x6 },
   unexplained: { minHeight: space.x7, justifyContent: "center", paddingRight: 3 * space.x8 },
   say: { position: "absolute", right: space.x4, bottom: space.x4 },
-  row: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: ROW_HEIGHT },
+  row: { flex: 1, minWidth: 0, paddingVertical: space.x2, flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: ROW_HEIGHT },
   rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   smallChart: { width: 3 * space.x8, maxWidth: "35%" },
   hover: { backgroundColor: colors.rowSelected },

@@ -114,9 +114,13 @@ function Answers({ page, stacked }: { page: CheckInNoteProps; stacked: boolean }
                 <draw.Ring seed={id} state={standing === "Good" ? "fine" : "slipping"}
                   size={space.x4} part={standing === "Good" ? 1 : 0.5} />
               ) : null}
-              {said ? <Text style={[styles.body, styles.shrink, stacked && styles.touchDetail]}>{said}</Text> : null}
+              {stacked ? (
+                <Text style={[styles.touchDetail, styles.shrink]}>
+                  {said}<Text style={styles.muted}>{said ? " ·\u00a0" : ""}{dayOf(at)}</Text>
+                </Text>
+              ) : said ? <Text style={[styles.body, styles.shrink]}>{said}</Text> : null}
             </View>
-            <Text style={[styles.muted, !stacked && styles.date]}>{said ? "· " : ""}{dayOf(at)}</Text>
+            {!stacked ? <Text style={[styles.muted, styles.date]}>{said ? "· " : ""}{dayOf(at)}</Text> : null}
           </View>
         );
       })}
@@ -267,7 +271,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   person: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
   who: { width: 5 * space.x6 },
   date: { width: 3 * space.x8, textAlign: "right" },
-  phoneAnswer: { flexWrap: "wrap", gap: space.x2, minHeight: layout.minTouchTarget + space.x4 },
+  phoneAnswer: { flexDirection: "column", alignItems: "flex-start", gap: space.x2, minHeight: layout.minTouchTarget + space.x4 },
   phoneName: { fontSize: touchType.ui, fontWeight: "600" },
   types: { flexDirection: "row", flexWrap: "wrap", gap: space.x3, marginVertical: space.x3 },
   frequency: { paddingHorizontal: space.x1 },

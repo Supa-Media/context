@@ -130,7 +130,7 @@ function Questions({ page, item, saving, problem, setProblem, submit, skip }: Qu
       {problem ? <Text role="alert" variant="error">{problem}</Text> : null}
       <View style={styles.actions}>
         <Button label="Next" kind="primary" size={compact ? "lg" : "md"} disabled={saving} onPress={next} testID="check-in-next" />
-        <TextLink label="Skip this one" disabled={saving} onPress={skip} testID="check-in-skip" />
+        <TextLink style={compact ? styles.touchLink : undefined} label="Skip this one" disabled={saving} onPress={skip} testID="check-in-skip" />
       </View>
     </View>
   );
@@ -208,6 +208,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   choice: { minHeight: layout.phoneTopBar, flexDirection: "row", alignItems: "center", gap: space.x3,
     paddingVertical: space.x2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   option: { fontSize: pointerType.lede, lineHeight: space.x6 },
+  touchLink: { paddingVertical: space.x3, lineHeight: space.x5 },
   touch: { fontSize: touchType.body, lineHeight: space.x6 },
   selected: { fontWeight: "600", color: colors.pickInk },
   hover: { backgroundColor: colors.rowSelected },
