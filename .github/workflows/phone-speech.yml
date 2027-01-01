@@ -1,17 +1,11 @@
 name: Phone speech
 
 # Nothing else compiles the iPhone app before a native release. This does, without signing or submitting anything,
-# and runs the phone's Parakeet code on a spoken sentence in a simulator. It runs after a merge that touches them, and
-# by hand on a branch that does. Nothing waits for it: no deploy ships this code, only a native release.
+# and runs the phone's Parakeet code on a spoken sentence in a simulator. Started by hand, on a branch that changes
+# packages/recordings/ios or adds a native module: gh workflow run phone-speech.yml --ref <branch>. Nothing waits for
+# it, because no deploy ships this code; a native release compiles it again before it submits anything.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, claude/project-thread-r2olei]
-    paths:
-      - ".github/workflows/phone-speech.yml"
-      - "packages/recordings/ios/**"
-      - "packages/recordings/phone/**"
-      - "apps/mobile/plugins/**"
 
 permissions:
   contents: read
