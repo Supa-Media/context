@@ -32,6 +32,7 @@ mobile:
   # is missing; Fast repository guards fails until it is here.
   - '.github/workflows/**'
   - 'packages/collaboration/src/**'
+  - 'packages/offline-store/**'
   - '.github/workflows/deploy-mobile-native.yml'
   - 'apps/convex/functions/agentGrant.ts'
   - 'apps/convex/functions/files.ts'
