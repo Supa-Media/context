@@ -204,10 +204,14 @@ function Say({ compact, onSay }: { compact: boolean; onSay: NonNullable<AreaPage
             disabled={saving} onPress={() => setStanding(choice)} />
         ))}
       </View>
-      <TextField label="What’s happening?" labelHidden placeholder="What’s happening?" value={words}
-        onChangeText={setWords} editable={!saving} size="lg" onSubmitEditing={send} testID="area-say-words"
-        trailing={<Button label="Send" kind="icon" icon={(props) => <Icon name="arrowUp" {...props} />}
-          disabled={!standing || saving} onPress={send} size={compact ? "lg" : "md"} testID="area-say-send" />} />
+      <View style={styles.entry}>
+        <TextField label="What’s happening?" labelHidden placeholder="What’s happening?" value={words}
+          onChangeText={setWords} editable={!saving} size="lg" onSubmitEditing={send} testID="area-say-words"
+          style={styles.input} />
+        {/* TextField's trailing decoration ignores presses. Keep the button beside the field. */}
+        <Button label="Send" kind="icon" icon={(props) => <Icon name="arrowUp" {...props} />}
+          disabled={!standing || saving} onPress={send} size={compact ? "lg" : "md"} testID="area-say-send" style={styles.send} />
+      </View>
       {problem ? <Text role="alert" variant="error">{problem}</Text> : null}
     </View>
   );
@@ -245,5 +249,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   say: { paddingHorizontal: layout.notePadX, paddingTop: space.x2, paddingBottom: space.x5,
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, gap: space.x2 },
   phoneSay: { paddingHorizontal: space.x4, paddingBottom: space.x8 },
+  entry: { justifyContent: "center" },
+  input: { paddingRight: layout.minTouchTarget + space.x2 },
+  send: { position: "absolute", right: space.x1 },
   choices: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4 },
 });
