@@ -44,6 +44,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { parseFormBlocks } from "../forms.js";
 import { nameTwinRefusal } from "../tree/twins.js";
+import { jobOfName, jobPath } from "../../../../packages/shared/src/folderRoles.cjs";
 import { seatChangeRefusal } from "../tools/notes/personSeat.js";
 import { POSITION_READ_ONLY, positionMemoryEdit } from "../tools/notes/positionMemorySave.js";
 import { frontMatterChanged } from "../activity/changes.js";
@@ -139,6 +140,20 @@ function parse(body) {
   return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, unlock: unlock === true, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
 }
 
+/**
+ * Where a new note at `path` belongs: the app names a built-in folder by its default name (`inbox/meetings/…`,
+ * `convexGateway.ts` in the app), and the folder doing that job may be `0-inbox` or renamed (`jobPath`). Null when the object
+ * didn't say: a note made on a guess would be the second Inbox `nameTwinRefusal` refuses.
+ */
+async function jobHome(client, path) {
+  const slash = path.indexOf("/");
+  if (slash < 0 || jobOfName(path.slice(0, slash)) === null) return path;
+  const jobs = await client.factRows({ ask: "jobs" }).catch(() => null);
+  if (jobs === null) return null;
+  // An object that keeps no folder facts has no jobs to go by; the twin check still reads the names.
+  return jobs.served === true && jobs.jobs && Array.isArray(jobs.roots) ? jobPath(jobs, path) : path;
+}
+
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
 const written = (path, etag, text, { conflictCheck = "conditional", forms = { created: [], occupied: [] } } = {}) =>
   json({ kind: "written", path, etag, bytes: byteSize(text), conflictCheck, forms });
@@ -197,8 +212,8 @@ async function saveNote(request, store, session) {
   // before anything else is read, so a save sent to the wrong address learns nothing and writes nothing.
   if (asked.workspaceId !== session.workspaceId) return json({ error: "wrong_workspace" }, 409);
 
-  const { path, expectedEtag } = asked;
-  let { text } = asked;
+  const { expectedEtag } = asked;
+  let { path, text } = asked;
   // Without the write scope, only what somebody named this person to edit (`noteEdit.js`), before anything else is read.
   if (!hasScope(session, SCOPE_WRITE)) {
     if (!namedToEdit(session)) return json({ error: "forbidden" }, 403);
@@ -217,6 +232,11 @@ async function saveNote(request, store, session) {
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object") return notServed(store);
+  // Before anything is judged, so a new note is judged, made and answered where it lands.
+  if (expectedEtag === undefined) {
+    path = await jobHome(reading.client, path);
+    if (path === null) return asked.pressedAt === undefined ? json({ error: "unavailable" }, 503) : later();
+  }
   // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
   // (`positionMemorySave.js`, SUPA-235).
   const memory = await positionMemoryEdit(store, path, text);

@@ -140,6 +140,10 @@ deletion: each one looks at the object once it has landed, and puts the bucket r
 
 Somebody named to edit a note or a folder changes the words there. They make no new file, save no form and take no lock off.
 
+A new note under a built-in folder's default name (`inbox/meetings/…`, as meetings file) lands in the folder doing that job, which may
+be `0-inbox` or renamed (`jobPath`), as the control plane carried it. It is judged, made and answered at that path. An object that
+doesn't say which folder that is gets no note made on a guess.
+
 `storedNoteWrite.test.mjs` fails if an ordinary save takes a lock off, if another person's envelope replaces a note, if the words
 stay in the history or the backup after a lock, or if somebody outside a group saves into its folder.
 
