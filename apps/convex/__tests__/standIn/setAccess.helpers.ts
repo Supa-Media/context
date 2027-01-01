@@ -7,7 +7,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../functions/lib/rowWatch/mutations";
 import type { Doc } from "../../_generated/dataModel";
 import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
-import { setAccessRow, type GranteeInput, type SetAccessAnswer } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow, type GranteeInput, type SetAccessAnswer } from "./setAccessRow.helpers";
 import { renderAccess } from "../../functions/lib/nodes/rowAccess";
 import { visibilityOf } from "../../functions/lib/privacy";
 import { nodeAt } from "../../functions/lib/nodes/paths";

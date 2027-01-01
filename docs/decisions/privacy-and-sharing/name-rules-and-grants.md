@@ -348,11 +348,9 @@ What a "simplification" would cost: a tier change that clears the list leaves
 outsiders' access to go away silently, an inherit that keeps the list leaves a
 grant nobody can see, and a refusal that names what failed is an oracle for
 whether a handle exists. A reset to inherit by an editor, on a row with an
-owner's list, is `FORBIDDEN`, since it changes the list. `setAccess.test.ts`,
-`setAccessLists.test.ts` ("a tier change keeps the owner's list", "101
-grantees are refused", "a missing account and a deleted one") and
-the gateway's `objectAddGrantees.test.mjs`
-fail if either is reverted. The gateway's `setAccessBody.test.mjs` fails if
+owner's list, is `FORBIDDEN`, since it changes the list. The gateway's
+`accessWrite.test.mjs` and `objectAddGrantees.test.mjs` fail if either is
+reverted. The gateway's `setAccessBody.test.mjs` fails if
 it sends `grantees` for a tier.
 
 ## An edit grant lets a member write one note's body

@@ -1,4 +1,7 @@
 /**
+ * Access rows put straight into Convex's tables, for a test to start from. Nothing in the product writes them any more:
+ * a workspace's own object decides and keeps its access (`apps/mcp/src/workspaceStore/accessWrite.js`).
+ *
  * Setting one tree row's access in rows mode (`nodeMigration.accessSource` =
  * `rows`), where the rows are the truth (`docs/decisions/app-and-console/
  * convex-tree.md`, privacy-rows plan PR 3).
@@ -21,23 +24,24 @@
  * list writes one `access.list` audit row; a refused change writes none.
  */
 
-import { normalizeEmail } from "@context/shared";
-import type { Doc, Id } from "../../../_generated/dataModel";
-import type { DatabaseReader, MutationCtx } from "../../../_generated/server";
-import { recordAudit } from "../audit";
-import { effectiveVisibility } from "../privacy";
-import { putAccessVersion, refreshSnapshot } from "./accessBackfill";
-import { pinnedContextWorkspace } from "../pinnedContext";
-import { scanAccessRows } from "./accessRows";
-import { livePending, PENDING_MAX } from "./pendingAccess";
-import { renderAccess } from "./rowAccess";
-import { recordRouteChangeAtHandler } from "../websites/routeChangeAt";
-import { treeAudiences } from "../treeAudiences";
-import { stampTreeAudiences } from "../../treeSignals";
-import { rulesForReaders } from "./readerRules";
-import { nodeAt } from "./paths";
-import { granteesOf } from "./shareList";
-import { sealedChange } from "./sealedChats";
+import { CHAT_HOMES_FOLDER, normalizeEmail } from "@context/shared";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
+import { recordAudit } from "../../functions/lib/audit";
+import { effectiveVisibility } from "../../functions/lib/privacy";
+import { putAccessVersion, refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
+import { pinnedContextWorkspace } from "../../functions/lib/pinnedContext";
+import { scanAccessRows } from "../../functions/lib/nodes/accessRows";
+import { livePending } from "../../functions/lib/nodes/pendingAccess";
+import { PENDING_MAX } from "./pendingAccessRow.helpers";
+import { renderAccess } from "../../functions/lib/nodes/rowAccess";
+import { recordRouteChangeAtHandler } from "../../functions/lib/websites/routeChangeAt";
+import { treeAudiences } from "../../functions/lib/treeAudiences";
+import { stampTreeAudiences } from "../../functions/treeSignals";
+import { rulesForReaders } from "../../functions/lib/nodes/readerRules";
+import { liveNodeAt, nodeAt } from "../../functions/lib/nodes/paths";
+import type { Grantee } from "../../functions/lib/nodes/shareList";
+import { CHAT_HOMES_CLIENT_ID, inChatHomes, touchesChatHomes } from "../../functions/lib/nodes/sealedChats";
 import { texEditRefused, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
 import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 
@@ -423,3 +427,37 @@ async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<
   return version;
 }
 
+/** The neutral grantees of a row's Convex grants, as `accessRows.ts` `granteeOf` reads them. */
+export function granteesOf(grants: Doc<"nodeAccess">[]): Grantee[] {
+  const out: Grantee[] = [];
+  for (const grant of grants) {
+    if (grant.granteeKind === "user" && grant.granteeUserId !== undefined) out.push({ kind: "user", id: grant.granteeUserId, role: grant.role });
+    else if (grant.granteeKind === "group" && grant.granteeGroupId !== undefined) out.push({ kind: "group", id: grant.granteeGroupId, role: grant.role });
+    else if (grant.granteeKind === "email" && grant.granteeEmail !== undefined) out.push({ kind: "email", id: grant.granteeEmail, role: grant.role });
+    else if (grant.granteeKind === "members") out.push({ kind: "members", id: "members", role: grant.role });
+    else if (grant.granteeKind === "accounts") out.push({ kind: "accounts", id: "accounts", role: grant.role });
+  }
+  return out;
+}
+
+/**
+ * Whether a change at these paths must be refused to this client, unless the client is the chat homes' own: in every
+ * workspace, any path at or beneath the chat homes folder, and a folder above it (`tex`) wherever that folder is
+ * there (Sayo, 2026-11-30: a chat's notes are its members' alone, in whichever workspace they were written). A
+ * workspace with no `tex/groups` keeps its `tex` folder as any other.
+ */
+export async function sealedChange(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  paths: readonly string[],
+  clientId: string | undefined,
+): Promise<boolean> {
+  if (clientId === CHAT_HOMES_CLIENT_ID) return false;
+  if (paths.some(inChatHomes)) return true;
+  return paths.some(touchesChatHomes) && (await holdsChatFolder(ctx, workspaceId));
+}
+
+/** Whether this workspace has a live chat homes folder (`tex/groups`): a move or a setting above it reaches it. */
+export async function holdsChatFolder(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
+  return (await liveNodeAt(ctx.db, workspaceId, CHAT_HOMES_FOLDER)) !== null;
+}

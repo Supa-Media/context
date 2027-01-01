@@ -51,10 +51,7 @@ export const membershipTables = {
     userId: v.id("users"),
     addedBy: v.id("users"),
     addedAt: v.number(),
-    /**
-     * Added because the person is in a Tex guest chat of this group (`lib/textGroupGuestSync.ts`), and removed when
-     * they are no longer in it. A row without it is the owner's and the chat never touches it.
-     */
+    /** Left by guest mode (retired 2026-10-31). Nothing reads or sets it. TODO: drop once no row holds one. */
     viaChat: v.optional(v.id("textGroups")),
   })
     .index("by_group", ["groupId"])

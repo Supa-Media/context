@@ -72,7 +72,6 @@ The messaging app's member list says who is in a chat. Tex sends it to Context w
 - It works the same in a muted chat and in a chat too large for a turn. A list with nobody's account on it is a home that names nobody.
 - A person counts as listed by any of their account's numbers, by a confirmed email, or by the address a turn last found them under. Paused texting changes nothing.
 - WhatsApp lists some members by a private id, which may be anybody. While a list holds one, a name not found on the list stays and the answer is `unsure`, so Tex reads again. When both were on the last list, the id is somebody else's and the list decides as usual.
-- A chat that still has its older folder and group (from before homes) has them narrowed by the same list.
 - Only phone numbers are kept as a chat's numbers.
 - The row keeps keyed hashes and times, never a number or an email, and answers are counts.
 - `look: true` answers what a list would change and changes nothing.

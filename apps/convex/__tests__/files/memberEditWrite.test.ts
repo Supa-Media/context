@@ -16,7 +16,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import { addMember, asUser, captureError, createWorkspace, errorCode } from "../fixtures.helpers";
 import { fixture, share, type Fixture } from "./fixtures.helpers";
 import { rowsAuthority } from "./memberEditRows.helpers";

@@ -31,7 +31,7 @@ that runner.
 **The `accounts` grantee** (`Grantee.kind "accounts"` in `lib/nodes/rowAccess.ts`
 and its gateway port) is held by a caller marked `account: true`: every
 signed-in account, members included. It is honoured in the pinned workspace
-(`pinnedContextWorkspace`) and nowhere else: `wantedOf` in `lib/nodes/setAccess.ts`
+(`pinnedContextWorkspace`) and nowhere else: the workspace's object (`apps/mcp/src/workspaceStore/accessWrite.js`)
 refuses to write it anywhere else and refuses `edit`, and `withAccountsHonoured`
 in `lib/nodes/accessRows.ts` drops one that reached the table some other way, so
 it grants nothing on read either. **This is the one exception to

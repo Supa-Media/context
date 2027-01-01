@@ -1,7 +1,7 @@
 /**
  * Leaving, deleting and joining groups where a workspace's members are decided in its object
  * (`functions/groups.ts`, `functions/lib/accessHandOff/ungroup.ts`, `functions/accessTakeAway.ts`,
- * `functions/lib/textGroupGuestSync.ts`; decided by the owner, 2026-11-01:
+ * decided by the owner, 2026-11-01:
  * `docs/decisions/identity-and-access/access-in-objects.md`).
  *
  * Covers: off `object`, leaving a group deletes its row at once and queues nothing; at `object`, leaving queues one
@@ -11,8 +11,7 @@
  * claim; a member who joins the group after the deletion was queued is put too, and the run goes round again; creating
  * an empty group and joining one at `object` are let through (the join is queued as `adds`); a `toolsListedAt` stamp on
  * a grant is never refused at a person on `object`, while a scope change on the same grant still is; deleting a
- * workspace with an ungroup job queued still queues its own deletion; a Tex chat guest leaving the chat's group
- * (`unsyncChatPeople`) queues the same ungroup job.
+ * workspace with an ungroup job queued still queues its own deletion.
  *
  * Sabotage, each confirmed to fail a case here: never queue a leave at object; put the member's row with the group
  * still in it; skip the whole-group re-plan; drop `keepInGroup` from `addGroupMember`; make `toolsListedAt` matter;
@@ -27,7 +26,6 @@ import type { Id } from "../_generated/dataModel";
 import { runTakeAway, type OpenObject } from "../functions/accessTakeAway";
 import { flushAccessWrites, WORKSPACE_SWITCHED } from "../functions/lib/accessHandOff/flush";
 import { watchDb } from "../functions/lib/rowWatch/watch";
-import { unsyncChatPeople } from "../functions/lib/textGroupGuestSync";
 import { addMember, asUser, createUser, createWorkspace, errorCode, setupTest, type TestConvex } from "./fixtures.helpers";
 
 type Mode = "working" | "refuse";
@@ -340,47 +338,5 @@ describe("deleting a workspace with an ungroup job queued", () => {
     expect(jobs.map((job) => job.kind).sort()).toEqual(["ungroup", "workspace"]);
     expect(jobs.find((job) => job.kind === "workspace")).toMatchObject({ workspaceId: w.shared });
     expect(jobs.find((job) => job.kind === "ungroup")).toMatchObject({ groupId: crew.groupId, userIds: [w.guest] });
-  });
-});
-
-describe("a Tex chat guest leaving the chat's group at object", () => {
-  test("unsyncChatPeople queues the same ungroup job; the run takes the group away from the guest's row", async () => {
-    const w = await world();
-    const crew = await makeGroup(w, "crew");
-    await setHomes(w.t, w.shared, { access: "object" });
-    const chatId = await w.t.run((ctx) =>
-      ctx.db.insert("textGroups", {
-        groupKey: "example-chat-key",
-        workspaceId: w.shared,
-        guestGroupId: crew.groupId,
-        boundBy: w.owner,
-        lastSeenAt: Date.now(),
-      }),
-    );
-    await w.t.run((ctx) =>
-      ctx.db.insert("workspaceGroupMembers", {
-        groupId: crew.groupId,
-        workspaceId: w.shared,
-        userId: w.guest,
-        addedBy: w.owner,
-        addedAt: Date.now(),
-        viaChat: chatId,
-      }),
-    );
-
-    await w.t.run(async (ctx) => {
-      const chat = await ctx.db.get(chatId);
-      await unsyncChatPeople(ctx, chat!);
-    });
-    const jobs = await queue(w.t);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ kind: "ungroup", groupId: crew.groupId, userIds: [w.guest] });
-    expect(await rowsOf(w.t, crew.groupId)).toHaveLength(1);
-
-    const fake = fakeObjects();
-    expect(await runQueued(w.t, jobs[0]._id, fake)).toBe("done");
-    expect(fake.puts).toEqual([{ userId: String(w.guest), groups: [] }]);
-    expect(await rowsOf(w.t, crew.groupId)).toEqual([]);
-    expect(await queue(w.t)).toEqual([]);
   });
 });

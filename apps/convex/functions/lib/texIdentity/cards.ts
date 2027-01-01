@@ -50,7 +50,7 @@ export async function ownTag(ctx: QueryCtx, hashedAccessToken: string): Promise<
   // Only the newest token of an account holder's own tag: `ownTagToken` is never set on an invited person's or a guest's.
   if (group === undefined || group.ownTagToken === undefined || group.ownTagToken !== hashedAccessToken) return null;
   // Anyone here without an account, or a guest's own group: no cards for anyone.
-  if (group.guestPhone !== undefined || group.guestTagger === true || group.guestGroupId !== undefined) return null;
+  if (group.guestPhone !== undefined || group.guestTagger === true) return null;
   if ((group.reachGuests ?? []).length > 0 || (group.coInvitationIds ?? []).length > 0) return null;
   const chat = await ctx.db.get(group.groupId);
   if (chat === null) return null;

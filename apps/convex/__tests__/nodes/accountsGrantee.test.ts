@@ -21,7 +21,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
 import { refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
-import { setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "../standIn/setAccessRow.helpers";
 import {
   createUser,
   createWorkspace,

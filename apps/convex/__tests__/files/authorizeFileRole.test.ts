@@ -43,7 +43,7 @@ import { memberMayWrite, type MemberWrite } from "../../functions/lib/filesFns/m
 import { grantedNamesFor } from "../../functions/lib/grantedNames";
 import { identifiersForUser, resolveAddressedUser } from "../../functions/lib/identities";
 import { nodeAt } from "../../functions/lib/nodes/paths";
-import { setAccessRow, type GranteeInput } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow, type GranteeInput } from "../standIn/setAccessRow.helpers";
 import { pinReaderNames } from "../../functions/lib/pinnedReaders";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../../functions/lib/workspaceAuth";
 import { addMember, createUser, createWorkspace, seedTreeRows, setupTest, type TestConvex } from "../fixtures.helpers";

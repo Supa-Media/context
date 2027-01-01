@@ -14,7 +14,7 @@
  *    write, move, trash and search that asks `canSee` is closed to a role by that one line.
  *  - **Only people open it**: beneath the folder a grant reaches only a person, by account or by email. `members`,
  *    `accounts` and a group are each a role in the pinned workspace by another name, and are dropped.
- *  - **Only Tex changes it** (`sealedChange`): setting access at or beneath the folder, or moving, renaming or
+ *  - **Only Tex changes it** (the workspace's object, `apps/mcp/src/workspaceStore/accessWrite.js`): setting access at or beneath the folder, or moving, renaming or
  *    trashing it or anything around it, is refused to everyone but the chat homes' own client. Its path never
  *    changes, so the rule is a path and needs no flag on a row.
  */
@@ -24,9 +24,8 @@ import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { foldPath } from "../privacy";
 import type { AccessRow } from "./rowAccess";
-import { liveNodeAt } from "./paths";
 
-/** The client the chat homes are kept under; the only actor `sealedChange` lets through. */
+/** The client the chat homes are kept under; the only actor let through. */
 export const CHAT_HOMES_CLIENT_ID = "context_chat_homes";
 
 /**
@@ -54,28 +53,6 @@ export function touchesChatHomes(path: string): boolean {
   const folded = foldPath(path.replace(/^\/+|\/+$/g, ""));
   if (folded === "") return false;
   return inChatHomes(folded) || foldPath(CHAT_HOMES_FOLDER).startsWith(`${folded}/`);
-}
-
-/**
- * Whether a change at these paths must be refused to this client, unless the client is the chat homes' own: in every
- * workspace, any path at or beneath the chat homes folder, and a folder above it (`tex`) wherever that folder is
- * there (Sayo, 2026-11-30: a chat's notes are its members' alone, in whichever workspace they were written). A
- * workspace with no `tex/groups` keeps its `tex` folder as any other.
- */
-export async function sealedChange(
-  ctx: QueryCtx,
-  workspaceId: Id<"workspaces">,
-  paths: readonly string[],
-  clientId: string | undefined,
-): Promise<boolean> {
-  if (clientId === CHAT_HOMES_CLIENT_ID) return false;
-  if (paths.some(inChatHomes)) return true;
-  return paths.some(touchesChatHomes) && (await holdsChatFolder(ctx, workspaceId));
-}
-
-/** Whether this workspace has a live chat homes folder (`tex/groups`): a move or a setting above it reaches it. */
-export async function holdsChatFolder(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
-  return (await liveNodeAt(ctx.db, workspaceId, CHAT_HOMES_FOLDER)) !== null;
 }
 
 /**

@@ -10,7 +10,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Id } from "../_generated/dataModel";
-import { setAccessRow } from "../functions/lib/nodes/setAccess";
+import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import { tester, user, type T } from "./noteIds/noteIds.helpers";
 
 async function site(t: T, enabled: boolean): Promise<{ ws: Id<"workspaces">; owner: Id<"users"> }> {

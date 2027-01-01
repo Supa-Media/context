@@ -15,8 +15,8 @@ import { readNoteAs } from "./readNoteAs.helpers";
 
 const failing = vi.hoisted(() => ({ sheetChanges: 0 }));
 
-vi.mock("../functions/lib/nodes/setAccess", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../functions/lib/nodes/setAccess")>();
+vi.mock("./standIn/setAccessRow.helpers", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./standIn/setAccessRow.helpers")>();
   return {
     ...original,
     setAccessRow: async (...args: Parameters<typeof original.setAccessRow>) => {

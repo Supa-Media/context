@@ -2,10 +2,9 @@
  * Nobody but the person, and Tex acting for them, writes in their Tex folder (Architect, 2026-11-30: "refuse edit
  * shares on the tex/ folder and anything inside it, enforced on the server where shares are created"). A `team` base
  * there is refused too: a personal workspace's editors write what is open to the team, so it is an edit share in
- * effect (Architect, 2026-11-30). Read grants to named people stay the owner's choice. Both places a row's list is written ask this: the control plane's `setAccessRow`
- * (`apps/convex/functions/lib/nodes/setAccess.ts`) and the workspace object's `ws.write.access`
- * (`apps/mcp/src/workspaceStore/accessWrite.js`). Each finds the Tex folder its own way (the folder doing the `tex`
- * job, else a root `tex` folder doing none) and passes it here.
+ * effect (Architect, 2026-11-30). Read grants to named people stay the owner's choice. The workspace
+ * object asks this where a row's list is written (`ws.write.access`, `apps/mcp/src/workspaceStore/accessWrite.js`): it
+ * finds the Tex folder (the folder doing the `tex` job, else a root `tex` folder doing none) and passes it here.
  */
 "use strict";
 

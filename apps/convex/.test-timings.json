@@ -54,7 +54,6 @@
  "__tests__/googleSyncLoop/endToEnd.test.ts": 5797,
  "__tests__/grants/outsiderRead.test.ts": 2549,
  "__tests__/guestPass.test.ts": 3991,
- "__tests__/guestPassHome.test.ts": 4575,
  "__tests__/homeRoutines.test.ts": 2957,
  "__tests__/ingestionGateway/ticketsAndOps.test.ts": 3879,
  "__tests__/issuedSignInCodes.test.ts": 3026,

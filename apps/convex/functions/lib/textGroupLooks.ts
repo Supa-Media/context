@@ -112,7 +112,7 @@ async function zoneOf(ctx: QueryCtx, userId: Id<"users"> | null): Promise<string
  * 2026-11-12: "all group chats should be the same").
  */
 export async function armChatLook(ctx: MutationCtx, group: Doc<"textGroups">, now: number): Promise<boolean> {
-  if (group.nextLookAt !== undefined || speaksUpOf(group) === "off" || group.guestGroupId !== undefined) return false;
+  if (group.nextLookAt !== undefined || speaksUpOf(group) === "off") return false;
   const reached = await chatWorkspace(ctx, group);
   if (reached === null && group.homeWords === undefined) return false;
   const looker = reached === null ? homeLooker(group) : await lookerOf(ctx, group);
@@ -174,7 +174,7 @@ async function bringLookForward(
 export async function wakeChatAddressLook(ctx: MutationCtx, chatId: Id<"textGroups">, now: number): Promise<boolean> {
   const group = await ctx.db.get(chatId);
   if (group === null) return false;
-  if (speaksUpOf(group) === "off" || group.mutedAt !== undefined || group.guestGroupId !== undefined) {
+  if (speaksUpOf(group) === "off" || group.mutedAt !== undefined) {
     await ctx.db.patch(group._id, { mailAt: now });
     return false;
   }
@@ -187,7 +187,7 @@ const MAX_MAIL_REPLIES = 5;
 /**
  * Someone else replied on a note this chat's Tex mailed from (`askChatMail`, the owner, 2026-11-29: mail replies go
  * through the chat's check-in, so people are not pulled into every AI thread). The reply is marked on the chat, and the
- * chat looks soon, as for new mail. A chat with Tex turned off, muted or a guest chat is marked and not woken.
+ * chat looks soon, as for new mail. A chat with Tex turned off or muted is marked and not woken.
  */
 export async function wakeChatReplyLook(
   ctx: MutationCtx,
@@ -201,7 +201,7 @@ export async function wakeChatReplyLook(
     ...(group.mailReplies ?? []).filter((entry) => !(entry.workspaceId === reply.workspaceId && entry.path === reply.path)),
     { workspaceId: reply.workspaceId, path: reply.path, at: now },
   ].slice(-MAX_MAIL_REPLIES);
-  if (speaksUpOf(group) === "off" || group.mutedAt !== undefined || group.guestGroupId !== undefined) {
+  if (speaksUpOf(group) === "off" || group.mutedAt !== undefined) {
     await ctx.db.patch(group._id, { mailReplies });
     return false;
   }
@@ -225,7 +225,7 @@ async function homeLook(
   group: Doc<"textGroups">,
 ): Promise<{ workspaceId: Id<"workspaces">; looker: Id<"users">; phones: string[] } | null> {
   const people = group.homeUsers ?? [];
-  if (group.homeWords === undefined || people.length === 0 || group.mutedAt !== undefined || group.guestGroupId !== undefined) return null;
+  if (group.homeWords === undefined || people.length === 0 || group.mutedAt !== undefined) return null;
   const workspaceId = await sealedPin(ctx);
   if (workspaceId === null) return null;
   const looker = homeLooker(group)!;
@@ -250,7 +250,7 @@ async function repliesSince(ctx: MutationCtx, group: Doc<"textGroups">): Promise
 
 /**
  * Hand out up to `runIds.length` due looks. A look whose chat can no longer
- * hear one (unbound, muted, a guest chat, its looker without a phone or no
+ * hear one (unbound, muted, its looker without a phone or no
  * longer a writer there) is dropped, not retried: its next turn arms it
  * again. Handing one out sets the next daily slot at once, so a look whose
  * result never comes back is simply followed by the next.

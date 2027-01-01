@@ -10,7 +10,7 @@
 import { describe, expect, test } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { setAccessRow } from "../functions/lib/nodes/setAccess";
+import { setAccessRow } from "./standIn/setAccessRow.helpers";
 import {
   createUser,
   createWorkspace,

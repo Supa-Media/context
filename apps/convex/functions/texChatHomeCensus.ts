@@ -4,7 +4,6 @@
  */
 
 import { internalQuery } from "../_generated/server";
-import { chatPeopleOf } from "./lib/textGroupGuestSync";
 
 export const census = internalQuery({
   args: {},
@@ -12,7 +11,7 @@ export const census = internalQuery({
     const keys: string[] = [];
     for (const chat of await ctx.db.query("textGroups").collect()) {
       const numbers = await ctx.db.query("chatGuestPhones").withIndex("by_chat", (q) => q.eq("chatId", chat._id)).first();
-      if ((chat.homeUsers ?? []).length > 0 || numbers !== null || (await chatPeopleOf(ctx, chat)).length > 0) keys.push(chat.groupKey);
+      if ((chat.homeUsers ?? []).length > 0 || numbers !== null) keys.push(chat.groupKey);
     }
     return { keys };
   },

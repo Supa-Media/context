@@ -1,41 +1,4 @@
-/**
- * A guest pass, kept in this browser (`apps/convex/functions/guestPass.ts` says what it is).
- *
- * Someone in a Tex group chat with no account proves their number once with a texted code, and the pass is what
- * keeps them signed in afterwards: the next note link from the chat opens with no code. Only ever here and in a
- * function argument, never in a URL, so it can't reach an address bar, a referrer or a log. Storage can be missing
- * or throw (a private window, blocked site data, the native app), and then there is simply no pass: the page asks
- * for the number again.
- */
-
-const KEY = "context.guestPass";
-const SHAPE = /^[A-Za-z0-9_-]{40,64}$/;
-
-export function readGuestPass(): string | null {
-  try {
-    const value = globalThis.localStorage?.getItem(KEY) ?? null;
-    return value !== null && SHAPE.test(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveGuestPass(pass: string): void {
-  if (!SHAPE.test(pass)) return;
-  try {
-    globalThis.localStorage?.setItem(KEY, pass);
-  } catch {
-    // No storage: the next link asks for the number again.
-  }
-}
-
-export function forgetGuestPass(): void {
-  try {
-    globalThis.localStorage?.removeItem(KEY);
-  } catch {
-    // Nothing stored, nothing to forget.
-  }
-}
+/** What the guest page says when a code didn't go or didn't open anything (`GuestNoteScreen.tsx`). */
 
 export type GuestStartStatus = "sent" | "invalid_phone" | "too_many" | "unavailable" | "failed";
 export type GuestVerifyStatus = "ok" | "wrong" | "too_many" | "unavailable";
@@ -56,7 +19,7 @@ export function guestStartError(status: GuestStartStatus): string | null {
   }
 }
 
-/** What the code step says when the code didn't open anything. `null` for a pass. */
+/** What the code step says when the code didn't open anything. `null` when it did. */
 export function guestVerifyError(status: GuestVerifyStatus): string | null {
   switch (status) {
     case "ok":

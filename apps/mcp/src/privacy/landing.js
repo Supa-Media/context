@@ -1,7 +1,6 @@
 /**
  * What a move does to who can open the row it moves, where the row takes its new folder's access: asked by the
- * workspace object (`workspaceStore/accessMove.js`) and by the control plane (`narrowRowsForMoves` in
- * `apps/convex/functions/lib/nodes/setAccess.ts`), so both answer alike.
+ * workspace object (`workspaceStore/accessMove.js`).
  *
  * `was` and `there` are member visibilities as the rows render them (`rowAccess.js`): `team`, `private`, or the token
  * of the row whose list decides. `rows` are the access rows themselves, `{token, grantees}`, so two lists are compared

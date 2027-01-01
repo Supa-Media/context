@@ -52,4 +52,4 @@ Seyi: "easily create groups", and, asked who can read a group a person starts, "
 
 A simplification that let a stranger in, left a group out of its members' Inbox, or let someone outside it change it
 fails `apps/mcp/test/mailGroupPeople.test.mjs`; one that told an editor of accounts outside the workspace fails
-`apps/convex/__tests__/nodes/setAccess.test.ts`.
+`apps/convex/__tests__/resolveHandles.test.ts`.

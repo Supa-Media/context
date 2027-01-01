@@ -3,7 +3,7 @@
  * `docs/decisions/texting-assistant/chat-homes.md`).
  *
  * The control plane draws the seal over `tex/groups` in `@context-lc` and refuses every access change a chat's grant
- * asks for beneath it (`sealedChange`, `apps/convex/functions/lib/nodes/sealedChats.ts`); a row's own base there is
+ * asks for beneath it (`workspaceStore/accessWrite.js` `sealedHere`); a row's own base there is
  * dropped anyway. So `write_note` in a home sets no row: before 2026-11-02 it asked to set each new note's row to
  * `team` after its text was in, the control plane refused, the write threw, and no chat's history page was ever
  * reported written (`rowswriterefused` on the pages probe).

@@ -49,7 +49,7 @@ export function attachObjectMoves(_ctx: unknown, args: { workspaceId: Id<"worksp
   if (args.operation !== undefined && args.actorUserId === undefined) throw new Error("the real object shows nothing to nobody: name who asks");
   const keepPrivate = async (paths: string[]) => {
     // Loaded here: it reaches the module this one stands in for, and loading both at once would wait for ever.
-    const { setAccessRow } = await import("../functions/lib/nodes/setAccess");
+    const { setAccessRow } = await import("./standIn/setAccessRow.helpers");
     for (const path of paths) {
       await t.run(async (ctx) => {
         if ((await nodeAt(ctx.db, workspaceId, path)) !== null) return;

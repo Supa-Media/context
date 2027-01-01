@@ -20,7 +20,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { hashToken } from "../functions/lib/crypto";
-import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
+import { setAccessRow, type GranteeInput } from "./standIn/setAccessRow.helpers";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import { answerRowNamesFrom, everyAccountHeld, rowNamesHeld } from "./rowNames.helpers";
 import { movePinnedRows } from "./standIn/pinnedMoved.helpers";

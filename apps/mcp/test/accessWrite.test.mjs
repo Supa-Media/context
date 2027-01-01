@@ -265,6 +265,17 @@ test("mode add merges with the held grantees and keeps the base; the email is ke
   ]);
 });
 
+test("a list of 100 takes nobody more, added or given whole, and nothing is queued", async () => {
+  const { store, mirror } = await ready();
+  const people = Array.from({ length: 100 }, (_, n) => ({ kind: "email", id: `person${n}@example.test`, role: "view" }));
+  assert.equal((await write(store, { path: "projects/plan.md", grantees: people, actor: OWNER })).body.ok, true);
+  const queued = mirror.count();
+  assert.equal((await write(store, { path: "projects/plan.md", grantees: [U], mode: "add", actor: OWNER })).status, 422);
+  assert.equal((await write(store, { path: "projects/plan.md", grantees: [...people, U], actor: OWNER })).status, 422);
+  assert.equal(mirror.count(), queued);
+  assert.equal(store.access.set().rows.find((row) => row.token === PLAN).grantees.length, 100);
+});
+
 test("CONFLICT when expectedVersion is not the held one; NO_ROW for a path with no row; nothing queued", async () => {
   const { store, mirror } = await ready();
   assert.deepEqual(await write(store, { path: "projects/plan.md", base: "private", actor: OWNER, expectedVersion: 4 }), {

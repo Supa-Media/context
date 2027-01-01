@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { Busy } from "../design/components/Busy";
 import { useRouter } from "expo-router";
@@ -14,42 +14,22 @@ import { PhoneNumberField } from "../auth/PhoneNumberField";
 import { PHONE_VERIFY_PROVIDER } from "../auth/usePhoneSignIn";
 import { loginHref } from "../auth/redirect";
 import { canonicalHrefFor, type NoteAddress } from "../console/noteLink";
-import { FlowGroup, FlowPage } from "../flow/Flow";
-import { FlowEnd, FlowWait } from "../flow/FlowEnd";
 import { OneSignInFrame, makeOneSignInStyles } from "../auth/oneSignIn/OneSignInFrame";
-import { RowButton, SettingsRow } from "../console/settings/rows/SettingsRow";
-import { NoteBody } from "../share/NoteBody";
-import { noteTitle, parseNote } from "../share/markdown";
-import { linkLabel } from "../share/share";
-import {
-  forgetGuestPass,
-  guestStartError,
-  guestVerifyError,
-  readGuestPass,
-  type GuestStartStatus,
-  type GuestVerifyStatus,
-} from "./guestPass";
+import { guestStartError, guestVerifyError, type GuestStartStatus, type GuestVerifyStatus } from "./guestPass";
 
 /**
  * A note link from a Tex group chat, opened by somebody who isn't signed in (the owner, 2026-10-27: "an easy screen
  * for them to verify their number and open the artifact, and keep them logged in"; board: the "Guest Phone Pass"
  * mock).
  *
- * A guest in the chat has no account. They type the number they text the group from, get a code, and the note
- * opens; the pass the code gave is kept in this browser (`guestPass.ts`), so the next link opens with no code. The
- * server decides everything (`apps/convex/functions/guestPass.ts`): which numbers are texted, and what each pass
- * reads, worked out again on every read. A number an account holds is texted a sign-in code instead (`account`), and
- * the code signs that account in here: the route then opens the note in the console, with everything it may see
- * (the owner, 2026-10-27: "I should already be signed in").
- *
- * Read only: edits go through Tex in the chat.
+ * A guest in the chat has no account. They type the number they text the group from and get a code; the code makes a
+ * light account for the number and signs this browser in, and the route then opens the note in the console, as it does
+ * for a number an account already holds (the owner, 2026-10-27: "I should already be signed in"). The server decides
+ * everything (`apps/convex/functions/guestPass.ts`): which numbers are texted, and what an account may see.
  */
 type Step =
-  | { kind: "opening" }
   | { kind: "phone" }
-  | { kind: "code"; phone: string; account: boolean }
-  | { kind: "note"; path: string; text: string }
-  | { kind: "unavailable" };
+  | { kind: "code"; phone: string; account: boolean };
 
 export function GuestNoteScreen({ address }: { address: NoteAddress }) {
   const styles = useThemedStyles(makeOneSignInStyles);
@@ -58,38 +38,13 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
   const { signIn: signInWithCode } = useAuthActions();
   const start = useAction(api.functions.guestPass.start);
   const verify = useAction(api.functions.guestPass.verify);
-  const readNote = useAction(api.functions.guestPass.readNote);
-  const signOut = useAction(api.functions.guestPass.signOut);
 
-  const [step, setStep] = useState<Step>(() => (readGuestPass() === null ? { kind: "phone" } : { kind: "opening" }));
+  const [step, setStep] = useState<Step>({ kind: "phone" });
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
-
-  const open = useCallback(
-    async (pass: string) => {
-      try {
-        const result = await readNote({ pass, slug: address.slug, path: address.path });
-        if (result.status === "ok") setStep({ kind: "note", path: result.path, text: result.text });
-        else if (result.status === "unavailable") setStep({ kind: "unavailable" });
-        else {
-          forgetGuestPass();
-          setStep({ kind: "phone" });
-        }
-      } catch {
-        setError("The note didn't open. Check your connection and try again.");
-        setStep({ kind: "unavailable" });
-      }
-    },
-    [address.path, address.slug, readNote],
-  );
-
-  useEffect(() => {
-    const pass = readGuestPass();
-    if (pass !== null) void open(pass);
-  }, [open]);
 
   async function send(again = false) {
     setError(null);
@@ -154,14 +109,6 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
     }
   }
 
-  async function leave() {
-    const pass = readGuestPass();
-    forgetGuestPass();
-    setStep({ kind: "phone" });
-    setPhone("");
-    if (pass !== null) await signOut({ pass }).catch(() => undefined);
-  }
-
   const signIn = () => router.push(loginHref(canonicalHrefFor(address)));
   const spinner = submitting ? <Busy color={colors.primaryDisabledLabel} /> : null;
   const failure =
@@ -170,22 +117,6 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
         {error}
       </Text>
     );
-
-  if (step.kind === "opening") return <FlowWait words="Opening the note…" testID="guest-note" />;
-  if (step.kind === "note") return <GuestNote path={step.path} text={step.text} onSignOut={() => void leave()} />;
-  if (step.kind === "unavailable") {
-    return (
-      <FlowEnd
-        icon="lock"
-        title="This note isn't open to your chat"
-        testID="guest-note"
-        action={{ label: "Use a different number", onPress: () => void leave(), testID: "guest-other-number" }}
-        second={{ label: "Sign in", onPress: signIn }}
-      >
-        {error ?? "It may not be shared with the group, or you may have left the chat. Ask Tex in the chat to share it again."}
-      </FlowEnd>
-    );
-  }
 
   if (step.kind === "phone") {
     return (
@@ -294,26 +225,5 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
         />
       </View>
     </OneSignInFrame>
-  );
-}
-
-/** The note itself, read only, its own first heading as its title. */
-export function GuestNote({ path, text, onSignOut }: { path: string; text: string; onSignOut: () => void }) {
-  const parsed = useMemo(() => parseNote(text), [text]);
-  const heading = noteTitle(parsed.blocks);
-  const body = heading === null ? parsed.blocks : parsed.blocks.slice(1);
-  return (
-    <FlowPage title={heading ?? linkLabel(path)} testID="guest-note">
-      <FlowGroup testID="guest-note-body">
-        <SettingsRow
-          icon="people"
-          title="Shared with your chat"
-          value="Text Tex there to change it"
-          wrap
-          control={<RowButton label="Sign out" onPress={onSignOut} testID="guest-sign-out" />}
-        />
-      </FlowGroup>
-      <NoteBody blocks={body} />
-    </FlowPage>
   );
 }

@@ -7,7 +7,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { nodeAt } from "../../functions/lib/nodes/paths";
 import { chainAt, standFolders } from "./folderRows.helpers";
 import { CHAT_HOMES_CLIENT_ID } from "../../functions/lib/nodes/sealedChats";
-import { setAccessRow } from "../../functions/lib/nodes/setAccess";
+import { setAccessRow } from "./setAccessRow.helpers";
 import { chatHomePath, HOME_FOLDERS, sealedPin } from "../../functions/lib/textGroupHome";
 import { threeWords } from "../../functions/lib/threeWords";
 

@@ -32,7 +32,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { callerId, resolveFileAccess } from "../functions/files";
 import { READS_AS_GUEST } from "../functions/lib/privacy";
 import { nodeAt } from "../functions/lib/nodes/paths";
-import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
+import { setAccessRow, type GranteeInput } from "./standIn/setAccessRow.helpers";
 import { audiencesOf } from "../functions/lib/treeAudiences";
 import { newestTreeSignal } from "../functions/treeSignals";
 import {

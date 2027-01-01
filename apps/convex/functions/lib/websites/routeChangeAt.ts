@@ -70,16 +70,6 @@ export async function recordRouteChangeAtHandler(
   });
 }
 
-/** A queued move was drawn, turned round or finished: its names changed for everyone at once. */
-export async function markWebsiteMoved(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  move: { from: string; to: string },
-): Promise<void> {
-  // A move is a narrowing for every page it carries away, as a one-go move is.
-  await recordRouteChangeAtHandler(ctx, { workspaceId, paths: [move.from, move.to], unsafe: true });
-}
-
 /**
  * Where the website's folder is, asked only for a change that may land
  * outside `website/` and could therefore be under the folder nested

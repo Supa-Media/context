@@ -50,10 +50,10 @@ import {
  *
  * ## Except for somebody signed out, who may be a guest
  *
- * Tex sends this same link to a group chat, and a guest in a guest-mode chat
- * has no account to sign in to (the owner, 2026-10-27). So a signed-out
+ * Tex sends this same link to a group chat, and someone in the chat may
+ * have no account to sign in to (the owner, 2026-10-27). So a signed-out
  * visitor gets the guest page instead of the sign-in: their number, a texted
- * code, and the note, read only (`features/guest/GuestNoteScreen.tsx`). It
+ * code that signs them in, and the note (`features/guest/GuestNoteScreen.tsx`). It
  * keeps "Have one? Sign in" one tap away, carrying the canonical URL, so a
  * member who is signed out still lands on the note in the console.
  *

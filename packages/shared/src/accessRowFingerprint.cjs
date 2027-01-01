@@ -5,10 +5,9 @@
  *
  * It covers everything a person can change on the row: its own base (`private`, `team`, or none) and every grantee's
  * kind, id and role, sorted, with an email lower-cased. A role change, an added or removed grantee, or a base change
- * all change it. Both places a row's list is written compute it from their own copy of the row and compare it in the
- * same step as the write: the control plane's `setAccessRow` (`apps/convex/functions/lib/nodes/setAccess.ts`) and the
- * workspace object's `ws.write.access` (`apps/mcp/src/workspaceStore/accessWrite.js`). Shares are not the owner's list
- * and are left out, as `listDiffers` leaves them out.
+ * all change it. The workspace object, where a row's list is written, computes it from its own copy of the row and
+ * compares it in the same step as the write (`ws.write.access`, `apps/mcp/src/workspaceStore/accessWrite.js`). Shares are
+ * not the owner's list and are left out.
  *
  * FNV-1a, 64 bits, so the same row gives the same fingerprint in a Worker, a Durable Object and a Convex mutation,
  * synchronously (no `crypto.subtle`).

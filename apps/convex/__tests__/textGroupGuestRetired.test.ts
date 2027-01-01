@@ -66,8 +66,6 @@ describe("guest mode is retired", () => {
       await ctx.db.patch(chat._id, {
         workspaceId: w.pinned,
         boundBy: w.staff,
-        guestGroupId: groupId,
-        guestFolder: "tex/chats/legacy-guest-words",
       });
       const grant = (await ctx.db.query("oauthGrants").collect()).find((entry) => entry.texGroup !== undefined)!;
       await ctx.db.patch(grant._id, {
