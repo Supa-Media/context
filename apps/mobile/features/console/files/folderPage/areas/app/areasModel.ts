@@ -346,7 +346,7 @@ export function withQuestion(note: string, question: QuestionToAdd): { text: str
   const name = columnName(ask, config);
   const field = { name, ask, type: question.type, ...(question.type === "line" ? { max: MAX_LINE_CAP } : {}) };
   const block = renderFormBlock({ ...config, fields: [field] });
-  if ("error" in block && block.error !== undefined) return { problem: block.error };
+  if (!block.text) return { problem: ("error" in block && block.error) || "The question couldn’t be written." };
   const entry = block.text.split("\n").find((line: string) => /^\s+-\s/.test(line));
   if (!entry) return { problem: "The question couldn’t be written." };
 
