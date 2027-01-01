@@ -14,6 +14,14 @@ Several Codex threads are moving parts of Context into apps of their own. The pe
 
 If a proof fails, read the first error, find the cause, and try a **different** way. After three failed proofs the runner tells you to park the step: say in one plain sentence what you found. It keeps your attempt and prints the next step you can still do. Parking is a good result. Forcing a step through is not.
 
+## When the planner updates this folder
+
+Mail may tell you that `overnight/` on the branch `claude/project-thread-8bineb` has changed. Take it with `git fetch origin +claude/project-thread-8bineb:refs/remotes/origin/claude/project-thread-8bineb` and then `git checkout origin/claude/project-thread-8bineb -- <the files the mail names>`. Never take `overnight/START`. The runner accepts those files only as they are on that branch.
+
+- A step the plan lists under `again` may be opened once more: `node overnight/run.mjs again <folder> <step> "<why>"`. It is for a proof that failed for a reason outside the step's code.
+- Fixing a real fault a reviewer found in a finished step: change your own files, then `node overnight/run.mjs fix <folder> "<what you fixed>"`. It proves every finished step again, commits and pushes. Never edit `PROGRESS.json` by hand.
+- A few tests depend on the clock or the machine, not on your code. The double presses in `agentMail/aside.test.ts` and `areasPanel.test.ts` have to land close together in real time. `areaCosts.workerd` fails on every branch, `main` too, when it starts between about 12:35 and 13:00 UTC: run it after that. The write validator's microseconds and other time limits fail on a busy machine: run a proof with nothing else running, subagents included.
+
 ## Never
 
 - Change or skip a test to make it pass, or raise a number a test holds. Files in `overnight/*/tests/` are the agreed design and are copied over yours at every proof. An existing test may change only where a step says so.
@@ -57,6 +65,7 @@ Write `overnight/<folder>/PROGRESS.md`, one page a tired person can read on a ph
 ## Practical
 
 - If your home folder can't be written, `export HOME=/workspace/home`, in every shell. Then `mkdir -p "$HOME/.local/share/pnpm"` and `pnpm install --frozen-lockfile`, once, at the start. Without the first, pnpm stops with ENOENT. Node 22 or newer.
+- Use pnpm 9.15.4. The cloud's own pnpm is newer and refuses this repository's lockfile. Before the install, once: `npm install --no-save --prefix "$HOME/pnpm9" pnpm@9.15.4`. Then in every shell: `export PATH="$HOME/pnpm9/node_modules/.bin:$PATH" NODE_OPTIONS=--max-old-space-size=6144`, and check `pnpm -v` says 9.15.4.
 - A push, a fetch and the install need the network. If one of those is refused, go on: the commits are kept here, and a later `prove` pushes them all.
 - The app's typecheck needs about 6 GB of memory. Don't run it beside a test suite.
 - Don't run `pnpm check`: it compares with `main` and fails here for reasons that aren't yours. The proofs cover what you changed.

@@ -4,6 +4,8 @@
  *   node overnight/run.mjs next <folder>                    the next step, in full
  *   node overnight/run.mjs prove <folder> <step>            proves it; when it passes, commits it and tries to push
  *   node overnight/run.mjs park <folder> <step> "<why>"     after three failed proofs: keeps the attempt, undoes it, moves on
+ *   node overnight/run.mjs again <folder> <step> "<why>"    opens a parked step once more, where the planner's RULES.md allows it
+ *   node overnight/run.mjs fix <folder> "<what>"            after a review: proves every finished step again, then commits and pushes
  *   node overnight/run.mjs status                           every folder, from GitHub where it can be read, else from here
  *   node overnight/run.mjs start                            the commit everybody started from
  */
@@ -22,6 +24,7 @@ const stop = (words) => { console.error(words); process.exit(1); };
 
 const FOLDERS = readdirSync("overnight").filter((name) => existsSync(`overnight/${name}/steps.json`)).sort();
 const START = git("log", "-1", "--format=%H", "--", "overnight/START").trim();
+const KIT = "origin/claude/project-thread-8bineb";
 const branchOf = (folder) => `codex/overnight-${folder}`;
 const progressFile = (folder) => `overnight/${folder}/PROGRESS.json`;
 const planOf = (folder) => (FOLDERS.includes(folder) ? JSON.parse(readFileSync(`overnight/${folder}/steps.json`, "utf8")) : stop(`No such folder. There are: ${FOLDERS.join(", ")}`));
@@ -62,8 +65,10 @@ function strays(folder, plan) {
   const mine = [...plan.owns, ...testsOf(folder).map(([, to]) => to), `overnight/${folder}/PROGRESS.json`, `overnight/${folder}/PROGRESS.md`, `overnight/${folder}/parked/**`, ...(plan.after ?? []).flatMap((other) => [...planOf(other).owns, ...testsOf(other).map(([, to]) => to), `overnight/${other}/PROGRESS.*`, `overnight/${other}/parked/**`])].map(matcher);
   const made = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
   const changed = [...git("diff", "--name-only", "--no-renames", "-z", START).split("\0").filter(Boolean), ...made];
+  // The planner's own updates to this kit, taken from its branch word for word, are nobody's stray.
+  const fromKit = (file) => file.startsWith("overnight/") && file !== "overnight/START" && existsSync(file) && tryGit("rev-parse", `${KIT}:${file}`)?.trim() === git("hash-object", file).trim();
   const pathLine = plan.pathLinesOnly ? new RegExp(plan.pathLinesOnly) : null;
-  const others = changed.filter((file) => !mine.some((pattern) => pattern.test(file)));
+  const others = changed.filter((file) => !mine.some((pattern) => pattern.test(file)) && !fromKit(file));
   if (pathLine === null) return others;
   // One diff for all of them: one for each file took minutes on a move of hundreds.
   const whole = git("-c", "core.quotePath=false", "diff", "-U0", "--no-renames", START);
@@ -103,14 +108,14 @@ function prove(folder, id) {
   }
   const tries = (progress[id]?.tries ?? 0) + (failed === null ? 0 : 1);
   if (failed !== null) {
-    keep(folder, { ...progress, [id]: { state: "open", tries, failed, at: now() } });
+    keep(folder, { ...progress, [id]: { ...progress[id], state: "open", tries, failed, at: now() } });
     commit(`Note a failed proof of ${folder}/${id}`, [progressFile(folder)]);
     stop(`\nFAILED, try ${tries} of ${TRIES}: ${failed}\n${tries < TRIES ? "Read the first error, find the cause, and try a different way." : `That was the last try. Run: node overnight/run.mjs park ${folder} ${id} "<what you found, in one plain sentence>"`}`);
   }
   // A proof may rewrite a file, so look again at what is about to be committed.
   const made = strays(folder, plan);
   if (made.length) stop(`The proof changed files that aren't yours: ${made.slice(0, 40).join(", ")}`);
-  keep(folder, { ...progress, [id]: { state: "done", tries, at: now() } });
+  keep(folder, { ...progress, [id]: { ...(progress[id]?.again ? { again: progress[id].again } : {}), state: "done", tries, at: now() } });
   commit(`${step.title}\n\nOvernight step ${folder}/${id}.`);
   console.log(`\nDONE: ${step.title}`);
   push(folder);
@@ -138,6 +143,36 @@ function park(folder, id, why) {
   next(folder);
 }
 
+/** One more chance, and only one, for a step whose proof failed for a reason that isn't its code. */
+function again(folder, id, why) {
+  const progress = progressOf(folder), was = progress[id] ?? {};
+  if (was.state !== "parked" || !why?.trim()) stop("Only a parked step can be opened again. Say which, and why in one plain sentence.");
+  if (was.again) stop("That step has had its second chance. Leave it parked.");
+  if (!(planOf(folder).again ?? []).includes(id)) stop("The plan doesn't allow that step a second chance. Leave it parked.");
+  keep(folder, { ...progress, [id]: { state: "open", tries: 0, again: why.trim(), parkedFor: was.why, at: now() } });
+  commit(`Open ${folder}/${id} once more\n\n${why.trim()}`);
+  next(folder);
+}
+
+/** Fixes from a review, to steps already done: everything those steps proved has to hold still. */
+function fix(folder, what) {
+  if (!what?.trim()) stop("Say what was fixed, in one plain sentence.");
+  const plan = planOf(folder), progress = progressOf(folder);
+  const finished = plan.steps.filter((step) => stateOf(progress, step) === "done");
+  if (!finished.length) stop("No step is done yet, so there is nothing to fix.");
+  placeTests(folder);
+  const check = () => { const stray = strays(folder, plan); if (stray.length) stop(`These files aren't yours to change:\n${stray.slice(0, 40).map((file) => `  ${file}`).join("\n")}`); };
+  check();
+  for (const line of new Set(finished.flatMap((step) => step.prove))) {
+    console.log(`\n$ ${line}`);
+    const ran = spawnSync("bash", ["-eo", "pipefail", "-c", line], { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, START }, timeout: PROOF_MINUTES * 60_000 });
+    if (ran.status !== 0) stop(`\nFAILED: ${line}\nNothing is committed. Find the cause and run fix again, or undo the fix.`);
+  }
+  check();
+  commit(`${what.trim()}\n\nA fix after review, in ${folder}.`);
+  push(folder);
+}
+
 function status() {
   for (const folder of FOLDERS) {
     const plan = planOf(folder);
@@ -159,4 +194,6 @@ else if (command === "status") status();
 else if (command === "next" && folder) next(folder);
 else if (command === "prove" && folder && id) prove(folder, id);
 else if (command === "park" && folder && id) park(folder, id, why);
-else stop("node overnight/run.mjs next <folder> | prove <folder> <step> | park <folder> <step> \"<why>\" | status | start");
+else if (command === "again" && folder && id) again(folder, id, why);
+else if (command === "fix" && folder) fix(folder, id);
+else stop("node overnight/run.mjs next <folder> | prove <folder> <step> | park <folder> <step> \"<why>\" | again <folder> <step> \"<why>\" | fix <folder> \"<what>\" | status | start");
