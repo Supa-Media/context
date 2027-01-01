@@ -1,6 +1,6 @@
 /**
- * What is left of fast search: the row that names a workspace's old search database (D1), so the database can be read
- * once more and deleted.
+ * What is left of fast search: the row that names a workspace's old search database (D1), so the database can be
+ * deleted.
  *
  * Nothing makes, fills or searches one any more (SUPA-93, 2027-01-01): a workspace's own objects answer its searches.
  * A database still holds a copy of that workspace's notes, so every door that released one still does: storage
@@ -15,7 +15,6 @@ import { disableMeaningHandler } from "./lib/meaningFns/rows";
 import {
   bindingForWorkspaceHandler,
   forgetIndexHandler,
-  projectionTargetForWorkspaceHandler,
   releaseForStorageHandler,
 } from "./lib/fastSearchFns/internal";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
@@ -45,33 +44,14 @@ export const releaseForStorage = internalMutation({
   },
 });
 
-/** The row, for the release. */
+/** The row, for the release and for the Messages backup's deletion. */
 export const bindingForWorkspace = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   handler: (ctx, args) => bindingForWorkspaceHandler(ctx, args),
 });
 
-/**
- * The database the gateway may still read the replay's old lines from (`apps/mcp/src/history/fromOldDatabase.js`), and
- * that the Messages backup's deletion empties. `null` for every other state.
- */
-export const projectionTargetForWorkspace = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(
-    v.null(),
-    v.object({
-      databaseId: v.string(),
-      state: v.union(v.literal("backfilling"), v.literal("ready")),
-    }),
-  ),
-  handler: (ctx, args) => projectionTargetForWorkspaceHandler(ctx, args),
-});
-
-/**
- * The release finished: the remote database is gone, so the row goes too. `historyCopied`: nothing is released, the
- * database's old replay lines are all in the workspace's own tables.
- */
+/** The release finished: the remote database is gone, so the row goes too. */
 export const forgetIndex = internalMutation({
-  args: { workspaceId: v.id("workspaces"), historyCopied: v.optional(v.literal(true)) },
+  args: { workspaceId: v.id("workspaces") },
   handler: (ctx, args) => forgetIndexHandler(ctx, args),
 });

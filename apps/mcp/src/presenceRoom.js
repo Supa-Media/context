@@ -9,9 +9,7 @@
  * that cannot be answered that way: "who else is in this note" is a fact about
  * *other people's live connections*, and there is no request in which to
  * compute it. A Durable Object is the platform's answer to exactly that, and it
- * is one binding covering every note rather than one resource per customer —
- * which is why this does not repeat the problem that pushed per-workspace
- * search onto the HTTP API (`search/d1/client.js`).
+ * is one binding covering every note rather than one resource per customer.
  *
  * ## Nothing here is durable, which is the point
  *

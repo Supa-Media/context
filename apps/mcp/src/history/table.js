@@ -91,10 +91,6 @@ export const HISTORY_STATE = Object.freeze({
   recheckFrom: "history_recheck_from",
   /** When the recent days' reads were last compared with the bucket, epoch ms. */
   verifiedAt: "history_verified_at",
-  /** The lines kept in the old search database are all here (`fromOldDatabase.js`). */
-  copied: "history_copied",
-  /** The last of those lines carried over so far, by id. */
-  copyAfter: "history_copy_after",
 });
 
 /** A boundary that sorts before every audit key at or after `ms`, and after every one before it. */
@@ -329,8 +325,6 @@ export async function readHistoryState(client) {
     legacyAudit: values.has(HISTORY_STATE.legacyAudit) ? values.get(HISTORY_STATE.legacyAudit) === "1" : null,
     recheckFrom: number(HISTORY_STATE.recheckFrom),
     verifiedAt: number(HISTORY_STATE.verifiedAt),
-    copied: values.get(HISTORY_STATE.copied) === "1",
-    copyAfter: values.get(HISTORY_STATE.copyAfter) ?? null,
   };
 }
 

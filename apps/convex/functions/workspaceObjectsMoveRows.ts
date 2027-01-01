@@ -9,7 +9,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { bindingIsManaged } from "./lib/billing/plan";
-import { historyWaits } from "./lib/fastSearchFns/internal";
 import { missedFirstTexts } from "./lib/scaffold/missedTexts";
 
 type Storage = "none" | "own" | "managed";
@@ -160,11 +159,10 @@ export async function moveCandidates(db: DatabaseReader, now: number): Promise<I
   return [...ids, ...textsOnly, ...people];
 }
 
-/** `history`: instead, the workspaces whose old replay lines are still to be carried over (`historyWaits`). */
 export const toMove = internalQuery({
-  args: { now: v.number(), history: v.optional(v.literal(true)) },
+  args: { now: v.number() },
   returns: v.array(v.id("workspaces")),
-  handler: (ctx, { now, history }) => (history === true ? historyWaits(ctx.db) : moveCandidates(ctx.db, now)),
+  handler: (ctx, { now }) => moveCandidates(ctx.db, now),
 });
 
 const homeCounts = () => ({ bucket: 0, dual: 0, object: 0 });
@@ -186,8 +184,6 @@ export const census = internalQuery({
       notMoved: 0,
       /** With storage, and its first notes' texts not looked for yet (`lib/scaffold/missedTexts.ts`). */
       firstTextsLeft: 0,
-      /** Old replay lines still only in the old search database (`lib/fastSearchFns/internal.ts` `historyWaits`). */
-      historyLeft: (await historyWaits(ctx.db)).length,
       next: {} as Record<string, number>,
       lastNote: {} as Record<string, number>,
       notes: homeCounts(),

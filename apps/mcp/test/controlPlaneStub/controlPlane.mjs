@@ -416,25 +416,18 @@ export function createControlPlaneStub(options = {}) {
         // field, or one that stopped sending it. The gateway's identity check
         // must refuse that rather than skip itself — see `storeForSession`.
         /*
-         * **The descriptor leaves as a SIBLING of the binding, never inside
+         * **Each extra leaves as a SIBLING of the binding, never inside
          * it**, because that is what `apps/convex/http.ts` sends:
          *
-         *     json({ binding: opened.binding, searchIndex: opened.searchIndex })
-         *
-         * This stub used to emit whatever shape the fixture handed it, and
-         * every fixture nested `searchIndex` inside the binding — the
-         * gateway's assumption, restated as a fact. The gateway then read
-         * `binding.searchIndex`, a key the control plane has never sent, so
-         * `store.searchIndex` was null on every production request and fast
-         * search served nothing at all, while this suite was ALL PASS.
+         *     json({ binding: opened.binding, encryptionKey: opened.encryptionKey, ... })
          *
          * A fixture may still be written the convenient way; the split happens
          * here, at the wire, so no test can assert the gateway's own guess
          * back to it. `undefined` when there is none, so `JSON.stringify`
          * drops the key exactly as the real route's comment promises.
          */
-        // `encryptionKey` splits off the same way and for the same reason. It
-        // is a third sibling on the real route, absent for every context that
+        // `encryptionKey` splits off this way. It
+        // is a sibling on the real route, absent for every context that
         // has never encrypted a note — so a fixture that does not mention it
         // produces exactly the bytes a context without one gets today.
         //
@@ -465,13 +458,11 @@ export function createControlPlaneStub(options = {}) {
 
         // `noteCap` is a fifth sibling — the free managed tier's cap — split
         // here for the reason above: a fixture may nest it, the wire never does.
-        // `meaningIndex` is the sixth: search by meaning's descriptor, a sibling
-        // of `searchIndex` on the wire for the same reason (`storeIndexes.js`), and so is the owner's zone (`credentials.ts`).
-        const { searchIndex, meaningIndex, encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
+        // `meaningIndex` is the sixth: search by meaning's descriptor (`storeIndexes.js`), and so is the owner's zone (`credentials.ts`).
+        const { meaningIndex, encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
         const privacy = (setupRead ? setupRules.get(served) : heldRules.get(served)) ?? (await tree.rulesFor(served));
         const envelope = (workspaceId) => ({
           binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage },
-          ...(searchIndex ? { searchIndex } : {}),
           ...(meaningIndex ? { meaningIndex } : {}),
           ...(noteCap ? { noteCap } : {}), ...(ownerTimeZone !== undefined ? { ownerTimeZone } : {}),
           ...(encryptionKey ? { encryptionKey } : {}),
@@ -650,7 +641,7 @@ export function createControlPlaneStub(options = {}) {
         job.status = "running";
         const binding = bindings.get(job.workspaceId);
         if (!binding) return ok({ job: null });
-        const { searchIndex, meaningIndex, encryptionKey, ...storage } = binding;
+        const { meaningIndex, encryptionKey, ...storage } = binding;
         return ok({
           job: {
             job: {
@@ -663,7 +654,6 @@ export function createControlPlaneStub(options = {}) {
               ...(job.kind === "image_upload" ? { imageSha256: job.imageSha256, imageBytes: job.imageBytes } : {}),
             },
             binding: { workspaceId: job.workspaceId, ...storage, status: "active" },
-            ...(searchIndex ? { searchIndex } : {}),
             ...(meaningIndex ? { meaningIndex } : {}),
             ...(encryptionKey ? { encryptionKey } : {}),
           },

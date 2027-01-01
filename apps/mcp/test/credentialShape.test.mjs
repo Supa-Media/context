@@ -32,25 +32,17 @@
  */
 
 import { resolveSession, sessionForContext, storeForSession } from "../src/session.js";
-import { readSearchIndexBinding } from "../src/search/d1/client.js";
+import { readMeaningIndexBinding } from "../src/search/meaning/client.js";
 import { storeForBinding } from "../src/store/factory.js";
 
 const TOKEN = `cat_shape_${"0".repeat(30)}`;
-const API_TOKEN = "d1-write-token-not-a-real-one";
+const API_TOKEN = "index-write-token-not-a-real-one";
 const SECRET_KEY = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY";
 const OTHER_SECRET_KEY = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLE02";
 
-/**
- * The D1 descriptor, and it is deliberately NOT a property of the binding.
- *
- * `/gateway/binding` answers `{binding, searchIndex}` as siblings. This
- * fixture used to nest the descriptor inside `BINDING`, which is the shape the
- * gateway *assumed* — so this file proved the store handled a credential it
- * could never actually be given, while `store.searchIndex` was null on every
- * production request and fast search served nothing.
- */
-const SEARCH_INDEX = Object.freeze({
-  databaseId: "d1-database-id",
+/** The index descriptor: a sibling of the binding in `/gateway/binding`'s answer, never a property of it. */
+const MEANING_INDEX = Object.freeze({
+  indexName: "context-meaning-shape",
   accountId: "cloudflare-account-id",
   apiToken: API_TOKEN,
   state: "backfilling",
@@ -97,7 +89,7 @@ const controlPlane = {
   // The envelope, exactly as `getStorageBinding` returns it after unwrapping
   // the route's two keys — and exactly as the route sends them.
   async getStorageBinding() {
-    return { binding: BINDING, searchIndex: SEARCH_INDEX };
+    return { binding: BINDING, meaningIndex: MEANING_INDEX };
   },
 };
 
@@ -189,19 +181,19 @@ export async function runCredentialShapeChecks(check) {
 
   const store = await storeForSession(session, {}, controlPlane);
 
-  check("the store carries its index credential by name", store.searchIndex?.apiToken === API_TOKEN);
+  check("the store carries its index credential by name", store.meaningIndex?.apiToken === API_TOKEN);
   check(
     "but the index descriptor is not one of the store's own keys",
-    !exposedKeys(store).includes("searchIndex")
+    !exposedKeys(store).includes("meaningIndex")
   );
   check(
-    "so no spread or stringify of the store carries the D1 write token",
+    "so no spread or stringify of the store carries the index write token",
     !exposedText(store).includes(API_TOKEN)
   );
   /*
     THE BUCKET CREDENTIAL IS THE OLDER HALF OF THE SAME RULE AND HAD NO GUARD.
 
-    `session.js` argues the D1 token is "radioactive on exactly the terms
+    `session.js` argues an index's token is "radioactive on exactly the terms
     `secretAccessKey` is" — and `secretAccessKey` was an ordinary enumerable
     property, so `JSON.stringify(store)` emitted a customer's bucket secret in
     full while the token beside it was carefully hidden. `S3Store`'s own
@@ -260,38 +252,33 @@ export async function runCredentialShapeChecks(check) {
   /*
     A partial descriptor is off, not half-configured — one check per field.
 
-    `readSearchIndexBinding` refuses on three fields and the suite proved ONE of
-    them: deleting the `databaseId` check reddened nothing and so did deleting
-    the `accountId` check, while the `apiToken` one reddened 1. Three sibling
-    lines differing only in the field they name, one watched. What the two
-    unwatched ones stand between is a request built from `undefined` — a POST to
-    `/accounts/undefined/d1/database/<id>/query`, or to `.../database/undefined/`
-    — carrying the account-wide D1 write token in its `Authorization` header.
-    Reaching a database with two of its three coordinates is not a thing to
-    attempt, and now nothing may quietly start.
+    What each one stands between is a request built from `undefined`, a POST to
+    `/accounts/undefined/...`, carrying an account-wide write token in its
+    `Authorization` header. Reaching an index with two of its three coordinates
+    is not a thing to attempt.
 
     The empty string is here because the checks read `!value` as well as the
     type, and an empty `accountId` builds the same `undefined`-shaped URL.
   */
-  const complete = { ...SEARCH_INDEX };
-  for (const field of ["databaseId", "accountId", "apiToken"]) {
+  const complete = { ...MEANING_INDEX };
+  for (const field of ["indexName", "accountId", "apiToken"]) {
     check(
       `a descriptor with no ${field} is off, not half-configured`,
-      readSearchIndexBinding({ searchIndex: { ...complete, [field]: undefined } }) === null
+      readMeaningIndexBinding({ meaningIndex: { ...complete, [field]: undefined } }) === null
     );
     check(
       `and an empty ${field} is off too, not a URL built from nothing`,
-      readSearchIndexBinding({ searchIndex: { ...complete, [field]: "" } }) === null
+      readMeaningIndexBinding({ meaningIndex: { ...complete, [field]: "" } }) === null
     );
     check(
       `and a non-string ${field} is off as well`,
-      readSearchIndexBinding({ searchIndex: { ...complete, [field]: 12 } }) === null
+      readMeaningIndexBinding({ meaningIndex: { ...complete, [field]: 12 } }) === null
     );
   }
-  const read = readSearchIndexBinding({ searchIndex: complete });
+  const read = readMeaningIndexBinding({ meaningIndex: complete });
   check(
     "while a complete descriptor is read whole, all three coordinates",
-    read.databaseId === complete.databaseId &&
+    read.indexName === complete.indexName &&
       read.accountId === complete.accountId &&
       read.apiToken === complete.apiToken
   );

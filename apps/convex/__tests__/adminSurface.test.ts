@@ -107,8 +107,6 @@ const AUTHORIZED_BY_THEIR_CALLER: ReadonlySet<string> = new Set([
   "readIntegrationSecret",
   // Their batch siblings (Convex overage cut, 2026-12-02): several names in one call, same rows, same decrypt, same
   // shape; internal, and called only by `controlPlane.openStorageBinding`.
-  "secretEnvelopes",
-  "readIntegrationSecrets",
 ]);
 
 /**

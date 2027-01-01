@@ -106,7 +106,6 @@ const RULES = {
 function answerFor(workspaceId, notesHome) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-folders.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome, notesBackfilledAt: 1, status: "active" },
-    searchIndex: null,
     meaningIndex: null,
     encryptionKey: null,
     rotation: null,

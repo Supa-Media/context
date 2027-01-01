@@ -74,7 +74,6 @@ const STAFF = { userId: "user_staff", personalWorkspaceId: "ws_staff", role: "ed
 function bindingFor(workspaceId) {
   return {
     binding: { workspaceId, provider: "r2", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
-    searchIndex: null,
     meaningIndex: null,
     encryptionKey: null,
     rotation: null,

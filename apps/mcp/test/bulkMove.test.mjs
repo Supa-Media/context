@@ -25,12 +25,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CONTROL_PLANE_ORIGIN,
-  DESCRIPTOR,
   GATEWAY_SECRET,
   PRIVACY_MANIFEST,
   S3_ENDPOINT,
   createControlPlaneStub,
-  createD1Backend,
   createS3Backend,
   createWorkerCtx,
   s3Binding,
@@ -46,11 +44,10 @@ const PROJECTS = ["alpha", "beta", "gamma"];
 
 async function setUp() {
   const s3 = createS3Backend(S3_ENDPOINT);
-  const d1 = createD1Backend();
   const controlPlane = createControlPlaneStub();
-  const restores = [s3.install(), d1.install(), controlPlane.install()];
+  const restores = [s3.install(), controlPlane.install()];
   controlPlane.serveTreesFrom(null, { s3 });
-  controlPlane.addWorkspace(WS, "moves", s3Binding("moves-bucket", { ...DESCRIPTOR, state: "ready" }));
+  controlPlane.addWorkspace(WS, "moves", s3Binding("moves-bucket"));
   for (const [accessToken, scopes, clientId] of [
     [TOKEN, ["context:read", "context:write", "context:private"], "mcp_client_move"],
     [READ_ONLY, ["context:read", "context:private"], "mcp_client_move_ro"],
@@ -67,7 +64,6 @@ async function setUp() {
   return {
     restore: () => {
       for (const restore of restores.reverse()) restore();
-      d1.close();
     },
   };
 }

@@ -49,10 +49,8 @@ import { createTables } from "./tablesWorld.mjs";
 import {
   CONTROL_PLANE_ORIGIN,
   GATEWAY_SECRET,
-  DESCRIPTOR,
   S3_ENDPOINT,
   createControlPlaneStub,
-  createD1Backend,
   createS3Backend,
   createWorkerCtx,
   s3Binding,
@@ -63,7 +61,6 @@ import { approving } from "./egressApproval.mjs";
 import { renderFile } from "../../../packages/shared/src/activity.cjs";
 import { timestampSlug } from "../src/notes/paths.js";
 import { HISTORY_MAX_ROWS } from "../src/history/serve.js";
-import { ensureStatements, insertStatements, lineRow, setStateStatements } from "../src/history/table.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
 const H = 3_600_000;
@@ -108,12 +105,12 @@ function seedRead(bucket, hoursAgo, path, teamVisible) {
   });
 }
 
-async function setUp({ budget, tables: withTables = true, searchIndex } = {}) {
+async function setUp({ budget, tables: withTables = true } = {}) {
   const s3 = createS3Backend(S3_ENDPOINT);
   const tables = createTables();
   const controlPlane = createControlPlaneStub();
   const restores = [s3.install(), controlPlane.install()];
-  controlPlane.addWorkspace("ws_hist_a", "hista", s3Binding("hist-a", searchIndex), { kind: "shared" });
+  controlPlane.addWorkspace("ws_hist_a", "hista", s3Binding("hist-a"), { kind: "shared" });
   controlPlane.addWorkspace("ws_hist_b", "histb", s3Binding("hist-b"));
   controlPlane.addWorkspace("ws_hist_c", "histc", s3Binding("hist-c"));
   controlPlane.addWorkspace("ws_hist_d", "histd", s3Binding("hist-d"));
@@ -255,36 +252,6 @@ test("the owner's replay has everything, from the file, the audit trail before i
     assert.ok(owner.entries.every((entry) => !("note" in entry) && !("vis" in entry)), "no summary, no flag on the wire");
   } finally {
     world.restore();
-  }
-});
-
-test("lines only the old search database has are in the first replay after the move, and the audit trail is not said twice", async () => {
-  const old = createD1Backend();
-  const restore = old.install();
-  const world = await setUp({ searchIndex: DESCRIPTOR });
-  try {
-    // Mirrored before the move and since fallen off the file: a change made in the app, and one of the audit trail's.
-    const began = Date.now() - 24 * 32 * H;
-    const said = [line(24 * 32, "added", ["1-projects/from-the-app.md"]), line(24 * 30, "added", ["1-projects/ancient.md"])];
-    for (const { sql, params } of [...ensureStatements(), ...insertStatements(said.map((entry, n) => lineRow(entry, { id: `activity:${n}`, source: "activity" }))), ...setStateStatements({ history_activity_from: began })]) old.db.prepare(sql).run(...params);
-    old.state.fail = 503;
-    await seedA(world);
-    const without = await history(world, T.console);
-    assert.equal(without.complete, false, "short, and said so, while the old database does not answer");
-    assert.ok(!linePaths(without).includes("1-projects/from-the-app.md"));
-    old.state.fail = null;
-    const owner = await history(world, T.console);
-    assert.equal(owner.complete, true);
-    assert.ok(linePaths(owner).includes("1-projects/from-the-app.md"));
-    assert.equal(linePaths(owner).filter((path) => path === "1-projects/ancient.md").length, 1);
-    const asked = () => old.requests.filter(({ sql }) => /history_|sqlite_master/.test(sql)).length;
-    const before = asked();
-    await history(world, T.console);
-    assert.equal(asked(), before, "never asked again");
-  } finally {
-    world.restore();
-    restore();
-    old.close();
   }
 });
 

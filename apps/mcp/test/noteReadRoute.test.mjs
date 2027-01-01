@@ -111,7 +111,6 @@ const SLUG = "alice";
 function answerFor(workspaceId, notesHome = "object") {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-fileops.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome, notesBackfilledAt: 1, status: "active" },
-    searchIndex: null,
     meaningIndex: null,
     encryptionKey: null,
     rotation: null,

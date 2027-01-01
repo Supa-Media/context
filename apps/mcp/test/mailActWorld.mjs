@@ -85,7 +85,7 @@ export async function actWorld({ founderHandle = "", builderParent = "", links =
       sealed: await sealBinding(
         {
           binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-mail-act.test", bucket: `bucket-${slug}`, accessKeyId: `key-${slug}`, secretAccessKey: `secret-${slug}`, capabilities, notesHome: "object", status: "active" },
-          searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+          meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
         },
         { secret: SECRET, workspaceId },
       ),

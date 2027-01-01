@@ -69,66 +69,16 @@ export interface S3GatewayBinding {
 export type GatewayBinding = S3GatewayBinding;
 
 /**
- * The D1 write credential, for the one workspace this binding was opened for.
+ * What `/gateway/binding` answers with: the storage binding, and what goes
+ * with it beside it.
  *
- * ## Why the gateway is the thing that gets it
- *
- * The projection is a copy of note *text*, and the gateway is the only
- * component in this system that ever reads note text. The control plane holds
- * the encrypted storage credential and hands it out; it does not fetch bucket
- * objects, and giving it that ability to run a backfill would be a second
- * internet-facing component reading customers' notes. So the projection is the
- * gateway's job, and this is the pair of things it cannot get anywhere else: a
- * database to write into, and a token that may write into it.
- *
- * ## `apiToken` is radioactive, exactly like `secretAccessKey`
- *
- * Never logged, never cached across requests, never in an error. It is fetched
- * per request from `appSecrets` and decrypted server-side, on the same route
- * and under the same two proofs as the bucket key beside it — which is the
- * reason it is a sibling of the binding rather than a route of its own: a
- * second route would be a second internet-facing path to a credential, and
- * `structure.test.ts` is explicit that adding one is a conversation.
- *
- * ## THE CAVEAT, STATED RATHER THAN HIDDEN
- *
- * `SEARCH_D1_API_TOKEN` carries `D1:Edit` on the **whole Cloudflare account**,
- * because that is what creating and deleting databases needs and there is one
- * token. Handed to the gateway it is therefore wider than the job: it can reach
- * every opted-in context's database, not only the one this response names. That
- * is a real widening of what a compromised gateway holds, and it is written
- * here rather than left to be discovered.
- *
- * What bounds it today: the gateway already holds every bucket credential it is
- * handed, one request at a time, so the marginal reach is over derived copies
- * of notes whose canonical originals it can already read. What would remove it
- * is a per-database token, which Cloudflare's API can mint — and which nobody
- * should invent quietly, because it adds a credential this control plane has to
- * create, store, rotate and revoke per context, and that is a design decision
- * with a cost, not an implementation detail.
- */
-export interface GatewaySearchIndex {
-  databaseId: string;
-  accountId: string;
-  /** Radioactive: write with it, never log it, never cache it. */
-  apiToken: string;
-  state: "backfilling" | "ready";
-}
-
-/**
- * What `/gateway/binding` answers with: the storage binding, and — only where
- * an owner asked for one and it exists — the index credential beside it.
- *
- * One shape rather than two calls, because both answers are about the same
+ * One shape rather than several calls, because every answer is about the same
  * workspace and that workspace is resolved once, from the grant. A second route
  * would resolve it a second time, which is a second place for the selection to
  * be wrong.
  */
 export interface OpenedGatewayBinding {
   binding: GatewayBinding;
-  /** Absent is the normal case: no opt-in, or one not yet provisioned. */
-  searchIndex?: GatewaySearchIndex;
-  /** Absent until search by meaning's index exists and takes writes. */
   /** The owner's switch for search by meaning is on, whatever the index's health (`meaningSearch.meaningOnForWorkspace`). */
   meaningOn?: true;
   /**
@@ -140,8 +90,7 @@ export interface OpenedGatewayBinding {
    * write a key row to it, so `create` is false here and the key comes into
    * existence at the moment an owner turns encryption on for a note.
    *
-   * A sibling of the binding rather than a field inside it, for the reason
-   * `searchIndex` is one: the key belongs to the workspace, and a binding is
+   * A sibling of the binding rather than a field inside it: the key belongs to the workspace, and a binding is
    * only the storage that workspace currently points at. See
    * `docs/decisions/encryption.md`.
    */
@@ -217,12 +166,5 @@ export const encryptionKeyValidator = v.object({
 export const keyRotationValidator = v.object({
   fromGeneration: v.string(),
   toGeneration: v.string(),
-});
-
-export const searchIndexValidator = v.object({
-  databaseId: v.string(),
-  accountId: v.string(),
-  apiToken: v.string(),
-  state: v.union(v.literal("backfilling"), v.literal("ready")),
 });
 

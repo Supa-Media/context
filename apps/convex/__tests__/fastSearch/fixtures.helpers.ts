@@ -27,24 +27,6 @@ export async function bindingRow(
   );
 }
 
-/** A workspace document, for the pure-function checks. */
-export function workspaceDoc(kind: "personal" | "shared" = "personal") {
-  return { kind } as Doc<"workspaces">;
-}
-
-export function bindingDoc(
-  fields: Partial<Doc<"searchIndexes">>,
-): Doc<"searchIndexes"> {
-  return {
-    generation: FAST_SEARCH_GENERATION,
-    optedIn: true,
-    status: "ready",
-    ...fields,
-  } as Doc<"searchIndexes">;
-}
-
-
-
 /** A row whose database exists, as the old setup left it. */
 export async function seedRow(t: TestConvex, workspaceId: Id<"workspaces">, fields: Partial<Doc<"searchIndexes">> = {}) {
   await t.run(async (ctx) => {

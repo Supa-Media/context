@@ -113,7 +113,6 @@ describe("facts, lease, sweep and census", () => {
       lastNote: { never_tried: 2 },
       notes: { bucket: 2, dual: 0, object: 1 },
       ownNotes: { bucket: 1 },
-      historyLeft: 0,
       people: { withOwn: 2, withoutOwn: 2 },
     });
     expect(JSON.stringify(census)).not.toContain(String(fresh));

@@ -36,7 +36,6 @@ export const benchUserOf = (person) => `user_bench_${String(person).toLowerCase(
 export function benchBindingAnswer({ workspaceId, name, kind, rules }) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.bench-objects.invalid", bucket: `bench-objects-${name}`.slice(0, 63), accessKeyId: `AKIABENCHOBJ${String(name.length).padStart(4, "0")}`, secretAccessKey: "benchObjectSecretNotReal", capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
-    searchIndex: null,
     meaningIndex: null,
     encryptionKey: null,
     rotation: null,

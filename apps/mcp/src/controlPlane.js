@@ -175,44 +175,18 @@
  * hold an S3 key from before a rebind. See `src/store/factory.js`.
  *
  * ----------------------------------------------------------------------------
- * 2a. THE OPTIONAL `searchIndex` SIBLING — an old search database
- * ----------------------------------------------------------------------------
- *
- * A binding MAY carry one more object beside the storage fields:
- *
- *   "searchIndex": {
- *       "databaseId": "<d1 uuid>",
- *       "accountId":  "<cloudflare account id>",
- *       "apiToken":   "<d1 token>",   // radioactive: as secretAccessKey
- *       "state":      "backfilling" | "ready"
- *   }
- *
- * No search asks it and no note is copied to it: a workspace's own object
- * answers search. It is sent only for a workspace whose old database still
- * holds its replay history, which `history/fromOldDatabase.js` copies into the
- * workspace's object once. Absent, partial or malformed means there is nothing
- * to copy.
- *
- * `apiToken` gets the treatment `secretAccessKey` gets, and for the same
- * reason: it appears in one `Authorization` header in `search/d1/client.js`
- * and nowhere else. Never logged, never in an error message, never returned to
- * a caller, never written to a bucket. `search/d1/client.js` classifies every
- * provider failure into a closed set of codes rather than relaying the
- * provider's text, because that text can name an account or a database.
- *
- * ----------------------------------------------------------------------------
- * 2a'. THE OPTIONAL `meaningIndex` SIBLING — search by meaning
+ * 2a. THE OPTIONAL `meaningIndex` SIBLING — search by meaning
  * ----------------------------------------------------------------------------
  *
  *   "meaningIndex": {
  *       "indexName": "context-meaning-<workspace id>",
  *       "accountId": "<cloudflare account id>",
- *       "apiToken":  "<the same token as searchIndex>",   // radioactive
+ *       "apiToken":  "<cloudflare token>",   // radioactive
  *       "state":     "backfilling" | "ready"
  *   }
  *
- * `searchIndex`'s terms exactly: absent is ordinary, a partial descriptor is
- * none, the token lives in one header (`search/meaning/client.js`), and the
+ * Absent is ordinary and a partial descriptor is none. The token gets the
+ * treatment `secretAccessKey` gets: it lives in one header (`search/meaning/client.js`), and the
  * control plane stops sending it the moment the workspace turns it off. Sent
  * while `backfilling` too, so a save during the catch-up pass reaches it.
  *

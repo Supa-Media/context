@@ -69,7 +69,6 @@ function fakeCtx(options: { served: boolean; rows?: string[] }) {
 /** Nothing scheduled or asked belongs to the retired D1 tree. */
 function expectNoD1(fake: ReturnType<typeof fakeCtx>) {
   expect(fake.scheduled.filter((operation) => D1_KINDS.has(operation.kind))).toEqual([]);
-  expect(fake.asked).not.toContain("functions/fastSearch:projectionTargetForWorkspace");
 }
 
 function bucket(): MemoryStore & FileStore {

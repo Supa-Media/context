@@ -3,8 +3,7 @@
  *
  * ## One index per workspace, over HTTP
  *
- * The same shape as the old search database, for the same reasons
- * (`../d1/client.js`): indexes are created at runtime, one per workspace, so
+ * Indexes are created at runtime, one per workspace, so
  * there is no binding to declare, and one index per workspace means deleting a
  * workspace's meaning search is deleting one index rather than finding its
  * vectors among everybody's. A vector query is a nearest-neighbour search over
@@ -13,7 +12,7 @@
  *
  * ## The token is radioactive
  *
- * Exactly `../d1/client.js`'s rule: `apiToken` arrives on the binding response,
+ * `apiToken` arrives on the binding response,
  * lives in memory for one request, and appears in the `Authorization` header
  * and nowhere else. Never logged, never in a URL, never in an error.
  *
@@ -109,7 +108,7 @@ export function createMeaningClient(descriptor, options = {}) {
         },
         body,
         signal: controller.signal,
-        // See `../d1/client.js`: workerd does not implement "error".
+        // workerd does not implement "error".
         redirect: "manual",
       });
     } catch {

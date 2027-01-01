@@ -231,10 +231,8 @@ test("a gateway module that queries the v1 index also narrows it first", () => {
       .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
       .join("\n");
 
-  // `store.searchIndex` is a different thing entirely — the control plane's
-  // descriptor for the per-context search database — and appears across the
-  // gateway. Only a CALL counts, so the property access is excluded by the
-  // lookbehind, as is the definition itself.
+  // Only a CALL counts: a method or property of the same name is excluded by
+  // the lookbehind, as is the definition itself.
   const CALLS_QUERY = /(?<![.\w])(?<!function\s)searchIndex\(/;
   const CALLS_NARROWING = /(?<![.\w])(?<!function\s)visibleIndex\(/;
   const unnarrowed = FILES.map((file) => ({ path: file.path, text: code(file.text) }))

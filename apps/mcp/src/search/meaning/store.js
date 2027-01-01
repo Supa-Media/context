@@ -2,8 +2,7 @@
  * Search by meaning, on a request's store: the index it may write, and the
  * write-behind that keeps a saved note's passages in it.
  *
- * The descriptor comes off `/gateway/binding` beside the bucket binding, on
- * `searchIndex`'s terms (`apps/convex/functions/controlPlane.ts`): absent is the
+ * The descriptor comes off `/gateway/binding` beside the bucket binding: absent is the
  * ordinary case, and only an index that is `backfilling` or `ready` takes
  * writes, so a note saved while the catch-up pass runs is not missed by it.
  *
@@ -19,8 +18,7 @@ import { deleteStaleTails, meaningChangeFor, removePassages, repathPassages } fr
 /**
  * Attach the meaning index's descriptor and the Workers AI binding to a store.
  *
- * **Non-enumerable, because the descriptor carries a token**, for exactly
- * `store.searchIndex`'s reason (`session.js`): one `{...store}` or one
+ * **Non-enumerable, because the descriptor carries a token**, for one reason: one `{...store}` or one
  * `JSON.stringify` must not put an account-wide write token in a log line.
  */
 export function attachMeaningIndex(store, descriptor, ai) {

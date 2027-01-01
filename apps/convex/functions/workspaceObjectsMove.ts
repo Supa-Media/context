@@ -32,9 +32,6 @@ const FIRST_ACCESS_TRIES = 30;
 const HOUR_MS = 60 * 60_000;
 /** Workspaces one sweep starts. */
 const SWEEP_MAX = 10;
-/** Workspaces whose old replay lines one sweep starts on (`fastSearchProvision.releaseIndex`), and the wait between them. */
-const HISTORY_MAX = 40;
-const HISTORY_APART_MS = 5_000;
 /** Longer than a binding clear's own tries take (`workspaceObjectBinding.ts`). */
 const BINDING_OWED_MS = 15 * 60_000;
 
@@ -155,12 +152,6 @@ export const sweep = internalAction({
     const owed = await ctx.runQuery(internal.functions.workspaceObjectPush.stale, { before: Date.now() - BINDING_OWED_MS });
     for (const workspaceId of owed) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectBinding.clear, { workspaceId });
     for (const workspaceId of now) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId, texts: true });
-    const history: Id<"workspaces">[] = gatewayReachable() ? await ctx.runQuery(internal.functions.workspaceObjectsMoveRows.toMove, { now: Date.now(), history: true }) : [];
-    // Newest last in the table, so a few that always fail cannot hold back the rest: a different start each hour.
-    const from = history.length > HISTORY_MAX ? Math.floor(Date.now() / HOUR_MS) * HISTORY_MAX % history.length : 0;
-    for (const [index, workspaceId] of [...history.slice(from), ...history.slice(0, from)].slice(0, HISTORY_MAX).entries()) {
-      await ctx.scheduler.runAfter(index * HISTORY_APART_MS, internal.functions.fastSearchProvision.releaseIndex, { workspaceId, history: true });
-    }
     return { started: now.length, waiting: ids.length - now.length };
   },
 });

@@ -237,16 +237,13 @@ async function openSessionStore(session, env, controlPlane) {
     throw new StorageUnavailable("no proof of authorization");
   }
 
-  // Two things, not one. `/gateway/binding` answers `{binding, searchIndex}`
-  // as siblings; reading only the first, and then hunting for the second
-  // inside it, is what left fast search dead in production. See
-  // `getStorageBinding`.
+  // The binding's extras (index, key, rotation, cap) come beside it, never inside it. See `getStorageBinding`.
   // The request's `ctx.waitUntil` is laid on the store only after it opens (`http/requestStore.js`), so the routing
   // layer, and a binding refresh behind the response, are handed a door to it now.
   const behind = deferDoor();
   const started = Date.now();
   const opened = await openBinding(session, env, controlPlane, (work) => behind.later(work));
-  const { binding, searchIndex, meaningIndex, meaningOn, encryptionKey, rotation, noteCap } = opened;
+  const { binding, meaningIndex, meaningOn, encryptionKey, rotation, noteCap } = opened;
 
   if (binding === null) throw unbound(sources.get(opened), Date.now() - started);
   if (!binding || typeof binding !== "object") throw new StorageUnavailable("malformed binding");
@@ -475,34 +472,14 @@ async function openSessionStore(session, env, controlPlane) {
     configurable: true,
   });
 
-  /**
-   * The search projection's coordinates, where this workspace opted in.
-   *
-   * **Non-enumerable, because it carries a token.** `apiToken` is radioactive
-   * on exactly the terms `secretAccessKey` is, and a store is an object other
-   * code spreads, logs shapes of, and hands to helpers; enumerable would mean
-   * one `{...store}` or one `JSON.stringify` away from a D1 write token in a
-   * log line. The credential inside it dies with the request, like the bucket
-   * credential in `store` itself.
-   *
-   * `null` where the descriptor is absent, partial or malformed — all three
-   * are the same thing to this gateway, which is "there is no old
-   * database to copy from". That is the normal case.
-   *
-   * It comes off the **response**, beside the binding, and never out of the
-   * binding. That is the control plane's shape (`http.ts`), and reading it
-   * from the wrong place is not a null that behaves like "off" — it is a null
-   * for every context in the product, which it once was until
-   * this line changed.
-   */
-  // And search by meaning's index beside it, on the same terms.
-  attachSearchIndexes(store, { searchIndex, meaningIndex, meaningOn }, env?.AI);
+  // Search by meaning's index and its switch: the descriptor carries a token, so it is kept off the store's own keys.
+  attachSearchIndexes(store, { meaningIndex, meaningOn }, env?.AI);
   attachTables(store, env, session.workspaceId);
 
   /**
    * The key that opens this context's encrypted notes, for this request only.
    *
-   * **Non-enumerable, for exactly the reason `searchIndex` is.** `dataKey`
+   * **Non-enumerable, for exactly the reason `meaningIndex` is.** `dataKey`
    * opens every encrypted note in one context; a store is an object other code
    * spreads, logs the shape of, and hands to helpers, and enumerable would mean
    * one `{...store}` or one `JSON.stringify` away from that key in a log line.
@@ -631,7 +608,7 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
   const store = storeForBinding(binding, env, { managedEncryption: managedEncryptionForStore(opened, binding), texStore: gatewayTexStore(env), workspaceStore: (workspaceId) => workspaceClient(env, workspaceId) });
   store.provider = typeof binding.provider === "string" ? binding.provider : null;
   attachEnv(store, authorityPreviewEnv(env));
-  attachSearchIndexes(store, { searchIndex: opened?.searchIndex, meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
+  attachSearchIndexes(store, { meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
   attachTables(store, env, binding.workspaceId);
   Object.defineProperty(store, "encryptionKey", {
     value: readEncryptionKey(opened?.encryptionKey),

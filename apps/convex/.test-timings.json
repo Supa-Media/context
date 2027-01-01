@@ -20,7 +20,6 @@
  "__tests__/controlPlane/bugNotes.test.ts": 3216,
  "__tests__/controlPlane/linksCreate.test.ts": 2637,
  "__tests__/controlPlane/meaningIndex.test.ts": 2033,
- "__tests__/controlPlane/searchIndex.test.ts": 2543,
  "__tests__/controlPlane/session.test.ts": 2780,
  "__tests__/controlPlane/siteCheck.test.ts": 6359,
  "__tests__/controlPlane/siteDomain.test.ts": 2025,
