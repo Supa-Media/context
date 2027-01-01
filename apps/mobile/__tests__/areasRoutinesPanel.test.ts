@@ -103,7 +103,7 @@ describe("the Routines section", () => {
     const text = strip(one("area-panel-routines").textContent);
     expect(text).toContain("Manager loop");
     expect(text).toContain("Weekdays at 10 am");
-    expect(text).toContain("Paused · Monthly on the 1st at 4 pm");
+    expect(text).toContain("Monthly on the 1st at 4 pm · paused");
     // No gateway here: no run lines and no placeholders forever.
     expect(text).not.toContain("Hasn't run yet");
     expect(all("area-panel-routines-budget-loading")).toHaveLength(0);
@@ -232,12 +232,11 @@ describe("the Routines section", () => {
   });
 
   test("a row tells a screen reader what it shows: the schedule, paused, and why one won't run", async () => {
-    const heard = (name: string) => one(`area-panel-routine-areas/finance/routines/${name}.md`).getAttribute("aria-label");
     windowOf(1440);
-    await mount(host([], { notes: AREAS, files: [] }), LISTING);
+    await mount(host([], { notes: AREAS }), LISTING);
     await press(one("area-row-areas/finance"));
-    expect(heard("daily/manager-loop")).toMatch(/^Manager loop, for the Manager, Weekdays at 10 am/);
-    expect(heard("monthly/month-end-close")).toBe("Month-end close, Monthly on the 1st at 4 pm, paused");
+    expect(one("area-panel-routine-areas/finance/routines/daily/manager-loop.md").getAttribute("aria-label")).toMatch(/^Manager loop, for the Manager, Weekdays at 10 am/);
+    expect(one("area-panel-routine-areas/finance/routines/monthly/month-end-close.md").getAttribute("aria-label")).toBe("Month-end close, Monthly on the 1st at 4 pm, paused");
   });
 
   test("a reader sees the routines and changes none", async () => {

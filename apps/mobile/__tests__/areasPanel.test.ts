@@ -147,14 +147,14 @@ describe("the Areas side panel", () => {
     expect(metric()).toEqual([["Monthly cost · target at most $500"]]);
     // Picking another shape writes it with the same number. The menu opens once the pill is measured, a frame later.
     await press(one("area-panel-goal-shape"));
-    for (let tries = 0; tries < 50 && all("area-panel-goal-shape-at-least").length === 0; tries++) {
+    for (let tries = 0; tries < 50 && all("area-panel-goal-at-least").length === 0; tries++) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
       });
     }
-    expect(all("area-panel-goal-shape-at-least")).toHaveLength(1);
-    expect(all("area-panel-goal-shape-at-most")).toHaveLength(1);
-    await press(one("area-panel-goal-shape-at-least"));
+    expect(all("area-panel-goal-at-least")).toHaveLength(1);
+    expect(all("area-panel-goal-at-most")).toHaveLength(1);
+    await press(one("area-panel-goal-at-least"));
     expect(metric().at(-1)).toEqual(["Monthly cost · target at least $500"]);
     await press(one("area-panel-mode-Doer"));
     const modes = writes.filter(([path, key]) => path === "areas/finance/about.md" && key === "modes").map(([, , value]) => value);
@@ -170,13 +170,13 @@ describe("the Areas side panel", () => {
     ];
     await mount(host(writes, { notes }), LISTING);
     await press(one("area-row-areas/finance"));
-    expect(strip(one("area-panel-proposed").textContent)).toContain("This goal is proposed. Nobody has agreed it yet.");
+    expect(strip(one("area-panel-proposed").textContent)).toContain("Proposed target, not agreed yet.");
     await press(one("area-panel-agree"));
     const metric = () => writes.filter(([path, key]) => path === "areas/finance/about.md" && key === "metrics").map(([, , value]) => value);
     expect(metric().at(-1)).toEqual(["Monthly cost · target under $600"]);
     // The pick is optional and lives only here: nothing is said until a word is picked.
     expect(strip(one("area-panel-contribution").textContent)).toContain("Not said");
-    await press(one("area-panel-contribution"));
+    await press(one("area-panel-contribution-pick"));
     for (let tries = 0; tries < 50 && all("area-panel-contribution-drives").length === 0; tries++) await settle();
     await press(one("area-panel-contribution-drives"));
     const said = writes.filter(([path, key]) => path === "areas/finance/about.md" && key === "contributes").map(([, , value]) => value);
@@ -318,10 +318,11 @@ describe("the Areas side panel", () => {
     };
     await mount(withPictures, LISTING);
     await settle();
-    // Each row opens with its owner's face: Engineering's bot has a logo, Finance's has none.
+    // The mock's rows carry no owner face (the owner is the words after the name), so no logo is read by the list.
+    expect(all("owner-face-logo")).toHaveLength(0);
+    await press(one("area-row-areas/engineering"));
+    await settle();
     expect(reads).toContain("areas/people/pipeline.md upload-0123456789abcdef.png");
-    expect(all("owner-face-logo", one("area-row-areas/engineering"))).toHaveLength(1);
-    expect(all("owner-face-logo", one("area-row-areas/finance"))).toHaveLength(0);
     await press(one("area-row-areas/finance"));
     await settle();
     await press(one("area-panel-upload-logo"));
@@ -358,11 +359,12 @@ describe("the Areas side panel", () => {
     };
     await mount(page, { ...LISTING, path: "areas/engineering", entries: [entry("folder", "areas/engineering/ci")] });
     await settle();
-    expect(reads).toContain("areas/people/pipeline.md upload-00112233445566aa.png");
-    expect(all("owner-face-logo", one("area-row-root"))).toHaveLength(1);
+    // The open area's row names its owner in words and draws no face; its card's logo is read by its panel, not the list.
+    expect(all("owner-face-logo")).toHaveLength(0);
+    expect(reads).not.toContain("areas/people/pipeline.md upload-00112233445566aa.png");
   });
 
-  test("a bot named by its card's full words is named on the row by its name, with its logo", async () => {
+  test("a bot named by its card's full words is named on the row by its name, with no face on the row", async () => {
     // Dev, 2026-11-26: "Tex Quality · Tex reply quality" is on the agents list as Tex Quality, and was drawn as a person.
     windowOf(1440);
     const notes: ListNote[] = [
@@ -387,9 +389,10 @@ describe("the Areas side panel", () => {
     };
     await mount(page, { ...LISTING, entries: [entry("folder", "areas/quality")] });
     await settle();
-    expect(strip(one("area-row-areas/quality").textContent)).toContain("QualityTex Quality · Tex reply quality");
-    expect(all("owner-face-logo", one("area-row-areas/quality"))).toHaveLength(1);
-    expect(reads).toContain("bots/tex-quality/about.md upload-55ce2aa2414a28d4.webp");
+    // The row names its owner in words (the mock has no owner face); the card's logo is read where the card is drawn.
+    expect(strip(one("area-row-areas/quality").textContent)).toContain("Quality · Tex Quality · Tex reply quality");
+    expect(all("owner-face-logo")).toHaveLength(0);
+    expect(reads).not.toContain("bots/tex-quality/about.md upload-55ce2aa2414a28d4.webp");
   });
 
   test("an area with no line of its own names the owner's executive assistant from their card, never Nobody", async () => {

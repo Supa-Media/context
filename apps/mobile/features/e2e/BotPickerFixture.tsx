@@ -13,7 +13,7 @@ import { LOGOS } from "./BotsPageFixture";
  * pickers: two people's bots (some with logos, one named in lower case as typed), Tex, and the plain agents a
  * workspace collects. The Areas are dense, as the mock: five top-level areas with one to three sub-areas each,
  * and a reading for every one but the design area, which says "No metric yet". Fake names only. Writes land in
- * memory; nothing here reaches a gateway. `rebuilt=0` draws the old list and chart, `areas=none` a
+ * memory; nothing here reaches a gateway. `rebuilt=1` draws the list and the chart as the Areas app does, `areas=none` a
  * workspace with no areas yet, `reader=1` somebody who may only read, and `states=1` what the dense page
  * lacks: an objective at the top, Growth with projects, notes and a rule, a target only proposed and a metric with no reading.
  */
@@ -158,7 +158,7 @@ const LISTING: FolderListing = {
   manifestUsable: true,
 };
 
-export function BotPickerFixture({ rebuilt = true, none = false, reader = false, states = false }: { rebuilt?: boolean; none?: boolean; reader?: boolean; states?: boolean }) {
+export function BotPickerFixture({ rebuilt = false, none = false, reader = false, states = false }: { rebuilt?: boolean; none?: boolean; reader?: boolean; states?: boolean }) {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const [notes, setNotes] = useState(() => (states ? STATES : none ? NOTES.filter((note) => !/^areas\/(?!people)[^/]+\/.*about\.md$/.test(note.path)) : NOTES));
