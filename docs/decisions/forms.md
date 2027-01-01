@@ -140,6 +140,11 @@ Adding a field is safe — older responses get an empty cell. Renaming or removi
 one leaves the old data in the file under its old column, which is the same
 rule: the gateway never rewrites a row it did not just write.
 
+A field can use `ask` to give its question a label of up to 200 characters.
+For example, `{ name: away, type: number, ask: "How many people are away?" }`
+shows the question above the box. Changing or removing `ask` leaves the response
+column unchanged. Its heading always comes from `name`.
+
 ## The response file is created by the author, never by the first submission
 
 `write_note` on a note carrying valid form blocks creates each empty response

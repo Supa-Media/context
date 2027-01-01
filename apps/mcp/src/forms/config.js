@@ -6,6 +6,7 @@ import {
   VOTE_MODES,
   NOTIFY_RE,
   MAX_FIELDS,
+  MAX_ASK_LENGTH,
   FIELD_KEYS,
   FIELD_NAME_RE,
   RESERVED_FIELD_NAMES,
@@ -119,6 +120,16 @@ function normalizeField(map) {
   }
   const spec = FIELD_TYPES.get(type);
   const field = { name, type, required: false };
+
+  if (map.has("ask")) {
+    const ask = map.get("ask");
+    if (typeof ask !== "string" || !ask.trim()) return { error: `"${name}": ask is the question in words` };
+    if (/[\r\n]/.test(ask)) return { error: `"${name}": ask may not contain a line break` };
+    field.ask = ask.trim();
+    if ([...field.ask].length > MAX_ASK_LENGTH) {
+      return { error: `"${name}": ask may be at most ${MAX_ASK_LENGTH} characters` };
+    }
+  }
 
   if (map.has("required")) {
     const required = parseBool(map.get("required"));
