@@ -27,9 +27,9 @@ jest.mock("../../../../features/agent/useConsoleGrant", () => ({
 }));
 
 import type { FormSubmission } from "../../../../features/console/files/formBlock";
-import { useAreasAppSlot } from "../../../../features/console/files/folderPage/AreasPage";
-import { useAreasAppSlot as noAreasSlot } from "../../../../features/console/files/folderPage/noAreasPage";
-import { rebuiltAreas } from "../../../../features/console/files/folderPage/areas/rebuiltAreas";
+import { useAreasAppSlot } from "../../../../features/console/files/folderPage/areasSlotHere";
+import { useAreasAppSlot as noAreasSlot } from "../../../../features/console/files/folderPage/noAreas";
+import { rebuiltAreas } from "../../../../features/console/files/folderPage/areas/rebuiltSwitch";
 import { forgetPageCache } from "../../../../features/console/files/folderPage/pageCache";
 import type { FolderPageHost } from "../../../../features/console/files/folderPage/useFolderPage";
 import { setJobFoldersNow } from "../../../../features/console/files/jobIcons/jobFoldersNow";

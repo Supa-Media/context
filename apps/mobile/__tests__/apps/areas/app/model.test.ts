@@ -3,7 +3,8 @@ import { describe, expect, test } from "@jest/globals";
 import type { ListNote } from "../../../../features/console/files/listBlock/model";
 import type { AreaReading } from "../../../../features/console/files/folderPage/areas/areaMetric";
 import { areaTree } from "../../../../features/console/files/folderPage/areas/seat";
-import { addedEdit, appAreas, checkInSources, dayWords, flatSeats, flowItems, introOf, isAskedAnything, newArea, newCheckIn, nextWords, quickCheckIn, quickValues, readCheckIn, saidAbout, valuesOf, withQuestion, type ReadCheckIn } from "../../../../features/console/files/folderPage/areas/app/areasModel";
+import { flatSeats } from "../../../../features/console/files/folderPage/areas/app/flatSeats";
+import { addedEdit, appAreas, checkInSources, dayWords, flowItems, introOf, isAskedAnything, newArea, newCheckIn, nextWords, quickCheckIn, quickValues, readCheckIn, saidAbout, valuesOf, withQuestion, type ReadCheckIn } from "../../../../features/console/files/folderPage/areas/app/areasModel";
 import type { DataSource } from "../../../../features/console/files/data/sources";
 import { parseFormBlocks, renderResponsesFile } from "../../../../../mcp/src/forms.js";
 

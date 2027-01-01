@@ -32,19 +32,6 @@ export interface Problem {
   readonly problem: string;
 }
 
-export function flatSeats(tree: AreaNode): Seat[] {
-  const found = new Map<string, Seat>();
-  function visit(node: AreaNode) {
-    for (const child of node.areas) {
-      if (found.has(child.seat.folder) || child.seat.folder === tree.seat.folder) continue;
-      found.set(child.seat.folder, child.seat);
-      visit(child);
-    }
-  }
-  visit(tree);
-  return [...found.values()];
-}
-
 /** Compare calendar dates in the same zone, even when the day has 23 or 25 hours. */
 export function dayWords(at: number, now: number, timeZone?: string): string {
   const dates = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric" });

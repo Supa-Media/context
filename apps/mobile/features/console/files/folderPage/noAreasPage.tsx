@@ -2,7 +2,7 @@
 import { BotsFolder, type BotsFolderProps } from "./bots/BotsFolder";
 import { DelegateBar } from "./organization/DelegateBar";
 
-export function useAreasAppSlot(_compact: boolean, _page: unknown): null {
+export function WorkspaceAreas(): null {
   return null;
 }
 

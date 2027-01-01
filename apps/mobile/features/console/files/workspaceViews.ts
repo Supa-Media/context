@@ -13,6 +13,8 @@
  * Projects/app-code-split, S3.
  */
 export { FolderPage } from "./folderPage/FolderPage";
+// The Areas app (`./folderPage/areas/app/AreasAppSlot.tsx`).
+export { WorkspaceAreas } from "./folderPage/AreasPage";
 export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";

@@ -1,27 +1,30 @@
 /** The app takes a folder's place only after the reader's own notes say it is an area. */
-import { useMemo } from "react";
+import type { ComponentType } from "react";
 import { View } from "react-native";
 import { extensionOf } from "@context/shared/src/fileKinds.cjs";
+import { lazyView } from "../../../../../app/lazyView";
 import { useAreasOn } from "../../../../plugins/areasOn";
 import type { Listings } from "../../../data/useDataWorkspace";
-import type { FormOutcome, FormSubmission } from "../../../formBlock";
 import { areasFolderNow } from "../../../jobIcons/jobFoldersNow";
-import type { ListNote } from "../../../listBlock/model";
 import { parentPath } from "../../../paths";
+import { workspaceViewsNow } from "../../../workspaceViewsNow";
 import { useFolderNotes, type FolderPageHost } from "../../useFolderPage";
-import { useRebuiltAreas } from "../rebuiltAreas";
+import { useRebuiltAreas } from "../rebuiltSwitch";
 import { areaTree } from "../seat";
-import { flatSeats } from "./areasModel";
-import { AreasAppPage } from "./AreasAppPage";
+import { flatSeats } from "./flatSeats";
+import type { WorkspaceAreasProps } from "./WorkspaceAreas";
 
-interface Given {
-  host?: FolderPageHost | undefined;
-  listings: Listings;
-  selected: string | null;
-  /** Some check-ins take answers from owners only. */
-  isOwner?: boolean;
-  onSelect: (path: string) => void;
-  submit: (submission: FormSubmission, at?: string) => Promise<FormOutcome>;
+type Given = Pick<WorkspaceAreasProps, "listings" | "isOwner" | "onSelect" | "submit"> & { host?: FolderPageHost | undefined; selected: string | null };
+
+/** Loaded with the note and folder views where the build splits, so a first load that opens no area carries none of it. */
+const WorkspaceAreas: ComponentType<WorkspaceAreasProps> =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? lazyView(() => import("../../../workspaceViews").then((m) => m.WorkspaceAreas), Waiting, () => workspaceViewsNow()?.WorkspaceAreas ?? null)
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require("./WorkspaceAreas") as typeof import("./WorkspaceAreas")).WorkspaceAreas;
+
+function Waiting() {
+  return <View testID="areas-app-loading" />;
 }
 
 function candidate(path: string | null, root: string, listings: Listings) {
@@ -40,34 +43,12 @@ export function useAreasAppSlot(compact: boolean, { host, listings, selected, is
   const page = useFolderNotes(active, root);
   const notes = page.notes;
   if (!active || !selected || page.failed) return null;
-  if (!page.settled || !notes) return <View testID="areas-app-loading" />;
+  if (!page.settled || !notes) return <Waiting />;
   if (selected !== root && !flatSeats(areaTree(root, root, notes)).some((seat) => seat.folder === selected)) return null;
 
   const key = [active.workspaceId, active.source.tabKey, active.botOwnerHandle, page.canEdit, root].join("\n");
   return (
     <WorkspaceAreas key={key} compact={compact} host={active} listings={listings} selected={selected}
       isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} submit={submit} />
-  );
-}
-
-interface WorkspaceProps extends Given {
-  compact: boolean;
-  host: FolderPageHost;
-  root: string;
-  loaded: readonly ListNote[];
-  selected: string;
-}
-
-// Keep pending property changes with their writer, even if the same path opens in another workspace.
-// Supplying the slot’s settled read avoids a second fetch and subscription.
-function WorkspaceAreas({ compact, isOwner = false, host, listings, selected, root, loaded, onSelect, submit }: WorkspaceProps) {
-  const page = useFolderNotes(host, root, loaded);
-  const notes = page.notes ?? loaded;
-  const tree = useMemo(() => areaTree(root, root, notes), [root, notes]);
-  const seats = useMemo(() => flatSeats(tree), [tree]);
-  return (
-    <AreasAppPage compact={compact} isOwner={isOwner} host={host} listings={listings} selected={selected}
-      tree={tree} seats={seats} notes={notes} canEdit={page.canEdit} chooseMany={page.chooseMany}
-      onSelect={onSelect} submit={submit} />
   );
 }

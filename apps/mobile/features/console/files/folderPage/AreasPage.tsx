@@ -10,7 +10,7 @@ import { DelegateBar } from "./organization/DelegateBar";
 import { PanelOwnerRows, PanelRules } from "./organization/PanelSeatFields";
 import { SeatDialog } from "./organization/SeatDialog";
 
-export { useAreasAppSlot } from "./areas/app/AreasAppSlot";
+export { WorkspaceAreas } from "./areas/app/WorkspaceAreas";
 
 const PARTS: AreaParts = { Owner: PanelOwnerRows, Rules: PanelRules, SeatEditor: SeatDialog };
 

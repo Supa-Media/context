@@ -54,7 +54,7 @@ import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
 import { useMailSlot } from "../../mailPage/MailSlot";
-import { useAreasAppSlot } from "../../files/folderPage/AreasPage";
+import { useAreasAppSlot } from "../../files/folderPage/areasSlotHere";
 import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
