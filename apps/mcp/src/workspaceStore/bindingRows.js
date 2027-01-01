@@ -86,11 +86,10 @@ export const BINDING_OPS = Object.freeze({ OPEN: "ws.open", PUT: "ws.binding.put
  * object decides access (`accessHome: "object"`) and `userId` is a live member, the member rules and the sealed binding;
  * for a guest's or a chat's reading (`audience`), its own rules and the binding; for anybody else, neither, so the
  * gateway asks the control plane as before. With `room`, a group chat's people, the answer says who each of them is here
- * and what the rows give them (`peopleAnswer`). It answers once no mark is open, or after the object's wait
- * with `behind: true` (`marks.js`). `ws.binding.put`, `ws.binding.clear` as above.
+ * and what the rows give them (`peopleAnswer`). `ws.binding.put`, `ws.binding.clear` as above.
  * Answers `null` for any other op.
  */
-export function serveBindingCall(store, op, fields, accessHomeObject, { behind = false } = {}) {
+export function serveBindingCall(store, op, fields, accessHomeObject) {
   const binding = store.binding ?? null;
   switch (op) {
     case BINDING_OPS.OPEN: {
@@ -116,7 +115,6 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           rules: narrowed,
           binding: narrowed !== null && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
           epoch: kept.epoch,
-          behind: behind === true,
         });
       }
       /*
@@ -145,7 +143,6 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
           rules,
           binding: rules !== null && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
           epoch: kept.epoch,
-          behind: behind === true,
         });
       }
       const room = member && Array.isArray(fields.room) ? peopleAnswer(members, fields.room, { room: true }) : null;
@@ -165,8 +162,6 @@ export function serveBindingCall(store, op, fields, accessHomeObject, { behind =
         rules: member ? (members.rowGrants?.rules(row, store.rows.rules("member")) ?? store.rows.rules("member")) : null,
         binding: member && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
         epoch: kept.epoch,
-        // Whether a mark was still open after the object's wait (`marks.js`): a narrowing change is coming.
-        behind: behind === true,
       });
     }
     case BINDING_OPS.PUT:

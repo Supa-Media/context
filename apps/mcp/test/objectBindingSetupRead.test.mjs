@@ -12,7 +12,6 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
@@ -48,7 +47,7 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
-        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql) };
+        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql) };
         objects.set(id.name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);

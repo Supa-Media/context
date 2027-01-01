@@ -24,7 +24,6 @@ import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceSearch } from "../src/workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "../src/workspaceStore/meaningIndex.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
@@ -92,7 +91,7 @@ function workspace() {
       release();
     };
   };
-  const store = { objects, rows, marks: workspaceMarks(sql, { now: () => 1_000 }), search: workspaceSearch(sql, { rows, objects }), meaning: workspaceMeaning(sql, { rows, objects, embed }), sql };
+  const store = { objects, rows, search: workspaceSearch(sql, { rows, objects }), meaning: workspaceMeaning(sql, { rows, objects, embed }), sql };
   const taken = [];
   const send = async (op, fields = {}, body = JSON.stringify({ ...fields, workspaceId: "w1" }), call = { op }) => {
     const response = await serveWorkspaceStore(store, new Request("https://ws/call", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify(call)) }, body }));

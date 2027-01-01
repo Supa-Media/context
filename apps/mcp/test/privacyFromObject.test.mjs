@@ -11,7 +11,6 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 
@@ -46,7 +45,7 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
-        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql) };
+        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql) };
         objects.set(id.name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);
@@ -85,13 +84,6 @@ function answerFor(workspaceId) {
     idLayout: "keys",
     keyed: true,
   };
-}
-
-/** A mark left open in the object: a change is coming, and has not landed once the object's wait is over (not really waited here). */
-function changeComing(w, t) {
-  w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`)).store.marks.open("mark-behind-01");
-  const real = globalThis.setTimeout;
-  t.mock.method(globalThis, "setTimeout", (run, _ms, ...args) => real(run, 0, ...args));
 }
 
 /**
@@ -186,30 +178,6 @@ test("ATTACK: a reader the object holds no rules for is never told the object ju
   await assert.rejects(openStore(w, stranger), (error) => error?.name === "StorageUnavailable" && /object rules not held/.test(error.message));
   assert.deepEqual(w.asks, [null], "no privacyFromObject ask without the object's rules in hand");
   assert.deepEqual(w.built, []);
-});
-
-test("ATTACK: a stopped copy with no object rules held is refused, never built on null rules", { skip }, async (t) => {
-  // The copy has stopped and the object holds no rules for this reader (behind): the control plane answers without
-  // privacy, and the store refuses rather than reading `held.notes` from null.
-  const w = await world({ mode: "object" });
-  w.controlPlane.getStorageBinding = async (_token, _workspace, _rotation, options) => {
-    w.asks.push(options ?? null);
-    return answerFor(w.workspaceId);
-  };
-  changeComing(w, t);
-  await assert.rejects(openStore(w), (error) => error?.name === "StorageUnavailable" && /privacy rules not held/.test(error.message));
-  assert.deepEqual(w.built, [], "no store is built on missing rules");
-});
-
-test("ATTACK: a change still coming (behind) carries no rules, and the control plane renders them", { skip }, async (t) => {
-  const w = await world({ mode: "object" });
-  changeComing(w, t);
-  const first = await openedFromObject(w.session, w.env);
-  assert.equal(first.reason, "behind");
-  assert.equal(first.rules, undefined);
-  await openStore(w);
-  assert.deepEqual(w.asks, [null], "asked as before");
-  assert.deepEqual(w.built, [CONVEX_RULES]);
 });
 
 test("a refresh behind a stale-served open asks for the binding alone", { skip }, async () => {
@@ -317,16 +285,12 @@ for (const reason of Object.keys(MISSES)) {
   }
 }
 
-test("ATTACK: with the copy stopped, a reader the object holds no rules for is refused for every audience", { skip }, async (t) => {
+test("ATTACK: with the copy stopped, a reader the object holds no rules for is refused for every audience", { skip }, async () => {
   // The control plane renders nothing once the copy has stopped: no privacy, and `privacyFrom` only when asked.
   const cases = [
     ["member, not a member", (s) => ({ ...s, actorUserId: "user_b" }), "not_a_member", false],
     ["guest, no guest rules", AUDIENCES.guest, "reader_refused", true],
     ["Tex chat, no guest rules", AUDIENCES["Tex chat"], "reader_refused", true],
-    ["member, behind", AUDIENCES.member, "behind", false],
-    ["guest, behind", AUDIENCES.guest, "behind", false],
-    ["Tex chat, behind", AUDIENCES["Tex chat"], "behind", false],
-    ["Tex setup, behind", AUDIENCES["Tex setup"], "behind", false],
   ];
   for (const [label, as, reason, noGuestRules] of cases) {
     const w = await world({ mode: "object" });
@@ -335,9 +299,6 @@ test("ATTACK: with the copy stopped, a reader the object holds no rules for is r
       w.asks.push(options ?? null);
       return options?.privacyFromObject === true ? { ...answerFor(w.workspaceId), privacyFrom: "object" } : answerFor(w.workspaceId);
     };
-    if (reason === "behind") {
-      changeComing(w, t);
-    }
     const session = as(w.session);
     const first = await openedFromObject(session, w.env);
     assert.equal(first.reason, reason, label);

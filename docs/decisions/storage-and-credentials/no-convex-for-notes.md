@@ -13,7 +13,8 @@ For a workspace whose notes live in its object (`home: object`), the following a
 the control plane:
 
 - an object failure;
-- an object still behind after its own wait (an open mark, `workspaceStore/marks.js`).
+- an object that says it is behind. It said so while a change of the control plane's was on its way; since 2027-01-01
+  none is, and the marks that announced one are gone.
 
 This covers the row lookup (writes and reads), note-id resolve, facts, writer names, `orient`'s survey, the agent
 listing and the name guards' children. An AI client gets "this workspace is busy right now; try again in a few
@@ -63,5 +64,5 @@ and `apps/mobile/__tests__/objectHeads.test.ts` fails if a workspace the object 
 
 Putting the fallback back turns one busy minute into a feedback loop on the same object, and serves rows Convex may
 no longer keep up to date. `apps/mcp/test/objectLookup.test.mjs`, `objectManifest.test.mjs`, `objectFacts.test.mjs`,
-`namesTaken.test.mjs`, `objectChildren.test.mjs` and `workspaceMarks.test.mjs` fail if a failure or a behind answer
+`namesTaken.test.mjs` and `objectChildren.test.mjs` fail if a failure or a behind answer
 reaches the control plane again. `callCounts.test.mjs` fails if a tool stops saying busy.

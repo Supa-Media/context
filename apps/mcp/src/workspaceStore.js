@@ -40,7 +40,6 @@ import { DEVICE_PATH, deviceRelay } from "./workspaceStore/deviceRelay.js";
 import { workspaceHosting } from "./workspaceStore/hostingMark.js";
 import { answerHostingMove, MOVE_PATH } from "./workspaceStore/hostingMove.js";
 import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
-import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
 import { pageCopies } from "./workspaceStore/pageCopies.js";
@@ -314,8 +313,6 @@ export class WorkspaceStore {
       meaning: workspaceMeaning(sql, { rows, objects, embed: bindingEmbedder(this.env?.AI), together: allOrNone(this.state.storage) }),
       // How often each note is opened, by people and by AI clients, for search to rank by (`workspaceStore/opens.js`).
       opens: workspaceOpens(sql),
-      // "A change is coming" (`workspaceStore/marks.js`): left by a writer before it changes the tree in Convex.
-      marks: workspaceMarks(sql),
       // Who each note and folder is open to, and the rules rendered from it (`workspaceStore/accessRows.js`).
       access,
       // The originals of pages turned into notes, closed as their notes are (`workspaceStore/pageCopies.js`).

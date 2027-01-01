@@ -15,11 +15,9 @@
  *   a row no rule names left as its folder is, or the caller not judged again → "a row with a setting that no rule sent
  *   names…" fails.
  *   the files in a folder not judged → "a teammate does not restore a team folder with a held one inside it" fails.
- *   rules newer than the set not told apart → "…between the calls of a push" fails, both.
  *   the folder a note was read by not recorded, or not looked at → the "held by its folder" cases fail.
  *   a restored row not made private → those, and "a note taken out of a trashed folder…", fail.
  *   made private only where it reads wider → "a held note stays held when the folder it came back into is opened" fails.
- *   that change not queued for the control plane → the "held by its folder" cases fail at the push after.
  *   a folder's later setting taken for its earlier one (`settle`) → "…one made there since that the team may open" fails.
  *   every folder gone read as private → "a teammate restores a note of a team folder" fails, all three.
  *   one record for all trashed in an instant → "a team note trashed in one instant with a held one…" fails.
@@ -83,8 +81,6 @@ for (const [when, after] of [
     const { to } = await trash(o, "areas/plan.md");
     await after(o, to);
     await staysHeld(o, to, "areas/plan.md");
-    await o.push(Date.now() + 1000, { rows: [OPEN, { ...HELD, path: to }] });
-    assert.equal(o.seen("areas/plan.md"), "private");
   });
 }
 
@@ -193,8 +189,6 @@ for (const [when, after] of [
     assert.equal(o.seen(X, "guest"), "private");
     await other(o, Date.now() + 100);
     assert.equal(o.seen(X), "private", "and after the next change");
-    await o.push(Date.now() + 1000, { rows: [OPEN, HELD] });
-    assert.equal(o.seen(X), "private", "and after a push read before it came back");
   });
 }
 
@@ -427,32 +421,6 @@ test("a teammate restores a note whose folder its owner has opened since", async
   assert.equal(o.seen(X), "team");
 });
 
-for (const [what, folder, after] of [
-  ["held by its own setting", null, async () => {}],
-  ["held by a folder since trashed", FOLDER, (o) => trash(o, "areas/inner")],
-]) {
-  test(`a note ${what} comes back held between the calls of a push`, async () => {
-    const o = folder === null ? await object() : await withInner();
-    const path = folder === null ? "areas/plan.md" : X;
-    const { to } = await trash(o, path);
-    await after(o);
-    await o.taken();
-    const rows = folder === null ? [OPEN, { ...HELD, path: to }] : [OPEN, HELD];
-    const at = Date.now() + 1000;
-    await o.push(at, { rows, at, alone: true });
-    assert.deepEqual(await restore(o, TEAMMATE, to, path), { ok: false, code: "NOT_FOUND" });
-    assert.equal((await restore(o, OWNER, to, path)).ok, true);
-    assert.equal(o.seen(path), "private");
-    assert.equal(o.seen(path, "guest"), "private");
-    if (folder !== null) {
-      await o.push(at, { rows, at, alone: true });
-      assert.equal(o.seen(path), "private", "and after the rules come again");
-    }
-    await o.push(at, { rows, at });
-    assert.equal(o.seen(path), "private", "and once its set is in");
-  });
-}
-
 /** What was trashed before the object kept the folder it was read by, or by the control plane: no record of it. */
 const unrecorded = (o) => o.store.sql.exec("DELETE FROM ws_trash_covers");
 
@@ -479,8 +447,6 @@ for (const [when, make, path, after] of [
     assert.equal(judgeFor(o.store.rows, { ...TEAMMATE, audience: "member" }).sees({ path: to }), false, "nor by its name in the trash");
     await staysHeld(o, to, path);
     assert.equal(o.seen(path, "guest"), "private");
-    await o.push(Date.now() + 1000, { rows: [OPEN] });
-    assert.equal(o.seen(path), "private", "and after a push read before it came back");
     await o.write("ws.write.access", { path, base: "team", actor: NORA }, Date.now() + 2000);
     assert.equal(o.seen(path), "team", "its owner may open it again");
   });

@@ -353,9 +353,6 @@ test("asked about people who are no chat, the workspace gives each only what the
   const { store } = object({ plan: [user("ada")] });
   const names = async (userIds) => (await (await serveMembersCall(store, "ws.members.names", { userIds })).json()).people;
   assert.deepEqual(await names(["olu", "ada", "zoe"]), [{ userId: "olu", role: "owner", names: [], unsure: [] }, { userId: "ada", role: "member", names: [`@#${PLAN}`], unsure: [] }, { userId: "zoe", role: null }]);
-  store.marks = { behind: () => true };
-  assert.deepEqual(await names(["ada"]), [{ userId: "ada", role: "member" }], "a narrowing still on its way");
-  delete store.marks;
   for (const asked of [undefined, [], ["ada", 1]]) await assert.rejects(names(asked));
 });
 

@@ -24,7 +24,6 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -60,7 +59,7 @@ async function world({ on = true, workspaceId = "ws_fake", notes = NOTES } = {})
   let mailRows = null;
   const objects = texObjects(sql, { onPut: (key, change) => mailRows?.noted(key, change), onDelete: (key) => mailRows?.removed(key) });
   mailRows = workspaceMailRows(sql, env, { rows, objects, transact });
-  const object = { sql, rows, objects, mailRows, facts: workspaceFacts(sql, objects), members: workspaceMembers(sql), marks: workspaceMarks(sql), mailBots: mailBots(sql), transact };
+  const object = { sql, rows, objects, mailRows, facts: workspaceFacts(sql, objects), members: workspaceMembers(sql), mailBots: mailBots(sql), transact };
   rows.pinWorkspace(workspaceId);
   rows.putRules(RULES, "member");
   rows.setHome("object");

@@ -206,7 +206,7 @@ test("NOT_READY with no access set held", async () => {
   assert.equal(mirror.count(), 0);
 });
 
-test("NOT_READY queues the drop in its order, once, and changes nothing held", async () => {
+test("NOT_READY queues nothing and changes nothing held", async () => {
   for (const [label, unready] of [
     ["rules other than its own", (set) => [set, { ...rulesOf(set), member: { ...rulesOf(set).member, notes: [] } }]],
     ["a chunked move part way", (set) => [{ ...set, moving: 1 }]],
@@ -217,19 +217,8 @@ test("NOT_READY queues the drop in its order, once, and changes nothing held", a
     assert.equal((await added.json()).ok, true, label);
     await push(store, ...unready(setOf(20, store.access.set().rows)));
     const before = { set: store.access.set(), minted: store.access.minted(), rules: store.rows.rules("member") };
-    // Somebody this object put on no note: nothing is queued.
-    assert.deepEqual((await drop(store, { kind: "user", id: "user-u9", actor: OWNER }, 30)).body, { ok: false, code: "NOT_READY" }, label);
+    for (const id of ["user-u9", U2]) assert.deepEqual(await drop(store, { kind: "user", id, actor: OWNER }, 30), { status: 200, body: { ok: false, code: "NOT_READY" } }, label);
     assert.equal(queued(mirror).some((change) => change.op === "dropGrantee"), false, label);
-
-    for (const now of [31, 32]) assert.deepEqual(await drop(store, { kind: "user", id: U2, actor: OWNER }, now), { status: 200, body: { ok: false, code: "NOT_READY" } }, label);
-    const ops = queued(mirror).map((change) => change.op);
-    assert.equal(ops.filter((op) => op === "dropGrantee").length, 1, label);
-    assert.ok(ops.indexOf("dropGrantee") > ops.indexOf("access"), label);
-    assert.deepEqual(queued(mirror).at(-1), {
-      op: "dropGrantee",
-      record: { kind: "user", id: U2, actorUserId: OWNER.userId, baseVersion: -1, version: 20, dropped: 0 },
-      objectAt: 31,
-    }, label);
     assert.deepEqual({ set: store.access.set(), minted: store.access.minted(), rules: store.rows.rules("member") }, before, label);
   }
 });
@@ -240,4 +229,19 @@ test("bad input: kind email, or a missing actor.userId, is a 422", async () => {
   assert.equal((await drop(store, { kind: "user", id: U1, actor: { role: "owner" } })).status, 422);
   assert.equal((await drop(store, { kind: "user", id: U1 })).status, 422);
   assert.equal(mirror.count(), 0);
+});
+
+test("somebody an old push left off a row they were added to here is told of, as the owner takes them off or drops them", async () => {
+  for (const op of ["ws.write.access", "ws.write.dropGrantee"]) {
+    const { store, mirror } = objectStore();
+    const pushed = setOf(5, [FOLDER_TEAM]);
+    await push(store, pushed);
+    store.access.setLeftOut([{ token: FOLDER, kind: "user", id: U1, role: "view" }]);
+    const body = op === "ws.write.access" ? { path: "projects", grantees: [], actor: OWNER } : { kind: "user", id: U1, actor: OWNER };
+    const answer = await (await serveWrites(store, op, { workspaceId: WS, ...body }, 1_000)).json();
+    assert.equal(answer.ok, true, JSON.stringify(answer));
+    const [{ change }] = mirror.pending();
+    assert.deepEqual(op === "ws.write.access" ? change.record.removed.map(({ id }) => id) : change.record.id, op === "ws.write.access" ? [U1] : U1);
+    assert.deepEqual(store.access.leftOut(), []);
+  }
 });

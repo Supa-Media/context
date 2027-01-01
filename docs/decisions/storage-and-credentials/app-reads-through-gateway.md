@@ -69,7 +69,6 @@ gateway's `/files/tree`, and nothing else.
 - **A list that cannot be read is said to be unread.** A busy answer is `STORAGE_UNSAFE`, as for a note: the sidebar
   keeps what is drawn, the folder is asked again for about fifteen seconds and a whole walk every minute. An export stops
   rather than leave notes out.
-- **`access.md` waits for a change that is still landing** (`marks.js`), and fails rather than name what was just hidden.
 
 The checks: `apps/mcp/test/treeManifestRoute.test.mjs`, `apps/mcp/test/shareReads.test.mjs`,
 `apps/convex/__tests__/exportAccess.test.ts` and `apps/mobile/__tests__/workspaceExport.test.ts`.

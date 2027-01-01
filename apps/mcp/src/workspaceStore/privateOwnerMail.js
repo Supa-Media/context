@@ -10,7 +10,7 @@ import { linesOf } from "./mailRows/shapes.js";
 export function privateOwnerMail(store, card, message) {
   try {
     const proof = message?.mailProof;
-    if (!proof?.account || !proof.etag || store.marks?.behind() || message.type !== "mail" || message.others !== undefined) return false;
+    if (!proof?.account || !proof.etag || message.type !== "mail" || message.others !== undefined) return false;
     const owner = botFolders.cardOwner(card);
     const bot = botFolders.cardMailName(card);
     const path = botFolderMail(message.note);

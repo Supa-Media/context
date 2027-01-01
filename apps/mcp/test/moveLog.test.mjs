@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { world } from "./moveLinks.helpers.mjs";
+import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { LOG_KEPT_MS, LOG_ROWS } from "../src/workspaceStore/linkSweep.js";
 import { orderChanges, prepareMoveLog, stateOf } from "../src/workspaceStore/moveLog.js";
 import { recordAfterEdit, recordAfterSave } from "../src/workspaceStore/linkNumbers.js";
@@ -97,7 +98,7 @@ test("a move during the repair is still ahead of what it saves", async () => {
   assert.equal(w.opens("archive/c/n.md")[0], t);
 });
 
-test("a save or a mark between the repair's read and its save refuses the save", async () => {
+test("a save between the repair's read and its save refuses the save", async () => {
   for (const between of ["text", "marks"]) {
     const w = await world(base);
     const t = w.idAt(T);
@@ -110,12 +111,9 @@ test("a save or a mark between the repair's read and its save refuses the save",
         if (seen.length > 1) return;
         if (between === "text") await w.save(ARCHIVED, "Typed meanwhile. [out](../../inbox/t.md) [in](./k.md)");
         else {
-          // An app move is coming, and in the gap the same link is written once more, then taken out again.
-          const token = "a-token-of-a-move";
-          await w.call("ws.mark.open", { token });
+          // The same link is written once more, then taken out again.
           await w.save(ARCHIVED, `${note.text} [again](../../inbox/t.md)`);
           await w.save(ARCHIVED, note.text);
-          await w.call("ws.mark.close", { tokens: [token] });
         }
       },
     });
@@ -223,13 +221,10 @@ test("a lost row during a repair refuses its save", async () => {
 
 /* --- emptying ----------------------------------------------------------------------------------------------------- */
 
-test("the log is kept while a move waits for the mirror, or one of the control plane's is coming", async () => {
+test("the log is kept while a move waits for the mirror", async () => {
   const w = await world(base);
   const answer = await w.client.write.move({ from: "projects/a", to: "archive/projects/a", scope: "private", groups: [], userId: null });
   assert.equal(answer.ok, true);
-  assert.deepEqual(await w.client.links.waiting(), { served: true, behind: true });
-  w.mirrored();
-  await w.call("ws.mark.open", { token: "a-token-of-a-move" });
   assert.deepEqual(await w.client.links.waiting(), { served: true, behind: true });
   assert.equal(w.stats().rows, 1);
 });
@@ -320,18 +315,6 @@ test("part of the log is never dropped", async () => {
 });
 
 /* --- the control plane's moves -------------------------------------------------------------------------------------- */
-
-test("a link written while an app's move is on its way is left alone", async () => {
-  // Its note is there, so only the gap makes it unsure: it was meant at one end of the move or the other.
-  const w = await world({ ...base, "projects/a/u.md": "u" });
-  await w.call("ws.mark.open", { token: "a-token-of-a-move" });
-  await w.save(A, `${base[A]} [new](./u.md)`);
-  await w.push([["projects/a", "archive/projects/a"]], { close: ["a-token-of-a-move"] });
-  await w.repair();
-  assert.deepEqual(w.marks(ARCHIVED), ["./u.md"]);
-  assert.equal(w.opens(ARCHIVED)[1], w.idAt("archive/projects/a/k.md"));
-  assert.equal(w.opens(ARCHIVED)[0], w.idAt(T), "a link from before the gap still follows");
-});
 
 for (const op of ["ws.apply", "ws.rows.put"]) {
   test(`an app's move pushed by ${op} is one row, and followed like any other`, async () => {
@@ -646,4 +629,22 @@ test("a bare name and a link in code are not this repair's", async () => {
   await w.move("projects/a", "archive/projects/a");
   await w.repair();
   assert.equal(w.textOf(w.idAt(ARCHIVED)), text);
+});
+
+test("an access change answered does not hold the move log's link repair behind", async () => {
+  const A = "projects/a/n.md";
+  const ARCHIVED = "archive/projects/a/n.md";
+  const T = "inbox/t.md";
+  const w = await world({ [A]: "[out](../../inbox/t.md)", [T]: "t" });
+  const t = w.idAt(T);
+  await w.move("projects/a", "archive/projects/a");
+  const answer = await w.client.write.access({ path: ARCHIVED, base: "private", actor: { role: "owner", userId: "u1" } });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal((await w.client.links.waiting()).behind, true, "it does while it is queued");
+  await flushMirror(w.raw, async (_workspace, changes) => ({ applied: [], skipped: changes.map((change) => ({ seq: change.seq, reason: "stopped" })) }), () => {});
+  assert.equal(w.raw.mirror.accessWaits(), false, "no access change is on its way to the control plane");
+  assert.notEqual((await w.client.links.waiting()).behind, true, "the repair is not held behind");
+  assert.deepEqual(await w.repair(), { done: true });
+  assert.deepEqual(w.opens(ARCHIVED), [t]);
+  assert.equal(w.stats().rows, 0, "the log emptied");
 });

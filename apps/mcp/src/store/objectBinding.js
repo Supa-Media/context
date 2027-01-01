@@ -14,9 +14,6 @@
  * - the object holds the notes and decides access (`home` and `accessHome` both `object`), and knows whether the
  *   workspace holds a data key (`encryption` `none` or `keyed`, never unknown);
  * - the reader is a live member there, and its member rules are held;
- * - no change that may narrow is still coming: the object's own marks (`workspaceStore/marks.js`), which `ws.open`
- *   waits for and answers as `behind`, as every other object read does since 2026-11-02 (`store/objectLookup.js`).
- *   The control plane is not asked per request (2026-11-03, Dev's "every read and write under 0.1 s");
  * - the sealed binding opens with this gateway's secret, for this workspace, was read under `FRESH_MS` ago (or under
  *   `SERVE_STALE_MS` on the bucket's own key, refreshed behind the response), and names this workspace; and it carries
  *   a data key exactly when the object says the workspace is keyed.
@@ -160,7 +157,7 @@ export async function openedFromObject(session, env, { now = Date.now, client = 
   const room = setupRead || audience !== "member" ? null : roomAsked(session);
   const asked = setupRead ? { setupRead: true } : audience === "member" ? { ...(readBeside ? { readPath } : {}), ...(room === null ? {} : { room }) } : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
   try {
-    // One object call, which waits for an open mark and says `behind` while one is still out.
+    // One object call.
     held = await (opened ?? object.open(session.actorUserId, asked));
   } catch (error) {
     return fail("object_unavailable", { failure: failureOf(error) });
@@ -182,7 +179,6 @@ export async function openedFromObject(session, env, { now = Date.now, client = 
     return fail("reader_refused");
   }
   if (!held.rules || typeof held.rules !== "object") return fail("no_rules");
-  if (held.behind === true) return fail("behind");
   if (room !== null) {
     // An object that runs older code (a Mac's) answers no room, and the session keeps what it brought.
     if (held.room !== undefined && !takeRoom(session, held.room)) return fail("room_changed");

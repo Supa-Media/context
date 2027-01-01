@@ -20,7 +20,6 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
@@ -78,7 +77,6 @@ function namespace() {
           person: personRows(sql),
           members: workspaceMembers(sql),
           binding: bindingRows(sql),
-          marks: workspaceMarks(sql),
           mirror: mirrorOutbox(sql),
           transact: (fn) => fn(),
           flushMirror: async () => ({ done: true }),

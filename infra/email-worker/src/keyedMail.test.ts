@@ -14,7 +14,6 @@ import { serveWorkspaceStore } from "../../../apps/mcp/src/workspaceStore/serve.
 import { workspaceRows } from "../../../apps/mcp/src/workspaceStore/rows.js";
 import { workspaceMembers } from "../../../apps/mcp/src/workspaceStore/members.js";
 import { workspaceAccess } from "../../../apps/mcp/src/workspaceStore/accessRows.js";
-import { workspaceMarks } from "../../../apps/mcp/src/workspaceStore/marks.js";
 import { workspaceFacts } from "../../../apps/mcp/src/workspaceStore/facts.js";
 import { mirrorOutbox } from "../../../apps/mcp/src/workspaceStore/mirrorOutbox.js";
 import { texObjects } from "../../../apps/mcp/src/texStore/objects.js";
@@ -85,7 +84,6 @@ async function workspaceObject(folders: Record<string, string | null> = { Captur
     rows: workspaceRows(sql),
     members: workspaceMembers(sql),
     access: workspaceAccess(sql),
-    marks: workspaceMarks(sql),
     mirror: mirrorOutbox(sql),
     transact: (work: () => unknown) => work(),
     mirrorSoon: () => {},

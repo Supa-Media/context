@@ -10,7 +10,6 @@ import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { listFolderFromRows, folderPathOf } from "../src/workspaceStore/listing.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { treeSockets, readerOf, TREE_READER_HEADER } from "../src/workspaceStore/treeSockets.js";
 import { treeRows } from "../src/workspaceStore/treeRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
@@ -250,17 +249,6 @@ test("a workspace not read from its object says not_served, and one switched bac
   await w.tree.flush();
   assert.deepEqual(socket.sent.at(-1), { t: "not_served" });
   assert.equal(socket.closed.code, TREE_CLOSE_NOT_SERVED);
-});
-
-test("a socket opened while a change is on its way is answered not_served, so nobody lists the rows from before it", { skip }, async () => {
-  const w = socketWorld();
-  w.store.marks = workspaceMarks(w.sql, { now: w.now });
-  w.store.marks.open("mark-coming-01");
-  const early = w.open(reader("team")).server;
-  assert.deepEqual(early.sent, [{ t: "not_served" }]);
-  assert.equal(early.closed.code, TREE_CLOSE_NOT_SERVED);
-  w.store.marks.close(["mark-coming-01"]);
-  assert.equal(w.open(reader("team")).server.closed, null);
 });
 
 test("a reader the gateway did not write is refused, and a bad frame closes the socket", { skip }, async () => {

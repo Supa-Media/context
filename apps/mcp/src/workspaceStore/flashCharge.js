@@ -24,7 +24,6 @@ const refused = { served: false };
 function start(store, fields, judge, now, botSpentToday) {
   const { sql, machines } = store;
   const { runId, nonce, cardId, ownerId, version, grantHash, bot, handles } = fields;
-  if (store.marks?.behind()) return refused;
   const machineId = machines.run(runId)?.machineId;
   const run = machineId && standing(machines, { machineId, runId });
   if (!run?.flash || run.cardId !== cardId || run.ownerId !== ownerId || run.version !== version || run.grantHash !== grantHash || run.bot !== bot) return refused;

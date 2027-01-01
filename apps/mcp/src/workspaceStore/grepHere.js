@@ -36,7 +36,6 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP, planGrep } from "../search/grep.js";
-import { waitForMarks } from "./marks.js";
 import { FILE_SHAPES } from "./rows.js";
 import { GREP_BUSY, limitWorkspaceGrep, takeWideGrepTurn } from "./grepConcurrency.js";
 import { SEARCH_BUSY_MESSAGE } from "./searchOutbox.js";
@@ -62,7 +61,6 @@ export const GREP_OBJECT_LINES_MAX = 500;
 
 const NOT_SERVED = Object.freeze({ served: false });
 /** A change was still coming when its turn came: the gateway greps for itself, or says to try again. */
-const BEHIND = Object.freeze({ served: false, behind: true });
 /** A folder the reader may not see answers as an empty one. */
 const NOTHING = Object.freeze({ served: true, notes: [], total: 0, before: 0, read: 0, encrypted: 0, cursor: null });
 const decoder = new TextDecoder();
@@ -145,8 +143,7 @@ async function fromIndex(store, judge, plan, { folder, files, base, glob, matche
  * @param {{rows: ReturnType<import("./rows.js").workspaceRows>, objects: {get(key: string, options?: object): object|null}, sql?: object, grepIndex?: object|null, grepIndexServes?: boolean, grepBounded?: boolean}} store
  * @param {ReturnType<import("./serve.js").judgeFor>} judge
  * @param {{pattern?: unknown, regex?: unknown, caseSensitive?: unknown, folder?: unknown, files?: unknown, cursor?: unknown, limit?: unknown}} fields
- * `settle` is asked after every wait for a turn: the reader judged afresh, or null while a change is still coming
- * (`marks.js`).
+ * `settle` is asked after every wait for a turn: the reader judged afresh.
  */
 export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, settle = async () => judge, concurrencyEnabled = store.grepConcurrencyEnabled !== false } = {}) {
   if (judge.clearance === null || judge.parsed === null) return NOT_SERVED;
@@ -173,7 +170,6 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, sett
     /** The reader judged by what holds now, after a wait; answers what to say instead where they cannot be. */
     const judgeAgain = async () => {
       judge = await settle();
-      if (judge === null) return BEHIND;
       return judge.clearance === null || judge.parsed === null ? NOT_SERVED : null;
     };
     const waitTurn = async () => {
@@ -224,7 +220,6 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, sett
     const reading = limitWorkspaceGrep(store, concurrencyEnabled, async (waited) => {
       if (!waited && !bounded) return readCandidates(store, listed, limit, matcher, yieldTo);
       const now = waited ? await settle() : judge;
-      if (now === null) return BEHIND;
       if (now.clearance === null || now.parsed === null) return NOT_SERVED;
       // Listed again, not only judged again: a note may have moved. Whole, so one that moves while it is read is read once.
       const fresh = await listFor(store, now, ask, yieldTo);
@@ -244,11 +239,10 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, sett
 }
 
 /**
- * `ws.grep` for the reader `judgeNow` answers for. A grep may wait for its turn, so it settles again once that comes, as
- * `serve.js` `settledAnswer` does before any answer.
+ * `ws.grep` for the reader `judgeNow` answers for. A grep may wait for its turn, so the reader is judged again once that comes.
  */
 export function settledGrep(store, judgeNow, fields) {
-  return grepHere(store, judgeNow(), fields, { settle: async () => ((await waitForMarks(store.marks ?? null)) ? null : judgeNow()) });
+  return grepHere(store, judgeNow(), fields, { settle: judgeNow });
 }
 
 /** The notes of a page an ask is about that `judge` may see. */

@@ -16,8 +16,8 @@
  * back to convex for anything note related"). Asking it sent a busy object's readers to Convex, which read its tree from
  * the same object through the door, so a busy minute only got busier.
  *
- * Whether the object is behind is its own word (`behind: true`, `workspaceStore/marks.js`), and the control plane is
- * never asked. Since 2027-01-01 no change reaches an object from there, so nothing opens a mark any more.
+ * `behind: true` was the object's word that a change of the control plane's was still on its way. None comes from there
+ * since 2027-01-01 and this Worker's objects never say it; one that runs older code is still believed.
  */
 
 import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
@@ -110,7 +110,7 @@ export function objectReader({ client, home, scope, names, chatNames = null, wor
   if (audience === "chat" && !Array.isArray(chatNames)) return null;
   // `userId`: who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
   const judged = judgedOf({ scope, names, chatNames, userId, setupRead, seatRun });
-  // Behind by the object's own word (`workspaceStore/marks.js`).
+  // By the object's own word, from older code.
   const settledBehind = (answer) => {
     if (answer?.behind !== true) return false;
     log("workspace_object_behind", { workspaceId, by: "object" });

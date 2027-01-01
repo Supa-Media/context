@@ -6,9 +6,7 @@
  * `{served: true, view: {path, kind, noteId, names, mayEdit, entries?, more?}}`.
  *
  * - `served: false`: not this object's to judge. The notes or the access do not live here yet (home `object` for
- *   both), no access set or guest rules are held, or a mark is still open (`marks.js`): a narrowing Convex took may
- *   not have landed. The control plane refuses then. Also for a
- *   reader who has blocked somebody (`blocked` names anyone) while the held set does not say who wrote each grant
+ *   both), or no access set or guest rules are held. The control plane refuses then. Also for a reader who has blocked somebody (`blocked` names anyone) while the held set does not say who wrote each grant
  *   (`granters`, `accessRows.js`): the block rule below cannot be applied from rows that do not name their writers.
  * - `view: null`: every refusal, alike. A path that is not there, a trashed row, a note held back, a reader with no
  *   grant here, and a reader who is a member (a member reads as a member, never through a grant). The reader cannot
@@ -38,7 +36,6 @@ import { canSee, isPlumbing, PrivacyOverrides, READS_AS_GUEST } from "../privacy
 import { accessNamesFor, editNameFor, renderAccess, viewNameFor } from "../privacy/rowAccess.js";
 import { HOMES } from "./api.js";
 import { ACCESS_HOMES } from "./access.js";
-import { waitForMarks } from "./marks.js";
 import { WorkspaceRowRefused } from "./rows.js";
 import { treeRows } from "./treeRows.js";
 
@@ -170,10 +167,9 @@ function guestView(store, fields, now) {
   return { served: true, view: { names, sees, judged } };
 }
 
-/** Whether this object may judge a grant now: its notes and access live here, and no narrowing is still landing. */
-async function judges(store) {
-  if (store.rows.home() !== HOMES.OBJECT || !store.members || store.members.home() !== ACCESS_HOMES.OBJECT || !store.access || !store.sql) return false;
-  return !(await waitForMarks(store.marks ?? null));
+/** Whether this object may judge a grant: its notes and access live here. */
+function judges(store) {
+  return !(store.rows.home() !== HOMES.OBJECT || !store.members || store.members.home() !== ACCESS_HOMES.OBJECT || !store.access || !store.sql);
 }
 
 /** The answer to `ws.grants.view` (see the header). */

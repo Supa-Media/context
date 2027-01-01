@@ -6,13 +6,10 @@
  *
  * The control plane keeps no copy of this workspace's rows
  * (`docs/decisions/storage-and-credentials/object-row-writes.md`, "Convex keeps no copy"), so a change it writes no
- * record for is not sent: it is answered here as `stopped`, the word the control plane gives every change.
+ * record for is not sent, only taken off the queue.
  */
 
 const BATCH = 100;
-
-/** The word for a change this object alone keeps (`gatewayRoutes/rowsMirror.ts` `COPY_STOPPED`). */
-const STOPPED = "stopped";
 
 /**
  * Whether the control plane writes something for this change (`functions/objectRowsMirror.ts`, `objectAccessMirror.ts`): the audit line of a removed
@@ -40,7 +37,7 @@ function groupByWorkspace(items) {
 }
 
 /** Sends one group; returns `null` when every change in it was taken or refused, else why it was not. */
-async function sendGroup(store, send, group, log, now) {
+async function sendGroup(store, send, group, log) {
   const sending = group.items.filter((item) => keepsRecord(item.change));
   let answer = {};
   if (sending.length > 0) {
@@ -60,12 +57,7 @@ async function sendGroup(store, send, group, log, now) {
   const held = group.items.filter((item) => !sent.has(item) && item.seq < unanswered).map((item) => item.seq);
   for (const seq of held) taken.add(seq);
   const run = typeof store.transact === "function" ? store.transact : (work) => work();
-  run(() => {
-    // The stopped-access log keeps restrictions across pushes. Only moves also need the short-lived path history.
-    const own = new Set([...held, ...skipped.filter((entry) => entry.reason === STOPPED).map((entry) => entry.seq)]);
-    const moves = group.items.filter(({ seq, change }) => own.has(seq) && change.op === "tree").map(({ seq }) => seq);
-    store.mirror.answered(group.items, applied, [...skipped, ...held.map((seq) => ({ seq, reason: STOPPED }))], now(), moves);
-  });
+  run(() => store.mirror.answered(applied, [...skipped, ...held.map((seq) => ({ seq }))]));
   for (const entry of skipped) log("workspace_mirror_skipped", { seq: entry.seq, reason: entry.reason ?? null });
   if (held.length > 0) log("workspace_mirror_held", { changes: held.length });
   // Anything the control plane neither took nor refused (a stop, or an answer that names none of it) stays queued.
@@ -73,12 +65,12 @@ async function sendGroup(store, send, group, log, now) {
   return answer?.stopped ? "stopped" : "unanswered";
 }
 
-async function drain(store, send, log, now) {
+async function drain(store, send, log) {
   for (;;) {
     const items = store.mirror.pending(BATCH);
     if (items.length === 0) return { done: true };
     for (const group of groupByWorkspace(items)) {
-      const why = await sendGroup(store, send, group, log, now);
+      const why = await sendGroup(store, send, group, log);
       if (why !== null) {
         store.mirror.noteFailure();
         log("workspace_mirror_failed", { workspaceId: group.workspaceId, reason: why, owed: store.mirror.count() });
@@ -92,7 +84,7 @@ async function drain(store, send, log, now) {
  * One flush at a time per object: a second caller waits for the running flush, then drains whatever is left
  * itself. The running flush is kept on `store` in memory; a restart simply starts a new one from the queue.
  */
-export async function flushMirror(store, send, log = defaultLog, now = Date.now) {
+export async function flushMirror(store, send, log = defaultLog) {
   while (store.mirrorRunning) {
     try {
       await store.mirrorRunning;
@@ -102,7 +94,7 @@ export async function flushMirror(store, send, log = defaultLog, now = Date.now)
   }
   const run = (async () => {
     try {
-      return await drain(store, send, log, now);
+      return await drain(store, send, log);
     } finally {
       if (store.mirrorRunning === run) store.mirrorRunning = null;
     }

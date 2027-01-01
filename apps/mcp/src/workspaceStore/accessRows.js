@@ -280,8 +280,7 @@ export function workspaceAccess(sql) {
       sql.exec("SELECT r.kind AS kind, r.path AS path, SUM(r.kind = 'file' OR r.note_id IS NOT NULL OR r.id NOT GLOB 'o_*' OR EXISTS (SELECT 1 FROM ws_apart a WHERE a.id = r.id AND a.path <> r.path)) AS count FROM json_each(?) p CROSS JOIN ws_rows r ON r.path = p.value AND r.gone = 0 GROUP BY r.path, r.kind", JSON.stringify([...new Set(paths)])),
     );
   /**
-   * What the object's own rules are settled by (`apartRows.js`): the rows in two places, but for those left to this
-   * object, and the paths the records `rows` speak for where a row with no record stands too.
+   * What the object's own rules are settled by (`apartRows.js`): the rows in two places, and the paths the records `rows` speak for where a row with no record stands too.
    */
   const standing = (rows, live = livePaths()) => {
     const speaking = new Map();
@@ -291,7 +290,7 @@ export function workspaceAccess(sql) {
       speaking.set(key, (speaking.get(key) ?? 0) + (path === null ? 0 : 1));
     }
     const shared = rowsAt(rows.map((row) => live(row) ?? row.path)).filter((at) => Number(at.count) > (speaking.get(`${at.kind}:${at.path}`) ?? Infinity));
-    return { apart: apart.held().filter((row) => !row.stopped), shared: shared.map(({ kind, path }) => ({ kind, path })), gone: apart.gone() };
+    return { apart: apart.held(), shared: shared.map(({ kind, path }) => ({ kind, path })), gone: apart.gone() };
   };
   const judgedOf = (set, now) => {
     const live = livePaths();
@@ -363,7 +362,7 @@ export function workspaceAccess(sql) {
       this.setLeftOut([]);
       return { kept: true, version: set.version };
     },
-    /** Who was added here to a row that the push held does not have them on: `[{token, kind, id, role}]` (`pushBehind.js`). */
+    /** Who was added here to a row that the last set sent here did not have them on: `[{token, kind, id, role}]`. Nothing adds one since 2027-01-01. */
     leftOut() {
       return JSON.parse(meta("access:leftOut") ?? "[]");
     },
@@ -435,27 +434,15 @@ export function workspaceAccess(sql) {
     standsAt(row) {
       return livePath(row) ?? row.path;
     },
-    /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
-    moved() {
-      const live = livePaths();
-      // full-scan-ok: runs once per push, which has just written every one of these rows.
-      return all(sql.exec("SELECT token, kind, path FROM ws_access"))
-        .map((row) => ({ kind: row.kind, sent: row.path, live: live(row) ?? row.path }))
-        .filter((row) => row.live !== row.sent);
-    },
     /** The rows and paths more than one place speaks for (`apartRows.js`), those left to this object too. */
     apart,
     standing,
-    /** Of `paths`, those two live rows of one kind have: `[{kind, path}]`. */
-    twoAt(paths) {
-      return rowsAt(paths).filter((at) => Number(at.count) > 1).map(({ kind, path }) => ({ kind, path }));
-    },
     /** How an access record names the live row `id`: `{token, kind, path}`, or null. */
     rowOf(id) {
       const row = all(sql.exec("SELECT id, note_id, kind, path FROM ws_rows WHERE id = ? AND gone = 0", id))[0];
       return row === undefined ? null : { token: row.note_id ?? row.id, kind: row.kind, path: row.path };
     },
-    /** The held set's rows and waiting entries replaced at the version held (`pushBehind.js`). Inside the caller's transaction. */
+    /** The held set's rows and waiting entries replaced at the version held. Inside the caller's transaction. */
     amend({ rows, pending }) {
       const header = meta("access:set");
       if (header === null) throw new WorkspaceRowRefused("no access set is held yet");
@@ -538,7 +525,7 @@ export function workspaceAccess(sql) {
       const settling = standing(set.rows, live);
       const read = (by) => ({ ...renderedRules(judgedAccessRows(set, live, now, by), "member"), accessVersion: set.version });
       const rules = read(settling);
-      return { rules, lasting: settling.shared.length > 0 || apart.any() ? read(undefined) : rules };
+      return { rules, lasting: settling.shared.length > 0 || apart.count() > 0 ? read(undefined) : rules };
     },
     /**
      * Render from `set` and compare with the control plane's rules for each audience it sent (`{member?, guest?}`).

@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceSearch, QUERY_ROWS, QUERY_BYTES, BUILD_BYTES } from "../src/workspaceStore/searchIndex.js";
 import { serveWorkspaceStore, parsedRules } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
@@ -48,7 +47,7 @@ function objectWith(clock = { now: 1_000 }) {
   const sql = durableSql();
   const objects = texObjects(sql, { now: () => clock.now });
   const rows = workspaceRows(sql);
-  const store = { objects, rows, marks: workspaceMarks(sql, { now: () => clock.now }), search: workspaceSearch(sql, { rows, objects }), sql };
+  const store = { objects, rows, search: workspaceSearch(sql, { rows, objects }), sql };
   const call = async (op, fields = {}) => {
     const response = await serveWorkspaceStore(store, new Request("https://ws/call", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ ...fields, workspaceId: "w1" }) }));
     return { status: response.status, body: await response.json() };
