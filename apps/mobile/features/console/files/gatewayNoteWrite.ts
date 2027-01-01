@@ -164,7 +164,8 @@ export async function writeNoteThroughGateway(options: {
     } catch (error) {
       if (error instanceof GrantTimeoutError) throw lost();
       if (grantRetryAfterMs(error) !== null) throw refusal("RATE_LIMITED", "Too many saves for now. Your words are kept, and will be sent again.");
-      if (error instanceof ConvexError && !isDefinitiveGrantRefusal(error)) {
+      const signedOut = (error as { data?: { code?: unknown } } | null)?.data?.code === "NOT_AUTHENTICATED";
+      if (error instanceof ConvexError && !signedOut && !isDefinitiveGrantRefusal(error)) {
         throw refusal("STORAGE_FAILED", text((error.data as { message?: unknown } | null)?.message) ?? "Could not connect right now. Try again.");
       }
       throw error;

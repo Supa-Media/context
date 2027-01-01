@@ -128,6 +128,10 @@ describe("one save", () => {
       })) as never);
       expect(await notNow("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({ kind: "failed", message: "Try again in a moment." });
     }
+    await expect(writeNoteThroughGateway({
+      url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
+      token: async () => { throw new ConvexError({ code: "NOT_AUTHENTICATED", message: "Sign in." }); },
+    })).rejects.toMatchObject({ data: { code: "NOT_AUTHENTICATED" } });
     const timedOut = writeNoteThroughGateway({
       url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
       token: async () => { throw new GrantTimeoutError(); },

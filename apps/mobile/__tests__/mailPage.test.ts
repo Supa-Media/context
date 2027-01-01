@@ -35,8 +35,18 @@ const mockAudience: Record<string, { visibility: string; exception: boolean }> =
 };
 const mockReadNote = jest.fn(async ({ path }: { path: string }) => ({ path, text: mockNoteText[path] ?? "# Empty\n", etag: `etag-${(mockNoteText[path] ?? "").length}`, readOnly: false, encrypted: false, ...(mockAudience[path] ?? {}) }));
 
+const mockWriteNote = async (args: { path: string; text: string; expectedEtag?: string }) => {
+  mockWrites.push(args);
+  mockNoteText[args.path] = args.text;
+  return { etag: "next", conflictCheck: null };
+};
+
+// `gatewayActions` answers the app's note reads and saves from these.
 jest.mock("convex/react", () => ({
-  useAction: () => mockReadNote,
+  useAction: (ref: never) => {
+    const { getFunctionName } = jest.requireActual<typeof import("convex/server")>("convex/server");
+    return getFunctionName(ref) === "functions/files:writeNote" ? mockWriteNote : mockReadNote;
+  },
   useQuery: () => [],
   useMutation: () => async () => null,
   useConvex: () => ({}),
@@ -44,13 +54,6 @@ jest.mock("convex/react", () => ({
 }));
 jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => ({ accessToken: "fake-token" }),
-}));
-jest.mock("../features/console/files/useWriteNote", () => ({
-  useWriteNote: () => async (args: { path: string; text: string; expectedEtag?: string }) => {
-    mockWrites.push(args);
-    mockNoteText[args.path] = args.text;
-    return { etag: "next", conflictCheck: null };
-  },
 }));
 
 import "./gatewayActions";
