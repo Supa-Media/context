@@ -15,7 +15,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export type MacReach = "checking" | "awake" | "asleep" | "unreachable";
 
 /** What changes something, so it is sent once. */
-const CHANGES = new Set(["create", "save", "move", "trash", "share", "file_keep"]);
+const CHANGES = new Set(["create", "save", "move", "trash", "share", "file_keep", "form"]);
 
 /** `LocalNotes` for whoever is not at the Mac that holds them, with whether that Mac answered last. */
 export type RelayedNotes = NotesDoor & Required<Pick<NotesDoor, "together">> & {
@@ -75,7 +75,8 @@ export function relayedNotes(
       }
       const body = (await reply.json()) as { result?: unknown; error?: string; mac?: unknown; seen?: unknown };
       if (reply.ok && "result" in body) {
-        heard("awake");
+        // A form is refused in words, which don't tell a computer that is asleep from an answer that won't do.
+        if (command.op !== "form" || (body.result as { ok?: boolean } | null)?.ok === true) heard("awake");
         return { ok: true, value: body.result };
       }
       if (body.error === "mac_asleep") {

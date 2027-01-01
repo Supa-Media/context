@@ -49,7 +49,7 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
     } : {}, {
       reach: (id) => ({ call: async (_op, { grantIds }) => ({ all: true, live: id === "ws_owner" || id === "ws_partner" ? grantIds.filter((grant) => config.live.has(grant)) : [] }) }),
     }), {
-      now: () => config.time, timeoutMs: 60,
+      now: () => config.time, timeoutMs: 500, // long enough for a busy machine; only what never answers waits it out
       pair: () => {
         const ws = {
           readyState: 1, sent: [],

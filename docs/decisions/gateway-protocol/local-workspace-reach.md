@@ -201,6 +201,10 @@ has no such check yet. Somebody who may make notes there can still hold a form u
 answered before anybody else, leaves a line the real form doesn't know. Nothing is lost or shown by it, and the next
 answer from somebody who can edit the file puts it right.
 
+In the app, answering, changing, taking back and voting are `{op: "form", action, args}` to `/device-workspace/own`, also
+from the computer's own window: the gateway runs the tool an AI app would call (`formFromApp`), so there is one set of
+rules, and the refusal the person reads is the tool's. It needs a connection even on that computer.
+
 A computer with an older app refuses the commands, and the person is told it needs the newest one.
 
 Tests: `engine/src/people/tests.rs`, `apps/mcp/test/localWorkspace.test.mjs`.

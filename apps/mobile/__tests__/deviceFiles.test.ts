@@ -163,6 +163,6 @@ describe("notes on this computer", () => {
 
 test("what the computer can't do yet says so, and asks nobody", async () => {
   const actions = deviceActions("w1", mac.localNotes, () => undefined);
-  await expect(actions.submitFormAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
+  await expect(actions.readEmojiAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
   expect(mac.asked).toEqual([]);
 });
