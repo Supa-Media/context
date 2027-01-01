@@ -90,7 +90,7 @@ export function narrowForMoves(ctx, moves, { owner = true, names = new Set(), ke
 }
 
 /**
- * Pin the access a carried hidden row inherited from an ancestor left behind (`files.whole-folder-moves`): a hidden
+ * Pin the access a carried hidden row inherited from an ancestor left behind: a hidden
  * row moved out from under a private folder into a visible one keeps its own copy of the deciding folder's setting
  * on its own record, before the move, so the move (and the mirror) carries it. Unlike `narrowForMoves`, this is not
  * a permission decision: a whole-folder archive carries hidden rows as they are, and the mover never chose them.
@@ -174,8 +174,8 @@ export function pinCarriedAccess(ctx, moves, { member: given = null } = {}) {
 }
 
 /**
- * Pin every live row whose access would widen when `from` moves to `to` under a whole-folder move or carry
- * (`files.whole-folder-moves`): a narrowing note override folds onto its case/home-folded twin only while both
+ * Pin every live row whose access would widen when `from` moves to `to` under a whole-folder move or
+ * carry: a narrowing note override folds onto its case/home-folded twin only while both
  * stand at folding paths, so either side leaving can widen the other, and leaving a folder's rules can drop a list
  * from a row that travels. For both the member and the guest audience, work out each candidate row's visibility
  * before and after the move (with the leaving rules renamed to `to`), pin rows that would widen (or change list
@@ -185,8 +185,12 @@ export function pinCarriedAccess(ctx, moves, { member: given = null } = {}) {
  * tokens, or no list for private. Fold matching uses the engine's own fold (NFC and lowercase) over one live-row
  * pass, never SQLite `lower()`, which folds ASCII only and does not normalize. Pins are written on the object and
  * mirrored in `narrowBases`.
+ *
+ * `sees`: what the person who asked for the move can see. A row they see follows its new folder, as their move of it
+ * alone would, unless a folded twin's override narrowed it where it was or would open it where it lands; a row they
+ * cannot see keeps what it had.
  */
-export function pinFoldCoveredBy(ctx, from, to = from) {
+export function pinFoldCoveredBy(ctx, from, to = from, { sees = null } = {}) {
   const set = judgingSet(ctx);
   if (set === null) return { ready: false, change: null };
   const member = ctx.access.memberRules(ctx.now);
@@ -223,6 +227,10 @@ export function pinFoldCoveredBy(ctx, from, to = from) {
     m: effectiveVisibility(path, rules.m.folders, rules.m.overrides),
     g: effectiveVisibility(path, rules.g.folders, rules.g.overrides),
   });
+  const byTwin = (rules, path) => rules.some(({ overrides }) => {
+    const decided = overrideFor(overrides, path);
+    return decided !== undefined && decided !== ownOverride(overrides, path);
+  });
   const beforeRules = { m: jm, g: jg };
   const afterRules = { m: jmt, g: jgt };
   const candidates = [];
@@ -232,6 +240,7 @@ export function pinFoldCoveredBy(ctx, from, to = from) {
     const before = pairAt(beforeRules, row.path);
     const after = pairAt(afterRules, moving ? mapPath(row.path) : row.path);
     if (!needsPin(before, after)) continue;
+    if (moving && sees !== null && sees(row.path) && !byTwin([jm, jg], row.path) && !byTwin([jmt, jgt], mapPath(row.path))) continue;
     candidates.push({ row, before });
   }
   if (candidates.length === 0) return { ready: true, change: null };

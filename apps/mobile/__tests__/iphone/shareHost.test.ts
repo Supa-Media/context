@@ -9,14 +9,14 @@ import { createRoot, type Root } from "react-dom/client";
 const mockNavigate = jest.fn();
 const mockTake = jest.fn<(url: string) => Promise<unknown>>();
 const mockAddress = { pathname: "/console/@ada", note: undefined as string | undefined };
-jest.mock("expo-router", () => ({ useRouter: () => mockRouter, usePathname: () => mockAddress.pathname, useGlobalSearchParams: () => ({ note: mockAddress.note }) }));
+jest.mock("expo-router", () => ({ useRouter: () => { mockRoom.seen = mockRoom.now; mockRoom.now = null; return mockRouter; }, usePathname: () => mockAddress.pathname, useGlobalSearchParams: () => ({ note: mockAddress.note }) }));
 jest.mock("../../features/urls/cleanUrls", () => ({ useCleanUrls: () => false }));
 // As the real one: what it answers is from the last draw, and the old room goes right after the note changes.
-const mockRoom = { now: null as unknown };
+const mockRoom = { now: null as unknown, seen: null as unknown };
 const mockRouter = { navigate: mockNavigate };
 jest.mock("../../features/shareIn/take", () => ({ takeShared: (url: string) => mockTake(url) }));
 jest.mock("../../features/shareIn/fileBytes", () => ({ fileBytes: async () => new ArrayBuffer(4), dropCopy: () => {} }));
-jest.mock("../../features/console/presence/noteBarPresence", () => ({ useNoteBarPresenceWhenAsked: () => { const seen = mockRoom.now; mockRoom.now = null; return () => seen; } }));
+jest.mock("../../features/console/presence/noteBarPresence", () => ({ noteBarPresenceNow: () => mockRoom.seen }));
 jest.mock("../../features/console/ConsoleBottomBar", () => ({ quickNoteInbox: () => "inbox" }));
 
 import type { ConsoleData } from "../../features/console/types";

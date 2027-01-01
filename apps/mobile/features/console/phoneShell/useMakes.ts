@@ -3,7 +3,7 @@ import { folderOnScreen, newNoteHere, quickNoteFolder } from "../ConsoleBottomBa
 import type { Dialog } from "../files/actions";
 import { noteWriter } from "../files/noteWriter";
 import { isUntitled } from "../files/untitled";
-import { useNoteBarPresenceWhenAsked } from "../presence/noteBarPresence";
+import { noteBarPresenceNow } from "../presence/noteBarPresence";
 import type { ConsoleData } from "../types";
 import type { Makes } from "./makeMenu";
 import { pickPhoto } from "./pickPhoto";
@@ -16,7 +16,6 @@ const NOTE_MS = 15_000;
 
 /** What the phone's New key, its three dots over Notes and a computer's corner + can begin, for this person in this workspace. */
 export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; setBarDialog: Dispatch<SetStateAction<Dialog>>; onRecord: (() => void) | null }): Makes {
-  const presenceNow = useNoteBarPresenceWhenAsked();
   const { files } = data;
   const latest = useRef(files);
   latest.current = files;
@@ -29,8 +28,8 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
     photo.current = null;
     // The note never came, and this is another one, begun since.
     if (Date.now() > waits.until) return;
-    noteWriter(files, presenceNow() ?? undefined)?.((text) => ({ text: withPhoto(text, waits.target) }));
-  }, [files, path, status, presenceNow]);
+    noteWriter(files, noteBarPresenceNow() ?? undefined)?.((text) => ({ text: withPhoto(text, waits.target) }));
+  }, [files, path, status]);
 
   const folder = quickNoteFolder(data);
   // A new folder goes where the person is looking; from Home that is the workspace root, not the Inbox a note falls back to.

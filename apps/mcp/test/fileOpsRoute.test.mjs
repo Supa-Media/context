@@ -133,7 +133,7 @@ test("a move is answered by the object, and one it cannot decide yet says to try
   const response = await handleFileOp(post("/files/move", { from: "plans/a.md", to: "plans/b.md", expectedEtag: "e9" }), "/files/move", store, session);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { kind: "moved", from: "plans/a.md", to: "plans/b.md", paths: ["plans/b.md"], etag: "e9" });
-  assert.deepEqual(calls, [{ op: "move", body: { from: "plans/a.md", to: "plans/b.md", expectedEtag: "e9", scope: "team", groups: ["@design"], userId: "user_1" } }]);
+  assert.deepEqual(calls, [{ op: "move", body: { from: "plans/a.md", to: "plans/b.md", expectedEtag: "e9", wholeFolder: true, scope: "team", groups: ["@design"], userId: "user_1" } }]);
 
   for (const code of ["NOT_READY", "UNKEYED"]) {
     const early = storeWith({ ok: false, code });
@@ -152,15 +152,12 @@ test("a move cannot ask for a hidden move or name the caller", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("the whole-folder rollback switch rides only on a move, from the session's flags", async () => {
+test("a move takes the whole folder for everybody; trash does not ask for it", async () => {
   const { calls, store } = storeWith(() => ({ ok: true, from: "a", to: "b", count: 1, at: 1 }));
-  const on = { ...session, flags: ["files.whole-folder-moves"] };
-  await handleFileOp(post("/files/move", { from: "a", to: "b" }), "/files/move", store, on);
-  await handleFileOp(post("/files/trash", { path: "a" }), "/files/trash", store, on);
   await handleFileOp(post("/files/move", { from: "a", to: "b" }), "/files/move", store, session);
+  await handleFileOp(post("/files/trash", { path: "a" }), "/files/trash", store, session);
   assert.equal(calls[0].body.wholeFolder, true);
   assert.equal("wholeFolder" in calls[1].body, false);
-  assert.equal("wholeFolder" in calls[2].body, false);
 });
 
 test("only an owner moves, trashes, restores or copies the bots daily total", async () => {

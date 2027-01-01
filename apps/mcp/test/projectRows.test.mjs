@@ -12,6 +12,8 @@
 // - `page` left out of `abouts`, or `held` kept with it → "only the pages asked for".
 // - `area` not asked of a row, or a note behind left out of it, or `sees` not passed on → "one area's projects".
 // - A tie given to the lifecycle, or an owner waited on by their own step → "on a tie".
+import { sheetCatalog } from "../src/apps/sheetCatalog.js";
+import { sheetIndex } from "../src/workspaceStore/sheetIndex.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -58,7 +60,10 @@ function world() {
   const card = { slug: "forge", path: "bots/forge/about.md", ownerFolder: "ada", props: { holder: "Forge", bot: "forge" } };
   const byName = (name) => (String(name).toLowerCase() === "forge" ? card : null);
   const inbox = botInbox(sql, { rows });
-  const lifecycle = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => ({ cardOf: byName, cardOfMail: byName }) }), returned: () => facts.projectsReturned(), inbox: () => inbox, bots: () => ({ cardOf: byName, cardOfMail: byName }), areasRoot: () => null, projectsRoot: () => "projects", changed: (path) => facts.projectStepsNoted(path) });
+  const sheets = sheetIndex(sql, { catalog: sheetCatalog });
+  const whole = (noteIds, withRows) => sheets.whole("projects", "lifecycle", noteIds, withRows);
+  facts.projectSheetRows(whole);
+  const lifecycle = lifecycleAsksWatch(appDb(sql), { rows, sheets: (noteIds) => whole(noteIds, true), ...objectPeople({ facts, rows, bots: () => ({ cardOf: byName, cardOfMail: byName }) }), returned: () => facts.projectsReturned(), inbox: () => inbox, bots: () => ({ cardOf: byName, cardOfMail: byName }), areasRoot: () => null, projectsRoot: () => "projects", changed: (path) => facts.projectStepsNoted(path) });
   const ids = new Map();
   const idOf = (path) => ids.get(path) ?? ids.set(path, `0199a000-0000-7000-8000-${String(ids.size + 1).padStart(12, "0")}`).get(path);
   const write = async (path, body, at = T0) => {
@@ -70,10 +75,11 @@ function world() {
   const sheetRow = (path, etag, at = T0) => rows.put([{ id: `row-${idOf(path)}`, noteId: idOf(path), path, kind: "file", etag, at }]);
   /** A sheet's save handed over, as `serve.js` does it. */
   const handOver = (path, etag, text) => {
-    facts.projectSheetSaved({ path, etag, text });
+    sheets.saved({ path, etag, text });
     lifecycle.saved({ path, text });
   };
-  return { sql, objects, rows, facts, lifecycle, write, sheetRow, handOver, idOf, unmarked: async (work) => ((marking = false), await work(), (marking = true)) };
+  facts.projectStepsFrom(lifecycle.nextDue);
+  return { sql, objects, rows, facts, lifecycle, sheets, write, sheetRow, handOver, idOf, unmarked: async (work) => ((marking = false), await work(), (marking = true)) };
 }
 
 /** Asked until the first fill is over, as a workspace's calls do. */
@@ -236,7 +242,7 @@ test("the open steps read after the sheet was kept still reach the row, though t
   const text = SHEET(["brief,Write the brief,blocking,Forge,,active,2026-12-22 9:00 AM ET,,"]);
   await w.write(KITCHEN, about("status: in progress"));
   w.sheetRow(sheet, "s1");
-  w.facts.projectSheetSaved({ path: sheet, etag: "s1", text });
+  w.sheets.saved({ path: sheet, etag: "s1", text });
   assert.equal(listed(w.facts)[0].next_step, null);
   w.lifecycle.saved({ path: sheet, text });
   assert.equal(listed(w.facts)[0].next_step, "Write the brief");

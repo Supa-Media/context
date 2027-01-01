@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { sheetIndex } from "../src/workspaceStore/sheetIndex.js";
+import { sheetCatalog } from "../src/apps/sheetCatalog.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { runNoteQuery } from "../src/live/queryNotes.js";
 import { createDataClient, queryNotes } from "../../../packages/sdk/index.js";
@@ -23,7 +25,9 @@ async function setup(texts) {
   for (const [i, text] of texts.entries()) await objects.put(key(i), text);
   const ask = (query, sees = yes, selected = candidates) => facts.queryNotes({ folder, candidates: selected, query }, sees, yes);
   const ids = async query => (await ask(query)).page.rows.map(r => r.noteId);
-  return { sql, objects, candidates, ask, ids, facts, rows };
+  const sheets = sheetIndex(sql, { catalog: sheetCatalog });
+  facts.projectSheetRows((noteIds, withRows) => sheets.whole("projects", "lifecycle", noteIds, withRows));
+  return { sql, objects, candidates, ask, ids, facts, rows, sheets };
 }
 const doc = lines => "---\n" + lines + "\n---\nBody";
 
@@ -156,13 +160,13 @@ test("the ChatGPT list_notes contract accepts property names chosen by the calle
 });
 
 test("project diagnosis reads only current visible sheets and rejects a stale cursor", async () => {
-  const {ask: read, facts, rows, candidates} = await setup([doc("status: active"), doc("status: active")]);
+  const {ask: read, sheets, rows, candidates} = await setup([doc("status: active"), doc("status: active")]);
   const path = "products/0.lifecycle.csv";
   const save = etag => rows.put([{id:"sheet",noteId:id(3),kind:"file",path,at:10,etag}]);
   save("s1");
   const options = {diagnose:true,limit:1,select:["status"]};
   const text = "id,step,type,state,estimate_min,seat,check_run\nqa,Test,subagent approval,waiting,15,cto,private-marker";
-  facts.projectSheetSaved({path,etag:"s1",text});
+  sheets.saved({path,etag:"s1",text});
   assert.equal((await read(options)).page.rows[0].diagnosis.state,"unavailable");
   const ask = (input, sees) => read(input, sees, candidates.map(row => ({...row, sheetVisible:true})));
   const first = (await ask(options)).page;
@@ -203,7 +207,7 @@ test("session clearance separately authorizes each project lifecycle", async () 
 });
 
 test("cold diagnoses read only authorized page sheets at the snapshot version without waiting for a bot", async () => {
-  const { facts, rows, candidates } = await setup(Array(10).fill(doc("status: active")));
+  const { facts, rows, candidates, sheets } = await setup(Array(10).fill(doc("status: active")));
   const privacy = { rules: [], overrides: new Map() };
   const paths = candidates.map(({path}, i) => {
     const sheet = path.replace(/\.md$/, ".lifecycle.csv");
@@ -236,14 +240,14 @@ test("cold diagnoses read only authorized page sheets at the snapshot version wi
   reads.length=0;
   const first = await read({limit:1});
   assert.deepEqual(reads,[paths[0]]);
-  facts.projectSheetSaved({path:paths[0],etag:"s1",text});
+  sheets.saved({path:paths[0],etag:"s1",text});
   assert.deepEqual(await read({limit:1}),first);
   assert.deepEqual(reads,[paths[0]]);
   assert.equal((await read({limit:1,cursor:first.nextCursor})).rows[0].path,candidates[1].path);
 });
 
 test("a sheet warming during a query cannot advance the cursor past an unread project", async () => {
-  const {facts, rows, candidates} = await setup(Array(10).fill(doc("status: active")));
+  const {facts, rows, candidates, sheets} = await setup(Array(10).fill(doc("status: active")));
   const privacy = {rules: [], overrides: new Map()};
   const text = "id,step,state,estimate_min\nt,Build,active,30";
   const seen = [];
@@ -257,7 +261,7 @@ test("a sheet warming during a query cannot advance the cursor past an unread pr
     facts: input => facts.queryNotes(input, yes, yes)};
   const store = {objectReading:{scope:"team",names:[],home:"object",client}, get: async path => {
     seen.push(path);
-    if (seen.length===1) facts.projectSheetSaved({path,etag:"v",text});
+    if (seen.length===1) sheets.saved({path,etag:"v",text});
     return {etag:"v",text:async()=>text};
   }};
   const read = input => runNoteQuery(store,"team",folder,{diagnose:true,...input},privacy);
@@ -477,12 +481,12 @@ test("explicit path references use the authorized sources' link index, including
 });
 
 test("a diagnosis page reads permitted current sheet text in batches", async () => {
-  const { ask, sql, rows, facts, candidates } = await setup(Array(64).fill(doc("status: active")));
+  const { ask, sql, rows, sheets, candidates } = await setup(Array(64).fill(doc("status: active")));
   const text = "id,step,state,estimate_min\nt,Build,active,30";
   for (const [i, row] of candidates.entries()) {
     const path = row.path.replace(/\.md$/, ".lifecycle.csv");
     rows.put([{ id: "sheet" + i, noteId: id(100 + i), kind: "file", path, at: 10, etag: "v1" }]);
-    facts.projectSheetSaved({ path, etag: "v1", text });
+    sheets.saved({ path, etag: "v1", text });
     row.sheetVisible = true;
   }
   const options = { diagnose: true, select: [], limit: 32 };
@@ -498,7 +502,8 @@ test("a diagnosis page reads permitted current sheet text in batches", async () 
   const next = await ask({ ...options, cursor: page.nextCursor }, sees);
   assert.equal(next.page.rows[0].diagnosis.total, 30);
   assert.equal(next.page.rows[1].diagnosis.state, "unavailable");
-  assert.ok(calls <= 3, "read 32 diagnoses in " + calls + " statements");
+  // The sheets, their versions, the app's switch and their rows: as many for one sheet as for 32.
+  assert.ok(calls <= 5, "read 32 diagnoses in " + calls + " statements");
 });
 
 test("a references query refuses excessive link work without returning a partial result", async () => {

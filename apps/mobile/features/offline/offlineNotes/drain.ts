@@ -15,8 +15,6 @@ export interface DrainInputs {
   /** Is the account this queue is filed under the one signed in? Asked before every request. */
   maySend: () => boolean;
   mine: () => boolean;
-  /** `files.offline-single-send`: one sender per queue (`queuePasses.ts`). */
-  singleSend: boolean;
   store: KeyValueStore;
   /** Whether the device still files typing under this account. */
   typing: () => boolean;
@@ -51,7 +49,6 @@ export function drainLiveQueue({
   workspaceId,
   maySend,
   mine,
-  singleSend,
   store,
   typing,
   commit,
@@ -86,7 +83,7 @@ export function drainLiveQueue({
   const current = outboxRef.current;
   if (isEmpty(current)) return;
   // `null`: `drainAll` has this queue. Its release calls back here.
-  const release = singleSend ? claimQueue(workspaceId) : undefined;
+  const release = claimQueue(workspaceId);
   if (release === null) return;
   draining.current = true;
 
@@ -113,7 +110,7 @@ export function drainLiveQueue({
         context's. The result goes to this queue's own record instead, or
         what was just sent would be sent again on the way back.
       */
-      if (singleSend && outboxRef.current.workspaceId !== workspaceId) {
+      if (outboxRef.current.workspaceId !== workspaceId) {
         if (!typing()) return;
         const latest = reconcile(await getOutbox(store, workspaceId), next, report);
         if (!typing()) return;
@@ -134,6 +131,6 @@ export function drainLiveQueue({
     })
     .finally(() => {
       draining.current = false;
-      release?.();
+      release();
     });
 }

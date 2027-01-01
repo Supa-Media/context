@@ -2,15 +2,13 @@
 // `SHEETS_INDEX`), not from every file's path (SUPA-474: about 24,000 rows a sweep in a big workspace), and are the same
 // sheets the walk of every path found. Fake values only.
 //
-// Sabotage, confirmed: `substr(path, -13)` without `lower` in the index and both queries loses "Lifecycle.CSV" and fails
+// Sabotage, confirmed: `substr(path, -13)` without `lower` in the index and the query loses "Lifecycle.CSV" and fails
 // the first test; `lifecycleAsks.js` without `INDEXED BY ws_rows_sheets` walks the live files and fails the second.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
-import { isEncryptedNote } from "../src/encryption/format.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleAsksWatch } from "../src/projects/objectRules.js";
-import { projectSheets } from "../src/projects/objectRules.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 
 let DatabaseSync = null;
@@ -34,14 +32,13 @@ function world() {
   const seen = { exec: (query, ...binds) => (asked.push(query), sql.exec(query, ...binds)) };
   const facts = { props: () => ({ props: [] }) };
   const asks = lifecycleAsksWatch(appDb(seen), { rows, ...objectPeople({ facts, rows }), inbox: () => null, bots: () => null, areasRoot: () => "areas", projectsRoot: () => "projects" });
-  return { sql, asked, asks, sheets: projectSheets({ isSealed: isEncryptedNote, db: appDb(seen) }) };
+  return { sql, asked, asks };
 }
-const every = (sql, more) => sql.exec(`SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv'${more}) ORDER BY path`).toArray().map(({ path }) => path);
+const every = (sql) => sql.exec(`SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path LIKE '%/lifecycle.csv' OR path LIKE '%.lifecycle.csv') ORDER BY path`).toArray().map(({ path }) => path);
 
 test("the sheets' own index names the sheets a walk of every path names", { skip }, () => {
-  const { sql, asks, sheets } = world();
-  assert.deepEqual(sheets.stale(), every(sql, " OR path = 'lifecycle.csv'"));
-  const looked = every(sql, "");
+  const { sql, asks } = world();
+  const looked = every(sql);
   assert.equal(looked.includes("projects/b/Lifecycle.CSV"), true);
   const found = asks.stale();
   assert.ok(found.length > 0);
@@ -49,13 +46,12 @@ test("the sheets' own index names the sheets a walk of every path names", { skip
   assert.ok(found.includes("projects/a/lifecycle.csv"));
 });
 
-test("neither sweep walks the paths of every file", { skip }, () => {
-  const { sql, asked, asks, sheets } = world();
+test("the sweep never walks the paths of every file", { skip }, () => {
+  const { sql, asked, asks } = world();
   asked.length = 0;
   asks.stale();
-  sheets.stale();
   const walks = asked.filter((query) => /FROM ws_rows\b/.test(query) && /lifecycle\.csv/.test(query));
-  assert.equal(walks.length, 2);
+  assert.equal(walks.length, 1);
   for (const query of walks) {
     const plan = sql.exec(`EXPLAIN QUERY PLAN ${query}`, ...Array.from(query.matchAll(/\?/g), () => 1)).toArray().map(({ detail }) => detail);
     assert.ok(plan.some((step) => step.includes("ws_rows_sheets")), plan.join("; "));

@@ -252,8 +252,7 @@ test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleActivity.test.mjs
 test/lifecycleOwners.test.mjs
-test/lifecycleRowsCheck.test.mjs
-test/lifecycleRowsSwitch.test.mjs
+test/lifecycleFromRows.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
 test/checkSweepBehind.test.mjs
@@ -425,8 +424,8 @@ test/grantNews.test.mjs
 test/heldNames.test.mjs
 test/namedFormAnswers.test.mjs
 test/namedNoteEdits.test.mjs
-test/stepsKept.test.mjs
-test/recordsFilled.test.mjs
+test/oldTables.test.mjs
+test/stepsLook.test.mjs
 test/areaCosts.workerd.test.mjs
 test/areaOwners.test.mjs
 test/stepsAnswered.test.mjs

@@ -105,14 +105,6 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
-  "files.whole-folder-moves": {
-    guarded: true,
-    label: "Whole-folder moves",
-    description: "Moving, renaming or archiving a folder acts on the whole folder as one step, hidden items included, and the answer, counts and activity read the same whatever the folder holds. Off: today's refusals return.",
-    added: "2026-12-30",
-    expires: "2027-01-06",
-    defaultOn: true,
-  },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
     description: "When someone who texts Tex is invited to a workspace, Context tells Tex (an id and a zone, nothing else), and Tex texts them once to ask whether they want to join.",
@@ -160,13 +152,6 @@ const FLAGS = Object.freeze({
     added: "2026-12-09",
     expires: "2027-01-15",
     defaultOn: true,
-  },
-  "notes.linked-create": {
-    label: "Keep a link's new note",
-    description: "Pressing a link to a missing note keeps the save on the device until it is stored, so leaving or reloading still makes the note, once. Off by default: a workspace not yet on its object waits instead of saving.",
-    added: "2026-12-28",
-    expires: "2027-01-04",
-    defaultOn: false,
   },
   "urls.clean-urls": {
     label: "Clean URLs",
@@ -265,12 +250,6 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
-  "app.quiet-note-bar": {
-    label: "The phone's bars redraw only on a change",
-    description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. The rest of the screen stops redrawing when the room changes. Off: they redraw every time (SUPA-430).",
-    added: "2026-12-30",
-    expires: "2027-01-06",
-  },
   "app.page-return-memory": {
     label: "Notes and Mail remember where you were",
     description: "Switching between Notes and Mail keeps the page state in memory — compose drafts, the last Mail place and scroll positions — so going back does not rebuild the page. Cleared on account or workspace change, sign-out and revocation; stale scroll offsets are dropped. Off: every return starts fresh (SUPA-527).",
@@ -289,13 +268,6 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  "files.offline-single-send": {
-    label: "Offline changes are sent once",
-    description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
-    added: "2026-12-28",
-    expires: "2027-01-04",
-    defaultOn: false,
-  },
   "app.folder-read-queue": {
     label: "Bound folder reads on open",
     description: "A folder open shares one bounded queue: identical reads in flight are joined, the page being opened goes before read-ahead preloads, and a cancelled open drops its queued reads. Off: every read starts at once, as before (SUPA-528).",
@@ -310,7 +282,7 @@ const FLAGS = Object.freeze({
  * tab left open). Everybody is told they have them, so those builds keep the feature until they take the newer one.
  * No code here may read one. Take them all out from 2027-01-14.
  */
-const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits"]);
+const LAUNCHED_FLAGS_OLD_APPS_ASK = Object.freeze(["design.kit-loading", "mobile.message-alerts", "notes.editor-ux-web", "projects.rebuilt-pages", "meetings.rebuilt-pages", "mobile.small-page-fixes", "app.bots-by-owner", "offline.older-edits", "files.whole-folder-moves", "files.offline-single-send", "notes.linked-create", "app.quiet-note-bar"]);
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
 

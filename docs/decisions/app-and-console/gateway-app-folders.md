@@ -258,20 +258,15 @@ It costs one function call a statement and no row
 
 ## What Projects keeps in the database
 
-Sixteen tables, each written by Projects alone. Where a table can be rebuilt,
+Eleven tables, each written by Projects alone. Where a table can be rebuilt,
 the notes and `lifecycle.csv` hold what it says.
 
-**Copies of notes and sheets.** Rebuilt by reading them again, which a check-in's
-sweep does for each sheet `ws_lifecycle_files` no longer has:
+**Copies of notes and sheets.** Rebuilt by reading them again. The five that
+held lifecycle steps are gone ([app-sheets](./app-sheets.md)):
 
 | Table | Holds | Lost if it were emptied |
 |---|---|---|
-| `ws_project_sheets` | Each sheet as the List draws it | Nothing |
-| `ws_lifecycle_files` | Which version of a sheet was read | Nothing |
-| `ws_lifecycle_unknown` | Names a step waits on that reach nobody | Nothing |
-| `ws_step_requests` | What a step asks a person | Nothing |
 | `ws_project_saves` | When a project's page was last saved | Nothing after its next save; its tree row has a time too |
-| `ws_lifecycle_asks` | Which bot each open step waits on | Since when, where the sheet has no time |
 | `ws_assignee_routes` | The person and assistant last told of a project | That the current one was told: a rebuilt row tells nobody |
 | `ws_project_holders` | Who holds a project | When they got it, and which bot passed it to them |
 
@@ -295,15 +290,15 @@ sweep does for each sheet `ws_lifecycle_files` no longer has:
 
 Two limits on moving these into notes. A save of a project's page ends its time
 with a manager and counts as an update, so writing `ws_project_raised` or an
-alert there would undo it. And three of the copies say who was told last, which
+alert there would undo it. And two of the copies say who was told last, which
 is how one change tells somebody once.
 
-The number counter, `ws_project_ids`, is the object's and not in the sixteen. So is `ws_last_asked`, whom an app's note asked at its last save (`db.lastAsked()`), and
+The number counter, `ws_project_ids`, is the object's and not in the eleven. So is `ws_last_asked`, whom an app's note asked at its last save (`db.lastAsked()`), and
 `ws_last_read`, which save of it the app last read (`db.lastRead()`).
 Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
 counter could give a number out twice.
 
-The object's own code names none of the sixteen (`appFolders.test.mjs`). What it
+The object's own code names none of the eleven (`appFolders.test.mjs`). What it
 needs of them it asks every app: who waits on what (`waiting`, `describe`,
 `mark`), which work some words name, and where that work is (`named`, `places`,
 `apps/mcp/src/apps/objectApps.js`).

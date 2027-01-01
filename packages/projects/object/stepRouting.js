@@ -1,6 +1,6 @@
 /**
  * Whom a lifecycle's open steps wait on, worked out from its steps and who has which inbox now (`lifecycleAsks.js` says
- * the rules). It reads no table and keeps nothing: the steps come from a sheet's text or from its rows (`stepsKept.js`).
+ * the rules). It reads no table and keeps nothing: the steps come from a sheet's text or from its rows (`stepsNow.js`).
  */
 
 import areaBots from "../../shared/src/areaBots.cjs";
@@ -147,7 +147,7 @@ export function stepRouting({ props: propsAt, people, bots, areasRoot, holderOf,
   return { inboxOf, senderOf, sinceOf, stepsOf, routed };
 }
 
-/** What is told of one routed step besides whom it is for: a row of `ws_lifecycle_asks`, by its columns. */
+/** What is told of one routed step besides whom it is for, as `stepsAnswered.js` keeps and tells it. */
 export function askOf({ step, bot, roles: said, via }) {
   const due = parseDue(step.due);
   const roles = [...said].join(",");

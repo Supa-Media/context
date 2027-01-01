@@ -7,7 +7,7 @@
  * the save lives only in the page's memory and the note is never made. With it, the press is on the device before it
  * is sent, and is sent again on return with the same press time, so the server makes the note once.
  *
- * Sabotage, confirmed: with the flag off (the old path), the "left while held" case fails.
+ * Sabotage, confirmed: with the press not kept (the old path), the "left while held" case fails.
  */
 
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -20,7 +20,7 @@ import type { LinkedNote } from "../features/console/files/useLinkedNote";
 
 const actions: Record<string, (args: never) => Promise<unknown>> = {};
 const bound: Record<string, (args: never) => Promise<unknown>> = {};
-let mockFlags: string[] = [];
+const mockFlags: string[] = [];
 /** What `study/` says its notes are shared with. */
 let studyDefault: string;
 // This stand-in serves the legacy bucket tree through the actions below.
@@ -41,7 +41,7 @@ import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useLinkedNote } from "../features/console/files/useLinkedNote";
 import { setCurrentAccount } from "../features/offline/account";
-import { LINKED_CREATE_FLAG, linkedSending } from "../features/offline/linkedCreate";
+import { linkedSending } from "../features/offline/linkedCreate";
 
 const HERE = "study/monday.md";
 const MADE = "study/Romans 8.md";
@@ -58,7 +58,6 @@ let linked: LinkedNote;
 let unmount: (() => void) | null = null;
 
 beforeEach(() => {
-  mockFlags = [LINKED_CREATE_FLAG];
   linkedSending.reload();
   window.localStorage.clear();
   setCurrentAccount("ana");
@@ -199,16 +198,6 @@ test("two accounts on one device: a waiting press is never sent as the second, a
   await settle();
   expect(asked).toEqual([MADE, MADE]);
   expect(presses[1]).toBe(presses[0]);
-});
-
-test("rolled back with a press still waiting: it is sent, with its press", async () => {
-  await leftWhileHeld();
-  mockFlags = [];
-  await open();
-  await settle();
-  expect(asked).toEqual([MADE, MADE]);
-  expect(presses[1]).toBe(presses[0]);
-  expect(bucket.has(MADE)).toBe(true);
 });
 
 test("in a folder held back to a group, which the once-only create cannot write, a press saves as before", async () => {

@@ -22,7 +22,6 @@
  * What it keeps: paths, times and mail names. Never a note's words.
  */
 
-import { stepsAnswered } from "./stepsAnswered.js";
 import botFolders from "../../shared/src/botFolders.cjs";
 import { PROJECT_META, PROJECT_SAVES } from "./lifecycleAskSchema.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../rules/projectTimeline.js";
@@ -41,6 +40,9 @@ const SCHEMA = [
   PROJECT_SAVES,
   PROJECT_META,
 ];
+/** Of no sheet, where nothing reads them. */
+const NO_STEPS = Object.freeze({ nextDue: () => undefined, firstOpen: () => undefined });
+
 /** After the owner's alert, how long a project may stay stalled before its principal's dead-letter owner is told. */
 export const STALL_ESCALATE_MS = 60 * 60 * 1000;
 /** Read again at least this often, as the routine list is: a safety net for a save this object never saw. */
@@ -69,7 +71,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *   shared?: (bot: string, sees: (path: string) => boolean, roomFor: (bots: string[]) => any[], at: number) => any[],
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(db, { rows, steps = () => stepsAnswered({ db, rows }), noteText, facts, people, bots, inbox, sees, tell, projectsRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, facts, people, bots, inbox, sees, tell, projectsRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   const meta0 = all(db.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch

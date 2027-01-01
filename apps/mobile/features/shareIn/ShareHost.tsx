@@ -6,7 +6,7 @@ import { noteWriter } from "../console/files/noteWriter";
 import { parentPath } from "../console/files/paths";
 import { isUntitled } from "../console/files/untitled";
 import { browseHref, routeForPath } from "../console/nav";
-import { useNoteBarPresenceWhenAsked } from "../console/presence/noteBarPresence";
+import { noteBarPresenceNow } from "../console/presence/noteBarPresence";
 import type { ConsoleData } from "../console/types";
 import { useCleanUrls } from "../urls/cleanUrls";
 import { onShare, shareTaken, shareWaiting } from "./arrived";
@@ -58,7 +58,6 @@ function useLanded(url: string | null, landing: boolean): boolean {
 /** Take one share at a time. The next can arrive while the first note is opening. */
 function ShareTaker({ data }: { data: ConsoleData }) {
   const router = useRouter();
-  const presenceNow = useNoteBarPresenceWhenAsked();
   const url = useSyncExternalStore(onShare, shareWaiting, shareWaiting);
   const [busy, setBusy] = useState(false);
   const latest = useRef<ConsoleData | null>(null);
@@ -84,14 +83,14 @@ function ShareTaker({ data }: { data: ConsoleData }) {
     const { path, draft } = files.editor;
     if (!path || path === note.previous || !isUntitled(path) || !isNotePath(path)) return;
     if (parentPath(path) !== note.folder || !empty(draft)) return;
-    // One more draw before writing: until then `presenceNow` can still be the room of the note just left.
+    // One more draw before writing: until then `noteBarPresenceNow` can still be the room of the note just left.
     if (note.opened !== path) {
       note.opened = path;
       look((n) => n + 1);
       return;
     }
     // The room can already have words even when the editor still shows the placeholder.
-    const write = noteWriter(files, presenceNow() ?? undefined);
+    const write = noteWriter(files, noteBarPresenceNow() ?? undefined);
     if (write?.((current) => empty(current) ? { text: note.text } : "Already edited") === null) note.finish(true);
   });
 

@@ -25,10 +25,10 @@ export const projectFacts = Object.freeze({
   ops: projectOps,
   sheetSaved: projectSheetKept,
   start(parts) {
-    const { db, jobs, isSealed } = parts;
+    const { db, jobs } = parts;
     const root = () => jobs().projects ?? "projects";
-    // Each lifecycle sheet's steps at the version handed over, for the Projects List.
-    const sheets = projectSheets({ db, isSealed });
+    // Each lifecycle sheet's steps, for the Projects List.
+    const sheets = projectSheets({ db });
     const own = projectIndex({ db, sheets, root });
     return {
       index: own,
@@ -46,15 +46,10 @@ export const projectFacts = Object.freeze({
           projectsReturned: index.returned,
           // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
           projectStepsNoted: sheetNoted(index),
-          // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
-          projectSheetSaved: sheets.saved,
-          // Where its sheets are read from: the row index, or null for what `projectSheetSaved` kept.
+          // Where its sheets are read from: the row index.
           projectSheetRows: sheets.readRows,
           // Where a project's next due step is read from (`stepsAnswered.js`).
           projectStepsFrom: own.readSteps,
-          // The sheets behind, for a check-in's sweep, and the row changes that flag it.
-          projectSheetStale: sheets.stale,
-          projectSheetsChanged: sheets.treeChanged,
           // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects.
           ...asks,
         };
