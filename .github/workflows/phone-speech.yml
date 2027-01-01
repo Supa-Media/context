@@ -69,7 +69,7 @@ jobs:
           app=$(basename *.xcworkspace .xcworkspace)
           xcodebuild build -workspace "$app.xcworkspace" -scheme "$app" -configuration Release \
             -destination "generic/platform=iOS" -derivedDataPath /tmp/build \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee /tmp/build.log | grep -E "error:|BUILD" || { tail -80 /tmp/build.log; exit 1; }
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee /tmp/build.log | grep -E "error:|BUILD " | cut -c1-400 || { tail -80 /tmp/build.log | cut -c1-400; exit 1; }
           built=$(find /tmp/build/Build/Products -maxdepth 2 -name "$app.app")
           du -sh "$built"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$built/Info.plist"

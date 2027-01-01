@@ -20,5 +20,6 @@ Pod::Spec.new do |s|
                             "Sources/MachTaskSelfWrapper/**/*.{c,h}"
   s.public_header_files   = "Sources/FastClusterWrapper/include/FastClusterWrapper.h",
                             "Sources/MachTaskSelfWrapper/include/MachTaskSelf.h"
-  s.pod_target_xcconfig   = { "DEFINES_MODULE" => "YES", "CLANG_CXX_LANGUAGE_STANDARD" => "c++17" }
+  s.pod_target_xcconfig   = { "DEFINES_MODULE" => "YES", "CLANG_CXX_LANGUAGE_STANDARD" => "c++17",
+                              "OTHER_SWIFT_FLAGS" => "$(inherited) -package-name FluidAudio" }
 end
