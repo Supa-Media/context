@@ -395,6 +395,7 @@ test/oldPageLinks.test.mjs
 test/searchSplitFindings.test.mjs
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
+test/moveAcrossComputer.test.mjs
 test/moveWholeFolder.test.mjs
 test/moveWholeFolderFold.test.mjs
 test/moveWholeFolderArchive.test.mjs

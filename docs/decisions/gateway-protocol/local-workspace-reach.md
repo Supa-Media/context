@@ -165,6 +165,24 @@ Held by `apps/mcp/test/localTyping.test.mjs`, `packages/collaboration/test/oneNo
 `engine/src/together/tests.rs`, `engine/src/device.rs` (the owner's door), `apps/mobile/__tests__/typingOnAComputer.test.ts`
 and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
 
+## Moving a note to or from the cloud
+
+An AI app's `move_note` with `source_context` or `destination_context` goes between a computer and the cloud, or two
+computers (`tools/moves/acrossComputer.js`; before, it was refused). The control plane's engine, which moves a note
+between two cloud workspaces, can't reach a computer, so the gateway carries the note, by that engine's rules: only the
+source's owner, on a connection that reads private notes, takes one out; the copy is a new note, never open to more
+people than the original (a rule naming a group counts as private). What the owner makes on their own computer is private; what anybody else makes
+there is as open as its folder, so a private note of theirs is refused there;
+pictures and a form's answers stay behind, and the answer says so; links are not rewritten.
+
+The copy is made first, over no existing name. The original then goes to its own workspace's trash, only at the version
+that was copied. So nothing that fails loses a note: before the copy, nothing has moved; after it, the original stays
+and the answer names both places. Trashing first, or trashing without the version, would lose what somebody saved in
+between. An encrypted note and a drawing are refused. Nothing of a computer's is counted, logged or kept in the cloud
+but the note it was given.
+
+Test: `apps/mcp/test/moveAcrossComputer.test.mjs`.
+
 ## Limits, on purpose
 
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.
@@ -176,7 +194,7 @@ and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
 - Forms are answered by the ordinary form tools (`tools/localForms.js`), by whoever may edit the answers file: the computer
   judges that write like any other, so somebody who may only read the form can't answer it there yet. Answers go to a `.md`
   note, never a `.csv`, and nobody is emailed about one.
-- A note can't be moved between a Mac and the cloud in one step from an AI app, and a move does not rewrite links.
+- A move on a computer, or to or from one, does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is
   from before sharing serves its owner, and tells members the app there is too old (`mac_old`).

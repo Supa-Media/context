@@ -188,6 +188,8 @@ export async function moveItems(args, run, { budgetMs = MOVE_ITEMS_BUDGET_MS, no
       const { expected_source_etag: _etag, ...folder } = rest;
       return await safely("move_folder", folder);
     }
+    // One between workspaces is checked by the move itself (`moves/acrossComputer.js`): `move_notes` knows one workspace.
+    if (rest.dry_run === true && (rest.source_context !== undefined || rest.destination_context !== undefined)) return await safely("move_note", rest);
     if (rest.dry_run === true) {
       // A note's dry run is `move_notes`': `move_note` has none.
       return await safely("move_notes", { moves: [{ source: rest.source, destination: rest.destination }], dry_run: true });

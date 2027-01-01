@@ -25,8 +25,8 @@ export const PEOPLE = {
   stranger: [personal("stranger")],
 };
 
-/** `given`: a real workspace object's store and storage, for one that moved to a Mac, under its own id. */
-export function localWorld({ store: given = null, sql = durableSqlite().sql, workspaceId: home = "ws_local" } = {}) {
+/** `openCloud`: opens the store of a workspace in the cloud, for what goes between one and the Mac. `given`: a real workspace object's store and storage, for one that moved to a Mac, under its own id. */
+export function localWorld({ store: given = null, sql = durableSqlite().sql, workspaceId: home = "ws_local", openCloud = null } = {}) {
   /** What the control plane says of each person now: a test changes it as an owner would. */
   const people = structuredClone(PEOPLE);
   for (const rows of Object.values(people)) for (const row of rows) if (row.workspaceId === "ws_local") row.workspaceId = home;
@@ -70,7 +70,7 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
       if (config.silent) return;
       if (type === "person") config.rules = rules;
       const reply = type === "own" ? await mac.localNotes(home, command) : type === "share" ? mac.share(command) : mac.localNotesFor(rules, command);
-      if (config.onCommand?.(command, ws, relay) === "gone") return;
+      if (await config.onCommand?.(command, ws, relay) === "gone") return;
       relay.message(ws, JSON.stringify({ type: "result", id, status: reply.ok ? 200 : reply.status, ...(reply.ok ? { data: { result: reply.value } } : {}) }));
     }
     objects.set(name, { relay, sockets, held, kept: () => relay.people.kept().length });
@@ -121,7 +121,7 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
     async tool(name, args, who = "owner", { grant = {}, options = {} } = {}) {
       const session = await resolveSession("cat_app_" + "0".repeat(32), null, controlPlane(who, { clientId: "mcp_client", ...grant }), "header");
       const store = {};
-      attachContextOpener(store, session, { env, controlPlane: {}, origin: "https://gateway.test", openOnce: onceEach(async () => { throw new Error("no store is opened for a workspace on a computer"); }), pinnedName: "@context-lc" });
+      attachContextOpener(store, session, { env, controlPlane: {}, origin: "https://gateway.test", openOnce: onceEach(openCloud ?? (async () => { throw new Error("no store is opened for a workspace on a computer"); })), pinnedName: "@context-lc" });
       const result = await callToolForSession({ name, arguments: { context: "@studio", ...args } }, store, session, options);
       return { error: result.isError === true, text: result.content.map((part) => part.text).join("\n") };
     },

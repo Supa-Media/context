@@ -30,8 +30,8 @@ import { FOLDER_BATCH_TOOL, fansOut, moveItems } from "./v2/moveItems.js";
 import { readNotesAcross, readsAcross } from "./readNotesAcross.js";
 import { checkEtagPlaces, etagRefusalByName, noteOwnWorkspace, placeAnswerEtags } from "./etagPlace.js";
 import { addressByPath } from "./pathAddress.js";
-import { callOnMac, moveAcrossMacWords } from "./localWorkspace.js";
-import { HostedOnMac } from "../http/ownMac.js";
+import { callOnMac } from "./localWorkspace.js";
+import { HostedOnMac, onMacWords } from "../http/ownMac.js";
 import { disabledToolNames, disabledToolRefusal } from "../plugins/enablement.js";
 import {
   FORM_TOOLS,
@@ -65,6 +65,7 @@ import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machi
 import { noteRunHolds } from "./noteRunHolds.js";
 import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
+import { moveNoteAcrossComputer } from "./moves/acrossComputer.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
 import { NoteCapReached, asRelocation } from "../store/noteCap.js";
 import { recordRead } from "../privacy/egress.js";
@@ -538,6 +539,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
 
   let target = session;
   let targetStore = store;
+  /** The workspace `context` names, where a computer keeps it: one end of a move between workspaces. */
+  let hostedTarget;
+  const movesAcross = params?.name === "move_note" && (args.source_context !== undefined || args.destination_context !== undefined);
   /*
     Present but unusable is a refusal, never a fall-through to the default.
     A `context` of `123`, of `""`, or of an object is a client that meant to
@@ -570,19 +574,21 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       // Kept on a Mac: the owner's call is answered there, with the same tools (`localWorkspace.js`).
       if (error instanceof HostedOnMac) {
         routed.workspaceId = error.target.workspaceId;
-        return await callOnMac(error, { name: params?.name, args, supplied, fetchCap: options.fetchCap === true });
-      }
-      // Reachable, and its bucket is not. Said plainly, because it is the one
-      // failure here the person can fix — and said WITHOUT the reason, because
-      // `StorageUnavailable`'s own doc comment reserves that for this gateway's
-      // structured logs: "It never reaches a caller: `index.js` answers every
-      // one of these with the same 503." Interpolating `error.message` here
-      // made that false, and the reasons it published are plumbing state
-      // (`workspace mismatch` — the two-party disagreement signal — plus
-      // `no proof of authorization`, `refresh token in binding`,
-      // `cross-provider credential`, `binding not allowed`, `unknown
-      // provider`), pollable by any member of any covered context.
-      if (error instanceof StorageUnavailable) {
+        if (!movesAcross) return await callOnMac(error, { name: params?.name, args, supplied, fetchCap: options.fetchCap === true });
+        hostedTarget = error;
+        target = error.target;
+        targetStore = null;
+      } else if (error instanceof StorageUnavailable) {
+        // Reachable, and its bucket is not. Said plainly, because it is the one
+        // failure here the person can fix — and said WITHOUT the reason, because
+        // `StorageUnavailable`'s own doc comment reserves that for this gateway's
+        // structured logs: "It never reaches a caller: `index.js` answers every
+        // one of these with the same 503." Interpolating `error.message` here
+        // made that false, and the reasons it published are plumbing state
+        // (`workspace mismatch` — the two-party disagreement signal — plus
+        // `no proof of authorization`, `refresh token in binding`,
+        // `cross-provider credential`, `binding not allowed`, `unknown
+        // provider`), pollable by any member of any covered context.
         // Named, and the action attributed to whoever can take it. This branch
         // is reached only on the cross-context hop, so it is by definition
         // about another context — often one the caller is a `member` of and
@@ -592,8 +598,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
           `${target?.name || "that context"} has no reachable storage right now; ` +
             "its owner can reconnect it from their dashboard. Tell the person, and try again later.",
         );
+      } else {
+        throw error;
       }
-      throw error;
     }
     // An email, a Google Chat message, a calendar change or a forward rule always acts as the connection's own account:
     // a context naming the caller's own personal workspace changes nothing, so the call runs as if it named none
@@ -606,10 +613,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     return toolError("unknown tool: project_authority");
   }
 
-  if (
-    params?.name === "move_note" &&
-    (args.source_context !== undefined || args.destination_context !== undefined)
-  ) {
+  if (movesAcross) {
     if (
       (args.source_context !== undefined && !isUsableContextName(args.source_context)) ||
       (args.destination_context !== undefined && !isUsableContextName(args.destination_context))
@@ -617,11 +621,16 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       return toolError("this connection has no access to that context; call orient to see the ones it reaches");
     }
     const openNamedContext = async (name) => {
-      if (!isUsableContextName(name)) return { session: target, store: targetStore };
+      if (!isUsableContextName(name)) return { session: target, store: targetStore, hosted: hostedTarget };
       if (typeof store.openContext !== "function") {
         throw new SessionRefusal(403, "insufficient_scope", "This connection cannot address another context.");
       }
-      return store.openContext(name);
+      try {
+        return await store.openContext(name);
+      } catch (error) {
+        if (!(error instanceof HostedOnMac)) throw error;
+        return { session: error.target, store: null, hosted: error };
+      }
     };
     let sourceTarget;
     let destinationTarget;
@@ -633,7 +642,6 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       if (error instanceof SessionRefusal) {
         return toolError("this connection has no access to that context; call orient to see the ones it reaches");
       }
-      if (error instanceof HostedOnMac) return toolError(moveAcrossMacWords(error));
       if (error instanceof StorageUnavailable) {
         return toolError(
           "one of those contexts has no reachable storage right now; its owner can reconnect it from their dashboard. Tell the person, and try again later.",
@@ -641,6 +649,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       }
       throw error;
     }
+    const closed = [sourceTarget, destinationTarget].find(({ hosted }) => hosted?.reachable === false);
+    if (closed) return toolError(onMacWords(workspaceNameOf(closed.session)));
     const wrongPlace = await checkEtagPlaces(args, { workspace: workspaceNameOf(sourceTarget.session), store: sourceTarget.store });
     if (wrongPlace) return toolError(wrongPlace);
     const crossArgs = { ...args };
@@ -678,11 +688,16 @@ async function routeToolCall(params, store, session, routed, options = {}) {
         "permission denied: moving a note into a private owner workspace from another workspace requires owner access to both contexts. Ask an owner of both to move it, or copy it with write instead."
       );
     }
+    if (sourceTarget.hosted && sourceTarget.session.workspaceId === destinationTarget.session.workspaceId) {
+      return await callOnMac(sourceTarget.hosted, { name: params.name, args: crossArgs, supplied });
+    }
     if (sourceTarget.session.workspaceId === destinationTarget.session.workspaceId) {
       // One context on both sides: a relocation, never refused by the cap.
       const result = await answeringNoteCap(() =>
         asRelocation(sourceTarget.store, () =>
-          (callTool)(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
+          crossArgs.dry_run === true
+            ? callTool("move_notes", { moves: [{ source: crossArgs.source, destination: crossArgs.destination }], dry_run: true }, sourceTarget.store, sourceTarget.session.scope)
+            : callTool(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
         )
       );
       reportToolUsage(store, params?.name, sourceTarget.session.workspaceId, routed.events);
@@ -692,6 +707,13 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     const widens = () => wideningOf("move_note", args, { into: `@${destinationTarget.session.workspaceSlug}` });
     const heldRun = await machineRunHolds(session, "move_note", args, widens);
     if (heldRun !== null) return toolError(heldRun);
+    if (sourceTarget.hosted || destinationTarget.hosted) {
+      const moved = await answeringNoteCap(() => moveNoteAcrossComputer(sourceTarget, destinationTarget, crossArgs));
+      // What is done on a computer is not counted here.
+      for (const end of [sourceTarget, destinationTarget]) if (!end.hosted) reportToolUsage(store, params.name, end.session.workspaceId, routed.events);
+      return placeAnswerEtags(moved, workspaceNameOf((moved.isError ? sourceTarget : destinationTarget).session));
+    }
+    if (crossArgs.dry_run === true) return toolError("dry_run checks a move inside one workspace, or to or from a computer. Nothing was moved; leave it out to move the note.");
     const result = await answeringNoteCap(() =>
       toolMoveNoteAcrossContexts(
         sourceTarget.store,
