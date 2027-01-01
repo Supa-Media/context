@@ -1,6 +1,6 @@
 /**
- * The positions of a workspace, asked of the app that keeps them (`apps/bindings/parts.js`), so nothing that decides or
- * delivers by a position imports that app (`docs/decisions/app-and-console/organization-apart.md`).
+ * The positions of a workspace, asked of the app that keeps them (`apps/bindings/parts.js`), so approvals don't import that
+ * app (`docs/decisions/app-and-console/organization-apart.md`).
  *
  * No such app in this build means no positions, which is what a workspace without position notes has: every approval through
  * the chart is refused and nobody acts for anyone by it. That is the only reason for an empty answer given here, and it

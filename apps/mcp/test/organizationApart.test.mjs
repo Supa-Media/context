@@ -51,4 +51,9 @@ test("no such app says so, and a chart that can't be read is passed on as it is"
   await assert.rejects(positionsHere({}, () => async () => { throw new Error("no answer"); }), /no answer/);
   const partial = { positions: [], issues: ["Organization files are unavailable."], canCreate: false };
   assert.equal(await positionsHere({}, () => async () => partial), partial);
+  // With the app there, each part is handed what it was asked with, in the same order.
+  const ctx = { ctx: true };
+  const input = { chart: {}, files: {} };
+  const heard = () => async (...given) => given;
+  assert.deepEqual([await positionsHere(ctx, heard), await positionCardsHere(ctx, heard), await simulateHere(ctx, input, heard)], [[ctx], [ctx], [ctx, input]]);
 });
