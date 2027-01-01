@@ -127,7 +127,7 @@ function Answers({ said, compact, label, dayOf, draw }: AreaPageProps) {
   );
 }
 
-function Related({ area, draw, compact, others, checkIns, projects, onAddNumber, onAddCheckIn, onCheckInNote, onProject }: AreaPageProps) {
+function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAddCheckIn, onCheckInNote, onProject }: AreaPageProps) {
   const styles = useThemedStyles(makeStyles);
   const heading = (name: string) => <Text role="heading" style={[styles.bold, compact && styles.touch]}>{name}</Text>;
   const facts = (title: string, detail: string) => (
