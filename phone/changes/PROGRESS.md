@@ -1,21 +1,19 @@
 # Offline changes
 
-All four open steps passed. Nothing is parked.
+All six open steps passed. Nothing is parked.
 
-On a phone, list edits to existing notes survive a restart and appear in other lists. Reconnecting sends the open workspace first. Each save checks the note ID and version. If someone else changed the same field, their value stays visible and the phone keeps both values. Signing out counts pending and conflicted fields.
+Phone list edits survive a restart. The queue belongs to the signed-in account. Reconnecting sends changes across workspaces, even when the open list is read only. Each save checks the note ID and version. A private index can supply a path for a background read. The server still checks access and identity.
 
-## Review findings
+## Review fixes
 
-Fixed stale conflict flags, superseded edits during reads, and undo during a save or after a lost reply. A retry now remembers a confirmed earlier save. A second edit follows a moved note by ID and can undo a value while a list is catching up.
+A late failure keeps the newer pick. A fresh edit uses the value the person saw. Undo persists even if cleanup fails. Temporary failures retry after 1, 5, 15 and then 30 minutes. Refused edits stay hidden and count at sign-out. A mount or reconnect retries them. Lists refresh when the 15-second display of a saved value ends.
 
-Undo now persists an empty queue before cleanup. A refusal or version conflict clears the attempted value, even during a second edit. A lost reply keeps it. Sign-out counts each unreadable listed queue once. If the store cannot list keys at all, the existing sign-out policy still counts zero.
-
-Background workspaces use the team index and the queued path. If only the private index knows a move, the edit can wait until the owner opens that workspace. The sender refuses a different note at the old path.
+Review also caught path reuse, a clock rollback, interrupted retries and a delayed answer closing a different question. The dialog checks that the exact change still waits before applying either answer.
 
 ## Checks and limits
 
-The final proof passed 21 focused tests, 156 phone, list and sign-out tests including those 21, and 655 offline tests. An earlier run warned about Jest worker teardown. The final offline run completed cleanly. No physical phone was tested.
+The faults proof passed 79 focused and 182 related tests. The question proof passed 71 tests and the mobile typecheck after correcting a test input type. The TypeScript test entry point imports the TSX cases for Jest discovery. UI tests use a simulated browser. No physical phone was tested.
 
-The branch typecheck passed. The unfiltered check reports TS2345 in the locked waitingWired.test.ts assertion at line 76. The planner confirmed the test needs a correction.
+The dialog, row signs and count are ready for later wiring after the row migration. Offline creation, descriptions, folder status definitions and SDK app support remain separate.
 
-The conflict screen, waiting indicator, offline creation, folder status definitions, descriptions and SDK app support are still outside the open steps.
+After a lost reply, another person's reset to the exact original value can still be overwritten once. If storage cannot list keys at all, sign-out counts zero. A listed but unreadable queue counts once.
