@@ -10,6 +10,7 @@
  *   seat run answers only in a note it knows stays inside.
  */
 
+import { bareNameOf } from "../tree/links.js";
 import { heldFolderJobs } from "./jobsAnswer.js";
 
 /** The most notes linking to one note that are named. */
@@ -32,11 +33,16 @@ export function namedHere(sql) {
   return { groups: [...groups].map(([id, rows]) => ({ id, rows: rows.size })), emails: [...emails] };
 }
 
-/** The notes that link to `path`, or `null` when they can't all be told. */
+/**
+ * The notes that may link to `path`, or `null` when they can't all be told. A link is kept as it was written, and a share
+ * reads it from its note's own folder, so the path is looked up as every folder above it would write it. A note whose
+ * links aren't known may be one.
+ */
 function linkingTo(store, path) {
-  const answer = store.facts?.neighborRows({ path });
-  if (answer?.served !== true) return null;
-  const from = [...new Set([...answer.rows.byPath, ...answer.rows.byName])];
+  const names = path.split("/");
+  const answer = store.facts?.links({ sources: names.map((_, at) => names.slice(at).join("/")), names: [bareNameOf(path)] }, () => true);
+  if (answer?.served !== true || !answer.candidates) return null;
+  const from = [...new Set([...answer.candidates.pointing, ...answer.candidates.unparsed])].filter((at) => at !== path);
   return from.length > LINKING ? null : from;
 }
 

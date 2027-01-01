@@ -15,7 +15,7 @@ import { durableSqlite } from "./durableSqlite.mjs";
 const PLAN = "0190aaaa-0000-7000-8000-00000000000a";
 const NAME = `@#${PLAN}`;
 
-function object(grantees, linkedFrom = { byPath: [], byName: [] }) {
+function object(grantees, linkedFrom = { pointing: [], unparsed: [] }) {
   const { sql, transact } = durableSqlite();
   const rows = workspaceRows(sql);
   const access = workspaceAccess(sql);
@@ -31,7 +31,7 @@ function object(grantees, linkedFrom = { byPath: [], byName: [] }) {
     { userId: "ben", personalWorkspaceId: "pBen", role: "member", groups: ["cast"], at: 1 },
   ]);
   members.setHome("object");
-  const store = { sql, transact, rows, access, members, grantFacts: facts, facts: { neighborRows: () => (linkedFrom === null ? { served: false } : { served: true, rows: linkedFrom }) } };
+  const store = { sql, transact, rows, access, members, grantFacts: facts, facts: { links: ({ sources, names }) => ({ served: true, candidates: typeof linkedFrom === "function" ? linkedFrom(sources, names) : linkedFrom }) } };
   const call = async (op, fields) =>
     await serveWorkspaceStore(store, new Request("https://x/", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ workspaceId: "w1", ...fields }) }));
   const ask = async (op, fields) => await (await call(op, fields)).json();
@@ -105,9 +105,14 @@ test("who the rows name, and whether a note stays inside the workspace, are this
   assert.deepEqual(await at.ask("ws.access.outside", { path: "notes-b.md" }), { outside: false, ids: ["note-b", "notes-b.md"] });
 
   // A note shared with a person opens what it links to, so a note linking here is named too. Links it can't tell, or the site: outside.
-  const linked = object([], { byPath: ["notes-b.md"], byName: ["notes-b.md"] });
+  const asked = [];
+  const linked = object([], (sources, names) => {
+    asked.push([sources, names]);
+    return { pointing: ["notes-b.md"], unparsed: ["notes/unread.md", "notes/plan.md"] };
+  });
   linked.rows.put([{ id: "row-b", noteId: "note-b", path: "notes-b.md", kind: "file", at: 1 }, { id: "row-site", path: "website", kind: "folder", at: 1 }, { id: "row-page", noteId: "page", path: "website/index.md", kind: "file", at: 1 }]);
-  assert.deepEqual((await linked.ask("ws.access.outside", { path: "notes/plan.md" })).ids.slice(-2), ["note-b", "notes-b.md"]);
+  assert.deepEqual((await linked.ask("ws.access.outside", { path: "notes/plan.md" })).ids.slice(-3), ["note-b", "notes-b.md", "notes/unread.md"]);
+  assert.deepEqual(asked, [[["notes/plan.md", "plan.md"], ["plan"]]], "as the folders above it would write it");
   assert.equal((await linked.ask("ws.access.outside", { path: "website/index.md" })).outside, true);
   assert.equal((await object([], null).ask("ws.access.outside", { path: "notes/plan.md" })).outside, true);
 });
