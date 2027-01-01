@@ -54,7 +54,7 @@ describe("a move's links follow behind it", () => {
   test("a big move is queued a page to an entry", async () => {
     const f = await fixture();
     const pairs = Array.from({ length: REPAIR_PAIRS + 1 }, (_, n) => ({ from: `a/${n}.md`, to: `b/${n}.md` }));
-    await f.t.mutation(internal.functions.linkRepairs.enqueue, { workspaceId: f.ws, pairs, now: 1 });
+    await f.t.run((ctx) => queueFileLinks(ctx, f.ws, pairs, 1));
     expect((await queued(f)).map((entry) => entry.pairs.length)).toEqual([REPAIR_PAIRS, 1]);
   });
 

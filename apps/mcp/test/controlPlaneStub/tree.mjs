@@ -38,8 +38,7 @@
  * score's facts are not kept (`chaos: null`); props are parsed from each
  * note's text with the same `propsOf` the real fill runs. A write's names
  * (`ask: "names"`) are what the source holds, unfiltered, and only for a
- * grant with `context:write`, as `gatewayNames.ts` answers them; the count
- * is every note.
+ * grant with `context:write`, as the workspace object answers them.
  */
 
 import { propsOf } from "../../src/tree/props.js";
@@ -234,15 +233,7 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
       if (object && !isLogicalDeleteMarker(await object.text())) files.push(path);
       if ((await allKeys(source, `${path}/`)).some(({ key }) => !plumbing(key))) folders.push(path);
     }
-    if (body.count !== true) return { served: true, files, folders };
-    let notes = 0;
-    for (const { key } of await allKeys(source)) {
-      if (!key.toLowerCase().endsWith(".md") || key.split("/").some((part) => part.startsWith("."))) continue;
-      // A logical-delete marker is a deleted note, as the real tree records it.
-      const object = await source.get(key);
-      if (object && !isLogicalDeleteMarker(await object.text())) notes += 1;
-    }
-    return { served: true, files, folders, notes };
+    return { served: true, files, folders };
   }
 
   /*

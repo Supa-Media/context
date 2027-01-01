@@ -1,14 +1,12 @@
 /**
- * "Is that name taken?" and "how many notes are there?", asked of the Convex
- * tree for the gateway's writes (step 3 of the convex-only plan,
- * `docs/decisions/app-and-console/convex-tree.md`).
+ * "Is that name taken?", asked of the tree for the gateway's writes
+ * (`docs/decisions/app-and-console/convex-tree-writes.md`).
  *
  * `move_note`, `archive_note` and `move_folder` used to GET every destination
- * before writing it, and the free plan's cap walked the bucket to count notes.
+ * before writing it.
  * Nothing but opening and editing a note reads the bucket now (owner,
  * 2026-10-13), so they ask the workspace's object (`ask: "names"`,
- * `workspaceStore/namesTaken.js`), which answers from its rows. Only the count is the control
- * plane's (`apps/convex/functions/lib/nodes/gatewayNames.ts`).
+ * `workspaceStore/namesTaken.js`), which answers from its rows.
  *
  * **The tree can be a second or two behind this gateway's own writes**: a
  * write reports its touch after it answers (`activity/record.js`), and the
@@ -28,7 +26,7 @@
 
 import { TreeUnavailable } from "./served.js";
 
-/** Names one ask may carry (`TAKEN_PATHS` in the control plane). */
+/** Names one ask may carry (`workspaceStore/namesTaken.js`). */
 const NAMES_PER_ASK = 100;
 
 /**
@@ -68,20 +66,4 @@ export async function takenInTree(store, paths) {
     for (const path of answer.folders) if (typeof path === "string") folders.add(path);
   }
   return { files, folders };
-}
-
-/**
- * The note cap's count (`store/noteCap.js`), from the tree, or `null` where it
- * cannot answer; never throws.
- *
- * @param {(request: object) => Promise<object>} readFacts the control plane's facts route for this session
- * @returns {Promise<number|null>}
- */
-export async function treeNoteCount(readFacts) {
-  try {
-    const answer = await readFacts({ ask: "names", count: true });
-    return answer?.served === true && Number.isInteger(answer.notes) ? answer.notes : null;
-  } catch {
-    return null;
-  }
 }

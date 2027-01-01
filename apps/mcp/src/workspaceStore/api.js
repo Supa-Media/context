@@ -107,7 +107,8 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.put(rows)`, `rows.remove(ids, at)`, `rows.get(ids)`, `rows.list({after, limit})`
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
- *   only for a call the gateway attests is a writer's (`workspaceStore/namesTaken.js`)
+ *   only for a call the gateway attests is a writer's (`workspaceStore/namesTaken.js`); `{count: true, canWrite}` →
+ *   `{served, notes}`, how many notes there are
  * - `rows.digest()` → `{rows, sha256}` over the live rows in id order (fields: id, noteId, path, kind, storageKey, etag, size, collaborates, uploaded, role, order, archiveOf)
  * Every `ws.*` call names its workspace; the object pins the first it sees and refuses any other.
  * - `facts({ask, ..., scope, groups, audience})`: a note facts ask (`props`, `links`, `neighbors`) answered from the
@@ -208,7 +209,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined), rulesVersion = /** @type {number | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       digest: async () => await ask("ws.rows.digest"),
-      names: async ({ paths, canWrite, writing = false }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true, ...(writing === true ? { writing: true } : {}) }),
+      names: async ({ paths = /** @type {string[] | undefined} */ (undefined), count = false, canWrite, writing = false }) => await ask("ws.rows.names", { ...(count === true ? { count: true } : { paths }), canWrite: canWrite === true, ...(writing === true ? { writing: true } : {}) }),
     },
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {

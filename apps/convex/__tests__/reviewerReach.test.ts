@@ -222,26 +222,9 @@ describe("Google's reviewer may connect Google, and is otherwise held like the o
   });
 });
 
-describe("what the review accounts already hold, as counts", () => {
-  test("names nothing, and counts reach the checks would now refuse", async () => {
-    const w = await world();
-    const reviewer = await createUser(w.t, REVIEWER_EMAIL);
-    await createWorkspace(w.t, reviewer, "rvw-desk");
-    // Reach made before the checks existed: a grant and a membership written directly.
-    await grantUser(w, PLAN, reviewer);
-    await w.t.run((ctx) => ctx.db.insert("workspaceMembers", { workspaceId: w.ws, userId: reviewer, role: "member", joinedAt: 1 } as never));
-
-    const rows = await w.t.query(internal.functions.reviewerReachAudit.counts, {});
-    expect(rows.map((row) => row.address)).toEqual([REVIEWER_EMAIL, GOOGLE_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, YC_REVIEW_EMAIL]);
-    expect(rows[0]).toMatchObject({ accounts: 1, ownedWorkspaces: 1, otherMemberships: 1, grantsByAccount: 1, googleConnections: 0 });
-    expect(rows[1]).toMatchObject({ accounts: 0, ownedWorkspaces: 0, otherMemberships: 0, grantsByAccount: 0 });
-    expect(JSON.stringify(rows)).not.toMatch(/"[a-z0-9]{20,}"/);
-  });
-});
-
 // Billy's condition (2026-11-30, approving directory-review's password): the account opens no workspace but its
 // fake-data @directory-review and the public @context-lc help workspace. Its @context-lc membership is a row staff
-// added before the reach checks (`reviewerReachAudit.ts` counts such rows); no code path grants it. Every door that
+// added before the reach checks; no code path grants it. Every door that
 // could add another is tried here, and the reach is read back. Sabotage: remove the `isReservedReviewer` check from
 // `joinByInvitation` or `joinableFor` and this fails with a third workspace.
 describe("the directory reviewers' sample principal reaches only @directory-review and @context-lc", () => {

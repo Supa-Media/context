@@ -39,10 +39,7 @@ export const nodeAccessTables = {
     .index("by_workspace", ["workspaceId"])
     .index("by_workspace_user", ["workspaceId", "granteeUserId"])
     .index("by_workspace_group", ["workspaceId", "granteeGroupId"])
-    .index("by_workspace_email", ["workspaceId", "granteeEmail"])
-    // Across every workspace: counted for the review accounts (`reviewerReachAudit.ts`), and read by nothing else.
-    .index("by_grantee_user", ["granteeUserId"])
-    .index("by_grantee_email", ["granteeEmail"]),
+    .index("by_workspace_email", ["workspaceId", "granteeEmail"]),
 
   /**
    * One workspace's access derivation: the version of its rows (bumped by

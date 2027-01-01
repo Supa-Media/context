@@ -1,10 +1,9 @@
 /**
  * Links follow a move in the background (`paths-on-read.md`, "Links follow a move in the background").
  *
- * A keyed move is a row change (`lib/nodes/rowMoveStart.ts`), and the links to what moved, and the
- * relative links inside it, used to be rewritten in the same request, a read of every note that could hold
- * one: that was most of a big move's time, and a console move did not do it at all. Now the move queues its
- * files here (`enqueue`) and answers; a pass (`repairWorkspace`) takes the workspace's entries oldest first
+ * A move is a row change in the workspace's object, and the links to what moved used to be rewritten in the same
+ * request, a read of every note that could hold one: that was most of a big move's time. Now the files it
+ * carried are queued here (`objectRowsMirror.ts`, `lib/nodes/folderLinks.ts`); a pass (`repairWorkspace`) takes the workspace's entries oldest first
  * and runs each through the credential barrier as the owner (`lib/nodes/linkRepair.ts`). Meanwhile, and for
  * any entry dropped after `REPAIR_ATTEMPTS`, the forwarding ledger the move wrote sends an old link on.
  *
@@ -17,10 +16,9 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalQuery, type ActionCtx, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { nodePaths } from "./lib/nodes/paths";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { anyPlaceMoved, placeAfter } from "./lib/placesFollow";
-import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
+import { REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
 export { REPAIR_PAIRS };
 /** How long an entry the object would not serve is tried again without spending an attempt. */
@@ -58,14 +56,8 @@ async function queueOf(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise
 /** Both ends of every move the workspace has queued, or `undefined` when there are more than `QUEUED_PATHS`. */
 async function queuedPaths(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<string[] | undefined> {
   const paths = new Set<string>();
-  for await (const { pairs, folder } of ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))) {
+  for await (const { pairs } of ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))) {
     for (const { from, to } of pairs) paths.add(from).add(to);
-    if (folder !== undefined) {
-      paths.add(folder.from);
-      const root = await ctx.db.get(folder.rootId);
-      const at = root === null ? null : await (await nodePaths(ctx.db, workspaceId)).pathOf(root);
-      if (at !== null) paths.add(at);
-    }
     if (paths.size > QUEUED_PATHS) return undefined;
   }
   return [...paths];
@@ -80,11 +72,10 @@ async function movedOnFrom(ctx: MutationCtx, entry: Doc<"linkRepairs">): Promise
   const left = new Set<string>();
   let read = 0;
   const later = ctx.db.query("linkRepairs").withIndex("by_workspace", (q) => q.eq("workspaceId", entry.workspaceId).gt("_creationTime", entry._creationTime));
-  for await (const { pairs, folder } of later) {
+  for await (const { pairs } of later) {
     read += pairs.length + 1;
     if (read > QUEUED_PATHS) return ends;
     for (const { from } of pairs) left.add(from);
-    if (folder !== undefined) for (const to of ends) if (to.startsWith(`${folder.from}/`)) left.add(to);
   }
   return ends.filter((to) => left.has(to));
 }
@@ -110,16 +101,6 @@ async function placesToFollow(ctx: MutationCtx, entry: Doc<"linkRepairs">): Prom
 
 const leased = (entry: Doc<"linkRepairs">, now: number) => entry.leaseAt !== undefined && now - entry.leaseAt < REPAIR_LEASE_MS;
 
-/** Queue the files a move carried, a page to an entry, and start a pass. A move of nothing queues nothing. */
-export const enqueue = internalMutation({
-  args: { workspaceId: v.id("workspaces"), pairs: v.array(pair), now: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, pairs, now }) => {
-    await queueFileLinks(ctx, workspaceId, pairs, now);
-    return null;
-  },
-});
-
 /**
  * The oldest entry, held for this pass; `null` when the queue is empty or another pass holds it. An entry
  * that has used its attempts is dropped on the way.
@@ -134,10 +115,7 @@ export const claim = internalMutation({
     if ((await ctx.db.get(workspaceId))?.localServerHash !== undefined) return null;
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
-    for (const waiting of queue) {
-      // A folder moved on built paths names its row, not its files: its next page becomes the entry taken now.
-      const entry = waiting.folder === undefined ? waiting : await expandFolder(ctx, waiting, now);
-      if (entry === null) continue;
+    for (const entry of queue) {
       if (entry.attempts >= REPAIR_ATTEMPTS) {
         console.warn(JSON.stringify({ event: "linkRepairs.dropped", workspaceId, files: entry.pairs.length, error: entry.error ?? null }));
         await ctx.db.delete(entry._id);

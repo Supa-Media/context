@@ -605,7 +605,6 @@ principal of its own, `google-review@supa.media` (2026-10-28). Since 2026-11-18
 it signs in with the staff-set password above, given only through Google's
 private review form, not with issued codes. This account may connect Google
 (`mayHoldGoogleConnection`) and is held to its own workspace like the other.
-`functions/reviewerReachAudit.ts` counts, without naming anything, what either account already holds from before these checks.
 
 ## After accepting, and the Accept button (Dev2, 2026-11-29)
 

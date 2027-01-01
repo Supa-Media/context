@@ -358,7 +358,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   // workspace's object, their links and props are asked there (`store/objectLookup.js` `objectFirstFacts`).
   Object.defineProperty(store, "treeFacts", {
     value: async (request) => {
-      // A writer's names ask goes to the object first too (`objectFirstNames`); the note cap's count stays the control plane's.
+      // A writer's names ask goes to the object too (`objectFirstNames`).
       const fromObject =
         request?.ask === "names"
           ? typeof store.objectNames === "function"

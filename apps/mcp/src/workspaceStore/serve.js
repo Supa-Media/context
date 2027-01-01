@@ -562,7 +562,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.resolve":
         return Response.json(await lookUp(rows, fields, "noteId", store.members ?? null));
       case "ws.rows.names":
-        // A writer's "is that name taken?", unfiltered (`namesTaken.js`); before the notes live here, the control plane's.
+        // A writer's "is that name taken?" and "how many notes?", unfiltered (`namesTaken.js`).
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         return Response.json(await namesTaken(rows, store.sql, fields));
       case "ws.facts":

@@ -13,11 +13,7 @@ export const linkRepairTables = {
     workspaceId: v.id("workspaces"),
     /** The files one move carried, old name to new, at most `REPAIR_PAIRS` of them. */
     pairs: v.array(v.object({ from: v.string(), to: v.string() })),
-    /**
-     * A folder moved on built paths (`lib/nodes/builtMove.ts`), whose files are not listed at the move: the
-     * moved row, where it was, and the last path beneath it already turned into pairs. Each pass that meets it
-     * turns the next page of the files now beneath the row into an entry of `pairs` (`expandFolder`).
-     */
+    /** retired 2027-01-01: a folder's move now lists its files. No code writes or reads it. */
     folder: v.optional(v.object({ rootId: v.id("nodes"), from: v.string(), after: v.optional(v.string()) })),
     /** The notes a pass could not read or save, at their names after the move; the next pass takes these alone. */
     only: v.optional(v.array(v.string())),

@@ -14,7 +14,7 @@
 import { gatewayTexStore } from "./texStore/wire.js";
 import { authorityPreviewEnv } from "./approvals/authorityPreviewEnv.js";
 import { HOMES, workspaceClient } from "./workspaceStore/api.js";
-import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey, objectSecondAsk } from "./store/objectLookup.js";
+import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey, objectNoteCount, objectSecondAsk } from "./store/objectLookup.js";
 import { searchStoreClient } from "./searchStoreClient.js";
 import { searchRollbackOn, searchServeOn } from "./searchSplitFlags.js";
 import { objectFirstMail } from "./store/objectMail.js";
@@ -25,7 +25,6 @@ import { takeReadAhead } from "./store/readAhead.js";
 import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
 import { readEncryptionKey, readRotation } from "./store/keyDescriptors.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
-import { treeNoteCount } from "./tree/names.js";
 import { ControlPlaneError } from "./controlPlane.js";
 import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from "./session.js";
 import { withPrivacyAuthority } from "./store/privacyAuthority.js";
@@ -318,12 +317,6 @@ async function openSessionStore(session, env, controlPlane) {
               }
             : {}),
         };
-  // The free plan's cap counts the Convex tree's notes, never the bucket
-  // (`store/noteCap.js`); asked only when a capped write would add a note.
-  const noteCount =
-    typeof controlPlane.readTreeFacts === "function"
-      ? () => treeNoteCount((request) => controlPlane.readTreeFacts(session.accessToken, session.workspaceId, request))
-      : null;
   // Who reads, as the workspace's object judges them: its row questions and the agent tools' listing go there first.
   const objectReading = {
     client: workspaceClient(env, session.workspaceId),
@@ -349,6 +342,8 @@ async function openSessionStore(session, env, controlPlane) {
     recordsWrites: participatesInForms(session) && ["owner", "editor", "member"].includes(session.role),
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
+  // A writer's "is that name taken?" and the cap's count, unfiltered and so only where this grant may write.
+  const writerAsks = { ...objectReading, canWrite: (session.role === "owner" || session.role === "editor") && hasScope(session, SCOPE_WRITE) };
   // Search split (SUPA-461 PR 3): route grep, word and meaning to this workspace's SearchStore when the flag covers
   // it and the notes live in their object (the split ops serve only that home); rollback mode answers busy instead
   // of the old gateway fallbacks while old indexes catch up. Behind is kept on the reading as well so grep fails
@@ -377,7 +372,7 @@ async function openSessionStore(session, env, controlPlane) {
         return true;
       },
       noteCap,
-      noteCount,
+      noteCount: objectNoteCount(writerAsks),
       managedEncryption: managedEncryptionForStore(opened, binding),
       idLayout: hooks,
       texStore: gatewayTexStore(env),
@@ -428,9 +423,9 @@ async function openSessionStore(session, env, controlPlane) {
     writable: false,
     configurable: true,
   });
-  // A writer's "is that name taken?" (`http/routing.js` `treeFacts`), unfiltered and so only where this grant may write.
+  // Asked through `http/routing.js` `treeFacts`.
   Object.defineProperty(store, "objectNames", {
-    value: objectFirstNames({ ...objectReading, canWrite: (session.role === "owner" || session.role === "editor") && hasScope(session, SCOPE_WRITE) }),
+    value: objectFirstNames(writerAsks),
     enumerable: false,
     writable: false,
     configurable: true,

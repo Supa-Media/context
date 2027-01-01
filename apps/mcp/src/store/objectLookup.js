@@ -211,15 +211,14 @@ export function objectFirstSurvey(options) {
  * answering `{served, files, folders}`, or `null` for an ask it did not serve.
  *
  * @param {Parameters<typeof objectReader>[0] & {canWrite?: boolean}} options
- * @returns {((request: {ask: string, paths?: string[], count?: boolean}) => Promise<object|null>) | null}
+ * @returns {((request: {ask: string, paths?: string[]}) => Promise<object|null>) | null}
  */
 export function objectFirstNames(options) {
   if (options?.canWrite !== true) return null;
   const { client, home, scope, workspaceId, log = () => {} } = options;
   if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team") || typeof client.rows?.names !== "function") return null;
   return async (request) => {
-    // The note cap's count stays the control plane's (`servedCount.ts`).
-    if (request?.ask !== "names" || request.count === true || !Array.isArray(request.paths) || request.paths.length === 0) return null;
+    if (request?.ask !== "names" || !Array.isArray(request.paths) || request.paths.length === 0) return null;
     let answer;
     try {
       answer = await client.rows.names({ paths: request.paths, canWrite: true });
@@ -230,6 +229,28 @@ export function objectFirstNames(options) {
     if (answer?.behind === true) throw new WorkspaceBusy("names behind");
     if (answer?.served !== true || !Array.isArray(answer.files) || !Array.isArray(answer.folders)) return null;
     return { served: true, files: answer.files, folders: answer.folders };
+  };
+}
+
+/**
+ * How many notes the workspace holds, for the free plan's cap (`store/noteCap.js`), asked of the object for the same
+ * writers as the names above. `null` where this session asks no object; otherwise a function answering the number, or
+ * `null` where the object did not answer: a count never fails a write.
+ *
+ * @param {Parameters<typeof objectFirstNames>[0]} options
+ * @returns {(() => Promise<number|null>) | null}
+ */
+export function objectNoteCount(options) {
+  if (objectFirstNames(options) === null) return null;
+  const { client, workspaceId, log = () => {} } = options;
+  return async () => {
+    try {
+      const answer = await client.rows.names({ count: true, canWrite: true });
+      return answer?.served === true && answer.behind !== true && Number.isInteger(answer.notes) ? answer.notes : null;
+    } catch (error) {
+      log("workspace_object_note_count_failed", { workspaceId, error: String(error?.message ?? error) });
+      return null;
+    }
   };
 }
 

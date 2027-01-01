@@ -218,7 +218,7 @@ export function storeForBinding(binding, env, options = {}) {
   // crosses it — `noteCap.js`. Absent for every other context. The two
   // escape hatches above never see it: a connect probe writes no notes, and a
   // storage-layout migration only moves what is already there.
-  // Counted from the Convex tree by whoever built the store (`noteCount`).
+  // Counted from the tree by whoever built the store (`noteCount`).
   // The id layer (`idLayout.js`) sits inside the cap, so the cap still sees
   // the path a person wrote and counts it, and the keys the layer writes
   // underneath are never mistaken for notes of their own.

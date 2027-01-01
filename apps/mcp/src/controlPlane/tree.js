@@ -55,15 +55,15 @@ export function createTreeMethods({ post }) {
      * extras and history (`{ ask: "chaos", today? }`), notes' props
      * (`{ ask: "props", paths }`), one note's links and backlinks
      * (`{ ask: "neighbors", path }`, `../tools/related.js`), or, for a writer, which names are taken
-     * and how many notes there are (`{ ask: "names", paths?, count? }`,
+     * (`{ ask: "names", paths }`,
      * `../tree/names.js`). `{ served: false }`
-     * where the tree does not serve it, and for every refusal. Convex itself answers only the chaos score, the
-     * forwarding ledger and the count (`apps/convex/functions/lib/nodes/gatewayFacts.ts`); the rest is the workspace
+     * where the tree does not serve it, and for every refusal. Convex itself answers only the chaos score and the
+     * forwarding ledger (`apps/convex/functions/lib/nodes/gatewayFacts.ts`); the rest is the workspace
      * object's answer, and is asked here only for a workspace not on its object, which production has none of.
      *
      * @param {string} accessToken
      * @param {string} expectedWorkspaceId
-     * @param {{ask: "links", sources: string[], names: string[]} | {ask: "chaos", today?: {all: number, team: number}} | {ask: "props", paths: string[]} | {ask: "names", paths?: string[], count?: boolean}} request
+     * @param {{ask: "links", sources: string[], names: string[]} | {ask: "chaos", today?: {all: number, team: number}} | {ask: "props", paths: string[]} | {ask: "names", paths: string[]}} request
      */
     async readTreeFacts(accessToken, expectedWorkspaceId, request) {
       const parsed = await post(
@@ -75,7 +75,6 @@ export function createTreeMethods({ post }) {
           ...(Array.isArray(request?.paths) ? { paths: request.paths } : {}),
           ...(typeof request?.path === "string" ? { path: request.path } : {}),
           ...(request?.today ? { today: request.today } : {}),
-          ...(request?.count === true ? { count: true } : {}),
           // Last, so nothing in the request can stand in for the person's token.
           accessToken,
           expectedWorkspaceId,

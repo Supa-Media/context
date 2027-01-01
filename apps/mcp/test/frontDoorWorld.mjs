@@ -84,14 +84,14 @@ const PWID = "pAlice";
 const USER = "uAlice";
 export const SLUG = "alice";
 
-function answerFor(workspaceId, RULES, backfilled) {
+function answerFor(workspaceId, RULES, backfilled, noteCap) {
   return {
     binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-fileops.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", ...(backfilled ? { notesBackfilledAt: 1 } : {}), status: "active" },
     searchIndex: null,
     meaningIndex: null,
     encryptionKey: null,
     rotation: null,
-    noteCap: null,
+    noteCap,
     managedEncryption: null,
     privacy: RULES,
     idLayout: "keys",
@@ -114,7 +114,7 @@ export async function giveToken({ env, clientId, scopes = ["context:read", "cont
 }
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, clientId = "context-console", bodies = [], flags = [], scopes, backfilled = false } = {}) {
+export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, clientId = "context-console", bodies = [], flags = [], scopes, backfilled = false, noteCap = null } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -138,7 +138,7 @@ export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, c
   object.store.rows.putRules(RULES);
   object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "owner", groups: [], at: 1 }]);
   object.store.members.setHome("object");
-  object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, RULES, backfilled), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
+  object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, RULES, backfilled, noteCap), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
   for (const [key, text] of bodies) await client.bodies.put(key, text);
   if (bodies.length > 0) object.store.rows.markBackfilled(1);
   if (flags.length > 0) await access.flags.put({ flags, at: 1 });
