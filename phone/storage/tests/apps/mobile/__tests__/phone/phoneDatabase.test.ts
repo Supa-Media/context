@@ -28,7 +28,7 @@ jest.mock("expo-sqlite", () => {
     withExclusiveTransactionAsync: async () => { throw new Error("use the one connection"); },
   });
   return { openDatabaseAsync: async () => { if (mockFails) throw new Error("file is not a database"); return over(); } };
-}, { virtual: true });
+});
 jest.mock("expo-file-system", () => {
   const join = (parts: unknown[]) => parts.map((part) => (typeof part === "string" ? part : (part as { uri: string }).uri)).join("/");
   class Directory {

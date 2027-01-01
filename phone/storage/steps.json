@@ -18,7 +18,8 @@
     "apps/mobile/package.json",
     "packages/offline-store/**",
     ".github/change-filters.yml",
-    "pnpm-lock.yaml"
+    "pnpm-lock.yaml",
+    "apps/mobile/features/offline/mirror.ts"
   ],
   "later": [
     "The desktop app on the same package, in place of its own statements in Rust. Not part of this run.",
@@ -138,6 +139,33 @@
         "pnpm --dir apps/mobile exec jest __tests__/accessChangeSync.test.ts __tests__/accountBoundary.test.ts __tests__/accountConnection.test.ts __tests__/agentMail/outbox.test.ts __tests__/airplaneMode.test.ts __tests__/browserCopy.test.ts __tests__/consoleDepartedContexts.test.ts __tests__/contextHygiene.test.ts __tests__/deviceNamespaces.test.ts __tests__/downloadPillRender.test.ts __tests__/durableOfflineDraft.test.ts __tests__/fileTreeMetadata.test.ts __tests__/filedByAccount.test.ts __tests__/filedByAccountPage.test.ts __tests__/filedByAccountWaysOut.test.ts __tests__/joinedInSettings.test.ts __tests__/keptTypingByAccount.test.ts __tests__/lastAccountUnread.test.ts __tests__/meetingsController/typingAndSnapshot.test.ts __tests__/nodeFeedSync.test.ts __tests__/offlineDownloadChoice.test.ts __tests__/offlineDrainAll.test.ts __tests__/offlineFileOpsConsole.test.ts __tests__/offlineForget.test.ts __tests__/offlineMakeRoom.test.ts __tests__/offlineNativeCopy.test.ts __tests__/offlineNewNoteNameTaken.test.ts __tests__/offlineOtherSide.test.ts __tests__/offlineRemembered.test.ts __tests__/offlineStartByAccount.test.ts __tests__/offlineStartCleanUpOwed.test.ts __tests__/offlineStore.test.ts __tests__/offlineTabCopies.test.ts __tests__/oldDraftOnReopen.test.ts __tests__/serverTreeChanges.test.ts __tests__/serverTreeSync.test.ts __tests__/signOutEpoch.test.ts __tests__/signOutHygiene.test.ts __tests__/signOutWithWork.test.ts __tests__/unsentTypingReopen.test.ts"
       ],
       "breaks": "The same JavaScript runs in the App Store app that has no database. Loading expo-sqlite there would stop the app at launch."
+    },
+    {
+      "id": "faults",
+      "title": "What three reviewers broke stays whole",
+      "needs": [
+        "connect"
+      ],
+      "read": [
+        "apps/mobile/features/offline/mirrorStoreLayered.ts",
+        "apps/mobile/features/offline/mirrorStore.ts",
+        "apps/mobile/features/offline/phoneDatabase.ts",
+        "apps/mobile/features/offline/mirrorStoreCore.ts",
+        "apps/mobile/features/offline/mirrorHeld.ts",
+        "apps/mobile/features/offline/mirror.ts",
+        "apps/mobile/features/offline/mirrorFiled.ts",
+        "apps/mobile/features/offline/forget.ts",
+        "packages/offline-store/src/index.js",
+        "apps/mobile/__tests__/offlineMirrorRecovery.test.ts"
+      ],
+      "do": "Three reviewers reproduced nine faults. Mend them as written here, and write a test for each first, in the new file apps/mobile/__tests__/offlineMirrorFaults.test.ts, that fails before the change. (1) ANCESTORS STAY IN FILES. layeredStore treats the slot `base` just as it treats `pictures`: read, written and removed in the files only, never moved and never in SQLite. So losing the database never loses what an unsent edit is merged against. In mirror.ts, `mirroredAncestor` looks for the `base` body at `baseEtag` whether or not the list still names it (readBody already checks the version); everything else in it stays. Test: a filed `own-…` ancestor and an ordinary one survive the database being replaced. (2) A HEALTHY DATABASE IS NEVER DELETED. phoneDatabase.ts deletes and retries only when SQLite itself says the file is damaged (codes 11 and 26: read the installed expo-sqlite source for how it words them on iOS and Android). Any other failure, such as a full disk, closes it and answers null, so this opening uses files. In offlineMirrorRecovery.test.ts and offlineMirrorDatabase.test.ts change the made-up setup error to a damaged-file one where the test is about deleting; nothing else in them may loosen. (3) THE MARKER NEVER COSTS THE STORE. In mirrorStore.ts a failed write of `offline-notes-reset` must not stop the file store from being answered. Where the module is in the app but the marker couldn't be written, the fallback's clearAll and forgetWorkspace still clear the files, then try the marker again, and reject if it still can't be written, so a sign-out never says all is gone while rows may come back. Where the app has no module, the marker is tried once and a failure is ignored. Test the marker write throwing in both. (4) A FILE LIST IS TRUE UNTIL IT IS DONE WITH. `carry` copies every `current` body of a workspace first, leaving the files, then removes them, then empties the file list. The answer counts what is left of both, and it still does at most `limit` bodies a turn. A note saved or removed meanwhile still takes its old file with it at once. The emptied file list is written with INTERRUPTED_LIST in it, so files answering later say \"no full copy\" and never \"complete and empty\". (5) A BODY IN NEITHER PLACE IS ASKED FOR AGAIN. When carry finds a body the list names in neither store, that entry gets `body: false` in SQLite's list, so the next sync downloads it. The guard's `revision` must move when carry changes a list, and only then, or the parsed copy in memory would keep the old claim. (6) A SMALL CHANGE NEVER STARTS A LIST. In packages/offline-store `applyIndex` answers false and writes nothing when the list isn't there, with or without `meta`. In layeredStore.applyIndex, when SQLite has no list but the files do, copy the whole file list first, and throw if that fails; then apply. Today one failed copy and one saved note leave a list with one note in it, for good. (7) A FIRST LIST IS WRITTEN WHOLE. commitDraft uses `writeIndex`, which also prunes, when `before` is null, and `applyIndex` only over a list it has read. Today one failed read followed by a full sync leaves a note the person lost access to readable. (8) WORKSPACE FORGOTTEN IN THE MIDDLE OF A CHANGE. With (6), a change that lands after forgetWorkspace answers false and brings no row back. Test it. (9) REMOVED WORDS LEAVE THE FILE. Removing or replacing one body leaves its old words in the database file or its log until much later. Give openSqlNotes a `tidy()` that truncates the log if a body was removed or replaced since the last time, and truncate once when the database is opened. mirrorStore.ts calls it through the guard's own queue about a second after the last such change, once for a burst, never once per note, and it keeps trying at the next change if the log was busy. Test with a real file, as mirrorSqlite.test.ts does: after removeBody and tidy no word is left in the .db or the -wal, and after replacing one either. The agreed test phoneDatabase.test.ts changed in this kit update: `{ virtual: true }` is gone, because the package is installed now and the flag made the suites fail by turns. Don't use it in yours.",
+      "prove": [
+        "test -f apps/mobile/__tests__/offlineMirrorFaults.test.ts",
+        "pnpm --dir apps/mobile exec jest --runInBand __tests__/phone/phoneDatabase.test.ts __tests__/phone/mirror __tests__/offlineMirror __tests__/phone/stalls.test.ts",
+        "pnpm --dir apps/mobile exec jest __tests__/offline __tests__/filedByAccount __tests__/signOut __tests__/accountBoundary.test.ts __tests__/airplaneMode.test.ts __tests__/browserCopy.test.ts",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A mend for one of these opening another: sign-out must still leave nothing, and no note may be unreadable at any line of the move."
     }
   ]
 }
