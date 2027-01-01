@@ -5,7 +5,7 @@
  * production caller and holds the credential; this module never sees one.
  */
 
-import { publishedImageBatch } from "../fileOps/publishedImages";
+import { publishedFile, publishedImageBatch } from "../fileOps/publishedImages";
 import { type ActivityActor, readActivity, recordActivity } from "../activity";
 import type { Clearance } from "../clearance";
 import {
@@ -465,6 +465,8 @@ export async function executeOperation(
       }
       case "readPublishedImages":
         return { kind: "publishedImages", pictures: await publishedImageBatch(store, operation.leaves) };
+      case "readPublishedFile":
+        return { kind: "image", bytes: await publishedFile(store, operation.leaf) };
       case "readImage": {
         const bytes = await readImage(store, operation.leaf);
         return { kind: "image", bytes };

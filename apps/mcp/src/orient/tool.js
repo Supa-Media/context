@@ -41,7 +41,7 @@ import { appPartHere } from "../apps/parts.js";
 import { WITHOUT_AREAS } from "./withoutAreas.js";
 import { AREA_ORG, policyReader } from "./areaOrg.js";
 import { visibleEntries } from "./entries.js";
-import { POLICIES_ROOTS } from "../organization/policyPaths.js";
+import { POLICIES_ROOTS } from "../approvals/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";

@@ -25,7 +25,7 @@ import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTabl
 import { orgRowsCheck } from "./orgRowsCheck.js";
 
 /** One of the seats, by its id or a name it had. */
-export { positionByIdOrAlias } from "../organization/positionIds.js";
+export { positionByIdOrAlias } from "../seats/positionIds.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const POSITIONS_ROOT = "organization/positions/";

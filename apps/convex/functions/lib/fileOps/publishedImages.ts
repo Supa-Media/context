@@ -1,4 +1,5 @@
-import { PUBLISHED_IMAGE_LEAF } from "@context/shared";
+import { MAX_PUBLISHED_FILE_BYTES, PUBLISHED_FILE_LEAF, PUBLISHED_IMAGE_LEAF } from "@context/shared";
+import { notFound } from "./errors";
 import { readImage } from "./images";
 import type { FileStore } from "./store";
 
@@ -29,4 +30,13 @@ export async function publishedImageBatch(store: FileStore, leaves: readonly str
     }
   }
   return pictures;
+}
+
+/** The one PDF a published page links, by its stored name (`websites/pageFile.ts` decides which). Never another kind of object, or a bigger one. */
+export async function publishedFile(store: FileStore, leaf: string): Promise<ArrayBuffer> {
+  if (!PUBLISHED_FILE_LEAF.test(leaf)) throw notFound();
+  const bytes = await readImage(store, leaf);
+  const isPdf = new TextDecoder("latin1").decode(bytes.slice(0, 5)) === "%PDF-";
+  if (!isPdf || bytes.byteLength > MAX_PUBLISHED_FILE_BYTES) throw notFound();
+  return bytes;
 }

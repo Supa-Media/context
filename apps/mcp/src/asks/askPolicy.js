@@ -24,8 +24,8 @@
  */
 import { factProps } from "../tree/facts.js";
 import { above, recipientSeat } from "../mail/mailReach.js";
-import { assistantsWithPower } from "../organization/assistantPowers.js";
-import { policyPaths } from "../organization/policyPaths.js";
+import { assistantsWithPower } from "../seats/assistantPowers.js";
+import { policyPaths } from "../approvals/policyPaths.js";
 
 /** Where the asks policy is: under `organization/policies/`, or the old top-level `policies/`. */
 export const ASK_POLICY_PATHS = policyPaths("company/asks.md");

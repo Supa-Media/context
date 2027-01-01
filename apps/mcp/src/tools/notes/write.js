@@ -676,7 +676,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         ? `\n${attached.images
             .map(
               (image) =>
-                `image stored: ${image.name} → ${image.leaf}` +
+                `${image.pdf ? "PDF" : "image"} stored: ${image.name} → ${image.leaf}` +
                 (image.labelLost ? " (label not kept: only a ![alt](name) embed carries one, and this note names it in code)" : ""),
             )
             .join("\n")}`

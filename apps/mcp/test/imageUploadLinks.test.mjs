@@ -52,6 +52,22 @@ async function linkFor(token, bytes, name = "shot.png") {
 }
 
 export async function runImageUploadLinkChecks() {
+  // -- a PDF goes the same road, past a picture's 5 MB, as raw bytes or as base64 text
+  for (const [how, send] of [["raw", (bytes) => bytes], ["base64", (bytes) => Buffer.from(bytes).toString("base64").replace(/.{76}/g, "$&\n")]]) {
+    const pdf = new Uint8Array(11 * 1024 * 1024).fill(how.length);
+    pdf.set(new TextEncoder().encode("%PDF-1.7\n"));
+    const leaf = `file-${sha(pdf).slice(0, 32)}.pdf`;
+    const pdfCommand = commandIn(await linkFor("priv-token", pdf, "list.pdf"));
+    const pdfSent = await put(pdfCommand.url, pdfCommand.ticket, send(pdf));
+    check(`an upload link takes a PDF (${how})`, pdfSent.status === 201 && pdfSent.body?.stored === leaf && Buffer.from((await stored(leaf)) ?? []).equals(Buffer.from(pdf)));
+    const linked = await call("priv-token", "write_note", { path: `1-projects/portable/pdf-${how}.md`, content: "[the list](list.pdf)\n", images: [{ name: "list.pdf", sha256: sha(pdf) }] });
+    check(`...and a write links it by its sha256 (${how})`, !linked?.isError && (await contextStore.get(`1-projects/portable/pdf-${how}.md`).then((object) => object?.text()))?.includes(`[the list](${leaf})`));
+  }
+  const bigPicture = await call("priv-token", "write_note", { path: NOTE, upload: [{ name: "big.png", sha256: sha(PNG), bytes: 5_500_000 }] });
+  const notOne = await put(commandIn(await linkFor("priv-token", PNG)).url, "x".repeat(40), new Uint8Array(7_500_000).fill(65));
+  check("nothing but a PDF is read past a picture's room before its ticket is", notOne.status === 413);
+  check("a picture's ceiling stays 5 MB", bigPicture?.isError === true);
+
   // -- the whole road: link, PUT, embed
   const asked = await linkFor("priv-token", PNG);
   const command = commandIn(asked);

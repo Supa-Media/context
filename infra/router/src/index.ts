@@ -10,6 +10,7 @@
  */
 import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewFor, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // and its pictures
+import { isSiteFileRequest, siteFileResponse } from "./siteFiles"; // and its PDFs
 import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse, wantsCheck } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost } from "./site";
@@ -98,6 +99,7 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     if (card !== null) return card;
     if (isSitePageRequest(url)) return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
     if (isSitePictureRequest(url)) return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
+    if (isSiteFileRequest(url)) return await siteFileResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
     if (url.pathname === SITE_REVISION_PATH) return await siteRevisionResponse(request, url, readOrigin(env.CONVEX_ORIGIN));
     const decision = route(
       url,

@@ -13,7 +13,7 @@
  * Pure.
  */
 import { linkTargetOf, parseLinks } from "../links.js";
-import { canonicalPositionIds, positionNumber } from "./positionIds.js";
+import { canonicalPositionIds, positionNumber } from "../seats/positionIds.js";
 import { positionSlugOf } from "./positionPaths.js";
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

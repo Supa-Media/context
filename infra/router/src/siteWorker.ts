@@ -21,6 +21,7 @@ import type { Env } from "./index";
 import type { RouteDecision } from "./route";
 import { SITE_MISSING_HTML, isAppFile, siteRoute, websitePath, type SiteBinding } from "./site";
 import { withPageAhead } from "./pageAhead";
+import { isSiteFileRequest, siteFileResponse } from "./siteFiles";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures";
 import { askPublishedCleanSite } from "./cleanUrls";
 import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse, wantsCheck, type SitePageAsk } from "./sitePages";
@@ -238,6 +239,9 @@ export async function siteResponse(
   }
   if (binding !== null && isSitePictureRequest(url)) {
     return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
+  }
+  if (binding !== null && isSiteFileRequest(url)) {
+    return await siteFileResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
   }
   if (binding !== null && url.pathname === SITE_REVISION_PATH) {
     return await siteRevisionResponse(request, url, readOrigin(env.CONVEX_ORIGIN), binding);

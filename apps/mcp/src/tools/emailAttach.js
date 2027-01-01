@@ -46,6 +46,7 @@ export async function attachedFiles(store, ids, { now } = {}) {
     const kept = await readDownload(store, id, now === undefined ? {} : { now });
     if (!kept.file) return { error: kept.error };
     total += kept.file.size;
+    if (kept.file.size > MAX_ATTACHED_BYTES) return { error: `${kept.file.name} is over the ${MAX_ATTACHED_BYTES / 1024 / 1024} MB an email takes; send a link to it instead` };
     if (total > MAX_ATTACHED_BYTES) return { error: `the attached files come to over ${MAX_ATTACHED_BYTES / 1024 / 1024} MB together; drop some, or send them in two emails` };
     files.push({ filename: kept.file.name, contentType: kept.file.type, data: kept.file.data });
   }

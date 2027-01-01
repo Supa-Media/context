@@ -21,7 +21,7 @@
  * position leaks. Kept here: references, ids, names and times; never a message's words.
  */
 import { connectionPreference, delegates } from "./asks/withdrawals.js";
-import { actingLabel, assistantWithPower } from "../organization/assistantPowers.js";
+import { actingLabel, assistantWithPower } from "../seats/assistantPowers.js";
 import { DIRECT_FOLDER } from "../mail/botPairs.js";
 import { obligations } from "./obligations.js";
 import { chart, deliveryOf, seatOf, visible } from "./positionMail.js";

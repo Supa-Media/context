@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { grantsForFiles } from "../src/organization/authorityBinding.js";
+import { grantsForFiles } from "../src/approvals/authorityBinding.js";
 
 const lead = { id: "lead", kind: "human", actor: "alice", parent: null, areas: ["finance"] };
 const bot = { id: "bot", kind: "bot", actor: "assistant", parent: "lead", areas: [] };

@@ -9,7 +9,7 @@ import { readMarkdownForGateway } from "../notes/markdownRead.js";
 import { factJobs } from "../tree/facts.js";
 import { folderEntries } from "../tree/level.js";
 import { organizationPermissions } from "./organizationPermission.js";
-import { orgCoreOn } from "./orgCore.js";
+import { orgCoreOn } from "../seats/orgCore.js";
 import { isLinkedActor, positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
 import { readPublishedChart } from "./publishedChart.js";
 import { isPositionNotePath, positionNotePath, preferFolders } from "./positionPaths.js";
