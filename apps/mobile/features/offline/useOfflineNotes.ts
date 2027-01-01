@@ -12,7 +12,7 @@ import {
 import { moveNewDraft } from "./newNoteDraft";
 import type { NotesSide } from "./otherSide";
 import { takeOtherSide } from "./otherSideEntry";
-import { openStore } from "./store";
+import { gatherCopies, openStore } from "./store";
 import { currentEpoch, currentTypingEpoch } from "./epoch";
 import { maySend, unfiledCounts } from "./filed";
 import { adoptCachedNotes } from "./mirror";
@@ -334,6 +334,10 @@ export function useOfflineNotes(options: {
       stop();
     };
   }, [store, workspaceId]);
+
+  useEffect(() => {
+    if (ready) gatherCopies(browserCopy);
+  }, [ready, browserCopy]);
 
   /**
    * Bound the cache, once, after the queue has loaded.

@@ -1,5 +1,8 @@
 /** File waiting edits by account. */
 
+/** Where the device keeps which account used it last (`lastAccount.ts`). */
+export const LAST_ACCOUNT = "context.lc.last-account";
+
 let account: string | null = null;
 
 export function currentAccount(): string | null {

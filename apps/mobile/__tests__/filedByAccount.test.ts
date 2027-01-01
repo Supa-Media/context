@@ -31,7 +31,7 @@ import { joinedMover, moveFiledWork } from "../features/offline/moveFiled";
 import { devicePicture, keepPicture, pendingPictureCount } from "../features/offline/devicePictures";
 import { buildOfflineNotesApi } from "../features/offline/offlineNotes/api";
 import { emptyOutbox, enqueue, queueFolder, queueMove, queueRemoval, type Outbox } from "../features/offline/outbox";
-import { openStore } from "../features/offline/store";
+import { openDeviceStore, openStore } from "../features/offline/store";
 import { sendClosedNotes } from "../features/console/collaboration/closedNotes";
 import { mintFor } from "../features/console/collaboration/mintFor";
 import { collaborationOwnedPaths } from "../features/offline/collaborationOwnership";
@@ -341,7 +341,14 @@ describe("group 3", () => {
     const store = openStore();
     await store.set(scopedKeyFor("note", "team", TEAM, "a.md"), JSON.stringify({ value: note("a.md", "Ana cached", "1"), cachedAt: Date.now() }));
     await store.set(liveKey("projects/idle.md"), JSON.stringify({ version: 1, documentId: "d", etag: "e", snapshot: "Ana idle copy", pending: [] }));
+    // Both are only in this tab's memory (`tabCopies.ts`).
+    const inTab = async () => {
+      const device = openDeviceStore();
+      return (await Promise.all((await device.keys()).map((key) => device.get(key)))).join("\n");
+    };
+    expect(await inTab()).toMatch(/Ana cached[^]*Ana idle copy/);
     expect((await forgetSavedCopies()).verdict).toBe("cleared");
+    expect(await inTab()).not.toMatch(/Ana cached|Ana idle copy/);
     expect(wordsOnDevice("Ana cached")).toBe(false);
     expect(wordsOnDevice("Ana idle copy")).toBe(false);
     expect(wordsOnDevice("Ana draft")).toBe(true);

@@ -96,3 +96,9 @@ export function openStoreAs(account: string | null): KeyValueStore {
 export function openDeviceStore(): KeyValueStore {
   return deviceStore();
 }
+
+/** A browser's alone (`store.web.ts`): a phone keeps its copies. */
+export function gatherCopies(_writeText: boolean): void {}
+
+/** The same. */
+export function clearTabCopies(): void {}

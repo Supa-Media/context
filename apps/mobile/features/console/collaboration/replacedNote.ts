@@ -1,4 +1,4 @@
-import { maySend } from "../../offline/filed";
+import { liveRecordWaits, maySend } from "../../offline/filed";
 import type { KeyValueStore } from "../../offline/memory";
 import { closeNote, liveNote, openNote, sendInBackground } from "./noteLease";
 import { documentIdOf } from "./offlineDraft";
@@ -39,7 +39,10 @@ export async function noteAnswered(store: KeyValueStore, key: string, note: { te
     const record: unknown = JSON.parse((await store.get(key)) ?? "null");
     if (!maySend(store) || !validRecord(record) || !isOfAnother(record, documentId)) return;
     await store.set(supersededKey(key, record), JSON.stringify(record));
-    await store.set(key, JSON.stringify(recordAfter(record, keptTypingIn(JSON.stringify(record))?.text ?? "", now, true)));
+    const next = JSON.stringify(recordAfter(record, keptTypingIn(JSON.stringify(record))?.text ?? "", now, true));
+    // Nothing of it is carried on, and it is set aside: a browser takes only words of its own off the disk (`tabCopies.ts`).
+    if (!liveRecordWaits(next)) await store.remove(key);
+    await store.set(key, next);
   } catch {
     // Unreadable or no room to set it aside: left as it is, for the controller to report.
   } finally {

@@ -252,6 +252,8 @@ async function seedDevice(what: { cached?: boolean; typed?: boolean } = {}) {
   const opened = store.openStore();
 
   if (what.cached !== false) {
+    // The text of notes on the disk, as with `app.browser-copy` on; what a tab holds in memory is `filedByAccount.test.ts`.
+    store.gatherCopies(true);
     await cache.putNote(opened, "private", "w1", note("1-projects/pay.md", "salary numbers"), 1);
     await cache.putListing(
       opened, "private",

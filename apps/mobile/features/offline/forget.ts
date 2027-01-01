@@ -18,7 +18,7 @@ import { forgetSpooledAudio } from "../recordings";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
 import { openMailStore } from "./mailStore";
-import { openStore } from "./store";
+import { clearTabCopies, openStore } from "./store";
 import { openMirrorStore } from "./mirrorStore";
 import { forgetMirrorStatus } from "./mirrorStatus";
 import { forgetDownloadChoices } from "./downloadChoice";
@@ -260,6 +260,8 @@ export async function forgetSavedCopies(): Promise<ForgetResult> {
 }
 
 function forgetInMemory(): void {
+  // The copies of notes a browser tab holds (`tabCopies.ts`), even while its disk can't be written.
+  clearTabCopies?.();
   // The tokens this page reads with, in memory only.
   forgetConsoleGrants();
   // A browser tab's tree: names of notes, in memory and this tab's session.
