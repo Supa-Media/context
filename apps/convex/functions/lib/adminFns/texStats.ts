@@ -37,7 +37,8 @@ const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const TIMEOUT_MS = 15_000;
-const MAX_BODY_BYTES = 1_000_000;
+/** Room for a full `LIMIT 50000` answer, about 160 bytes a row (`personNotesQuery`): a smaller cap blanks the People page as use grows. */
+const MAX_BODY_BYTES = 10_000_000;
 /** The widest window: Cloudflare keeps the gateway's figures about two months. */
 export const MAX_STATS_DAYS = 60;
 /** Up to this, the window is drawn by the hour. */
