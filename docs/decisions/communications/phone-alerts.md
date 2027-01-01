@@ -50,6 +50,16 @@ An iPhone that hasn't taken the app update yet still asks about the old id, so e
   a message's words, a note's path or a workspace's name. A tap asks the gateway where the id goes
   (`POST /files/phones`), and the workspace's object judges the reader again. Another person's alert, a closed note and a
   missing one get the same empty answer.
+- **An alert from a bot can carry its picture, and doesn't yet** (SUPA-558, 2027-01-01). With `CONTEXT_ALERT_PICTURES` on,
+  the alert also names one fixed address and a key (`live/alertPicture.js`), and a part of the iPhone app fetches the
+  picture before the alert is drawn. The switch stays off until an app that draws one is released and the privacy policy
+  says so, because today's policy lists everything an alert sends. Only a bot has a picture, the `avatar:` on its card; a
+  person's alert never changes.
+  - The key goes in a header and never in an address, so no log keeps it. Nobody it passes through can read it, but whoever
+    holds it can fetch that one picture for 15 minutes.
+  - It decides nothing. At every fetch the workspace's object asks again whether the person may open the card, and whether
+    the card still names that picture. Each refusal is the same empty 404.
+  - A picture that is missing, private, too big or late leaves the alert as it was.
 - **One alert per thread.** The next message replaces it, silently, until the thread is read.
 - **Encrypted notes alert nobody.** Their mail can't be read here, so nothing knows who it is for.
 - **The sender is written here**, one call to Expo's push service, as the Supa framework's `sendPushNotification` makes
@@ -68,5 +78,5 @@ An iPhone that hasn't taken the app update yet still asks about the old id, so e
 Production deploys Convex before the gateway, so for some minutes a sign-out asks the object for a call it does not know.
 Its tokens end at once all the same; forgetting the phone is tried again until the new gateway is out.
 
-`apps/mcp/test/phoneAlerts.test.mjs`, `phoneAlertsTexInbox.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
+`apps/mcp/test/phoneAlerts.test.mjs`, `phoneAlertsTexInbox.test.mjs`, `phonesRoute.test.mjs`, `alertPicture.test.mjs`, `alertSender.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
 phone, `apps/mobile/__tests__/phoneAlerts.test.ts`, `thisPhone.test.ts`, `alertsRow.test.ts` and `alertTaps.test.ts` hold it.

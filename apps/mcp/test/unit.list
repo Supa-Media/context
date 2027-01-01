@@ -456,3 +456,5 @@ test/ownLogObject.test.mjs
 test/localQueryParity.test.mjs
 test/deviceFirst.test.mjs
 test/formAsk.test.mjs
+test/alertPicture.test.mjs
+test/alertSender.test.mjs

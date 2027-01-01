@@ -104,6 +104,7 @@ import { TEX_STORE_PATH, handleTexStoreDoor } from "../texStore/door.js";
 import { THREADS_BACKFILL_PATH, handleThreadsBackfill } from "./threadsBackfillDoor.js";
 import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStore/door.js";
 import { SEARCH_STORE_WIPE_PATH, TEXTS_ERASE_PATH, handleSearchStoreWipe, handleTextsErase } from "../searchStoreDoor.js";
+import { ALERT_PICTURE_PATH, handleAlertPicture } from "../live/alertPicture.js";
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
@@ -140,6 +141,7 @@ export async function route(request, env, ctx) {
     // An upload link's PUT (`notes/imageUploads.js`): no person's token and no
     // workspace selector; the ticket in its header is the whole authority.
     if (url.pathname === IMAGE_UPLOAD_PATH) return await handleImageUpload(request, env);
+    if (url.pathname === ALERT_PICTURE_PATH) return await handleAlertPicture(request, env);
     // A bot's webhook header, sent from its shell with a one-time ticket (`http/botHookUpload.js`), the same way.
     if (url.pathname === BOT_HOOK_PATH) return await handleBotHookUpload(request, env);
     // A bot's helper's config, claimed from the bot's shell with the one-time ticket start_helper gave (`http/botHelperClaim.js`).
