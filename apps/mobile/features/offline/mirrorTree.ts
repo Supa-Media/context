@@ -1,3 +1,4 @@
+import { during } from "../observability/timing/stalls";
 import { compareListingEntries } from "@context/shared/src/folderRoles.cjs";
 import type { MirrorEntry, MirrorIndex } from "./mirrorIndex";
 import type { FileEntry, FolderListing, Visibility } from "../console/files/types";
@@ -97,7 +98,7 @@ export function treeOf(index: MirrorIndex): Map<string, FolderListing> {
   if (before !== undefined && before.of === index.entries && before.folders === index.folders && before.manifestUsable === manifestUsable) {
     return before.tree;
   }
-  const tree = build(index, manifestUsable, before?.tree);
+  const tree = during("tree", () => build(index, manifestUsable, before?.tree));
   drawn.set(index.entries, { of: index.entries, folders: index.folders, manifestUsable, tree });
   return tree;
 }

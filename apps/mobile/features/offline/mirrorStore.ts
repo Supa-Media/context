@@ -1,3 +1,4 @@
+import { during } from "../observability/timing/stalls";
 import { Directory, File, Paths } from "expo-file-system";
 import { breathe } from "./breathe";
 import type { CacheScope } from "./keys";
@@ -107,7 +108,7 @@ export function fileMirrorStore(): MirrorStore {
       await breathe();
       const directory = workspaceDir(scope, workspaceId);
       ensure(directory);
-      new File(directory, "index.json").write(json);
+      during("list-write", () => new File(directory, "index.json").write(json));
     },
     readBody: async (scope, workspaceId, slot, path) =>
       readText(new File(slotDir(scope, workspaceId, slot), bodyFileName(path))),
@@ -115,7 +116,9 @@ export function fileMirrorStore(): MirrorStore {
       await breathe();
       const directory = slotDir(scope, workspaceId, slot);
       ensure(directory);
-      new File(directory, bodyFileName(path)).write(text);
+      const write = () => new File(directory, bodyFileName(path)).write(text);
+      if (slot === "lists") during("titles-write", write);
+      else during("note-write", write);
     },
     removeBody: async (scope, workspaceId, slot, path) => {
       await breathe();

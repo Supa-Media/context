@@ -1,3 +1,4 @@
+import { during } from "../observability/timing/stalls";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
 import { isNotePath, mirroredBodyAt, parseIndex, readIndex, type MirrorEntry, type MirrorIndex } from "./mirror";
@@ -341,12 +342,12 @@ async function reconcile(
       batch.map((entry) => mirroredBodyAt(store, scope, workspaceId, entry)),
     );
     if (ended()) return null;
-    batch.forEach((entry, n) => {
+    during("search", () => batch.forEach((entry, n) => {
       const body = bodies[n];
       // A body the index names but the store does not have (a crash between
       // the two writes) is not searched; the next sync re-fetches it.
       if (typeof body === "string") docs.set(entry.path, docOf(entry.path, entry.etag, body));
-    });
+    }));
   }
 
   const corpus: Corpus = { store, epoch, seen, docs, encrypted };
@@ -499,6 +500,11 @@ export async function searchMirror(
   if (corpus === null) {
     return { hits: [], matchCount: 0, searched: 0, encryptedSkipped: 0, mirrored: false };
   }
+  const ready = corpus;
+  return during("search", () => searchCorpus(ready, query, limit));
+}
+
+function searchCorpus(corpus: Corpus, query: string, limit: number): DeviceSearchAnswer {
   const terms = queryTerms(query);
   const base = {
     searched: corpus.docs.size,
