@@ -88,11 +88,11 @@ const FILLED = "records_filled_1";
  * @param {{db: any, together: (work: () => any) => any}} deps `together`: one transaction.
  */
 export function filledOnce({ db, together }) {
+  // Made here, outside the transaction, or one rolled back would leave them remembered as made.
+  db.lastAsked();
+  db.lastRead();
   if (!db.has("ws_lifecycle_files")) return;
   try {
-    // Made outside the transaction, or one rolled back would leave them remembered as made.
-    db.lastAsked();
-    db.lastRead();
     db.exec(PROJECT_META);
     if (all(db.exec("SELECT 1 AS hit FROM ws_project_meta WHERE k = ?", FILLED)).length > 0) return;
     const count = together(() => {
