@@ -21,11 +21,11 @@
  */
 
 import {
-  PUBLISHED_FILE_LEAF,
   SITE_BASE_CSS,
   SITE_SCOPE,
   parseLinks,
   parseWebsitePage,
+  publishedFileIn,
   publishedImageLeaves,
   rawHtmlShown,
   resolveLink,
@@ -233,7 +233,7 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
     for (const link of parseLinks(markdown)) {
       if (link.embed || !linksIntoSite(link, input.handle, ownedHosts)) continue;
       if (destination(link) !== null) continue;
-      const file = PUBLISHED_FILE_LEAF.test(link.target.trim());
+      const file = publishedFileIn(link.target) !== null;
       if (file && page.audience === "public") continue;
       addLink({
         path: page.objectKey,

@@ -13,8 +13,11 @@
 /** The most one attached file may be: what a file's words are read at (`texContract/fileWords.cjs`). */
 const MAX_NOTE_FILE_BYTES = 10 * 1024 * 1024;
 
-/** The most a PDF a write puts in a note may be (12 MB): linked and opened, not read for its words. */
-const MAX_NOTE_PDF_BYTES = 12 * 1024 * 1024;
+/**
+ * The most a PDF a write puts in a note may be (11 MB): linked and opened, not read for its words. Under 12 because one
+ * answer in the control plane holds 16 MB and its bytes may be counted there as base64, a third more.
+ */
+const MAX_NOTE_PDF_BYTES = 11 * 1024 * 1024;
 
 /**
  * The kinds kept: the type the app sends the bytes as, the ending they are stored under, and the endings a person's

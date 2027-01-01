@@ -1,9 +1,9 @@
 /** Turn author-written note links into public, current-host website links. */
 
 import {
-  PUBLISHED_FILE_LEAF,
   indexByName,
   parseLinks,
+  publishedFileIn,
   resolveLink,
   siteFileAddress,
   websiteFileAddressAlias,
@@ -234,15 +234,19 @@ const FILE_ORIGIN = "https://context.lc";
 
 /** A stored PDF's link, embedded or not, as a plain link to where it opens; null for a link that names none. */
 function fileReplacements(markdown: string, link: Link, options: WebsiteLinkOptions): { start: number; end: number; text: string }[] | null {
-  const leaf = link.target.trim();
-  if (!PUBLISHED_FILE_LEAF.test(leaf)) return null;
+  const file = publishedFileIn(link.target);
+  if (file === null) return null;
   if (options.publicRoutePath === undefined) return [];
-  const href = `${FILE_ORIGIN}${siteFileAddress(options.handle, leaf, options.publicRoutePath)}`;
+  const href = `${FILE_ORIGIN}${siteFileAddress(options.handle, file.leaf, options.publicRoutePath)}${file.anchor}`;
   const opens = markdown.lastIndexOf(link.kind === "wiki" ? "[[" : "[", link.start);
   const mark = link.embed && markdown[opens - 1] === "!" ? [{ start: opens - 1, end: opens, text: "" }] : [];
-  if (link.kind === "inline") return [...mark, { start: link.start, end: link.end, text: href }];
-  const named = wikiReplacement(markdown, link, href);
-  return named === null ? [] : [...mark, named.text.startsWith(`[${leaf}]`) ? { ...named, text: `[PDF](${href})` } : named];
+  if (link.kind === "wiki") {
+    const named = wikiReplacement(markdown, link, href);
+    return named === null ? [] : [...mark, named.text.startsWith(`[${file.leaf}]`) ? { ...named, text: `[PDF](${href})` } : named];
+  }
+  // A link of no words is nothing to press.
+  const bare = markdown[opens + 1] === "]" ? [{ start: opens + 1, end: opens + 1, text: "PDF" }] : [];
+  return [...mark, ...bare, { start: link.start, end: link.end, text: href }];
 }
 
 /**

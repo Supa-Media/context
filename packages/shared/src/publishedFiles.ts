@@ -30,8 +30,13 @@ export function siteFileAddress(handle: string, leaf: string, routePath: string)
   return `${SITE_FILE_PREFIX}${handle}/${leaf}?path=${encodePath(routePath)}`;
 }
 
+/** The stored PDF a link's target names, with any `#page=2` after it kept apart; null for any other target. */
+export function publishedFileIn(target: string): { leaf: string; anchor: string } | null {
+  const [, leaf, anchor] = /^([^#]*)(#[A-Za-z0-9=&,.%-]{0,100})?$/.exec(target.trim()) ?? [];
+  return leaf !== undefined && PUBLISHED_FILE_LEAF.test(leaf) ? { leaf, anchor: anchor ?? "" } : null;
+}
+
 /** The stored PDFs `markdown` links or embeds, outside code, once each. */
 export function publishedFileLeaves(markdown: string): string[] {
-  const leaves = parseLinks(markdown).map((link) => link.target.trim());
-  return [...new Set(leaves.filter((leaf) => PUBLISHED_FILE_LEAF.test(leaf)))];
+  return [...new Set(parseLinks(markdown).flatMap((link) => publishedFileIn(link.target)?.leaf ?? []))];
 }

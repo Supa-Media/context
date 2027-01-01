@@ -11,6 +11,7 @@
 
 import { MAX_NOTE_PDF_BYTES, embedName } from "../../../../packages/shared/src/noteFiles.cjs";
 import { IMAGE_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs";
+import { parseLinks } from "../links.js";
 import { ATTACHMENT_CONTENT_TYPE } from "../store/contentTypes.js";
 
 export { MAX_NOTE_PDF_BYTES };
@@ -36,7 +37,6 @@ export function pdfFromData(data) {
   const start = DATA_URI.exec(data.slice(0, 200))?.[0].length ?? 0;
   if (!data.startsWith(HEAD_BASE64, start)) return null;
   const tooBig = { error: `the PDF is larger than ${MAX_NOTE_PDF_BYTES} bytes` };
-  if (data.length - start > Math.ceil(MAX_NOTE_PDF_BYTES / 3) * 4 + 1024) return tooBig;
   const broken = { error: "data must be the whole PDF as base64" };
   const text = /\s/.test(data) ? data.slice(start).replace(/\s+/g, "") : start === 0 ? data : data.slice(start);
   const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
@@ -55,13 +55,31 @@ export function pdfFromData(data) {
   return at === bytes.byteLength && isPdf(bytes) ? { bytes } : broken;
 }
 
+/** The most a PDF sent as base64 text may be, its line breaks included (`base64` breaks a line at 76). */
+export const MAX_PDF_TEXT = Math.ceil((Math.ceil(MAX_NOTE_PDF_BYTES / 3) * 4 * 78) / 76) + 1024;
+
+const decoded = (target) => {
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    return target;
+  }
+};
+
 /** `content` with every link or embed of the PDF's own name pointed at its stored copy, and one added at the end when there is none. */
 export function linkPdf(content, name, leaf) {
-  const spelled = [...new Set([name, encodeURI(name), encodeURIComponent(name)])].map((each) => each.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const inline = new RegExp(`\\]\\(\\s*<?(?:\\./)?(?:${spelled})>?\\s*\\)`, "g");
-  const wiki = new RegExp(`\\[\\[(?:${spelled})(?=[|\\]])`, "g");
   const label = embedName(name) || "PDF";
-  const next = content.replace(inline, `](${leaf})`).replace(wiki, (_, at, whole) => `[[${leaf}${whole[at + _.length] === "|" ? "" : `|${label}`}`);
+  let next = content;
+  for (const link of parseLinks(content).sort((a, b) => b.start - a.start)) {
+    const [file, ...rest] = link.target.trim().split("#");
+    const named = file.replace(/^\.\//, "");
+    if (named !== name && decoded(named) !== name) continue;
+    const anchor = rest.length === 0 ? "" : `#${rest.join("#")}`;
+    const words = link.kind === "wiki" && content[link.end] !== "|" ? `|${label}` : "";
+    next = next.slice(0, link.start) + leaf + anchor + words + next.slice(link.end);
+  }
+  // `[words](Full list.pdf)`: a space ends a Markdown address, so nothing above saw a link there.
+  if (/\s/.test(name)) next = next.split(`](${name})`).join(`](${leaf})`);
   if (next !== content || content.includes(leaf)) return next;
   return `${next.replace(/\s*$/, "")}${next.trim() ? "\n\n" : ""}[${label}](${leaf})\n`;
 }

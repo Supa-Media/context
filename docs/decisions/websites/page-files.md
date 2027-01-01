@@ -16,7 +16,10 @@ only while the page an anonymous visitor gets holds that very address, and Conve
 the file (`lib/websites/pageFile.ts`). So a PDF named in a private note, a draft, a members-only page or an unpublished
 edit has no address, and taking the link or the page back takes the file back. A PDF has no visibility of its own.
 
-**Limits.** 12 MB, because Convex hands the file over whole and one answer there can't pass 16 MB. PDFs only: the bytes
+**Leaving with it.** Download as folders carries each PDF a note names, beside its pictures
+(`apps/mobile/features/console/files/imageDownload.ts`).
+
+**Limits.** 11 MB, because Convex hands the file over whole and one answer there can't pass 16 MB, counted as text. PDFs only: the bytes
 are checked at each step, and every other kind stays a download for members. A members-only page doesn't open its PDFs
 yet; the site check says so. A link typed in a layout's HTML goes nowhere: it belongs in the page's note. The app's own
 editor shows the link but doesn't open it yet.

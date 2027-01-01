@@ -171,7 +171,7 @@ export {
 
 /** The pasted pictures a published page embeds, carried with it. */
 export { PUBLISHED_IMAGE_LEAF, publishedImageLeaves } from "./publishedImages";
-export { MAX_PUBLISHED_FILE_BYTES, PUBLISHED_FILE_LEAF, publishedFileLeaves, siteFileAddress } from "./publishedFiles";
+export { MAX_PUBLISHED_FILE_BYTES, PUBLISHED_FILE_LEAF, publishedFileIn, publishedFileLeaves, siteFileAddress } from "./publishedFiles";
 export { previewImageField, websitePreviewImage, type WebsitePreviewImage } from "./websitePreviewImage";
 
 /**

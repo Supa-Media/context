@@ -627,7 +627,7 @@ export function createControlPlaneStub(options = {}) {
           // The real route's writer clearance and bounds (`createImageUpload`).
           const cleared = await clearedEditor(body);
           const { sha256, bytes } = body.job;
-          if (!cleared || !/^[a-f0-9]{64}$/.test(sha256 ?? "") || !Number.isInteger(bytes) || bytes < 1 || bytes > 12 * 1024 * 1024) {
+          if (!cleared || !/^[a-f0-9]{64}$/.test(sha256 ?? "") || !Number.isInteger(bytes) || bytes < 1 || bytes > 11 * 1024 * 1024) {
             return ok({ ticket: null });
           }
           const grant = await grantForAccessToken(body.accessToken);

@@ -42,6 +42,8 @@ function pdf(body: BodyInit | null): Response {
       // No `sandbox`: a browser's own PDF reader won't open in one. The bytes are checked to be a PDF, `nosniff` keeps
       // them one, and nothing in a PDF runs as this site.
       "Content-Security-Policy": "frame-ancestors 'none'",
+      // The app's service worker keeps the last page it opened here to start offline with, unless it says this (`finishedPage.ts`).
+      Vary: "*",
       "Cross-Origin-Resource-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",

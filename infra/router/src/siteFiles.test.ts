@@ -54,6 +54,8 @@ describe("a page's PDF", () => {
       expect(got.headers.get("Content-Type")).toBe("application/pdf");
       expect(got.headers.get("Content-Disposition")).toBe("inline");
       expect(got.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      // Or the app's service worker (`apps/mobile/public/sw.js`) keeps the PDF as the app's offline shell.
+      expect(got.headers.get("Vary")).toBe("*");
       expect(new Uint8Array(await got.arrayBuffer())).toEqual(PDF);
     }
     expect(fileAsks).toEqual([{ handle: "acme", routePath: "/brief", legacySlug: "brief", file: LEAF }]);

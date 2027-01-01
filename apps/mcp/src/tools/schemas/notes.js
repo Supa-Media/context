@@ -150,7 +150,7 @@ export function noteWriteToolDefinitions() {
         "data is the image's base64 (a data: URI works too); url is an https address the gateway fetches once. Either way the bytes are stored inside this workspace, the embed is rewritten to point at that copy, and the image follows the note's visibility. " +
         "To set only a Markdown note's browser and Home Screen icon, attach a square PNG as icon.png and put favicon: icon.png in its frontmatter. Keep the body, image field and workspace icon unchanged. " +
         "PNG, JPEG, GIF, WebP and HEIC, up to 5 MB each and 10 per call; SVG is refused. An image the content does not embed is added at the end. " +
-        "A PDF goes in the same list, as data or through upload, up to 12 MB: link it by its name, [the full list](<Full list.pdf>), and a website page anyone can see opens it for its visitors. " +
+        "A PDF goes in the same list, as data or through upload, up to 11 MB: link it by its name, [the full list](<Full list.pdf>), and a website page anyone can see opens it for its visitors. " +
         "A remote image link written straight into a note stays outside the workspace: the app draws it through a proxy, but it is not exported and breaks when its host removes it, and shared links and websites never load it — attach it here instead. " +
         "A picture you have as a FILE and a shell to run commands in (too big to send as base64): pass upload: [{ name, sha256, bytes }] with the file's SHA-256 and size, and no content; you get a curl command per file that sends it once, then write the note with images: [{ name, sha256 }]." +
         "\n\nTHIS TOOL ALSO COMMENTS, the way people comment in a shared document. read_note lists a note's open comment threads; " +
@@ -508,7 +508,7 @@ export function noteWriteToolDefinitions() {
               properties: {
                 name: { type: "string", description: "The file's name, e.g. chart.png" },
                 sha256: { type: "string", description: "The file's SHA-256 in hex (sha256sum or shasum -a 256 prints it)" },
-                bytes: { type: "integer", description: "The file's size in bytes, at most 5,000,000 (a PDF, 12,582,912)" },
+                bytes: { type: "integer", description: "The file's size in bytes, at most 5,000,000 (a PDF, 11,534,336)" },
               },
               required: ["name", "sha256", "bytes"],
               additionalProperties: false,

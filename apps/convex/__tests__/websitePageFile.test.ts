@@ -29,7 +29,7 @@ async function site(): Promise<Fixture> {
   f.backend.seed("website/index.md", "---\ntitle: Home\n---\n\nHi\n");
   f.backend.seed(
     "website/brief.md",
-    `---\ntitle: Brief\n---\n\n## Shots\n\n- [more detailed list](${LINKED})\n- ![[${EMBEDDED}|Full list.pdf]]\n- ![[${EMBEDDED}]]\n- [fake](${NOT_PDF})\n\n\`[x](${IN_CODE})\`\n`,
+    `---\ntitle: Brief\n---\n\n## Shots\n\n- [more detailed list](${LINKED})\n- ![[${EMBEDDED}|Full list.pdf]]\n- ![[${EMBEDDED}]]\n- ![](${EMBEDDED}) [p2](${LINKED}#page=2)\n- [fake](${NOT_PDF})\n\n\`[x](${IN_CODE})\`\n`,
   );
   f.backend.seed("website/team.md", `---\ntitle: Team\naudience: members\n---\n\n[ours](${MEMBERS})\n`);
   f.backend.seed("website/hidden.md", `---\ntitle: Hidden\ndraft: true\n---\n\n[mine](${PRIVATE})\n`);
@@ -48,7 +48,7 @@ describe("a PDF a page links", () => {
     const at = (name: string) => `https://context.lc/_site/file/atlas/${name}?path=%2Fbrief`;
     expect(address.markdown).toContain(`- [more detailed list](${at(LINKED)})`);
     expect(address.markdown).toContain(`- [Full list.pdf](${at(EMBEDDED)})`);
-    expect(address.markdown).toContain(`- [PDF](${at(EMBEDDED)})`);
+    expect(address.markdown).toContain(`- [PDF](${at(EMBEDDED)})\n- [PDF](${at(EMBEDDED)}) [p2](${at(LINKED)}#page=2)`);
     expect(address.markdown).toContain(`\`[x](${IN_CODE})\``);
   });
 
