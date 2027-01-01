@@ -2,6 +2,8 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { FolderRow } from "../features/console/files/FolderRow";
+import { OwnerFace } from "../features/console/files/folderPage/Glyphs";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 import { endSession } from "../features/offline/epoch";
 import { memoryStore } from "../features/offline/memory";
@@ -146,4 +148,39 @@ test("an undo follows the listed note when it moves during an ID-less direct sav
   folder.finish("That change could not be saved.");
   await first;
   expect(await folder.store.list()).toMatchObject([{ path: current, noteId, value: "open", tried: "done" }]);
+});
+
+test("at 390 the sign sits below the whole name, status and face line", async () => {
+  Object.defineProperty(document.documentElement, "clientWidth", { value: 390, configurable: true });
+  act(() => { window.dispatchEvent(new Event("resize")); });
+  const { source, store } = setup();
+  const status = "Waiting on Lin";
+  const title = "Order the oven";
+  await store.add({ path, noteId, key: "status", value: "In progress", was: "Open", theirs: status, id: "c", at: 1 });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    const row = createElement(FolderRow, {
+      row: { path, name: "a.md", kind: "file", visibility: "team", inherited: "team", readOnly: false, exception: false },
+      title, onSelect: () => {},
+      trail: createElement("div", null, status, createElement(OwnerFace, { face: { kind: "person", name: "Lin" } })),
+    });
+    await act(async () => root.render(withWaitingRows({ source, workspaceId, people: [] }, undefined, row)));
+    const drawn = container.querySelector<HTMLElement>('[data-testid="folder-row"]')!;
+    expect(drawn.textContent).toContain("You picked In progress");
+    const choose = drawn.querySelector('[aria-label="Choose: ' + title + '"]');
+    expect(choose).not.toBeNull();
+    // jsdom has no layout. Find the smallest box shared by the title and trailing face.
+    let line = drawn.querySelector<HTMLElement>('[data-testid="owner-face-person"]')!;
+    while (line && !line.textContent?.includes(title)) line = line.parentElement!;
+    expect(line.textContent).toContain(status);
+    expect(line.textContent).not.toContain("You picked");
+    expect(line.contains(choose)).toBe(false);
+    expect(line.compareDocumentPosition(choose!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    Reflect.deleteProperty(document.documentElement, "clientWidth");
+    act(() => { window.dispatchEvent(new Event("resize")); });
+  }
 });

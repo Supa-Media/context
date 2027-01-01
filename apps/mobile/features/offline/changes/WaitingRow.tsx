@@ -98,7 +98,7 @@ export function WaitingRows({ workspaceId, answer, children, fieldFor }: {
   );
 }
 
-export function useWaitingRow(path: string | undefined, title: string, display?: Display) {
+export function useWaitingRow(path: string | undefined, title: string, display?: Display, layout: "list" | "card" = "card") {
   const rows = useContext(Rows);
   const change = path === undefined ? undefined : rows?.fieldFor(path);
   useEffect(() => {
@@ -111,7 +111,7 @@ export function useWaitingRow(path: string | undefined, title: string, display?:
   const words = waitingWords(display);
   return {
     sync: change.refused !== undefined ? "unsaved" as const : change.theirs !== undefined ? "conflict" as const : "queued" as const,
-    sign: <WaitingSign change={change} title={title} say={words.say}
+    sign: <WaitingSign listRow={layout === "list"} change={change} title={title} say={words.say}
       onChoose={() => rows.choose({ change, title, ...words })}
       onDismiss={() => void rows.answer(change, "theirs").catch(() => {})} />,
   };
