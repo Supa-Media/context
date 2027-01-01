@@ -122,7 +122,7 @@ export function pinCarriedAccess(ctx, moves, { member: given = null } = {}) {
     const ownSetting = held !== null && (held.base !== null || held.grantees.length > 0);
     // Its own setting renders as an exact note override for a file and as its folder rule for a folder.
     const ownVis = ownSetting
-      ? (row.kind === "file" ? rules.overrides.get(from) : visibilityOf(from, rules.folders))
+      ? (row.kind === "file" ? overrideFor(rules.overrides, from) : visibilityOf(from, rules.folders))
       : undefined;
     // Its own setting already travels with its record (by token) and keeps this visibility. A row that inherited
     // one, or one whose wider setting is narrowed only by a case-folded override from another row, needs a copy.
