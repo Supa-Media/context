@@ -127,6 +127,8 @@ export {
   notesOnlyOnDevice,
   parseCheckpoint,
   parseContinuation,
+  mayLetGo,
+  meetingIdOf,
   parseDestination,
   parseMeetingKey,
   parseRecord,

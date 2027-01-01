@@ -2,6 +2,7 @@ import type { MeetingDestination } from "./destination";
 import type { ContinueInput } from "./controller";
 import { endedAgo } from "./format";
 import { meetingNoteFacts } from "./note";
+import { meetingIdOf } from "./protocol";
 import type { MeetingContinuation, MeetingRecord } from "./record";
 
 /**
@@ -38,10 +39,7 @@ import type { MeetingContinuation, MeetingRecord } from "./record";
  * Nothing here imports a screen or a router, for `route.ts`'s reason.
  */
 
-/** The meeting a record is part of: its own id, or the first part's when it continues one. */
-export function meetingIdOf(record: MeetingRecord): string {
-  return record.continues?.meetingId ?? record.session.id;
-}
+export { meetingIdOf };
 
 /** Whether any part of this meeting is still recording, being written, or stuck. */
 function partInFlight(records: readonly MeetingRecord[], meetingId: string): boolean {

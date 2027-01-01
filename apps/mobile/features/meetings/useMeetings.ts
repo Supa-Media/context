@@ -4,7 +4,8 @@ import { useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { defaultContext } from "../console/nav";
 import { useReachability } from "../offline/reachability";
-import { openStore } from "../offline/store";
+import { nearlyFull, openStore } from "../offline/store";
+import { getDesktopBridge } from "@context/desktop-bridge";
 import { recordings } from "./recordings";
 import { useEntryMoves } from "../console/files/useEntryMoves";
 import { useWriteNote } from "../console/files/useWriteNote";
@@ -240,6 +241,7 @@ export function useMeetingsSetup(
   // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
   const readNote = useReadNote();
+  const peekNote = useReadNote({ peek: true });
   const { trashEntry } = useEntryMoves();
 
   /*
@@ -287,11 +289,12 @@ export function useMeetingsSetup(
         createConvexGateway({
           writeNote: writeNoteWith(writeNote as never),
           readNote: (args) => readNote(args as Parameters<typeof readNote>[0]),
+          peekNote: (args) => peekNote(args as Parameters<typeof peekNote>[0]),
           trashNote: trashNoteWith(trashEntry as never),
           resolveWorkspaceId,
         }),
       ),
-    [options.gateway, readNote, writeNote, trashEntry, resolveWorkspaceId],
+    [options.gateway, readNote, peekNote, writeNote, trashEntry, resolveWorkspaceId],
   );
 
   // Bind the SDK to this workspace. An async capability probe can finish
@@ -308,6 +311,7 @@ export function useMeetingsSetup(
         gateway,
         recorder,
         device: { platform: platformFor(), appVersion: undefined },
+        ...(Platform.OS === "web" && getDesktopBridge() === null ? { letsGo: { full: nearlyFull } } : {}),
         selfName: () => ownName(directory.current),
         onAComputer: (slug) => hostedOnAComputer(directory.current, slug),
         defaultDestination: () => {

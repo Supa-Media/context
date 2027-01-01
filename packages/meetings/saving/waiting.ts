@@ -27,7 +27,8 @@ export function meetingsWaiting(records: readonly MeetingRecord[]): MeetingsWait
   return waiting;
 }
 
-function placeOf(record: MeetingRecord): keyof MeetingsWaiting | null {
+/** Where one meeting stands, or `null` when this device owes it nothing. */
+export function placeOf(record: MeetingRecord): keyof MeetingsWaiting | null {
   const { session, acked } = record;
   if (record.discarding || isLive(session.state)) return "working";
   if (meetingNeedsAttention(record)) return "stuck";

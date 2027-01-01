@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 
 import { currentAccount } from "../../offline/account";
 import { openStore } from "../../offline/store";
@@ -114,7 +114,13 @@ async function leftBehind(id: string): Promise<"ended" | "discarded" | "unknown"
 
 function Look({ id, onFound }: { id: string; onFound: (note: Place | null) => void }): ReactElement | null {
   const places = useMeetingWorkspaces();
-  return places === null ? null : <Read id={id} from={places.from} onFound={onFound} />;
+  // The other workspaces are asked only once it is in neither of the two it nearly always is.
+  const [there, setThere] = useState(false);
+  const first = useCallback((note: Place | null) => (note === null ? setThere(true) : onFound(note)), [onFound]);
+  if (places === null) return null;
+  return there && places.others.length > 0
+    ? <Read key="others" id={id} from={places.others} onFound={onFound} />
+    : <Read key="first" id={id} from={places.from} onFound={places.others.length > 0 ? first : onFound} />;
 }
 
 function Read({ id, from, onFound }: { id: string; from: readonly PastWorkspace[]; onFound: (note: Place | null) => void }): null {

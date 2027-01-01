@@ -45,3 +45,17 @@ test("a caller that needs it fresh is never given an older list, and the others 
   expect(mockRead).toHaveBeenCalledTimes(2);
   expect(first).toEqual([null, [], null, []]);
 });
+
+test("a server that didn't answer is never taken for no meetings, and is asked again", async () => {
+  mockRead.mockRejectedValueOnce(new Error("offline"));
+  const given: unknown[] = [];
+  const root = createRoot(document.createElement("div"));
+  const from = [{ id: "new", slug: "new" }];
+  const Part = () => (given.push(usePastMeetings(from)), null);
+  await act(async () => root.render(h(Part)));
+  await act(async () => void (await jest.advanceTimersByTimeAsync(10_000)));
+  expect(given.at(-1)).toBeNull();
+  await act(async () => void (await jest.advanceTimersByTimeAsync(6_000)));
+  expect(given.at(-1)).toEqual([]);
+  act(() => root.unmount());
+});

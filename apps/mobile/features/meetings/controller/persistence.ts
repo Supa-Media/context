@@ -7,6 +7,7 @@
  * guarantee (no behaviour change, only file location).
  */
 import type { MeetingsControllerShape } from "./shape";
+import { roomWasRefused } from "./letGo";
 import { saveMeeting } from "../local";
 import type { MeetingRecord } from "../record";
 import { isLive } from "../session";
@@ -66,6 +67,7 @@ export class PersistenceMixin {
     // Session-only stores still write in memory. They must keep syncing
     // through the gateway even on devices that disable site storage.
     if (outcome.persisted || !store.durable) return true;
+    roomWasRefused(this);
     /*
       Idempotent on purpose. This runs on every write — which is every keystroke
       — and `set` notifies every subscriber, so a version that reassigned the

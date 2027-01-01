@@ -8,6 +8,8 @@ import type { PastWorkspace } from "./usePastMeetings";
 
 export interface MeetingWorkspaces {
   readonly from: readonly PastWorkspace[];
+  /** Every other one they belong to, for finding one meeting wherever it was filed. */
+  readonly others: readonly PastWorkspace[];
   /** The person's own, where every meeting is filed, and the one the console opens on. */
   readonly ownId: string | null;
   readonly openId: string | null;
@@ -34,6 +36,7 @@ export function useMeetingWorkspaces(): MeetingWorkspaces | null {
       .filter((each): each is NonNullable<typeof each> => each != null)
       .filter((each, i, all) => all.findIndex((other) => other.workspaceId === each.workspaceId) === i)
       .map((each) => ({ id: each.workspaceId, slug: each.slug }));
-    return { from, ownId: ownPersonalContext(answer)?.workspaceId ?? null, openId: (there ?? own)?.workspaceId ?? null };
+    const others = answer.filter((each) => !from.some(({ id }) => id === each.workspaceId)).map((each) => ({ id: each.workspaceId, slug: each.slug }));
+    return { from, others, ownId: ownPersonalContext(answer)?.workspaceId ?? null, openId: (there ?? own)?.workspaceId ?? null };
   }, [answer, asking, lastSlug]);
 }

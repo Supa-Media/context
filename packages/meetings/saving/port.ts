@@ -115,6 +115,11 @@ export interface MeetingsGateway {
    */
   trashSaved?(to: MeetingAddress, sessionId: string, path: string): Promise<"moved" | "gone" | "stays">;
   /**
+   * Whether the note at the path is this meeting's, and says every word the session has. It only looks: nothing is added,
+   * and no open is counted. Throws when it can't be told. Absent on a writer that cannot read a note back.
+   */
+  holds?(to: MeetingAddress, session: MeetingSession, path: string): Promise<boolean>;
+  /**
    * Check a finished meeting against its note once, adding whatever the note
    * lacks. Absent on a writer that cannot read a note back.
    */

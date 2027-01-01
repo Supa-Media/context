@@ -48,9 +48,9 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder 
     handPlaceTo(note.path, root);
     onNote(noteHref(note.workspace, note.path), note.path, note.workspace);
   };
-  // One that was here and was just discarded is not looked for.
+  // One that was here and was just discarded is not looked for. A saved one has only left this browser, and its note is there.
   const wasHere = useRef(false);
-  if (meeting !== null) wasHere.current = true;
+  if (meeting !== null) wasHere.current = meeting.phase !== "saved";
   const [elsewhere, looks] = useElsewhere(meetingId, meeting === null && !loading && !wasHere.current, toNote);
 
   const { workspace = null, folder = INBOX_FOLDER } = meeting?.destination ?? {};

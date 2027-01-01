@@ -21,8 +21,8 @@ import { MEETING_WRITE_SENTENCES } from "./sentences";
  * happened once. Nothing in this feature evicts, ages out or bounds a record
  * that has not reached the bucket — the same rule `features/offline/cache.ts`
  * draws between a disposable copy and somebody's typing. A record leaves only
- * when its note is in the bucket (`state: "complete"`, with a `notePath`) and a
- * person has had a chance to see that, or when the person discards it.
+ * when its note was read back from the bucket with all its words, days after it
+ * ended (`letGo.ts`, browsers only), or when the person discards it.
  *
  * ## What an acknowledgement is, and what it is not
  *
