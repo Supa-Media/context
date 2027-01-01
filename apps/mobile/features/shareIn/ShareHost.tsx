@@ -10,9 +10,7 @@ import { useNoteBarPresenceWhenAsked } from "../console/presence/noteBarPresence
 import type { ConsoleData } from "../console/types";
 import { useCleanUrls } from "../urls/cleanUrls";
 import { onShare, shareTaken, shareWaiting } from "./arrived";
-import { dropCopy, fileBytes } from "./fileBytes";
 import { saveShare, type ShareDoor } from "./save";
-import { takeShared } from "./take";
 
 interface PendingNote {
   previous: string | null;
@@ -58,7 +56,7 @@ function useLanded(url: string | null, landing: boolean): boolean {
 }
 
 /** Take one share at a time. The next can arrive while the first note is opening. */
-export function ShareHost({ data }: { data: ConsoleData }) {
+function ShareTaker({ data }: { data: ConsoleData }) {
   const router = useRouter();
   const presenceNow = useNoteBarPresenceWhenAsked();
   const url = useSyncExternalStore(onShare, shareWaiting, shareWaiting);
@@ -153,6 +151,9 @@ export function ShareHost({ data }: { data: ConsoleData }) {
     };
 
     async function save(address: string) {
+      // The phone's own modules, loaded only when something was shared.
+      const { takeShared }: typeof import("./take") = require("./take");
+      const { dropCopy, fileBytes }: typeof import("./fileBytes") = require("./fileBytes");
       const shared = await takeShared(address).catch(() => null);
       await saveShare(shared, {
         bytes: fileBytes,
@@ -184,4 +185,12 @@ export function ShareHost({ data }: { data: ConsoleData }) {
   }, [url, busy, data, own, router, at, pathname, landed]);
 
   return null;
+}
+
+/** Nothing, until the first share of this run: everywhere else the console draws as if this weren't here. */
+export function ShareHost({ data }: { data: ConsoleData }) {
+  const waiting = useSyncExternalStore(onShare, shareWaiting, shareWaiting) !== null;
+  const [started, setStarted] = useState(waiting);
+  if (waiting && !started) setStarted(true);
+  return started ? <ShareTaker data={data} /> : null;
 }
