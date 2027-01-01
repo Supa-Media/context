@@ -11,7 +11,9 @@
  *  - **A real member keeps team**, and also reads every All Context users note, the bug reports included; their
  *    MCP connection, which holds no granted names, reads a note under a folder that was in the old Members position.
  *  - **A pin reader can still answer the pinned forms.**
- *  - **Nothing goes dark before the migration**: until it has run, a pin reader reads exactly as before.
+
+ * Which rows are open to every account is the workspace object's to say; the worlds here have none, so it is read off
+ * their rows (`rowNames.helpers.ts`). That the object gives the right ones is `apps/mcp/test/heldNames.test.mjs`.
  *
  * Every value here is fake. This repository is public.
  *
@@ -19,7 +21,7 @@
  *
  * Applied, suite run, named test observed failing, reverted.
  *
- *  1. `pinReaderNames` answering `[]` after the migration (`lib/pinnedReaders.ts`). → "sees the All Context users
+ *  1. `pinReaderNames` answering `[]` (`lib/pinnedReaders.ts`). → "sees the All Context users
  *     notes and nothing else" fails: the pin reader reads every team note.
  *  2. `canSee` letting `team` through for `READS_AS_GUEST` (`lib/privacy.ts`). → caught in `nodes/accountsGrantee.test.ts`
  *     ("the guest mark shuts team even under a member's rules"), since every path here renders a guest's rules.
@@ -30,8 +32,7 @@
  *     rules" fails.
  *  6. `liveGrants` giving the pinned row no names for a non-console client. → "an MCP session carries the guest
  *     mark" fails.
- *  7. `pinReadersAreGuests` ignoring `pinnedAccountsAt` (`lib/pinnedReaders.ts`). → "before the migration" fails.
- *  8. `gatewayReadClearance` dropping the names (`lib/nodes/gatewayManifest.ts`). → "the gateway's tree manifest"
+ *  7. `gatewayReadClearance` dropping the names (`lib/nodes/gatewayManifest.ts`). → "the gateway's tree manifest"
  *     fails.
  */
 
@@ -57,10 +58,15 @@ import {
   setRow,
   visibleTo,
   visibleToPerson,
+  withEveryAccount,
 } from "./pinnedReaders.helpers";
 import { listFolderAs } from "./listing.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
+vi.mock("../functions/lib/workspaceObjects/rowNames", async () => {
+  const rows = await import("./rowNames.helpers");
+  return { rowNamesFromObject: rows.rowNamesFromRows, everyAccountNames: rows.everyAccountFromRows };
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -68,16 +74,6 @@ afterEach(() => {
 });
 
 const OPEN_TO_ACCOUNTS = [FORM, GUIDE, RESPONSES].sort();
-
-describe("before the migration", () => {
-  test("a pin reader reads as they always did: at team, with no names", async () => {
-    const w = await pinnedWorld();
-    expect(await clearanceOf(w, w.tess)).toMatchObject({ scope: "team", grantedNames: [] });
-    // The Members position keeps the plan and the Areas folder from them, exactly as on the day the Members position shipped.
-    expect(await visibleToPerson(w, w.tess)).toEqual([...OPEN_TO_ACCOUNTS, OLD_BUG].sort());
-    expect((await sessionEntry(w, TESS_TOKEN))?.grantedNames).toBeUndefined();
-  });
-});
 
 describe("after the migration, a pin reader", () => {
   test("sees the All Context users notes and nothing else", async () => {
@@ -122,7 +118,7 @@ describe("after the migration, a pin reader", () => {
     const entry = await sessionEntry(w, TESS_TOKEN);
     expect(entry).toMatchObject({ role: "member" });
     expect(entry?.grantedNames).toContain(READS_AS_GUEST_NAME);
-    expect(await visibleTo(w, "team", entry?.grantedNames)).toEqual(OPEN_TO_ACCOUNTS);
+    expect(await visibleTo(w, "team", await withEveryAccount(w, entry?.grantedNames))).toEqual(OPEN_TO_ACCOUNTS);
   });
 
   test("the binding hands the gateway a guest's rules, where no row is team", async () => {
@@ -140,7 +136,7 @@ describe("after the migration, a pin reader", () => {
     expect(member.privacy?.folders.map((rule) => rule.visibility)).toContain("team");
   });
 
-  test("the gateway's tree manifest lists the guides and nothing else", async () => {
+  test("the gateway's tree manifest from Convex's rows opens them nothing", async () => {
     const w = await pinnedWorld();
     await migrate(w);
     const answer = (await (
@@ -148,12 +144,8 @@ describe("after the migration, a pin reader", () => {
     ).json()) as { served?: boolean; entries?: Array<{ path: string }> };
     expect(answer.served).toBe(true);
     const paths = (answer.entries ?? []).map((entry) => entry.path).sort();
-    // The response file sits in `guides/` beside the form, and is an ordinary note with its own rule (forms.md, "The
-    // block declares the path, never the visibility"). It inherits `guides/`' All Context users grant, so `canSee`
-    // answers it open to the pin reader, as the read-path test above does (`OPEN_TO_ACCOUNTS`). The manifest used to
-    // leave it out at 15bbebb (the file was in the bucket then too; why the old listing skipped it is not established).
-    // The expectation follows the rules, not that listing.
-    expect(paths).toEqual(OPEN_TO_ACCOUNTS);
+    // Convex can't say what is open to every account, and a guest it can't say that for is shown nothing, never more.
+    expect(paths).toEqual([]);
   });
 
   test("can still answer the bug-report form", async () => {

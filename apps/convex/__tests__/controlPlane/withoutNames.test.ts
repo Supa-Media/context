@@ -33,7 +33,7 @@ vi.mock("../../functions/lib/grantedNames", async (importOriginal) => {
 });
 vi.mock("../../functions/lib/pinnedReaders", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/pinnedReaders")>();
-  return { ...real, pinReaderNames: vi.fn(real.pinReaderNames), guestNamesIn: vi.fn(real.guestNamesIn) };
+  return { ...real, pinReaderNames: vi.fn(real.pinReaderNames) };
 });
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -69,8 +69,7 @@ async function texter(t: T, name: string, phone: string) {
 
 const counted = () =>
   vi.mocked(grantedNames.grantedNamesFor).mock.calls.length +
-  vi.mocked(pinnedReaders.pinReaderNames).mock.calls.length +
-  vi.mocked(pinnedReaders.guestNamesIn).mock.calls.length;
+  vi.mocked(pinnedReaders.pinReaderNames).mock.calls.length;
 
 // `withoutNames` also drops rule A's `people` (each person's `grantedNames`), which home-only rows carry now that
 // Rule A (`tex.group-rule-a`) is on by default (SUPA-209).
@@ -185,7 +184,6 @@ test("reads no names with the option, and the same names as before without it", 
     const live = await w.t.run(async (ctx) => await liveOf(ctx));
     vi.mocked(grantedNames.grantedNamesFor).mockClear();
     vi.mocked(pinnedReaders.pinReaderNames).mockClear();
-    vi.mocked(pinnedReaders.guestNamesIn).mockClear();
     await w.t.run(async (ctx) => void (await contextsForGrant(ctx, live, { withoutNames: true })));
     expect(counted(), who).toBe(0);
     await w.t.run(async (ctx) => void (await contextsForGrant(ctx, live)));
@@ -199,9 +197,9 @@ test("reads no names with the option, and the same names as before without it", 
       // The home row's names are constants, read from nothing; with rule A on by default (SUPA-209) each shared row
       // reads the names of the chat's two people, ada and bo.
       "a home-only group grant": 2,
-      // A group chat's client holds no names on its own row; the pin's are read: its guests' for the chat home, or the
-      // tagger's reader names.
-      "a Texts group grant, its chat's home in the pin": 1,
+      // A group chat's client holds no names on its own row, and its home's are constants; with no home, the tagger's
+      // reader name is read.
+      "a Texts group grant, its chat's home in the pin": 0,
       "a Texts group grant, no home": 1,
     };
     expect(counted(), who).toBe(expected[who]);

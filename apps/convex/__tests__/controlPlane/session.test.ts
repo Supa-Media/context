@@ -325,10 +325,7 @@ describe("/gateway/session", () => {
     vi.stubEnv("ADMIN_EMAILS", "staff@example.invalid");
     const { t, alice, aliceWs, grantA } = await twoConnectedTenants();
     const staff = await createUser(t, "staff@example.invalid");
-    const pinned = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, {
-      kind: "shared",
-      displayName: "Context",
-    });
+    const pinned = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
 
     const body = await bodyOf(
       await gatewayPost(t, "/gateway/sessions/by-grant", {
@@ -343,6 +340,7 @@ describe("/gateway/session", () => {
         scopes: ["context:read", "context:write"],
         role: "member",
         kind: "shared",
+        grantedNames: ["#reads-as-guest"],
         userId: alice,
       },
     ]);

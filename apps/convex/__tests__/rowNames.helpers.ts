@@ -19,6 +19,12 @@ export async function rowNamesHeld(ctx: QueryCtx, workspaceId: Id<"workspaces">,
   return accessNamesFor({ userId, groupIds, emails, member: true, account: true }, await accessRowsOf(ctx, workspaceId)).map((name) => name.slice(1));
 }
 
+/** The names of the rows open to every account, as the object answers them (`everyAccountNames`). */
+export async function everyAccountHeld(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<string[]> {
+  const rows = (await accessRowsOf(ctx, workspaceId)).map((row) => ({ ...row, grantees: row.grantees.filter((grantee) => grantee.kind === "accounts") }));
+  return accessNamesFor({ account: true }, rows).map((name) => name.slice(1));
+}
+
 type Runner = { run: <T>(fn: (ctx: never) => Promise<T>) => Promise<T> };
 let world: Runner | null = null;
 
@@ -31,4 +37,10 @@ export function answerRowNamesFrom(t: unknown): void {
 export async function rowNamesFromRows(_ctx: ActionCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<string[]> {
   if (world === null) throw new Error("answerRowNamesFrom(t) first");
   return await world.run((ctx) => rowNamesHeld(ctx, workspaceId, userId));
+}
+
+/** `everyAccountNames` for `vi.mock`, answered the same way. */
+export async function everyAccountFromRows(_ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string[]> {
+  if (world === null) throw new Error("answerRowNamesFrom(t) first");
+  return await world.run((ctx) => everyAccountHeld(ctx, workspaceId));
 }

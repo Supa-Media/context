@@ -61,6 +61,7 @@ import { namesFor } from "./gatewayNames";
 import { resolveNeighbors } from "./neighbors";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
 import { objectCandidates, objectChaosSource, objectFactRows, objectJobs, objectNeighborRows, objectPropSource } from "./objectFacts";
+import { everyAccountNames } from "../workspaceObjects/rowNames";
 
 const NOT_SERVED = { served: false } as const;
 
@@ -111,8 +112,9 @@ async function factsFor(ctx: ActionCtx, body: Record<string, unknown>): Promise<
     if (served === null) return NOT_SERVED;
     const state = await loadPrivacyState(served);
     if (state.invalid) return NOT_SERVED;
-    // A pin reader's guest names (`lib/pinnedReaders.ts`); none for an ordinary connection.
-    const clearance = clearanceOf(reader.scope, reader.names);
+    // A pin reader (`lib/pinnedReaders.ts`) also holds what every account may open, which only the object says.
+    const open = reader.audience === "guest" ? ((await everyAccountNames(ctx, reader.workspaceId)) ?? []) : [];
+    const clearance = clearanceOf(reader.scope, [...reader.names, ...open]);
     const visible = (path: string) => canSee(path, reader.scope, state.rules, state.overrides, clearance.names);
     // Where the notes live in their object, it says what they say, read at their text; these rules say who sees it.
     // The gateway asks here when the object is behind the control plane for this reader, so the paths are judged

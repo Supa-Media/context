@@ -42,13 +42,17 @@ which staff own, and the dialog confirms it in place before it is written.
 **A pin reader reads as a guest** (`lib/pinnedReaders.ts`). Somebody who
 reaches `@context-lc` through the pin alone has no membership row, so they are
 cleared the way an outsider is: the rows rendered for guests, where `team` never
-appears, and as names the tokens of the rows granted to `accounts`. Beside those
-they hold `#reads-as-guest`, carried in `grantedNames` because every read path
+appears. They hold `#reads-as-guest`, carried in `grantedNames` because every read path
 already carries those from where a caller is resolved to where a path is judged:
 `resolveFileAccess` (console reads, listings, the feed, forms, search),
 `contextsForGrant` (every MCP session, for every client, not only the console's),
 `openStorageBinding` (the binding then hands the gateway a guest's rules), and
-`gatewayReadClearance` (the gateway's tree routes). The mark does two jobs: it
+`gatewayReadClearance` (the gateway's tree routes). Beside it they
+hold the name of every row open to every account. Since 2026-12-31 only the workspace object says which those are
+(`rowNames.js` `everyAccount`): the gateway lays them on the session as it opens the workspace (`heldNames.js`
+`takeOpenToAll`), and a Convex action asks for them (`fileAccessOf`, `everyAccountNames`). Convex's own rows stopped
+changing on December 26, so a note opened or closed to every account since was not heard of. While the object can't
+say, a pin reader reads less, never more. The mark does two jobs: it
 says which rendering to judge by (`audienceOfNames`), and `canSee` shuts `team`
 to whoever holds it even where a reader was handed a member's rules, so a read
 path that missed the change fails closed rather than open. A real member keeps
@@ -58,35 +62,11 @@ one; their MCP connection reads `team` with the same names since 2026-11-03
 
 **The bug reports are members only.** `bugNotes.fileTeamNote` leaves a report at
 base `team`, set in the workspace object, and still refuses to write into a folder a pin reader could read,
-judged by the guest names (`guestNamesIn`).
+judged by the guest mark and the object's list of rows open to every account; while that list isn't known, nothing is filed.
 
-**Nothing goes dark: the switch waits for the migration.** Every row that was
-`team` was readable by every account, and reading pin readers as guests before
-those rows carry the `accounts` grant would shut every account out of the
-guides, the forms and the website. So pin readers read exactly as before until
-`nodeMigration.pinnedAccountsAt` is set, and `functions/pinnedAccounts.ts` sets
-it. **It runs on its own after a deploy**: nobody can run a Convex function by
-hand here and a deploy runs nothing after itself, so the cron that keeps every
-tree current (`nodesMigration.keepCurrent`, every fifteen minutes) calls
-`pinnedAccounts.startIfDue`. That starts a pass when rows mode is on, the
-pinned workspace exists, the move has not finished (`pinnedAccountsDoneAt`) and
-no pass is in flight (`pinnedAccountsPageAt`, stamped by every page, within the
-last thirty minutes). Once it has finished each tick reads one row and stops; a
-deployment with no pinned workspace is left exactly as it is; a chain that
-stopped goes quiet and is started again from the pass the switch says is next.
-Staging gets it first because staging is deployed first.
-
-It pages the pinned workspace's rows (each page its own transaction): first every
-live base-`team` row outside the Areas folder's `tex-bugs/` gets the `accounts`
-view grant, and the last page of that pass sets the switch in the same
-transaction; then every row in the morning's Members position, notes and folders
-alike, becomes base `team` with the `members` grant removed. It is idempotent and
-can be started again. Until the switch flips, the console writes Members the
-morning's way (`positionOf`, since 2026-12-31 only the object's `tierChange`), which the second pass
-converts, so nothing written in the window reaches every account by accident.
-Between the deploy and the first cron tick (at most fifteen minutes, plus the
-run itself), a plain `team` row is drawn as Members although pin readers still
-read it, as they did that morning.
+**The move is done.** In October 2026 a migration gave every `team` row outside the bug reports the `accounts` grant,
+and turned the morning's Members position into base `team`. Its code, and the reading of pin readers at `team` while
+it had not run, were removed on 2026-12-31: a pin reader always reads as a guest.
 
 **What a "simplification" would cost.**
 
@@ -101,14 +81,11 @@ read it, as they did that morning.
   `apps/mcp/test/privacy/readsAsGuest.test.mjs`.
 - Honouring `accounts` anywhere: a setting that publishes a note to every
   account, in any workspace. Fails: `apps/convex/__tests__/nodes/accountsGrantee.test.ts`.
-- Starting the move only by hand, or without the in-flight check: it never runs
-  here, or the cron starts a second pass beside the first every tick. Fails:
-  `apps/convex/__tests__/pinnedAccountsCron.test.ts`.
-- Flipping the switch before the grants, or skipping folders in the second pass:
-  the guides go dark for every account, or a member's MCP client cannot read under
-  a folder that was Members. Fails: `apps/convex/__tests__/pinnedAccountsMigration.test.ts`,
-  `pinnedReaders.test.ts` ("an ordinary MCP session ... reads a note under the
-  folder that was in the Members position").
+- Giving a pin reader the names Convex's rows hold, or trusting the ones a session brought: a note closed to every
+  account stays open to them. Fails: `apps/mcp/test/heldNames.test.mjs` ("whoever reads the pinned workspace as a guest"),
+  `apps/mcp/test/namedNoteEdits.test.mjs` ("typing in the pinned workspace"), `apps/convex/__tests__/fileAccess.test.ts`.
+- Reading an unknown list as an empty one when a report is filed: it lands where every account reads it. Fails:
+  `apps/convex/__tests__/controlPlane/bugNotes.test.ts` ("nothing is filed while ...").
 - Filing bug reports the morning's way after the switch, or judging the
   pre-write check as a member: a member's AI cannot read them, or a report lands
   where every account reads it. Fails: `apps/convex/__tests__/controlPlane/bugNotes.test.ts`

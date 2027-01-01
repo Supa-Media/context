@@ -16,7 +16,7 @@ import type { TreeChange } from "../treeAnnounce";
 import { type WorkspaceRole, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { getAuthUserId } from "../signedIn";
 import { grantedNamesFor } from "../grantedNames";
-import { guestNamesIn } from "../pinnedReaders";
+import { READS_AS_GUEST_NAME } from "../pinnedReaders";
 import { reachesPinnedContext } from "../pinnedContext";
 import type { FileOperation } from "./operationTypes";
 import { type MemberWrite, memberMayWrite } from "./memberWrite";
@@ -140,10 +140,9 @@ export async function resolveFileRole(
  * The names a caller let in by `resolveFileRole` holds, by the door they came in through.
  *
  * A PIN READER READS AS A GUEST. The pin is *reach* rather than membership, and `team` here means the workspace's
- * real members, as everywhere (`lib/pinnedReaders.ts`). So a pin reader holds the guest names: the token of every
- * row open to All Context users, and `READS_AS_GUEST`, which every reader of these names renders the rows for a
- * guest by and which shuts `team` to them. Before the migration has run the list is empty and they read at `team`,
- * as they did. No group's name and no person's grant reaches them here.
+ * real members, as everywhere (`lib/pinnedReaders.ts`). So a pin reader holds `READS_AS_GUEST`, which every reader of
+ * these names renders the rows for a guest by and which shuts `team` to them. The rows open to every account are the
+ * object's to name (`fileAccessOf`). No group's name and no person's grant reaches them here.
  *
  * Everybody else holds what `grantedNamesFor` gives them; a member let in by their membership hands it the row
  * `resolveFileRole` already read in this transaction, so it is not read twice.
@@ -153,7 +152,7 @@ export async function namesFor(
   args: Pick<FileAccessArgs, "workspaceId" | "actorUserId">,
   admission: Admission,
 ): Promise<string[]> {
-  if (admission.via === "pinned") return await guestNamesIn(ctx, args.workspaceId);
+  if (admission.via === "pinned") return [READS_AS_GUEST_NAME];
   return await grantedNamesFor(
     ctx,
     args.workspaceId,

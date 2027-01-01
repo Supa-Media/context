@@ -8,13 +8,14 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { READS_AS_GUEST_NAME } from "../pinnedReaders";
-import { rowNamesFromObject } from "../workspaceObjects/rowNames";
+import { everyAccountNames, rowNamesFromObject } from "../workspaceObjects/rowNames";
 import type { FileAccessArgs, FileAccess } from "./access";
 
 export async function fileAccessOf(ctx: ActionCtx, args: FileAccessArgs): Promise<FileAccess> {
   const access: FileAccess = await ctx.runQuery(internal.functions.files.authorizeFileAccess, args);
-  // A reader of the pinned workspace is no member, and reads as every account does.
-  if (access.grantedNames.includes(READS_AS_GUEST_NAME)) return access;
-  const names = await rowNamesFromObject(ctx, args.workspaceId, args.actorUserId);
+  // A reader of the pinned workspace is no member, and reads what every account does.
+  const names = access.grantedNames.includes(READS_AS_GUEST_NAME)
+    ? ((await everyAccountNames(ctx, args.workspaceId)) ?? [])
+    : await rowNamesFromObject(ctx, args.workspaceId, args.actorUserId);
   return names.length === 0 ? access : { ...access, grantedNames: [...access.grantedNames, ...names] };
 }

@@ -22,10 +22,7 @@ import { userIsStaff } from "./lib/admin";
 import { usernameOf } from "./lib/adminFns/people";
 import { TEXTS_CLIENT_ID } from "./lib/feedback/agentReport";
 import { isThinkingModel } from "./lib/jev/models";
-import { reviewFolder } from "./lib/feedback/texReviewNote";
-import { folderJobsOf } from "./lib/nodes/folderJobs";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
-import { guestNamesIn } from "./lib/pinnedReaders";
 import { getMembership } from "./lib/workspaceAuth";
 import { consumeRateLimit } from "./lib/rateLimit";
 import { MAX_GROUP_PARTICIPANTS, TEXTS_GROUP_CLIENT_ID } from "./textGroups";
@@ -85,7 +82,7 @@ export const conversationFacts = internalQuery({
 /** Where a review's notes go, and the people a full review names, for the filing (`gatewayRoutes/texReview.ts`). */
 export const reviewFiling = internalQuery({
   args: { grantId: v.id("oauthGrants") },
-  returns: v.union(v.null(), v.object({ userId: v.id("users"), people: v.array(v.string()), destination: v.object({ workspaceId: v.id("workspaces"), folder: v.string(), pinReaders: v.array(v.string()) }) })),
+  returns: v.union(v.null(), v.object({ userId: v.id("users"), people: v.array(v.string()), destination: v.object({ workspaceId: v.id("workspaces") }) })),
   handler: async (ctx, { grantId }) => {
     const grant = await ctx.db.get(grantId);
     if (grant === null || grant.status !== "active") return null;
@@ -101,7 +98,7 @@ export const reviewFiling = internalQuery({
     return {
       userId: grant.userId,
       people,
-      destination: { workspaceId: pinned._id, folder: reviewFolder((await folderJobsOf(ctx.db, pinned._id)).jobs.areas ?? null), pinReaders: await guestNamesIn(ctx, pinned._id) },
+      destination: { workspaceId: pinned._id },
     };
   },
 });

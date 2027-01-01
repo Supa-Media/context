@@ -84,7 +84,6 @@
     "apps/convex/functions/noteIds.ts": 1,
     "apps/convex/functions/noteMail.ts": 5,
     "apps/convex/functions/phoneCheck.ts": 1,
-    "apps/convex/functions/pinnedAccounts.ts": 1,
     "apps/convex/functions/places.ts": 5,
     "apps/convex/functions/reviewerPasswords.ts": 1,
     "apps/convex/functions/seed.ts": 2,

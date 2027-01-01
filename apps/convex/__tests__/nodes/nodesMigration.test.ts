@@ -1,7 +1,6 @@
 /**
- * The migration's staff surface (`functions/nodesMigration.ts`) and its
- * switch (`lib/nodes/pause.ts`): only staff read or change it, the report
- * carries counts and never a path, and a pause really stops new work.
+ * The migration's staff surface (`functions/nodesMigration.ts`): only staff
+ * read or change it, and the report carries counts and never a path.
  *
  * Sabotage: drop `staffOnly` from `report` and the stranger case fails; drop
  * the `staffOnly` check from `setPaused` and the stranger case fails.
@@ -117,13 +116,12 @@ describe("migration recovery reads", () => {
     }
   });
 
-  test("while paused, only the live workspace with an expired lease gets a retry", async () => {
+  test("only the live workspace with an expired lease gets a retry", async () => {
     const t = convexTest(schema, modules);
     const retry = await boundWorkspace(t, "retry");
     const busy = await boundWorkspace(t, "busy");
     const gone = await boundWorkspace(t, "gone");
     const admin = await user(t, ADMIN);
-    await withSession(t, admin).mutation(api.functions.nodesMigration.setPaused, { paused: true });
     await seedTreeRows(t, retry, [{ path: "a.md", etag: "e1" }]);
     await t.run(async (ctx) => {
       const creator = (await ctx.db.get(gone))!.createdBy;

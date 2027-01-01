@@ -48,9 +48,9 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 `apps/mcp/test/treeErase.test.mjs` (what an erase may name, pages, the answer beside `MIRROR_PENDING`),
 `__tests__/trash/objectEmptying.test.ts` (a whole pass, pages, refusals, a run that dies after the object erased),
 `__tests__/oldCopies/oldCopiesObjectDelete.test.ts`, `__tests__/workspaceObjectBackgroundMarks.test.ts` (no mark).
-- **Tex chat homes, legacy guest folders and pinned accounts stay on Convex, by the row push** (decided with the
-  access workstream, 2026-11-03). Tex's chat-home writes, the legacy guest folders (`syncFolderPeople` through
-  `clearGuests`) and `pinnedAccounts.page` all write access from
+- **Tex chat homes and legacy guest folders stay on Convex, by the row push** (decided with the
+  access workstream, 2026-11-03). Tex's chat-home writes and the legacy guest folders (`syncFolderPeople` through
+  `clearGuests`) write access from
   inside a mutation, which cannot call the object. They still converge: the row outbox pushes the access set, and the
   object takes it once its version is above what it minted. None of them is on a request a person waits on, so the 0.1 s bar does not
   reach them. A queued hand-off to `ws.write.access` (`lib/accessHandOff`, falling back to Convex on `NOT_READY` and

@@ -252,23 +252,21 @@ describe("treeSignal answers as before", () => {
     }
   });
 
-  test("a pin reader reads as a guest, a real member and the owner as before, before and after the migration", async () => {
+  test("a pin reader reads as a guest, a real member and the owner as before", async () => {
     const w = await pinnedWorld();
     const outsider = await createUser(w.t, "outsider@example.invalid");
     const people = { staff: w.staff, mel: w.mel, tess: w.tess, outsider, nobody: null };
-    for (const phase of ["before", "after"] as const) {
-      if (phase === "after") await migrate(w);
-      const guestNames = await runAs(w.t, w.tess, async (ctx) =>
-        (await resolveFileAccess(ctx, { actorUserId: w.tess, workspaceId: w.pinned, minimum: "member" })).grantedNames,
-      );
-      if (phase === "after") expect(guestNames.map((name) => `@${name}`)).toContain(READS_AS_GUEST);
-      const audiences = ["private", "team", READS_AS_GUEST, ...guestNames.map((name) => `@${name}`)];
-      let base = phase === "before" ? 20_000 : 30_000;
-      for (const newest of [...new Set(audiences)]) {
-        base += 100;
-        await stamp(w.t, w.pinned, Object.fromEntries(audiences.map((a, i) => [a, a === newest ? base + 50 : base + i])));
-        await compare(w.t, w.pinned, people, `${phase}, newest ${newest}`);
-      }
+    await migrate(w);
+    const guestNames = await runAs(w.t, w.tess, async (ctx) =>
+      (await resolveFileAccess(ctx, { actorUserId: w.tess, workspaceId: w.pinned, minimum: "member" })).grantedNames,
+    );
+    expect(guestNames.map((name) => `@${name}`)).toContain(READS_AS_GUEST);
+    const audiences = ["private", "team", READS_AS_GUEST, ...guestNames.map((name) => `@${name}`)];
+    let base = 20_000;
+    for (const newest of [...new Set(audiences)]) {
+      base += 100;
+      await stamp(w.t, w.pinned, Object.fromEntries(audiences.map((a, i) => [a, a === newest ? base + 50 : base + i])));
+      await compare(w.t, w.pinned, people, `newest ${newest}`);
     }
   });
 });

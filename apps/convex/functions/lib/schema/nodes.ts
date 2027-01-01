@@ -279,9 +279,8 @@ export const nodeTables = {
   }).index("by_workspace_day", ["workspaceId", "day"]),
 
   /**
-   * The migration's one switch, a single row (absent means running). Staff
-   * pause it from admin › Search › Indexes; while paused nothing new starts,
-   * changes only mark trees dirty, and a running sweep stops at its next pass.
+   * The finished migration's one row. Staff can still set `paused` from admin › Search › Indexes, which stops
+   * nothing any more; both go with that page's File tree column.
    */
   nodeMigration: defineTable({
     paused: v.boolean(),
@@ -289,14 +288,9 @@ export const nodeTables = {
     privacyAuthority: v.optional(v.boolean()),
     // retired 2026-10-22: reads always answer from `nodeAccess`; no source switch.
     accessSource: v.optional(v.union(v.literal("file"), v.literal("shadow"), v.literal("rows"))),
-    /**
-     * When the pinned workspace's `team` rows were given the `accounts` grant (`functions/pinnedAccounts.ts`).
-     * From then on a pin reader reads as a guest (`lib/pinnedReaders.ts`); until then, at `team` as before.
-     */
+    // retired 2026-12-31: the pinned workspace's move to "team means members" finished in October; nothing reads these.
     pinnedAccountsAt: v.optional(v.number()),
-    /** When a page of that migration last ran: a pass is in flight while this is recent (`PINNED_ACCOUNTS_IN_FLIGHT_MS`). */
     pinnedAccountsPageAt: v.optional(v.number()),
-    /** When its second pass finished: from then on the cron that starts it reads this one row and stops. */
     pinnedAccountsDoneAt: v.optional(v.number()),
     updatedAt: v.number(),
     updatedBy: v.optional(v.id("users")),
