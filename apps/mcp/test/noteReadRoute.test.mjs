@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 
 import worker from "../src/index.js";
 import { texObjects } from "../src/texStore/objects.js";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
@@ -162,7 +163,7 @@ async function world({ notesHome = "object", batchReads = null } = {}) {
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000003.md", "# Secret\n\nNot for members.\n");
   object.store.rows.markBackfilled(1);
   // The object answers its forwarding ledger once it holds its notes' facts.
-  object.store.facts = {};
+  object.store.facts = workspaceFacts(object.store.sql);
   object.store.forwarding.put({ version: 1, entries: [] });
   object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, notesHome), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
   return { ns, env, token, object };
@@ -349,7 +350,7 @@ test("a person's own grant opens a pinned workspace by its name, for what its ru
   store.rows.put(["index.md", "staff.md"].map((path, n) => ({ id: `p-${n}`, path, kind: "file", at: n + 1, storageKey: `notes/${at(n)}.md`, noteId: at(n), etag: `p-${n}` })));
   store.rows.putRules(held("team", "team"));
   store.rows.putRules(held("@everyone", "private"), "guest");
-  store.facts = {};
+  store.facts = workspaceFacts(store.sql);
   store.forwarding.put({ version: 1, entries: [] });
   store.members.setHome("object");
   await store.objects.put(`notes/${at(0)}.md`, "# Welcome\n");

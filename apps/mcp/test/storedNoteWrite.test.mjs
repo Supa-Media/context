@@ -7,6 +7,7 @@ import { mayReplaceEncrypted } from "../src/encryption/replace.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { PWID, SECRET_KEY, SLUG, TODO_KEY, USER, open, save, skip, stored, withBucket, world } from "./noteWriteWorld.mjs";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { workspaceForwarding } from "../src/workspaceStore/forwardingRows.js";
 import { orgChartFacts } from "../src/workspaceStore/orgChartFacts.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
@@ -17,6 +18,13 @@ const said = ({ status, body }) => [status, body.code ?? body.error ?? body.kind
 
 /** What the owner's own app holds: the private tier with the rest. */
 const WHOLE = ["context:read", "context:write", "context:private"];
+
+/** The object keeps its notes' facts and forwarding ledger, as every one in production does. */
+function withFacts({ object: { store } }) {
+  store.facts = workspaceFacts(store.sql);
+  store.forwarding = workspaceForwarding(store.sql);
+  store.forwarding.put({ version: 1, entries: [] });
+}
 
 /** Alice as an editor of a shared workspace, in `groups`; the private tier is not hers. */
 async function asEditor(w, groups = [], role = "editor") {
@@ -198,7 +206,7 @@ test("a name that twins another is refused with the one to use, and a new note i
 // Sabotage: drop `jobHome` from `noteWriteRoute.js` and the three are refused as twins; judge before it and the last lands.
 test("a new note under a built-in folder's default name lands in the folder doing that job, and is judged there", { skip }, withBucket(async () => {
   const w = await world({ scopes: WHOLE });
-  w.object.store.facts = workspaceFacts(w.object.store.sql);
+  withFacts(w);
   for (const [asked, landed, extra] of [
     ["2-areas/weekly.md", "areas/weekly.md", {}],
     ["2-areas/linked.md", "areas/linked.md", { pressedAt: Date.now() }],
@@ -210,11 +218,29 @@ test("a new note under a built-in folder's default name lands in the folder doin
   }
   assert.deepEqual(w.object.store.sql.exec("SELECT path FROM ws_rows WHERE path LIKE '2-areas%'").toArray(), [], "no second Areas");
   assert.deepEqual(said(await save(w, { path: "2-areas/weekly.md", text: "# Other\n" })), [409, "CONFLICT"]);
+  // The page that made it still has the name it asked for: it opens and saves there too, over the version it holds.
+  for (const path of ["2-areas/weekly.md", "2-areas/numbers.csv"]) {
+    const { body: held } = await open(w, path);
+    assert.equal(held.text, "# Words\n");
+    assert.deepEqual(said(await save(w, { path, text: "# More\n", expectedEtag: "e-older" })), [409, "CONFLICT"]);
+    const more = await save(w, { path, text: "# More\n", expectedEtag: held.etag });
+    assert.deepEqual([...said(more), more.body.path], [200, "written", path.replace("2-areas", "areas")], JSON.stringify(more.body));
+  }
   // Areas is the team's here, and a folder nobody made is not: only judged where it lands can they save it.
   const team = await world();
-  team.object.store.facts = workspaceFacts(team.object.store.sql);
+  withFacts(team);
   assert.deepEqual(said(await save(team, { path: "2-areas/team.md", text: "# Ours\n" })), [200, "written"]);
   assert.deepEqual(said(await save(team, { path: "2-areas/secret.md", text: "# Mine\n" })), [404, "FILE_NOT_FOUND"]);
+  assert.deepEqual(said(await save(team, { path: "2-areas/secret.md", text: "# Mine\n", expectedEtag: "e-secret" })), [404, "FILE_NOT_FOUND"]);
+  assert.equal((await open(team, "2-areas/secret.md")).status, 404);
+}));
+
+test("the bots' daily total is an owner's under any name that leads to it", { skip }, withBucket(async () => {
+  const w = await world({ scopes: WHOLE, rows: [{ id: "d-bots", path: "bots", kind: "folder", at: 1, role: "archive" }] });
+  withFacts(w);
+  await asEditor(w);
+  const sent = await save(w, { path: "archive/about.md", text: "---\ndaily_total: 9999\n---\n" });
+  assert.deepEqual(said(sent), [403, "OWNER_ONLY"], JSON.stringify(sent.body));
 }));
 
 test("a new note isn't made on a guess when the object can't say which folder does the job", { skip }, withBucket(async () => {

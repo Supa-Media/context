@@ -44,7 +44,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { parseFormBlocks } from "../forms.js";
 import { nameTwinRefusal } from "../tree/twins.js";
-import { jobOfName, jobPath } from "../../../../packages/shared/src/folderRoles.cjs";
+import { jobHome } from "./jobHome.js";
 import { seatChangeRefusal } from "../tools/notes/personSeat.js";
 import { POSITION_READ_ONLY, positionMemoryEdit } from "../tools/notes/positionMemorySave.js";
 import { frontMatterChanged } from "../activity/changes.js";
@@ -140,20 +140,6 @@ function parse(body) {
   return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, unlock: unlock === true, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
 }
 
-/**
- * Where a new note at `path` belongs: the app names a built-in folder by its default name (`inbox/meetings/…`,
- * `convexGateway.ts` in the app), and the folder doing that job may be `0-inbox` or renamed (`jobPath`). Null when the object
- * didn't say: a note made on a guess would be the second Inbox `nameTwinRefusal` refuses.
- */
-async function jobHome(client, path) {
-  const slash = path.indexOf("/");
-  if (slash < 0 || jobOfName(path.slice(0, slash)) === null) return path;
-  const jobs = await client.factRows({ ask: "jobs" }).catch(() => null);
-  if (jobs === null) return null;
-  // An object that keeps no folder facts has no jobs to go by; the twin check still reads the names.
-  return jobs.served === true && jobs.jobs && Array.isArray(jobs.roots) ? jobPath(jobs, path) : path;
-}
-
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
 const written = (path, etag, text, { conflictCheck = "conditional", forms = { created: [], occupied: [] } } = {}) =>
   json({ kind: "written", path, etag, bytes: byteSize(text), conflictCheck, forms });
@@ -212,8 +198,23 @@ async function saveNote(request, store, session) {
   // before anything else is read, so a save sent to the wrong address learns nothing and writes nothing.
   if (asked.workspaceId !== session.workspaceId) return json({ error: "wrong_workspace" }, 409);
 
+  // A new note is judged, made and answered where its folder is now; a save over one that isn't at its name looks there next.
+  const creates = asked.expectedEtag === undefined;
+  const first = creates && hasScope(session, SCOPE_WRITE) ? await jobHome(store, asked.path) : asked.path;
+  if (first === null) return asked.pressedAt === undefined ? json({ error: "unavailable" }, 503) : later();
+  const seen = { absent: false };
+  const answer = await settle(store, session, { ...asked, path: first }, seen);
+  if (creates || !seen.absent) return answer;
+  const home = await jobHome(store, asked.path);
+  if (home === null) return json({ error: "unavailable" }, 503);
+  return home === asked.path ? answer : await settle(store, session, { ...asked, path: home }, { absent: false });
+}
+
+/** One save at `asked.path`. `seen.absent` is set when nothing is there for this person. */
+async function settle(store, session, asked, seen) {
   const { expectedEtag } = asked;
-  let { path, text } = asked;
+  const { path } = asked;
+  let { text } = asked;
   // Without the write scope, only what somebody named this person to edit (`noteEdit.js`), before anything else is read.
   if (!hasScope(session, SCOPE_WRITE)) {
     if (!namedToEdit(session)) return json({ error: "forbidden" }, 403);
@@ -232,11 +233,6 @@ async function saveNote(request, store, session) {
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object") return notServed(store);
-  // Before anything is judged, so a new note is judged, made and answered where it lands.
-  if (expectedEtag === undefined) {
-    path = await jobHome(reading.client, path);
-    if (path === null) return asked.pressedAt === undefined ? json({ error: "unavailable" }, 503) : later();
-  }
   // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
   // (`positionMemorySave.js`, SUPA-235).
   const memory = await positionMemoryEdit(store, path, text);
@@ -247,7 +243,10 @@ async function saveNote(request, store, session) {
   if (privacy.error) return json({ error: "unavailable" }, 503);
   const { rules, overrides } = privacy;
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
-  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return missing();
+  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) {
+    seen.absent = true;
+    return missing();
+  }
   if (!mayEditNote(session, path, rules, overrides)) return refusedView();
   if (byteSize(text) > MAX_COLLABORATION_NOTE_BYTES) return tooLarge(MAX_COLLABORATION_NOTE_BYTES);
   // Somebody only named to edit changes the words there, and nothing else: no lock taken off, no form, whose answers are a
@@ -257,7 +256,7 @@ async function saveNote(request, store, session) {
     if (parseFormBlocks(text).length > 0) return editorsOnly("Only an editor of this workspace can save a note with a form in it.");
   }
   if (isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined && !asked.unlock) {
-    return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, written, refusedSheet, refusedMemo, editorsOnly });
+    return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict: (reason, etag) => { seen.absent = reason === "gone"; return conflict(reason, etag); }, written, refusedSheet, refusedMemo, editorsOnly });
   }
   // A link makes a note and a cell edits one; neither is a save of another kind of file.
   if (!isNotePath(path) && (asked.onlyCurrent || asked.pressedAt !== undefined)) return json({ error: "invalid_path" }, 400);
@@ -275,6 +274,7 @@ async function saveNote(request, store, session) {
     const seatRefused = await seatChangeRefusal(store, path, text, null);
     if (seatRefused) return refusedSeat(seatRefused);
   }
+  seen.absent = stored === null;
   if (stored === null && (asked.onlyCurrent || asked.unlock)) return conflict("gone");
   if (stored === null && !hasScope(session, SCOPE_WRITE)) return editorsOnly();
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
