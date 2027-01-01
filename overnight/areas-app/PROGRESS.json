@@ -13,5 +13,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T16:54:34.045Z"
+  },
+  "app-4-home-page": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T16:59:58.392Z"
   }
 }
