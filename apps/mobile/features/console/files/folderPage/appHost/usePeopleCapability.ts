@@ -3,9 +3,9 @@
 import type { ChartPosition, Holder, PeopleCapability } from "@context/sdk/folder";
 import { useMemo, useSyncExternalStore } from "react";
 import { botIdentityFor, botsVersion, subscribeBots } from "../../../faces/botIdentity";
-import { HolderFace } from "../../../orgApp/HolderFace";
-import { personWords } from "../../../orgPage/people";
-import { usePeopleNames } from "../../../orgPage/peopleNames";
+import { HolderFace } from "../../../organization/app/HolderFace";
+import { personWords } from "../../../organization/page/people";
+import { usePeopleNames } from "../../../organization/page/peopleNames";
 
 export function usePeopleCapability(): PeopleCapability {
   const people = usePeopleNames();

@@ -21,7 +21,7 @@ const LIST = "scripts/area-folder-crossings.json";
 const FEATURES = "apps/mobile/features/";
 const OWNERS = {
   areas: ["console/files/folderPage/areas/"],
-  organization: ["console/files/folderPage/organization/", "console/orgApp/", "console/orgPage/"],
+  organization: ["console/organization/folder/", "console/organization/app/", "console/organization/page/"],
   bots: ["console/files/folderPage/bots/", "console/agentMail/", "botChat/"],
 };
 

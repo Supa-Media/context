@@ -6,15 +6,15 @@
  * met in `forestOf`, and these fail. Settle a card's lines by the numbers themselves, and the still chart's test fails.
  */
 import { describe, expect, test } from "@jest/globals";
-import { applyEdits } from "../features/console/orgApp/edits";
-import { areaName, areasRunBy, metricIn, type OrgModel, type OrgSeat } from "../features/console/orgApp/model";
-import { SHOW_FIRST, type OrgShow } from "../features/console/orgApp/orgUi";
-import { areaRows, cardTall, type CardRow, type RowsInput } from "../features/console/orgApp/chart/cardRows";
-import { canLift, dropOf } from "../features/console/orgApp/chart/drops";
-import { forestOf, type Branch, type ChartCard } from "../features/console/orgApp/chart/forest";
-import { planChart, type Placed, type Plan } from "../features/console/orgApp/chart/plan";
-import { EDGE, LEAST, SUB } from "../features/console/orgApp/chart/sizes";
-import { fitView, keepInSight, openView, showRect, wholeView, zoomView } from "../features/console/orgApp/chart/view";
+import { applyEdits } from "../features/console/organization/app/edits";
+import { areaName, areasRunBy, metricIn, type OrgModel, type OrgSeat } from "../features/console/organization/app/model";
+import { SHOW_FIRST, type OrgShow } from "../features/console/organization/app/orgUi";
+import { areaRows, cardTall, type CardRow, type RowsInput } from "../features/console/organization/app/chart/cardRows";
+import { canLift, dropOf } from "../features/console/organization/app/chart/drops";
+import { forestOf, type Branch, type ChartCard } from "../features/console/organization/app/chart/forest";
+import { planChart, type Placed, type Plan } from "../features/console/organization/app/chart/plan";
+import { EDGE, LEAST, SUB } from "../features/console/organization/app/chart/sizes";
+import { fitView, keepInSight, openView, showRect, wholeView, zoomView } from "../features/console/organization/app/chart/view";
 import { COMPANY, companyReading } from "../features/e2e/orgAppCompany";
 
 const NONE: ReadonlySet<string> = new Set();

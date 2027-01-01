@@ -10,8 +10,8 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { Position } from "../settings/organization/projectAuthority";
-import { holderOf } from "../orgPage/orgTree";
+import type { Position } from "../organization/settings/projectAuthority";
+import { holderOf } from "../organization/page/orgTree";
 
 const POSITION = /^(?:role:)?pos-([1-9]\d*)$/i;
 

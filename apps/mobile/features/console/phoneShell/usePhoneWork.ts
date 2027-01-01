@@ -6,7 +6,7 @@ import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import type { ConsoleRouter } from "../layout/types";
 import type { MailRoute } from "../mailPage/MailRouteContext";
 import { browseHref } from "../nav";
-import type { OrgRoute } from "../orgPage/OrgRouteContext";
+import type { OrgRoute } from "../organization/page/OrgRouteContext";
 import { selectedContext, type ConsoleData } from "../types";
 
 export type WorkPlace = "projects" | "org";

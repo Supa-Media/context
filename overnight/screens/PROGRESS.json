@@ -1,8 +1,7 @@
 {
   "organization-move": {
-    "state": "open",
+    "state": "done",
     "tries": 1,
-    "failed": "node scripts/precheck-tests.mjs --suite mobile --base $START",
-    "at": "2027-01-01T12:51:04.232Z"
+    "at": "2027-01-01T13:03:35.049Z"
   }
 }

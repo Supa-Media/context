@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
-import { OrgAppView } from "../console/orgApp/OrgApp";
-import type { OrgMetric } from "../console/orgApp/model";
-import { ORG_HOME, orgAddressFrom, type OrgAddress } from "../console/orgApp/orgAddress";
-import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
+import { OrgAppView } from "../console/organization/app/OrgApp";
+import type { OrgMetric } from "../console/organization/app/model";
+import { ORG_HOME, orgAddressFrom, type OrgAddress } from "../console/organization/app/orgAddress";
+import { OrgRouteProvider, type OrgRoute } from "../console/organization/page/OrgRouteContext";
 import { useColors } from "../design/theme";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading, companyReplay } from "./orgAppCompany";
 
 /**
  * `screen=org-app`: the Organization app beside the right rail, on a made-up company (`orgAppCompany.ts`). `view`, `team`,
- * `seat` and `area` are the app's own address (`orgApp/orgAddress.ts`). Publish succeeds and keeps what was published;
+ * `seat` and `area` are the app's own address (`organization/app/orgAddress.ts`). Publish succeeds and keeps what was published;
  * `at=stuck` makes it fail half way, and `at=reader` is somebody who can only look. `at=day-waits` and `at=day-fails` are
  * a replay whose day never comes, and one that can't be read. `at=numbers-land`
  * has its numbers and projects come in three lots, seconds after the chart. `at=projects-wait` and

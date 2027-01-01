@@ -17,10 +17,10 @@ export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";
 export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
-// The org's Office and Chart (`../orgPage/OrgSlot.tsx`).
-export { OrgViews } from "../orgPage/OrgViews";
-// The Organization app (`../orgApp/OrgAppSlot.tsx`).
-export { OrgApp } from "../orgApp/OrgApp";
+// The org's Office and Chart (`../organization/page/OrgSlot.tsx`).
+export { OrgViews } from "../organization/page/OrgViews";
+// The Organization app (`../organization/app/OrgAppSlot.tsx`).
+export { OrgApp } from "../organization/app/OrgApp";
 // The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
 export { TexChatTab } from "../../tex/chat/TexChatTab";
 // The Tex page draws the same parts as its chat.

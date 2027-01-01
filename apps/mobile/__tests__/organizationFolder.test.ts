@@ -3,9 +3,9 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { OrganizationFolder } from "../features/console/settings/organization/OrganizationFolder";
-import { PositionInbox } from "../features/console/settings/organization/PositionInbox";
-import { writePositionFields } from "../features/console/settings/organization/PositionNoteForm";
+import { OrganizationFolder } from "../features/console/organization/settings/OrganizationFolder";
+import { PositionInbox } from "../features/console/organization/settings/PositionInbox";
+import { writePositionFields } from "../features/console/organization/settings/PositionNoteForm";
 import type { ConsoleContext } from "../features/console/types";
 
 jest.mock("../features/agent/useConsoleGrant", () => {

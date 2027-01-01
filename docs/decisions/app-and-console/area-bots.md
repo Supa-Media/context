@@ -593,7 +593,7 @@ Every area that person owns is reached through the seat, so this reverses
   (`workspaceStore/seatCheck.js`; Bug Basher's QA of #662).
 - **The bots page shows it (placement A, Seyi and Steve Jobs, Dec 9 2026).**
   A card above the bot list, "Your delegate" and "Missed asks go to", each a
-  dropdown of the reader's own bots (`organization/DelegateBar.tsx`). It reads and
+  dropdown of the reader's own bots (`organization/folder/DelegateBar.tsx`). It reads and
   sets through `POST /files/seat` (`live/seatRoute.js`), which runs
   `toolSetSeat`, so the app and an agent share one guard and one flag; it is
   drawn only while `CONTEXT_DELEGATE_SEAT` is on for the reader.

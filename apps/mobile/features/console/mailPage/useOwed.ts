@@ -8,7 +8,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../placeholderData";
-import { requestAuthority, type Request } from "../settings/organization/projectAuthority";
+import { requestAuthority, type Request } from "../organization/settings/projectAuthority";
 import { owedFrom, type Owed } from "./owedInbox";
 
 /** How often an open Owed tab asks again: a claim lapses and new asks arrive without a push. */

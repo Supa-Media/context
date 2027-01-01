@@ -4,7 +4,7 @@
  * No real positions, reviews or people.
  */
 
-import type { Request } from "../../settings/organization/projectAuthority";
+import type { Request } from "../../organization/settings/projectAuthority";
 import type { OwedAsk } from "../../mailPage/useOwed";
 import type { ReviewStatus } from "../../mailPage/reviewPane";
 import type { AskRow } from "../data/types";

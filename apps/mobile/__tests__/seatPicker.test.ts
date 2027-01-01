@@ -29,7 +29,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { cardOf } from "../features/console/files/folderPage/cards";
-import { findInGroups, pickerGroups, type PickerInput } from "../features/console/files/folderPage/organization/seatPickerRows";
+import { findInGroups, pickerGroups, type PickerInput } from "../features/console/organization/folder/seatPickerRows";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FolderListing } from "../features/console/files/types";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";

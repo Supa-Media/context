@@ -3,7 +3,7 @@ import { useMailRoute } from "../mailPage/MailRouteContext";
 import { stopWaitingForMail } from "../mailPage/openWhenHere";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useMapRoute } from "../map/live/MapRouteContext";
-import { useOrgRoute } from "../orgPage/OrgRouteContext";
+import { useOrgRoute } from "../organization/page/OrgRouteContext";
 import { useTrashRoute } from "../trash/TrashRouteContext";
 
 /** The full pages drawn where a note would be, each closable on its own. */

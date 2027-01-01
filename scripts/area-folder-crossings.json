@@ -5,11 +5,11 @@
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx"
   ],
   "organization to bots": [
-    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/bots/PanelBotFields.tsx",
-    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/bots/botHealth.tsx",
-    "console/orgApp/OrgSide.tsx takes console/agentMail/data/useEscape.ts",
-    "console/orgApp/panel/OrgPanel.tsx takes console/agentMail/data/useEscape.ts",
-    "console/orgPage/OrgSidePanel.tsx takes console/files/folderPage/bots/botPanelOrg.tsx",
-    "console/orgPage/positionMailClient.ts takes console/files/folderPage/bots/botPanelOrg.tsx"
+    "console/organization/folder/PanelSeatFields.tsx takes console/files/folderPage/bots/PanelBotFields.tsx",
+    "console/organization/folder/PanelSeatFields.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/organization/app/OrgSide.tsx takes console/agentMail/data/useEscape.ts",
+    "console/organization/app/panel/OrgPanel.tsx takes console/agentMail/data/useEscape.ts",
+    "console/organization/page/OrgSidePanel.tsx takes console/files/folderPage/bots/botPanelOrg.tsx",
+    "console/organization/page/positionMailClient.ts takes console/files/folderPage/bots/botPanelOrg.tsx"
   ]
 }

@@ -65,7 +65,7 @@ import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute } from "../mailPage/MailRouteContext";
 import { MeetingNoteFrame } from "../../meetings/EitherNoteFrame";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
-import { useOrgRoute } from "../orgPage/OrgRouteContext";
+import { useOrgRoute } from "../organization/page/OrgRouteContext";
 
 /**
  * Browse — the note, and nothing between you and it.

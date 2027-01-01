@@ -526,7 +526,7 @@ export function routeForPath(pathname: string, options?: CleanUrlOptions): Conso
   const trimmed = pathname.split("?")[0]!.split("#")[0]!.replace(/\/+$/, "");
   if (trimmed === "" || trimmed === CONSOLE_ROOT) return LANDING_ROUTE;
   // Agent Mail's address is a page of the workspace it names, whatever note follows (`mailPage/mailAddress.ts`), and so
-  // is the Organization app's (`orgApp/orgAddress.ts`).
+  // is the Organization app's (`organization/app/orgAddress.ts`).
   if (trimmed.startsWith("/mail/") || trimmed.startsWith("/org/")) {
     const workspace = normalizeWorkspaceSlug(slugFromSegment(trimmed.split("/")[2] ?? ""));
     return workspace === null ? LANDING_ROUTE : { kind: "context", slug: workspace, view: "browse" };

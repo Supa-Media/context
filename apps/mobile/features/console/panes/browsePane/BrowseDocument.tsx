@@ -54,7 +54,7 @@ import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
 import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
 import { useMailSlot } from "../../mailPage/MailSlot";
-import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
+import { useOrgAppSlot } from "../../organization/app/OrgAppSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
@@ -63,7 +63,7 @@ import { useMeetingSlot } from "../../meetingPage/useMeetingSlot";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
-import { useSeatIO } from "../../files/folderPage/organization/useSeatIO";
+import { useSeatIO } from "../../organization/folder/useSeatIO";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
 import { notePageReturn } from "../../pageReturnMemory";
 import { useBotRunIO } from "../../files/folderPage/bots/useBotRunIO";

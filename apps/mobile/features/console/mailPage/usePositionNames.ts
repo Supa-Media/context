@@ -5,8 +5,8 @@
  */
 
 import { useEffect, useRef } from "react";
-import { usePeopleNames } from "../orgPage/peopleNames";
-import { positionsFrom } from "../orgPage/useOrgChart";
+import { usePeopleNames } from "../organization/page/peopleNames";
+import { positionsFrom } from "../organization/page/useOrgChart";
 import { nameOf } from "./model";
 import { positionLabels, seatDetails, setPositionNames } from "./positionNames";
 import type { OwedAsk } from "./useOwed";
