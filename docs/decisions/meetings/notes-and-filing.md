@@ -19,13 +19,15 @@ same customer's bucket on every save the editor makes, through
 `files.writeNote` → `fileOps.writeFile`. A meeting now takes that path.
 
 **Two writers, and which one an app uses is a property of its credential.**
-`createHttpGateway` is not deleted and is not deprecated: it is the right answer
+`createDesktopGateway`, which hands each write to the shell, is the right answer
 for a client that holds a grant — the desktop app, where the gateway's
 enhancement pass, its session records under `.meetings/`, and `list_meetings`
 live. `createConvexGateway` is the right answer for a client that holds a
 control-plane session. `useMeetingsSetup` is the single line in the feature that
 knows there are two, and every screen, the controller and the queue still take
-`MeetingsGateway` and nothing else.
+`MeetingsGateway` and nothing else. The HTTP writer the phone had first
+(`createHttpGateway`) was deleted on 2027-01-01: no app called it, because the
+one client with a grant sends through the shell.
 
 `finalize` takes the **session** rather than its id, and that is forced rather
 than tidy: the Convex writer *composes* the note, and it cannot hold a session

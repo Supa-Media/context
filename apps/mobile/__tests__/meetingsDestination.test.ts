@@ -9,11 +9,7 @@ import { normalizeMeetingFolder } from "@context/meetings";
 import {
   INBOX_FOLDER,
   ONLY_YOU,
-  UNFILEABLE_FOLDER,
   automaticDestination,
-  canSaveMeetingFolder,
-  describeDestination,
-  meetingFolderProblem,
   meetingWorkspaceId,
   parseDestination,
   type DestinationContext,
@@ -195,50 +191,10 @@ describe("the folder somebody types in settings, and what the gateway will take"
     }
   });
 
-  test("and the field refuses the ones no collapse can rescue", () => {
-    // `ok/a /` is savable because collapsing it produces a folder the gateway
-    // takes. `a..b` is not, and Save is what says so before anything is stored.
-    expect(canSaveMeetingFolder("a..b", "")).toBe(false);
-    expect(canSaveMeetingFolder(".git", "")).toBe(false);
-    expect(canSaveMeetingFolder("overview.md", "")).toBe(false);
-    expect(canSaveMeetingFolder("2-areas/meetings", "")).toBe(true);
-  });
-
-  test("the refusal says what to do, and does not quote the folder back", () => {
-    expect(meetingFolderProblem("a..b")).toBe(UNFILEABLE_FOLDER);
-    expect(UNFILEABLE_FOLDER).not.toContain("a..b");
-  });
-
-  test("an empty field is not a complaint, and is not a save either", () => {
-    // Somebody who has selected the whole value to retype it is mid-word, not
-    // wrong. `canSaveMeetingFolder` is what refuses to store nothing.
-    expect(meetingFolderProblem("")).toBeNull();
-    expect(canSaveMeetingFolder("", "2-areas/meetings")).toBe(false);
-  });
-
   test("the default this module offers is the folder the gateway files into", () => {
     // The real package, not a copy of its constant.
     expect(INBOX_FOLDER).toBe("meetings");
     expect(normalizeMeetingFolder(INBOX_FOLDER)).not.toBeNull();
-  });
-});
-
-describe("how a destination reads", () => {
-  test("a destination is drawn as the context and the folder it names", () => {
-    expect(
-      describeDestination({ kind: "personalInbox", contextSlug: "testagent1", folder: "inbox" }),
-    ).toBe("@testagent1 / inbox");
-  });
-
-  test("the root of a context is named rather than drawn as an empty half", () => {
-    expect(
-      describeDestination({
-        kind: "currentPage",
-        contextSlug: "field-notes",
-        folder: "",
-        label: "the root of your context",
-      }),
-    ).toBe("@field-notes");
   });
 });
 

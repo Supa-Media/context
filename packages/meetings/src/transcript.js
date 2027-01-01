@@ -193,38 +193,6 @@ function compareSegments(a, b) {
 }
 
 /**
- * How much of the meeting the transcript actually covers, in milliseconds.
- *
- * The furthest `endMs`, not the sum: segments overlap when two channels are
- * transcribed separately.
- *
- * @param {TranscriptSegment[]} segments
- * @returns {number}
- */
-export function transcriptDuration(segments) {
-  let end = 0;
-  for (const segment of segments ?? []) {
-    if (segment && typeof segment.endMs === "number" && segment.endMs > end) end = segment.endMs;
-  }
-  return end;
-}
-
-/**
- * Distinct speakers, in the order they first spoke. First-appearance order
- * rather than alphabetical, because the note reads chronologically.
- *
- * @param {TranscriptSegment[]} segments
- * @returns {string[]}
- */
-export function speakersIn(segments) {
-  const seen = [];
-  for (const segment of mergeSegments(segments ?? [], [])) {
-    if (segment.speaker && !seen.includes(segment.speaker)) seen.push(segment.speaker);
-  }
-  return seen;
-}
-
-/**
  * @typedef {Object} TranscriptTurn
  * @property {string|null} speaker
  * @property {TranscriptSegment["channel"]} channel Which stream it was heard on.

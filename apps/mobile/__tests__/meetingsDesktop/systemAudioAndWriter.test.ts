@@ -350,8 +350,7 @@ describe("the shell records it, and the shell writes it", () => {
       "notes",
       "finalize",
     ]);
-    // The bodies are `createHttpGateway`'s, because this is the same request
-    // made with the same credential — the shell is transport, not a protocol.
+    // The protocol's own bodies: the shell is transport, not a protocol.
     expect(shell.writes[1].body).toEqual({ segments: [segment("seg-1", "hello")] });
     expect(shell.writes[2].body).toEqual({ markdown: "my notes" });
     // When it ended and how long it recorded are this device's to say: the

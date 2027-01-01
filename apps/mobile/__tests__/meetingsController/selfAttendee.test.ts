@@ -1,5 +1,4 @@
 import { describe, expect, test } from "@jest/globals";
-import { findSession } from "../../features/meetings/controller";
 import { withSelf } from "../../features/meetings/controller/lifecycle";
 import { ownName } from "../../features/meetings/useMeetings";
 import { harness } from "./fixtures";
@@ -21,13 +20,13 @@ describe("the recorder's own row", () => {
   test("a meeting starts with the person recording it", async () => {
     const { controller } = await harness({ selfName: () => "Sam Rivers" });
     const id = await controller.start({ title: "Onboarding" });
-    expect(findSession(controller.getSnapshot(), id)?.attendees).toEqual([{ name: "Sam Rivers", self: true }]);
+    expect(controller.find(id)?.session.attendees).toEqual([{ name: "Sam Rivers", self: true }]);
   });
 
   test("no name yet, no row", async () => {
     const { controller } = await harness({ selfName: () => null });
     const id = await controller.start({ title: "Onboarding" });
-    expect(findSession(controller.getSnapshot(), id)?.attendees).toEqual([]);
+    expect(controller.find(id)?.session.attendees).toEqual([]);
   });
 
   test("never blank, never twice, and the caller's own rows are kept", () => {

@@ -33,7 +33,7 @@ import { forgetAsideChoice } from "../features/console/aside/asideChoice";
 import { NO_MEETING } from "../features/console/aside/tabs";
 import { meetings } from "../features/meetings/controller";
 import { clearScheduledMeetings, setScheduledMeetings } from "../features/meetings/scheduled";
-import { meetingsFromNotes, newestMeetings, pastWhenLabel } from "../features/meetings/pastMeetings";
+import { meetingsFromNotes, newestMeetings } from "../features/meetings/pastMeetings";
 import { device, filed as saved } from "./apps/meetings/madeUp";
 
 const NORA = { id: "ws_nora", slug: "nora" };
@@ -138,13 +138,6 @@ describe("recognising a meeting note", () => {
       10,
     );
     expect(list.map((m) => m.path)).toEqual(["b.md", "a.md"]);
-  });
-
-  test("the when-column says Yesterday, a weekday, then a date", () => {
-    const now = new Date(2026, 10, 19, 9, 0).getTime();
-    expect(pastWhenLabel("2026-11-18", now)).toBe("Yesterday");
-    expect(pastWhenLabel(new Date(2026, 10, 16, 15, 0).toISOString(), now)).toBe("Mon");
-    expect(pastWhenLabel("2026-10-12", now)).toBe("Oct 12");
   });
 });
 

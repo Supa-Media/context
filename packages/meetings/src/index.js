@@ -12,7 +12,7 @@ export * from "./paths.js";
 export * from "./note.js";
 export * from "./project.js";
 export * from "./detect.js";
-export * from "./enhance.js";
+export * from "./transcriptBudget.js";
 export * from "./recovery.js";
 export * from "./summary.js";
 export * from "./scheduled.js";

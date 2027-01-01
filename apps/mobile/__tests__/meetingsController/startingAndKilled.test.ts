@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { findSession, recordElapsedMs } from "../../features/meetings/controller";
+import { recordElapsedMs } from "../../features/meetings/controller";
 import { fakeSegment } from "../../features/meetings/capture/fake";
 import { meetingKey, parseMeetingKey } from "../../features/meetings/keys";
 import { isSynced } from "../../features/meetings/record";
@@ -128,7 +128,7 @@ describe("starting a meeting", () => {
     const id = await controller.start({ title: "Design review" });
 
     expect(controller.getSnapshot().live?.session.transcription).toBe("cloud");
-    expect(findSession(controller.getSnapshot(), id)?.transcription).toBe("cloud");
+    expect(controller.find(id)?.session.transcription).toBe("cloud");
   });
 
   test("a build that transcribes nowhere writes a meeting with no engine, not a missing field", async () => {
@@ -468,7 +468,7 @@ describe("the app being killed mid-meeting", () => {
     THE HARDWARE CASE THIS SECTION WAS NAMED FOR: a recording killed within
     seconds, before anything at all was captured. "Interrupted, retry it" is
     the wrong sentence for this one — there is no "rest of this meeting" a
-    Retry could ever find, and `INTERRUPTED_RECORDING_REASON` saying "what was
+    Retry could ever find, and a reason saying "what was
     recorded is kept below" would be false about a session with nothing in it.
     `end()` already tells this apart with `hasNothingCaptured`; this is the
     same rule reaching the one caller of `fail` that had not been taught it.

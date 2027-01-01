@@ -407,14 +407,6 @@ export function applyMeetingEvent(
   }
 }
 
-/** Fold a whole log. What a restore from disk and a replay on reconnect both do. */
-export function projectLog(
-  seed: MeetingProjection,
-  events: readonly MeetingEvent[],
-): MeetingProjection {
-  return events.reduce(applyMeetingEvent, seed);
-}
-
 /**
  * How long this meeting has been recording, in milliseconds.
  *

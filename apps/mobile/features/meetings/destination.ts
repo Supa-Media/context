@@ -10,22 +10,6 @@ export const INBOX_FOLDER = "meetings";
 export const ONLY_YOU = "Only you";
 
 /**
- * Said under the folder field in settings, about a folder the gateway will not
- * file a meeting into.
- *
- * It was one of four refusals drawn on the destination sheet's rows. The sheet
- * is gone and so are the other three — a row nobody is offered cannot be
- * refused — and this one survives because the *setting* is still a place
- * somebody can type a folder the gateway would reject.
- *
- * It does not quote the folder, for the reason the ack does not: naming which
- * rule it broke would be quoting the customer's own folder name back at them
- * for no gain.
- */
-export const UNFILEABLE_FOLDER =
-  "Your context will not file a meeting into this folder. Choose another one, or use your inbox.";
-
-/**
  * One context the viewer can reach, as this module needs it.
  *
  * Structurally typed rather than importing `ConsoleContext`, for the reason
@@ -41,52 +25,6 @@ export interface DestinationContext {
   role: string;
   /** Older workspace summaries may include a preference. New captures ignore it. */
   meetingsFolder?: string;
-}
-
-/**
- * Is this typing a folder a meeting could be filed into, and if not, why?
- *
- * The settings panel's half of `inboxFolderOf`. Same gate, so a folder the
- * panel accepts is one the sheet will then offer and the gateway will then
- * honour — and the console refuses before the round trip rather than after it,
- * in a sentence rather than a `null`.
- *
- * **The control plane still decides.** `setMeetingsFolder` runs the real
- * `normalizeMeetingFolder`; this exists so the field can say something while
- * somebody is typing, and a client with the check removed is still refused.
- *
- * Returns `null` when there is nothing to say — which includes an empty field,
- * because somebody who has selected the whole value to retype it should not be
- * told off mid-word. Saving an empty value is refused by `canSaveMeetingFolder`
- * instead.
- */
-export function meetingFolderProblem(value: string): string | null {
-  const filed = collapseFolder(value);
-  if (filed === "") return null;
-  if (filed.length > MAX_FOLDER_LENGTH) return "That folder path is too long.";
-  if (!fileableFolder(filed)) return UNFILEABLE_FOLDER;
-  return null;
-}
-
-/** Whether Save should do anything: a real folder, and not the one stored. */
-export function canSaveMeetingFolder(value: string, stored: string): boolean {
-  const filed = collapseFolder(value);
-  if (filed === "" || filed.length > MAX_FOLDER_LENGTH || !fileableFolder(filed)) return false;
-  return filed !== collapseFolder(stored);
-}
-
-/**
- * The gateway's collapse: trim, drop empty segments, rejoin.
- *
- * One implementation, used by the offer and by the panel, so a value the panel
- * calls unchanged is the value the offer would have carried.
- */
-function collapseFolder(value: string): string {
-  return value
-    .trim()
-    .split("/")
-    .filter((segment) => segment !== "")
-    .join("/");
 }
 
 /** A new recording always belongs to the signed-in owner’s personal Meetings folder. */
@@ -108,112 +46,6 @@ export function automaticDestination(input: {
     },
     audience: ONLY_YOU,
   };
-}
-
-/**
- * `MAX_FOLDER_LENGTH` in `packages/meetings/src/paths.js`, restated.
- *
- * The bound is the gateway's and the reason for it is the gateway's — the whole
- * key has to stay inside its 512-character path limit once the date folders and
- * the filename are on the end. Restated rather than imported because the phone
- * does not bundle that package; the test that holds the two together is named
- * at the head of this file.
- */
-const MAX_FOLDER_LENGTH = 128;
-
-/**
- * Whether `normalizeMeetingFolder` would file a meeting into this folder.
- *
- * Not a re-implementation of it — this is the same question asked as a
- * predicate, on a string that has already been through `safeNotePath`, so the
- * traversal and control-character arms are not repeated here. What is left is
- * SIX shapes that gate lets through and the gateway does not.
- *
- * **This list said "exactly the four shapes" while the gateway had six of
- * them**, and stayed four through two gateway rules being added beside it. The
- * count is a checklist against `normalizeMeetingFolder`, not a description —
- * the test named at the head of this file is what actually holds the two
- * together, and it only holds the shapes somebody put in its table.
- *
- *  - **`..` anywhere in a segment**, not only a segment that *is* `..`. The
- *    gateway's `normalizePath` refuses `..` anywhere in a key, and a folder
- *    named `a..b` cost a real meeting: the claim wrote `a..b/….md` into
- *    the session record and the note write then answered 400 `meeting_invalid`
- *    — the code no client retries — for the life of that meeting.
- *  - **A segment that percent-DECODES to `.` or `..`.** A different rule
- *    answering to a different layer: the storage adapter decodes before it
- *    compares, so `%2e%2e` is a `".."` segment there and at neither of the
- *    checks above. Equality rather than "anywhere", because the adapter
- *    compares whole segments and `a%2e%2eb` is a key it accepts — the
- *    asymmetry with the raw rule is deliberate on the gateway and copied here
- *    deliberately too.
- *  - **A dot-prefixed segment.** `isPlumbing` hides those from every tool at
- *    every tier, the owner's included, so the meeting would be invisible to the
- *    person paying for the storage. The console's own tree never lists one, so
- *    this arm is belt and braces about a listing rather than about a person.
- *  - **A segment that is a note, or the legacy manifest.** A key inside a file
- *    is a shape a filesystem-backed store cannot represent.
- *  - **The length bound.** A folder nested deeply enough is a legal path to the
- *    console and not one to the gateway.
- *  - **Whitespace at either end of what the gateway would JOIN.** Not a rule
- *    about folders but about the gateway's own function: `normalizeRoot` trims
- *    the whole string, so a folder whose normalized form the next pass would
- *    trim again is one it refuses. Only the two ends are unstable, which is why
- *    this is on the joined result and not on each segment — `2-areas/ team` is
- *    a folder somebody may legitimately have and both sides accept it.
- *    `safeNotePath` refuses a LEADING slash and says nothing about a trailing
- *    one, so `"ok/a /"` really does arrive here.
- */
-function fileableFolder(folder: string): boolean {
-  if (folder.length > MAX_FOLDER_LENGTH) return false;
-  /*
-    The gateway's shape, restated: trim the whole string, drop empty segments
-    (repeated separators collapse), then judge the join. Restated rather than
-    imported for the reason `MAX_FOLDER_LENGTH` is — the phone does not bundle
-    that package — and the agreement test is what keeps the restatement true.
-  */
-  const segments = folder.trim().split("/").filter((segment) => segment !== "");
-  const filed = segments.join("/");
-  if (filed !== filed.trim()) return false;
-  return segments.every((segment) => {
-    if (segment.includes("..")) return false;
-    const decoded = decodeSegment(segment);
-    if (decoded === "." || decoded === "..") return false;
-    if (segment.startsWith(".")) return false;
-    if (segment.toLowerCase().endsWith(".md")) return false;
-    return segment.toLowerCase() !== "scopes.yml";
-  });
-}
-
-/**
- * `decodeSegment` in `packages/meetings/src/paths.js`, restated.
- *
- * A malformed escape is left alone rather than thrown on: `%zz` is a perfectly
- * legal folder name and the gateway treats it as one, so a `catch` that
- * returned `false` here would refuse a folder the gateway files into — the
- * mirror wrong in the other direction, which this module has already been
- * once.
- */
-function decodeSegment(segment: string): string {
-  if (!segment.includes("%")) return segment;
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
-
-/**
- * `@testagent1 / 0-inbox`, and just `@field-notes` for a context's root.
- *
- * The root has no folder to print, and `"@field-notes / "` reads as a value
- * somebody failed to fill in rather than as the top of a context.
- */
-export function describeDestination(destination: MeetingDestination): string {
-  const at = destination.contextSlug.startsWith("@")
-    ? destination.contextSlug
-    : `@${destination.contextSlug}`;
-  return destination.folder === "" ? at : `${at} / ${destination.folder}`;
 }
 
 /* -------------------------------- routing -------------------------------- */
