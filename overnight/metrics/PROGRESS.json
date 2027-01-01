@@ -1,0 +1,47 @@
+{
+  "metrics-1-formula": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:37:09.521Z"
+  },
+  "metrics-2-targets": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:39:17.189Z"
+  },
+  "metrics-3-verdict": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:41:17.085Z"
+  },
+  "metrics-4-trend-points": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:43:11.497Z"
+  },
+  "metrics-5-goal-words": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:44:45.049Z"
+  },
+  "metrics-6-work-out": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:46:42.454Z"
+  },
+  "metrics-7-rows": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:49:16.203Z"
+  },
+  "metrics-8-whole": {
+    "state": "done",
+    "tries": 1,
+    "at": "2027-01-01T13:06:47.396Z"
+  },
+  "review": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T13:08:04.139Z"
+  }
+}
