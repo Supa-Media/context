@@ -20,6 +20,8 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { storeForBinding } from "../../../../mcp/src/store/factory.js";
 import { withPrivacyAuthority } from "../../../../mcp/src/store/privacyAuthority.js";
+import { ACTIVITY_PATH } from "../activity";
+import { objectSetTier } from "../nodes/objectTreeStore";
 import { storePrivacyAuthority } from "../nodes/storeAuthority";
 import { attachSmallData } from "../smallData/attach";
 import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
@@ -583,9 +585,13 @@ export async function runFileOperationHandler(
   if (wroteActivity !== null) {
     // The activity file names private notes: whatever row it has, it is private again (non-negotiable 5).
     if ((wroteActivity as { reprivate: boolean }).reprivate) {
-      await ctx
-        .runMutation(internal.functions.nodesAccess.keepActivityPrivate, { workspaceId: args.workspaceId })
-        .catch(() => {});
+      await objectSetTier(ctx, args.workspaceId, { path: ACTIVITY_PATH, base: "private", kind: "file" })
+        .then((answer) => (answer.ok ? null : (answer.code ?? "REFUSED")))
+        .catch((error: unknown) => (error instanceof Error ? error.name : "Error"))
+        // The next line written to it tries again; until then the log says it is still open.
+        .then((failed) => {
+          if (failed !== null) console.warn(JSON.stringify({ event: "activity_still_open", workspaceId: args.workspaceId, code: failed }));
+        });
     }
     await ctx
       .runMutation(internal.functions.files.markWorkspaceActivity, {

@@ -27,3 +27,9 @@ export const objectFolderListing: typeof Real.objectFolderListing = async (ctx, 
   if (await homeIsObject(ctx, workspaceId)) return await real.objectFolderListing(ctx, workspaceId, request, options);
   return await ctx.runQuery(rows.listServed, { workspaceId, path: request.path, scope: request.scope, grantedNames: [...request.grantedNames] });
 };
+
+export const objectSetTier: typeof Real.objectSetTier = async (ctx, workspaceId, change) => {
+  if (await homeIsObject(ctx, workspaceId)) return await real.objectSetTier(ctx, workspaceId, change);
+  const owner = await ctx.runQuery(rows.ownerOf, { workspaceId });
+  return owner === null ? { ok: false, code: "FORBIDDEN" } : await ctx.runMutation(internal.functions.testAccess.setAccess, { workspaceId, ...change, actor: { userId: owner, role: "owner" } });
+};

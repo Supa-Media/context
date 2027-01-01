@@ -1,7 +1,7 @@
 /**
- * `POST /gateway/privacy`: the gateway's half of the access rows. The gateway's store writes one row's access
- * through `apps/mcp/src/store/privacyAuthority.js`, and each of that store's calls to the control plane arrives
- * here (`setAccess`, `addGrantees`, `opening`, and `resolveHandles` for the gateway's handle cache). There is no `privacy.md` to write.
+ * `POST /gateway/privacy`: what the gateway still asks the control plane about access: who a move would open things to
+ * (`opening`) and the people behind names, for its handle cache (`resolveHandles`). Who can see a row is written in the
+ * workspace object (`ws.write.access`), never here. There is no `privacy.md` to write.
  *
  * Both proofs, as `/gateway/binding`: the gateway secret (the factory) and the
  * person's access token. The workspace is the grant's, compared with the one
@@ -15,7 +15,6 @@ import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
 import { openingFor } from "../nodes/opening";
-import { addGranteesOp, setAccessOp } from "./privacySetAccess";
 
 /** The grant scope that may change a workspace's notes, and so its access. */
 const SCOPE_WRITE = "context:write";
@@ -62,11 +61,6 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
   if (reached === undefined) return refused();
   const workspaceId = reached as Id<"workspaces">;
 
-  if (op === "setAccess") {
-    // A tier or list set on one row. Only meaningful once the rows are the truth; `nodesAccess.setAccess` says so.
-    if (actor === undefined) return refused();
-    return await setAccessOp(ctx, body, workspaceId, actor);
-  }
   if (op === "resolveHandles") {
     // Names to accounts or this workspace's groups, for the gateway's handle cache; read only. An owner is
     // answered for anyone, as the list writes they are for (`gatewayHandles.ts`); an editor only for this workspace's
@@ -88,11 +82,6 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
     const opening = await openingFor(ctx, { workspaceId, userId: actor.userId, action, items, asEditor });
     // The marks for the app's Undo and its second look stay with the app.
     return json({ ok: true, opening: opening === null ? null : { readers: opening.readers, ...(opening.refused === undefined ? {} : { refused: opening.refused }) } });
-  }
-  if (op === "addGrantees") {
-    // People named on one row by an AI client, after the person's yes. The rows decide; owner only.
-    if (actor === undefined) return refused();
-    return await addGranteesOp(ctx, body, workspaceId, actor);
   }
   return refused();
 }

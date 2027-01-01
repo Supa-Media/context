@@ -316,20 +316,6 @@ test("an owner's AI client that may not act as an owner is answered as an editor
   expect((await ask("below", "pair/plain.md", "held/a.md")).opening).toEqual({ readers: null });
 });
 
-test("the same connections can still set who opens something and add people to it", async () => {
-  const f = await sharedFolders();
-  await f.share("pair", "private", ["owner", "ann"]);
-  await f.settle();
-  await registerClient(f.t, CLIENT_A);
-  for (const [name, scopes] of Object.entries(connections)) {
-    await seedConnectedClient(f.t, { workspaceId: f.workspaceId, userId: f.people.owner, clientId: CLIENT_A, accessToken: token(`opening_${name}`), scopes });
-    const post = async (body: Record<string, unknown>) =>
-      await bodyOf(await gatewayPost(f.t, "/gateway/privacy", { accessToken: token(`opening_${name}`), expectedWorkspaceId: f.workspaceId, path: "pair/plain.md", ...body }));
-    expect(await post({ op: "addGrantees", entries: [{ email: `${name}@example.invalid`, role: "view" }] })).toMatchObject({ ok: true });
-    expect(await post({ op: "setAccess", base: "private" })).toMatchObject({ ok: true });
-  }
-});
-
 test("a question that can't be answered is no answer, not an error", async () => {
   const f = await sharedFolders();
   const ask = (items: Item[]) => f.as("owner").action(api.functions.nodesAccessObjects.shareListNow, { workspaceId: f.workspaceId, path: "held/plain.md", opening: { action: "move", items } });

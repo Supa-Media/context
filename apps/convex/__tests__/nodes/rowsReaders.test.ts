@@ -121,7 +121,7 @@ async function fixture(): Promise<Fixture> {
 /** Rows mode on, with `plan.md` set private on its row only: the mirror still lists it as team. */
 async function rowsWithPlanPrivate(): Promise<Fixture> {
   const f = await fixture();
-  await f.t.mutation(internal.functions.nodesAccess.setAccess, {
+  await f.t.mutation(internal.functions.testAccess.setAccess, {
     workspaceId: f.ws,
     path: "1-projects/plan.md",
     base: "private",
@@ -207,7 +207,7 @@ describe("readerMirror", () => {
     expect(reader?.etag?.startsWith("rows:")).toBe(true);
     expect(reader?.notes).toContainEqual({ path: "1-projects/plan.md", visibility: "private" });
     const before = reader?.etag;
-    await f.t.mutation(internal.functions.nodesAccess.setAccess, {
+    await f.t.mutation(internal.functions.testAccess.setAccess, {
       workspaceId: f.ws,
       path: "2-areas/mine.md",
       base: "private",

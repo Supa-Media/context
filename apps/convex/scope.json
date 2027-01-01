@@ -340,7 +340,7 @@
     "functions/names.ts": ["changeMyUsername","checkNameAvailable","myUsername","personByName","resolveMyName"],
     "functions/nodeChaos.ts": ["history","recordDay"],
     "functions/nodes.ts": ["bound"],
-    "functions/nodesAccess.ts": ["addGrantees","ensureFolderDefault","exportAccessState","keepActivityPrivate","rowsMode","setAccess","setOperationTier","shareList"],
+    "functions/nodesAccess.ts": ["exportAccessState","shareList"],
     "functions/nodesAccessObjects.ts": ["shareEntries","shareListFrame","shareListNow"],
     "functions/nodesGateway.ts": ["readClearance"],
     "functions/nodesListing.ts": ["listFolder"],

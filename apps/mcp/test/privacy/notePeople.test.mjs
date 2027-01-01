@@ -12,6 +12,7 @@ import { withPrivacyAuthority } from "../../src/store/privacyAuthority.js";
 import { createPrivacyMethods } from "../../src/controlPlane/privacy.js";
 import { loadPrivacyState } from "../../src/privacy/state.js";
 import { PRIVACY_KEY, PRIVACY_RULES_BEGIN, PRIVACY_RULES_END } from "../../src/privacy/engine.js";
+import { StorageUnavailable } from "../../src/store/factory.js";
 import { toolSetVisibility } from "../../src/tools/visibility.js";
 
 class MemoryStore {
@@ -136,6 +137,15 @@ test("visibility and people together: the tier first, then the people", async ()
   assert.equal(result.isError, undefined, text(result));
   assert.deepEqual(calls.map((call) => call.op), ["setAccess", "addGrantees"]);
   assert.match(text(result), /visibility changed[\s\S]*shared: 1-projects\/plan\.md/);
+});
+
+test("a tier that landed is still said when the workspace does not answer for the people", async () => {
+  const { store } = world(() => {
+    throw new StorageUnavailable("no answer");
+  });
+  const result = await run(store, { path: "1-projects/plan.md", visibility: "private", people: [{ who: "@ana" }] });
+  assert.equal(result.isError, true);
+  assert.match(text(result), /visibility changed[\s\S]*nobody was named: the people could not be added/);
 });
 
 test("the control plane body is the op, the path and the entries", async () => {

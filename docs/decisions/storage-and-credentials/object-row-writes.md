@@ -114,9 +114,10 @@ would bring the row back to the object as a second one at the same path. Tests:
 or at edit). It mints the access version (`max(now, held + 1)`), writes the row's record in `ws_access`, renders the
 member and guest rules and keeps them as the rules reads are judged by, in one transaction with the mirror's entry.
 It answers `NOT_READY` until the object's own rendering has been shown equal to Convex's at the version it holds
-(the parity recorded on each push) and `NO_ROW` where no row stands yet; the gateway takes either as "ask the
-control plane" and nothing else (`apps/mcp/src/store/objectAccess.js`). The gateway's tier-only changes go there
-first; grantee lists and handle resolution stay on the control plane for now.
+(the parity recorded on each push) and `NO_ROW` where no row of that kind stands. The gateway's tier changes go there
+and nowhere else (`apps/mcp/src/store/objectAccess.js`, 2026-12-31): `NO_ROW` is "not found", and `NOT_READY` or an
+object that does not answer refuses the change, to be tried again. They used to be written on Convex's rows instead,
+which nothing reads, and were answered as done. Only handle resolution is asked of the control plane.
 
 The object never takes rules or a set at or below a version it minted, so a push read before its own write landed
 cannot undo it. The control plane is told of a change only for its audit line ("Convex keeps no copy").
@@ -440,9 +441,8 @@ with `mode: "add"`, an email as an `email` grantee and a `@name` from the object
 (`ws_handles`, `apps/mcp/src/workspaceStore/handleCache.js`). A name the object has not been told answers `RESOLVE`
 with nothing written; the gateway asks the control plane once (`/gateway/privacy` `resolveHandles`, read only, owner
 only, `apps/convex/functions/gatewayHandles.ts`) and sends the answer back with the same write, which keeps it. A name
-nobody holds is `GRANTEE_NOT_FOUND`, as before. Owner only, as the control plane's list is; anything the object cannot
-decide alone goes to the control plane's `addGrantees` (decided by the owner, 2026-11-04: names cached in the gateway
-so a repeat add skips Convex).
+nobody holds is `GRANTEE_NOT_FOUND`, as before. Owner only; what the object does not decide is refused, to be tried
+again (names cached in the gateway so a repeat add skips Convex: decided by the owner, 2026-11-04).
 
 Why a cache is safe: a username or group name is released only when its account or group is deleted, so a stale
 entry points at someone who no longer exists and grants nobody. Entries are kept an hour (`HANDLE_TTL_MS`), so a name

@@ -8,7 +8,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
 import { nodeAt } from "../functions/lib/nodes/paths";
-import { resolveEntry, type GranteeRequest } from "../functions/lib/nodes/setGrantees";
+import { resolveEntry, type GranteeRequest } from "./standIn/setGrantees.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 
 type Place = { workspaceId: Id<"workspaces">; path: string };
@@ -28,7 +28,7 @@ function landed(answer: { ok: boolean; code?: string }, path: string): void {
 export async function setTier(t: TestConvex, { workspaceId, path, visibility }: Place & { visibility: "private" | "team" }): Promise<void> {
   const actor = await ownerOf(t, workspaceId);
   const kind = /\.\w+$/.test(path) ? ("file" as const) : ("folder" as const);
-  landed(await t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path, base: visibility, tier: visibility, kind, actor }), path);
+  landed(await t.mutation(internal.functions.testAccess.setAccess, { workspaceId, path, base: visibility, tier: visibility, kind, actor }), path);
 }
 
 /** Private, but for one group or person of the workspace, by name. */
@@ -54,7 +54,7 @@ export async function setList(t: TestConvex, { workspaceId, path, base, grantees
   const named = asked.resolved.filter((grantee) => grantee.kind !== "members" && grantee.kind !== "accounts");
   // The mutation, so the change reaches whatever watches the rows; only the two built-in grantees need the writer itself.
   if (named.length === asked.resolved.length) {
-    return await t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path, base: asked.base, grantees: named, actor });
+    return await t.mutation(internal.functions.testAccess.setAccess, { workspaceId, path, base: asked.base, grantees: named, actor });
   }
   return await t.run(async (ctx) => await setAccessRow(ctx, { workspaceId, path, base: asked.base, grantees: asked.resolved, actor }));
 }

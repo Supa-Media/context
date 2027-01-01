@@ -137,6 +137,30 @@ export async function objectRules(ctx: ActionCtx, workspaceId: Id<"workspaces">,
   return answer.rules as Required<HeldRules>;
 }
 
+/** One row's base, as a file operation's own rule or the product sets it: never a list, and never anybody's name. */
+export type TierChange = {
+  path: string;
+  base: "private" | "team" | "inherit";
+  kind?: "file" | "folder";
+  expectedVersion?: number;
+  /** Written only while the row still reads as this (`accessRowFingerprint.cjs`). */
+  expectedRow?: string;
+  saw?: "team";
+};
+export type TierAnswer = { ok: true; version: number } | { ok: false; code?: string };
+
+/**
+ * Set a row's base in the workspace object (`ws.write.access`), for its owner: the operation was authorized before it
+ * got here. A path with no row yet keeps it for the row it will have. Throws where the object does not answer.
+ */
+export async function objectSetTier(ctx: ActionCtx, workspaceId: Id<"workspaces">, change: TierChange): Promise<TierAnswer> {
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "tier" });
+  if (client === null) throw new Error("the workspace object cannot be reached");
+  const workspaceKind = await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId });
+  const answer = (await client.write.access({ ...change, workspaceKind, actor: { role: "owner" } })) as { ok?: boolean; version?: number; code?: string };
+  return answer?.ok === true ? { ok: true, version: answer.version ?? 0 } : { ok: false, code: answer?.code ?? "FORBIDDEN" };
+}
+
 /** The object's tree as a served store, or `null` where it cannot answer (see the header). */
 export async function objectServedStore(
   ctx: ActionCtx,

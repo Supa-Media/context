@@ -1,13 +1,14 @@
-// A tier-only access change in an object-home workspace goes to the object's `ws.write.access` first
-// (`src/store/objectAccess.js`); the control plane's `setAccess` answers only what the object cannot decide.
+// A tier-only access change in an object-home workspace goes to the object's `ws.write.access` and
+// nowhere else (`src/store/objectAccess.js`): what the object does not decide is refused.
 //
 // Sabotage, each confirmed to fail a case here: drop the `home !== OBJECT` guard (a bucket-home workspace calls the
-// object), answer NOT_READY/NO_ROW without the control plane, pass a grantee list to the object, drop the owner|editor
+// object), answer NOT_READY/NO_ROW from the control plane, pass a grantee list to the object, drop the owner|editor
 // check so a member reaches the object, or treat MIRROR_PENDING as ok.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { objectFirstSetAccess } from "../src/store/objectAccess.js";
+import { StorageUnavailable } from "../src/store/factory.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
@@ -52,22 +53,18 @@ test("an object that decides the tier answers it alone, with the version it mint
   assert.deepEqual(object.asked, [{ path: "plans/a.md", base: "team", expectedVersion: 7, actor: { role: "editor", userId: "u1", clientId: "client-1" } }]);
 });
 
-test("NOT_READY and NO_ROW are the control plane's, called with the same change as before", async () => {
-  for (const code of ["NOT_READY", "NO_ROW"]) {
-    const control = controlPlane({ ok: true, version: 9 });
-    const object = objectClient({ ok: false, code });
-    const answer = await wire({ client: object, control })(CHANGE);
-    assert.deepEqual(answer, { ok: true, version: 9 }, code);
-    assert.equal(control.asked.length, 1, code);
-    assert.equal(control.asked[0], CHANGE, `${code}: the same change object reaches the control plane`);
-  }
+test("what the object did not decide is never taken to the control plane: NO_ROW is not found, NOT_READY asks again", async () => {
+  const control = controlPlane();
+  assert.deepEqual(await wire({ client: objectClient({ ok: false, code: "NO_ROW" }), control })(CHANGE), { ok: false, code: "NOT_FOUND" });
+  await assert.rejects(wire({ client: objectClient({ ok: false, code: "NOT_READY" }), control })(CHANGE), StorageUnavailable);
+  assert.deepEqual(control.asked, []);
 });
 
-test("an unreachable object falls back to the control plane with the same change", async () => {
+test("an unreachable object refuses the change, to be tried again", async () => {
   const control = controlPlane();
-  const answer = await wire({ client: objectClient(new Error("network")), control })(CHANGE);
-  assert.deepEqual(answer, { ok: true, version: 9 });
-  assert.equal(control.asked[0], CHANGE);
+  await assert.rejects(wire({ client: objectClient(new Error("network")), control })(CHANGE), StorageUnavailable);
+  await assert.rejects(wire({ client: null, control })(CHANGE), StorageUnavailable);
+  assert.deepEqual(control.asked, []);
 });
 
 test("a refusal from the object passes through with its code and no control-plane call", async () => {
@@ -111,25 +108,17 @@ test("a bucket or dual home never calls the object", async () => {
   }
 });
 
-test("a member, or a write without context:write, never reaches the object", async () => {
+test("a member, or a write without context:write, is refused before the object", async () => {
   const control = controlPlane();
   const object = objectClient({ ok: true, version: 12 });
   const answer = await wire({ client: object, role: "member", canWrite: false, control })(CHANGE);
-  assert.deepEqual(answer, { ok: true, version: 9 });
-  assert.deepEqual(object.asked, []);
-  assert.equal(control.asked[0], CHANGE);
+  assert.deepEqual(answer, { ok: false, code: "FORBIDDEN" });
+  assert.deepEqual([...object.asked, ...control.asked], []);
 });
 
-test("a grantee list stays on the control plane", async () => {
+test("a grantee list is not a tier change", async () => {
   const control = controlPlane();
   const object = objectClient({ ok: true, version: 12 });
-  const change = { ...CHANGE, grantees: [] };
-  await wire({ client: object, control })(change);
-  assert.deepEqual(object.asked, []);
-  assert.equal(control.asked[0], change);
-});
-
-test("with no object client the control plane's setAccess is returned as it was", () => {
-  const control = controlPlane();
-  assert.equal(objectFirstSetAccess(control.setAccess, { client: null, home: "object", role: "owner", canWrite: true, workspaceId: WS }), control.setAccess);
+  assert.deepEqual(await wire({ client: object, control })({ ...CHANGE, grantees: [] }), { ok: false, code: "INVALID" });
+  assert.deepEqual([...object.asked, ...control.asked], []);
 });

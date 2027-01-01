@@ -175,7 +175,7 @@ export const outbox = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.run(async (ctx) => await ctx.db.query("workspaceObjectOutbox").withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId)).collect());
 
 export async function setFolder(t: TestConvex, workspaceId: Id<"workspaces">, owner: Id<"users">, path: string, base: "private" | "team") {
-  const answer = await t.mutation(internal.functions.nodesAccess.setAccess, {
+  const answer = await t.mutation(internal.functions.testAccess.setAccess, {
     workspaceId,
     path,
     base,

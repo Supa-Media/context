@@ -45,7 +45,7 @@ async function world({ folder, base, named }: Start) {
   });
   const actors = { owner: { userId: oz, role: "owner" as const }, editor: { userId: kola, role: "editor" as const } };
   const set = (args: { path: string; base: Base; tier?: Tier; kind?: "folder"; grantees?: { kind: "user"; userId: Id<"users">; role: "view" }[]; saw?: "team" }, role: "owner" | "editor" = "owner") =>
-    t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: ws, ...args, actor: actors[role] });
+    t.mutation(internal.functions.testAccess.setAccess, { workspaceId: ws, ...args, actor: actors[role] });
   expect(await set({ path: FOLDER, base: folder, kind: "folder" })).toMatchObject({ ok: true });
   if (base !== "inherit" || named) expect(await set({ path: PLAN, base, ...(named ? { grantees: [{ kind: "user" as const, userId: ada, role: "view" as const }] } : {}) })).toMatchObject({ ok: true });
   const now = async () =>

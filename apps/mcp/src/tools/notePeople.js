@@ -2,8 +2,8 @@
  * `set_visibility`'s `people`: who else may open one note, named by an AI client.
  *
  * Each entry is `{ who, role }`: `who` is a member's or a group's `@handle`, or anyone's email address, and
- * `role` is `view` (the default) or `edit`. The control plane resolves the names and adds them to the row's
- * list (`nodesAccess.addGrantees`), owner only, and refuses the whole call with one answer when any name
+ * `role` is `view` (the default) or `edit`. The control plane resolves the names and the workspace object adds them to the
+ * row's list (`ws.write.access`), owner only, and refuses the whole call with one answer when any name
  * resolves to nobody, so the answer never says which name exists.
  *
  * Naming somebody lets more people see the note, so the egress gate holds every such call for the person's yes
@@ -12,6 +12,7 @@
  * refused here, since a note's list names people, not domains.
  */
 
+import { StorageUnavailable } from "../store/factory.js";
 import { toolError, toolText } from "./results.js";
 
 export const MAX_PEOPLE = 100;
@@ -67,7 +68,13 @@ export async function addPeopleToNote(store, path, people) {
   const entries = parsed.map((entry) =>
     entry.kind === "email" ? { email: entry.who, role: entry.role } : { handle: entry.who, role: entry.role },
   );
-  const answer = await store.rowAccess.addPeople(path, entries);
+  let answer;
+  try {
+    answer = await store.rowAccess.addPeople(path, entries);
+  } catch (error) {
+    // No answer from the workspace: said as the refusal below, so a visibility changed just before is still reported.
+    if (!(error instanceof StorageUnavailable)) throw error;
+  }
   if (answer?.ok === true) return toolText(`shared: ${path}\nwith: ${describePeople(parsed)}`);
   switch (answer?.code) {
     case "GRANTEE_NOT_FOUND":
@@ -81,6 +88,6 @@ export async function addPeopleToNote(store, path, people) {
     case "NOT_ROWS_MODE":
       return toolError("naming people on a note is not available for this workspace yet; share a link from the app instead");
     default:
-      return toolError("nothing changed: the people could not be added right now; try again");
+      return toolError("the people could not be added right now; try again");
   }
 }

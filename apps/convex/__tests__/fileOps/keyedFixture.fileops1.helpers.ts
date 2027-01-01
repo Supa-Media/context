@@ -231,14 +231,15 @@ export function rulesRowsStore(
     enumerable: false,
     configurable: true,
   });
-  // A row's tier set by an operation itself (a copy narrowed), through the barrier's own mutation, as production does.
+  // A row's tier set by an operation itself (a copy narrowed), on the rows this world reads.
   Object.defineProperty(wrapped, "rowAccess", {
     value: {
       setTier: async (path: string, tier: string, options: { folder?: boolean } = {}) =>
-        await t.mutation(internal.functions.nodesAccess.setOperationTier, {
+        await t.mutation(internal.functions.testAccess.setAccess, {
           workspaceId,
           path,
           base: tier as "private" | "team" | "inherit",
+          actor: { userId: (await t.query(internal.functions.testRows.ownerOf, { workspaceId }))!, role: "owner" as const },
           ...(options.folder === true ? { kind: "folder" as const } : {}),
         }),
     },

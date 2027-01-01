@@ -56,8 +56,8 @@ until then the object fails toward the control plane, never toward wider rows. W
 copy, a restore) or only change bytes take no mark: an object behind on those shows less, never more.
 
 Who opens marks: every narrowing file operation (the barrier in `lib/filesFns/fileOperationBarrier.ts`, `NARROWING_OPERATIONS`), the gateway's
-`setAccess`/`addGrantees` and removals, and sharing a Tex bug note. The console's visibility change and the share dialog write to the object itself
-(`POST /files/visibility`); their Convex functions were deleted on 2026-12-31. Any narrowing written with no mark open is still let
+removals, and sharing a Tex bug note. Every change to who can see a note is written in the object itself
+(`POST /files/visibility`); Convex's functions for it were deleted on 2026-12-31. Any narrowing written with no mark open is still let
 through and recorded with the module that defined its mutation (`workspaceObjectUnmarked`, reported by the "Workspace
 object marks" workflow); a new name there is a writer to move behind a mark, not a reason to ask Convex per read again.
 

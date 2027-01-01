@@ -78,7 +78,7 @@ async function world(t: TestConvex) {
     await parentRows(ctx, anaOwn);
   });
   for (const [path, base] of [["1-projects", "team"], ["2-areas", "private"]] as const) {
-    const answer = await t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: anaOwn, path, base, kind: "folder", actor: { userId: ana, role: "owner" } });
+    const answer = await t.mutation(internal.functions.testAccess.setAccess, { workspaceId: anaOwn, path, base, kind: "folder", actor: { userId: ana, role: "owner" } });
     if (!answer.ok) throw new Error(`setting ${path} was refused: ${answer.code}`);
   }
   objects.props.set(anaOwn, new Map([

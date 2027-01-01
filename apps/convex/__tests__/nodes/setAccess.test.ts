@@ -252,62 +252,6 @@ describe("setAccess: the rows are the truth", () => {
 
 });
 
-describe("the gateway's setAccess op", () => {
-  const post = (t: T, body: Record<string, unknown>) => gatewayPost(t, "/gateway/privacy", body);
-
-  async function tenantsWithRows() {
-    const tenants = await twoConnectedTenants();
-    await tenants.t.run(async (ctx) => {
-      const now = Date.now();
-      for (const path of ["1-projects", "1-projects/plan.md"]) {
-        await ctx.db.insert("nodes", {
-          workspaceId: tenants.aliceWs,
-          path,
-          name: path.slice(path.lastIndexOf("/") + 1),
-          kind: path.endsWith(".md") ? "file" : "folder",
-          observedAt: now,
-        });
-      }
-      await parentRows(ctx, tenants.aliceWs);
-    });
-    return tenants;
-  }
-
-  test("in rows mode it sets the row for the grant's person, and says the version it made", async () => {
-    const { t, aliceWs } = await tenantsWithRows();
-    const answer = await bodyOf(
-      await post(t, { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "team" }),
-    );
-    expect(answer).toEqual({ ok: true, version: 1 });
-    expect((await rowAt(t, aliceWs, "1-projects"))?.access).toEqual({ base: "team" });
-    const stale = await bodyOf(
-      await post(t, { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "private", expectedVersion: 0 }),
-    );
-    expect(stale).toEqual({ ok: false, code: "CONFLICT" });
-  });
-
-  test("a caller's `saw` is asked of the path as it reads now", async () => {
-    const { t, aliceWs } = await tenantsWithRows();
-    const set = async (fields: Record<string, unknown>) => await bodyOf(await post(t, { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects/plan.md", ...fields }));
-    expect(await set({ base: "team", tier: "team", saw: "team" })).toEqual({ ok: false, code: "CONFLICT" });
-    expect(await set({ base: "team", tier: "team", saw: "private" })).toEqual({ ok: false, code: "INVALID" });
-    expect((await rowAt(t, aliceWs, "1-projects/plan.md"))?.access).toBeUndefined();
-    expect(await set({ base: "team", tier: "team" })).toMatchObject({ ok: true });
-    expect(await set({ base: "team", tier: "team", saw: "team" })).toMatchObject({ ok: true });
-  });
-
-  test("a malformed body and another tenant's workspace are refused", async () => {
-    const { t, aliceWs, bobWs } = await tenantsWithRows();
-    expect(
-      await bodyOf(await post(t, { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "everyone" })),
-    ).toEqual({ ok: false, code: "INVALID" });
-    const crossed = await post(t, { accessToken: ACCESS_B, expectedWorkspaceId: aliceWs, op: "setAccess", path: "1-projects", base: "team" });
-    expect(await bodyOf(crossed)).toEqual({ ok: false });
-    expect(bobWs).toBeDefined();
-    expect((await rowAt(t, aliceWs, "1-projects"))?.access).toBeUndefined();
-  });
-});
-
 describe("the gateway's resolveHandles op", () => {
   test("an owner gets the handles answered; an editor only those of the workspace's own members; a member is refused", async () => {
     const { t, alice, aliceWs } = await twoConnectedTenants();

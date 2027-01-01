@@ -2,15 +2,16 @@
 // workspace object first (`ws.write.access` with `mode: "add"`), with a handle the object has not been told resolved
 // by the control plane once (`resolveHandles`) and the answer sent back with the write. Proves: a cached handle is one
 // object call; RESOLVE then resolved is two object calls; a handle nobody holds is GRANTEE_NOT_FOUND with nothing more
-// written; NOT_READY falls back to the control plane with the same change; a non-owner, a no-write caller or a mixed
-// entry never reaches the object; a malformed address goes to the control plane, a valid one is lower-cased; a throwing
-// client falls back and logs no path or handle; without the object's home or the resolver, the control plane's
+// written; NOT_READY is asked again, never added in the control plane; a non-owner, a no-write caller or a mixed
+// entry never reaches the object; a malformed address is refused, a valid one is lower-cased; a throwing
+// client refuses the change and logs no path or handle; without the object's home, the control plane's
 // function is returned as it was.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HOMES } from "../src/workspaceStore/api.js";
 import { objectFirstAddGrantees } from "../src/store/objectAccess.js";
+import { StorageUnavailable } from "../src/store/factory.js";
 
 const WS = "w1";
 const ACTOR = { userId: "u1", clientId: "client-1" };
@@ -104,41 +105,38 @@ test("a handle nobody holds is GRANTEE_NOT_FOUND: no second object call, no cont
   assert.deepEqual(add.asked, []);
 });
 
-test("NOT_READY from the object falls back to the control plane with the original change", async () => {
-  const add = controlAdd({ ok: true, version: 11 });
-  const object = objectClient({ ok: false, code: "NOT_READY" });
+test("NOT_READY from the object is asked again, never added in the control plane; NO_ROW is not found", async () => {
+  const add = controlAdd();
   const change = { path: PATH, entries: [{ email: "ana@example.com", role: "view" }] };
-  const answer = await wire({ client: object, add })(change);
-  assert.deepEqual(answer, { ok: true, version: 11 });
-  assert.equal(add.asked.length, 1);
-  assert.equal(add.asked[0], change, "the same change object reaches the control plane");
+  await assert.rejects(wire({ client: objectClient({ ok: false, code: "NOT_READY" }), add })(change), StorageUnavailable);
+  assert.deepEqual(await wire({ client: objectClient({ ok: false, code: "NO_ROW" }), add })(change), { ok: false, code: "NOT_FOUND" });
+  assert.deepEqual(add.asked, []);
 });
 
-test("a non-owner, a caller without context:write, or a mixed entry goes straight to the control plane", async () => {
+test("a non-owner, a caller without context:write, or a mixed entry is refused before the object", async () => {
   const cases = [
-    { role: "editor", canWrite: true, entries: [{ handle: "@ana", role: "view" }] },
-    { role: "owner", canWrite: false, entries: [{ handle: "@ana", role: "view" }] },
-    { role: "owner", canWrite: true, entries: [{ handle: "@ana", email: "ana@example.com", role: "view" }] },
+    { code: "FORBIDDEN", role: "editor", canWrite: true, entries: [{ handle: "@ana", role: "view" }] },
+    { code: "FORBIDDEN", role: "owner", canWrite: false, entries: [{ handle: "@ana", role: "view" }] },
+    { code: "INVALID", role: "owner", canWrite: true, entries: [{ handle: "@ana", email: "ana@example.com", role: "view" }] },
   ];
-  for (const { role, canWrite, entries } of cases) {
+  for (const { code, role, canWrite, entries } of cases) {
     const add = controlAdd();
     const resolve = controlResolve([]);
     const object = objectClient({ ok: true, version: 8 });
     const change = { path: PATH, entries };
     const answer = await wire({ client: object, role, canWrite, add, resolve })(change);
-    assert.deepEqual(answer, { ok: true, version: 9 }, JSON.stringify({ role, canWrite, entries }));
+    assert.deepEqual(answer, { ok: false, code }, JSON.stringify({ role, canWrite, entries }));
     assert.deepEqual(object.asked, [], JSON.stringify({ role, canWrite, entries }));
-    assert.equal(add.asked[0], change);
+    assert.deepEqual(add.asked, []);
   }
 });
 
-test("a malformed address goes straight to the control plane; a valid one is sent lower-cased as an email grantee", async () => {
+test("a malformed address is refused; a valid one is sent lower-cased as an email grantee", async () => {
   const bad = controlAdd();
   const badChange = { path: PATH, entries: [{ email: "not-an-email", role: "view" }] };
   const badObject = objectClient({ ok: true, version: 8 });
-  await wire({ client: badObject, add: bad })(badChange);
-  assert.deepEqual(badObject.asked, []);
-  assert.equal(bad.asked[0], badChange);
+  assert.deepEqual(await wire({ client: badObject, add: bad })(badChange), { ok: false, code: "INVALID" });
+  assert.deepEqual([...badObject.asked, ...bad.asked], []);
 
   const good = controlAdd();
   const goodObject = objectClient({ ok: true, version: 10 });
@@ -150,15 +148,14 @@ test("a malformed address goes straight to the control plane; a valid one is sen
   assert.deepEqual(good.asked, []);
 });
 
-test("a client that throws falls back to the control plane, and the log carries no path or handle", async () => {
+test("a client that throws refuses the change, to be tried again, and the log carries no path or handle", async () => {
   const add = controlAdd({ ok: true, version: 12 });
   const logged = [];
   const log = (event, fields) => logged.push({ event, fields });
   const object = objectClient(new TypeError("secret-path-x handle @secretname leaked"));
   const change = { path: "secret-path-x.md", entries: [{ handle: "@secretname", role: "view" }] };
-  const answer = await wire({ client: object, add, log })(change);
-  assert.deepEqual(answer, { ok: true, version: 12 });
-  assert.equal(add.asked[0], change);
+  await assert.rejects(wire({ client: object, add, log })(change), StorageUnavailable);
+  assert.deepEqual(add.asked, []);
   assert.equal(logged.length, 1);
   assert.equal(logged[0].event, "workspace_object_people_failed");
   assert.equal(logged[0].fields.error, "TypeError");
@@ -167,7 +164,7 @@ test("a client that throws falls back to the control plane, and the log carries 
   assert.equal(text.includes("secretname"), false, text);
 });
 
-test("without the object's home or the resolver, the control plane's function is returned as it was", () => {
+test("without the object's home, the control plane's function is returned as it was", () => {
   const add = controlAdd();
   const resolve = controlResolve([]);
   const object = objectClient({ ok: true, version: 8 });
@@ -178,11 +175,6 @@ test("without the object's home or the resolver, the control plane's function is
       String(home),
     );
   }
-  assert.equal(
-    objectFirstAddGrantees(add.addGrantees, null, { client: object, home: HOMES.OBJECT, role: "owner", canWrite: true, workspaceId: WS }),
-    add.addGrantees,
-    "no resolver",
-  );
 });
 
 test("the workspace's kind goes with the add, so the object can refuse an edit grant in a person's Tex folder", async () => {

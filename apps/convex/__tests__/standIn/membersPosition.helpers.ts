@@ -12,8 +12,8 @@
  * Any other tier takes both built-in grants away, so Restricted means owners and the people named, nothing hidden.
  */
 
-import type { Doc } from "../../../_generated/dataModel";
-import { granteeInputOf, type GranteeInput } from "./setAccess";
+import type { Doc } from "../../_generated/dataModel";
+import { granteeInputOf, type GranteeInput } from "../../functions/lib/nodes/setAccess";
 
 /** The built-in grant a position puts on the row, or none. */
 export type BuiltIn = "members" | "accounts" | null;

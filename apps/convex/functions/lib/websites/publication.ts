@@ -15,13 +15,12 @@
  * membership check. See `docs/decisions/websites.md`.
  */
 
-import { DEFAULT_WEBSITE_ROOT } from "@context/shared";
+import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { recordRowsVisibilityLine } from "../filesFns/visibility";
-import { storePrivacyAuthority } from "../nodes/storeAuthority";
-import { onObject } from "../workspaceObjects/home";
+import { objectSetTier } from "../nodes/objectTreeStore";
 import { siteRootFor } from "./siteNotes";
 
 /** The only clearance a website page, menu entry or list row is read at. */
@@ -31,18 +30,21 @@ export const PUBLICATION_CLEARANCE: {
   grantedNames: string[];
 } = { scope: PUBLICATION_SCOPE, grantedNames: [] };
 
+/** The fingerprint of a row nobody has set. */
+const UNTOUCHED = accessRowFingerprint(null, []);
+
 /**
  * Turning a website on is the owner's gesture that publishes `website/`, so it
- * records that on the folder's row as `team` — unless the row already has a base
- * of its own, which is the owner's and stands. A `website/` the owner keeps
+ * records that on the folder's row as `team` — unless the row already has access
+ * of its own, a base or people named, which is the owner's and stands. A `website/` the owner keeps
  * private serves nothing.
  *
- * The default is `nodesAccess.ensureFolderDefault`: the row takes `team` only when it has no base of its own.
+ * Written in the workspace object, and only while the folder's row has no access of its own (`objectSetTier`).
  */
 async function publishRowsDefault(
   ctx: ActionCtx,
   args: { workspaceId: Id<"workspaces">; actorUserId?: Id<"users">; actorName?: string | null },
-): Promise<{ kind: "visibility"; path: string; visibility: "private" | "team" } | { kind: "none" }> {
+): Promise<{ kind: "visibility"; path: string; visibility: "team" } | { kind: "none" }> {
   // Only a person's gesture can be an owner's change to a row. A repair acts for the owner who turned the site on;
   // with no such owner it throws, so the repair is not marked done and a later pass tries again.
   const actorUserId =
@@ -50,29 +52,19 @@ async function publishRowsDefault(
   if (actorUserId === null) throw new Error("PUBLICATION_REPAIR_NO_OWNER");
   // The row is the website's folder wherever it is nested now (`./siteRoot.ts`).
   const root = await siteRootFor(ctx, args.workspaceId);
-  // A folder moved since Convex's rows stopped has a rule only its object knows: it stands, never widened by a blank row.
-  if (root !== DEFAULT_WEBSITE_ROOT && (await onObject(ctx, args.workspaceId))) {
-    const { rules } = await storePrivacyAuthority(ctx, args.workspaceId);
-    if (rules.folders.some((rule) => rule.prefix === root)) return { kind: "none" };
-  }
-  const answer = await ctx.runMutation(internal.functions.nodesAccess.ensureFolderDefault, {
+  const answer = await objectSetTier(ctx, args.workspaceId, { path: root, base: "team", kind: "folder", expectedRow: UNTOUCHED });
+  // Somebody has settled it already, and that stands. Anything else throws, so the repair is tried again.
+  if (!answer.ok && answer.code === "CONFLICT") return { kind: "none" };
+  if (!answer.ok) throw new Error(`website folder: ${answer.code}`);
+  await recordRowsVisibilityLine(ctx, {
     workspaceId: args.workspaceId,
-    actorUserId,
+    action: "visibility.folder",
     path: root,
+    to: "team",
+    teamVisible: true,
+    ...(args.actorName === undefined ? {} : { actorName: args.actorName }),
   });
-  if (!answer.ok) return { kind: "none" };
-  const visibility = answer.visibility as "private" | "team";
-  if (answer.changed) {
-    await recordRowsVisibilityLine(ctx, {
-      workspaceId: args.workspaceId,
-      action: "visibility.folder",
-      path: root,
-      to: visibility,
-      teamVisible: visibility === "team",
-      ...(args.actorName === undefined ? {} : { actorName: args.actorName }),
-    });
-  }
-  return { kind: "visibility", path: root, visibility };
+  return { kind: "visibility", path: root, visibility: "team" };
 }
 
 export async function ensureWebsitePublicationRule(

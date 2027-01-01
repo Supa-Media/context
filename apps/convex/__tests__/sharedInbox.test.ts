@@ -61,7 +61,7 @@ async function setTier(
     }
     await parentRows(ctx, workspaceId);
   });
-  const answer = await t.mutation(internal.functions.nodesAccess.setAccess, {
+  const answer = await t.mutation(internal.functions.testAccess.setAccess, {
     workspaceId,
     path,
     base,

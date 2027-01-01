@@ -159,7 +159,7 @@ describe("one rule for a tier in the pinned workspace, from the gateway", () => 
           if (migrated) await flipSwitch(w.t);
           expect(await save(w, w.pinned, [{ accounts: true, role: "view" }, { email: "pat@example.invalid", role: "view" }])).toMatchObject({ ok: true });
           const actor = { userId: w.staff, role: "owner" as const };
-          const answer = await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: w.pinned, path: NOTE, base: to === folder ? "inherit" : to, tier: to, actor });
+          const answer = await w.t.mutation(internal.functions.testAccess.setAccess, { workspaceId: w.pinned, path: NOTE, base: to === folder ? "inherit" : to, tier: to, actor });
           expect(answer).toMatchObject({ ok: true });
           const state = await stateOf(w.t, w.pinned);
           expect(state.grants).not.toContain("accounts:view");

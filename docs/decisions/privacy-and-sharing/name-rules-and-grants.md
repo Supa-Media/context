@@ -351,7 +351,7 @@ whether a handle exists. A reset to inherit by an editor, on a row with an
 owner's list, is `FORBIDDEN`, since it changes the list. `setAccess.test.ts`,
 `setAccessLists.test.ts` ("a tier change keeps the owner's list", "101
 grantees are refused", "a missing account and a deleted one") and
-`grants/addGrantees.test.ts` ("one identical refusal")
+the gateway's `objectAddGrantees.test.mjs`
 fail if either is reverted. The gateway's `setAccessBody.test.mjs` fails if
 it sends `grantees` for a tier.
 

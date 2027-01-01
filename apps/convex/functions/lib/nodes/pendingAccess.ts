@@ -1,6 +1,5 @@
 /**
- * Access asked for on a path that has no row yet, in rows mode (`setAccess`,
- * `ensureFolderDefault`). A note saved private is written to the bucket after
+ * Access asked for on a path that has no row yet, in rows mode (`setAccess`). A note saved private is written to the bucket after
  * its privacy is decided, so its row does not exist when the tier is asked for;
  * this keeps the ask until the row is born, and then gives the row that access
  * in the same mutation (`convexNodeTable.insert`).

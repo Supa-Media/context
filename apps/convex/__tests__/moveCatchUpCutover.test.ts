@@ -292,7 +292,7 @@ describe("the passes after a switch-over", () => {
     await keyedWithPlan(t, workspaceId);
     const friend = await createUser(t, "catchup-friend@example.invalid");
     await expect(
-      t.mutation(internal.functions.nodesAccess.setAccess, {
+      t.mutation(internal.functions.testAccess.setAccess, {
         workspaceId,
         path: PLAN_PATH,
         base: "private",
