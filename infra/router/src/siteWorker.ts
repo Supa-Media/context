@@ -26,6 +26,7 @@ import { askPublishedCleanSite } from "./cleanUrls";
 import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse, wantsCheck, type SitePageAsk } from "./sitePages";
 import { finishedPageResponse } from "./finishedPage";
 import { countVisit } from "./siteVisits";
+import { EMBED_PATH, embedFrameResponse } from "./embedFrame";
 import { isPageFrameRequest, pageFrameResponse } from "./pageFrame";
 
 const RESOLVE_TIMEOUT_MS = 1_500;
@@ -214,6 +215,7 @@ export async function siteResponse(
   // The page runtime's static files, on any sites-domain label and before any
   // lookup: no workspace is involved (`pageFrame.ts`).
   if (hostname.endsWith(`.${SITES_DOMAIN}`) && hostname !== `www.${SITES_DOMAIN}` && isPageFrameRequest(url)) {
+    if (url.pathname === EMBED_PATH) return embedFrameResponse(request, url);
     return await pageFrameResponse(request, url, env);
   }
   if (hostname === SITES_DOMAIN || hostname === `www.${SITES_DOMAIN}`) {

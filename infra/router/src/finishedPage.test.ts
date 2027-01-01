@@ -140,7 +140,7 @@ describe("a public page with the site's own design", () => {
     expect(policy).toContain(`script-src ${hash};`);
     expect(policy).toContain("frame-ancestors 'self'");
     expect(policy).toContain(
-      "frame-src https://open.spotify.com https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/;",
+      "frame-src https://page.ctxlc.site/_page/ https://open.spotify.com https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/;",
     );
     // Not the app's own, which would report every one of these pages.
     expect(response.headers.get("Content-Security-Policy-Report-Only")).toBe(policy);

@@ -50,7 +50,7 @@ type Page = Extract<ResolvedWebsitePage, { kind: "page" }>;
 const FINISH_LIMIT_MS = 6_000;
 const HTML_KEPT_SECONDS = 86_400;
 /** Part of the key: raise it when the document below changes, or a page drawn before a deploy stays as it was. */
-const HTML_FORMAT = "v3";
+const HTML_FORMAT = "v4";
 /** Parts of a page the app's code works: a form that sends, and what the address's query picks. */
 const NEEDS_APP = [SITE_FORM_ATTRIBUTE, "data-context-if", "data-context-param"].map((name) => new RegExp(`<[^>]*\\s${name}=`));
 /** The app's own faces, which a site's CSS may name because the app has always had them loaded. */
@@ -190,7 +190,7 @@ async function documentOf(html: string, revision: string, host: SiteHost, head: 
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data:",
     "connect-src 'self'",
-    "frame-src https://open.spotify.com https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/",
+    "frame-src https://page.ctxlc.site/_page/ https://open.spotify.com https://www.instagram.com/p/ https://www.instagram.com/reel/ https://www.instagram.com/tv/",
     "base-uri 'none'",
     "form-action 'none'",
     ...(host === "platform" ? ["frame-ancestors 'self'"] : []),

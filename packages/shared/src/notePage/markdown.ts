@@ -17,7 +17,7 @@
  *    renders into, so the risk is not injection into the DOM — it is a renderer
  *    that decides to be clever later. The block type list below is closed, so
  *    "clever" would have to be added on purpose. The one line read is
- *    Spotify's or Instagram's embed code, for its id (`sitePlayerLine`).
+ *    a service's embed code, for its address (`sitePlayerLine`).
  *  - **Every link is checked before it is offered.** `javascript:`, `data:` and
  *    `vbscript:` URLs are dropped to plain text rather than rendered as
  *    something tappable, because a shared note is a document a stranger wrote
@@ -38,8 +38,7 @@
 
 import { standardEmojiNamed } from "./standardEmoji";
 import { parseImageLine, type ImageAlign } from "./imageLine";
-import { isInstagramScriptLine } from "../siteDesign/instagram";
-import { sitePlayerLine, type SitePlayer } from "../siteDesign/players";
+import { isEmbedScriptLine, sitePlayerAt, type SitePlayer } from "../siteDesign/players";
 import { stripComments } from "../comments.cjs";
 
 export type Inline =
@@ -87,7 +86,7 @@ export type Block =
    */
   | { kind: "images"; images: { target: string; alt: string; width: number | null }[]; align: ImageAlign }
   /**
-   * A line that is only Spotify's or Instagram's embed code. A designed site page draws the
+   * A line that is only a service's embed code. A designed site page draws the
    * player; every other reader fetches nothing and shows a link to it.
    */
   | { kind: "player"; player: SitePlayer };
@@ -495,16 +494,16 @@ export function parseNote(source: string): ParsedNote {
       continue;
     }
 
-    // Instagram's own code ends in a script, sometimes on a line of its own.
-    if (isInstagramScriptLine(line)) {
+    // A service's own code often ends in a script, sometimes on a line of its own.
+    if (isEmbedScriptLine(line)) {
       i += 1;
       continue;
     }
 
-    const player = sitePlayerLine(line);
-    if (player !== null) {
-      if (!push({ kind: "player", player })) break;
-      i += 1;
+    const embed = sitePlayerAt(lines, i);
+    if (embed !== null) {
+      if (!push({ kind: "player", player: embed.player })) break;
+      i = embed.next;
       continue;
     }
 
@@ -580,7 +579,7 @@ export function parseNote(source: string): ParsedNote {
     // editor and Obsidian both draw them: four links typed on four lines are a
     // list to the person who typed them, not one run-on sentence.
     const body: string[] = [];
-    while (i < lines.length && lines[i].trim() !== "" && !isBlockStart(lines[i])) {
+    while (i < lines.length && lines[i].trim() !== "" && !isBlockStart(lines[i]) && sitePlayerAt(lines, i) === null) {
       body.push(lines[i].trim());
       i += 1;
     }
@@ -605,8 +604,7 @@ function isBlockStart(line: string): boolean {
     /^\s*\d+[.)]\s/.test(line) ||
     /^\s*(`{3,}|~{3,})/.test(line) ||
     parseImageLine(line) !== null ||
-    sitePlayerLine(line) !== null ||
-    isInstagramScriptLine(line) ||
+    isEmbedScriptLine(line) ||
     /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/.test(line)
   );
 }

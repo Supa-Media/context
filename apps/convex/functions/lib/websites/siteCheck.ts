@@ -385,7 +385,7 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
     for (const tag of rawHtmlShown(markdown)) {
       warnings.push({
         path: page.objectKey,
-        why: `visitors read this code as words: ${tag} A page's note draws no HTML but a Spotify or Instagram embed on a line of its own; other HTML goes in a layout`,
+        why: `visitors read this code as words: ${tag} A page's note draws no HTML but a service's embed code (an https iframe) on lines of its own; other HTML goes in a layout`,
       });
     }
     const body = parseWebsitePage(markdown).body.replace(/<!--[\s\S]*?-->/g, "").trim();

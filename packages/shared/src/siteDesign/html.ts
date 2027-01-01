@@ -8,8 +8,8 @@
  * - **Elements** come from a closed list of layout and text tags. Scripts,
  *   frames, SVG, MathML, `<template>` and every raw-text element are dropped
  *   with their content; any other unknown tag is dropped and its text kept.
- *   The only frames drawn are Spotify's player and an Instagram post, each
- *   written again from its id (`./players.ts`).
+ *   A frame is never passed through: a service's embed is written again, with
+ *   every attribute ours (`./players.ts`).
  * - **Forms** are drawn only as a Context form: `<form data-context-form>`
  *   naming a form's collect link, with its fields inside it
  *   (`docs/decisions/websites/site-forms.md`). It keeps no `action` or `target`
@@ -550,7 +550,7 @@ export function sanitizeSiteHtml(source: string, options: SiteHtmlOptions = {}):
       if (DROPPED_WITH_CONTENT.has(token.name)) {
         const given = (wanted: string) =>
           token.name === "iframe" ? token.attributes.find(([name]) => name === wanted)?.[1] : undefined;
-        const player = sitePlayer(given("src") ?? "", given("height"));
+        const player = sitePlayer(given("src") ?? "", given("height"), given("width"), given("style"));
         if (player !== null) {
           out += sitePlayerHtml(player);
           if (tokens[index + 1]?.kind !== "end") {
@@ -597,7 +597,7 @@ function droppedElementRefusal(name: string): string {
   if (name === "script" || name === "noscript") return "scripts never run on a site";
   if (name === "svg" || name === "math") return "inline SVG and MathML can run code; attach the picture as a PNG, JPEG, GIF or WebP instead";
   if (name === "template") return "a <template> is never drawn, so nothing inside it shows";
-  if (name === "iframe") return "a site can embed only Spotify's player and an Instagram post or reel: for Spotify paste the code from Share, Embed; for Instagram write <iframe src=\"https://www.instagram.com/reel/<id>/embed\"></iframe>";
+  if (name === "iframe") return "a site embeds only a public https address, in <iframe src=\"https://…\"></iframe>: copy the service's own embed code. Its own pages, a local address or a port can't be embedded";
   if (name === "frame" || name === "frameset" || name === "object" || name === "embed" || name === "applet") {
     return "a site cannot embed another page or plugin";
   }

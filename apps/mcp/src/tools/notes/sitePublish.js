@@ -25,7 +25,7 @@ export function shownAsTextLines(pages) {
   return [
     `NOT WORKING YET: these pages show code to visitors as words, so what it was meant to draw isn't there (${found.length}):`,
     ...found.map((entry) => `- ${entry.path}${entry.address ? ` → ${entry.address}` : ""}: ${entry.shownAsText.join(" · ")}`),
-    "A page's note draws no HTML but a Spotify or Instagram embed on a line of its own. Use Markdown, or put other HTML in a layout.",
+    "A page's note draws no HTML but a service's embed code (an https iframe) on lines of its own. Use Markdown, or put other HTML in a layout.",
   ];
 }
 
