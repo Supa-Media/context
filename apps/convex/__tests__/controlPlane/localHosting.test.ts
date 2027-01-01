@@ -1,3 +1,4 @@
+import { ask, getWorkspace } from "../standIn/uncalled.helpers";
 import { expect, test, vi } from "vitest";
 import { sessionSaid } from "../tokenSession.helpers";
 import { api, internal } from "../../_generated/api";
@@ -42,7 +43,7 @@ test("one console approval pairs the existing workspace, never creating a cloud 
   expect(await approve()).toEqual(success);
   expect(await link()).toEqual(success);
   expect(await link({ serverId: serverId.replace(/^a/, "b") })).toMatchObject({ ok: false });
-  const summary = await owner.query(api.functions.workspaces.getWorkspace, { workspaceId });
+  const summary = await ask(owner, getWorkspace, { workspaceId });
   expect(summary).toMatchObject({ hosting: "local" });
   const list = await owner.query(api.functions.workspaces.listMyWorkspaces, {});
   const grant = await session();

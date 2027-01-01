@@ -1,3 +1,4 @@
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import {
@@ -201,7 +202,7 @@ describe("resolving a share", () => {
     const { ownerId, lkId, workspaceId } = await scenario(t);
     const { token } = await share(t, ownerId, workspaceId, "@lk");
 
-    const resolved = await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+    const resolved = await ask(asUser(t, lkId), resolveShare, {
       token,
     });
     expect(resolved).not.toBeNull();
@@ -214,10 +215,7 @@ describe("resolving a share", () => {
     const { ownerId, mailOnlyId, workspaceId } = await scenario(t);
     const { token } = await share(t, ownerId, workspaceId, "mail-only@example.invalid");
 
-    const resolved = await asUser(t, mailOnlyId).query(
-      api.functions.shares.resolveShare,
-      { token },
-    );
+    const resolved = await ask(asUser(t, mailOnlyId), resolveShare, { token });
     expect(resolved).not.toBeNull();
     expect(resolved!.entryPath).toBe(NOTE);
   });
@@ -231,13 +229,10 @@ describe("resolving a share", () => {
     const { ownerId, mailOnlyId, workspaceId } = await scenario(t);
     const { token } = await share(t, ownerId, workspaceId, "@lk");
 
-    const stolen = await asUser(t, mailOnlyId).query(api.functions.shares.resolveShare, {
+    const stolen = await ask(asUser(t, mailOnlyId), resolveShare, {
       token,
     });
-    const invented = await asUser(t, mailOnlyId).query(
-      api.functions.shares.resolveShare,
-      { token: "a-token-that-was-never-issued" },
-    );
+    const invented = await ask(asUser(t, mailOnlyId), resolveShare, { token: "a-token-that-was-never-issued" });
     expect(stolen).toBeNull();
     expect(stolen).toEqual(invented);
   });
@@ -254,10 +249,10 @@ describe("resolving a share", () => {
       shareId: listed[0].shareId,
     });
 
-    const afterRevoke = await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+    const afterRevoke = await ask(asUser(t, lkId), resolveShare, {
       token,
     });
-    const invented = await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+    const invented = await ask(asUser(t, lkId), resolveShare, {
       token: "a-token-that-was-never-issued",
     });
     expect(afterRevoke).toBeNull();
@@ -277,7 +272,7 @@ describe("resolving a share", () => {
       await ctx.db.patch(row!._id, { expiresAt: Date.now() - 1 });
     });
 
-    const resolved = await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+    const resolved = await ask(asUser(t, lkId), resolveShare, {
       token,
     });
     expect(resolved).toBeNull();
@@ -289,7 +284,7 @@ describe("resolving a share", () => {
     const { token } = await share(t, ownerId, workspaceId, "@lk");
 
     const error = await captureError(() =>
-      t.query(api.functions.shares.resolveShare, { token }),
+      ask(t, resolveShare, { token }),
     );
     expect(error).toBeInstanceOf(Error);
   });
@@ -400,12 +395,12 @@ describe("revoking a share", () => {
     const second = await share(t, ownerId, workspaceId, "@lk");
     expect(second.token).not.toBe(first.token);
 
-    const dead = await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+    const dead = await ask(asUser(t, lkId), resolveShare, {
       token: first.token,
     });
     expect(dead).toBeNull();
 
-    const live = await asUser(t, lkId).query(api.functions.shares.resolveShare, {
+    const live = await ask(asUser(t, lkId), resolveShare, {
       token: second.token,
     });
     expect(live).not.toBeNull();

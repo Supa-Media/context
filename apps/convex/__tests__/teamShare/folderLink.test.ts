@@ -1,3 +1,4 @@
+import { ask, resolveShare } from "../standIn/uncalled.helpers";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
@@ -488,10 +489,10 @@ describe("a folder gets a link too", () => {
     const { token } = await teamLink(t, ownerId, workspaceId, FOLDER);
 
     expect(
-      await asUser(t, memberId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, memberId), resolveShare, { token }),
     ).not.toBeNull();
     expect(
-      await asUser(t, strangerId).query(api.functions.shares.resolveShare, { token }),
+      await ask(asUser(t, strangerId), resolveShare, { token }),
     ).toBeNull();
   });
 
