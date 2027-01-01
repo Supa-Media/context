@@ -52,8 +52,9 @@ export const accessObjectOutboxTables = {
      * `connection`: `actorId` removed `userId`'s connection `grantId` in the app (`accessHandOff/connection.ts`).
      * `chat`: what the group chat `chatId` reads changed; its running turns' connections are worked out again and put (`accessHandOff/chatConnection.ts`). It is no deletion either.
      * `home`: who the home of the group chat `chatId` names changed, or its token isn't known yet; the pinned workspace's object is told (`chatHomes/tell.ts`). `actorId` is who it changed for.
+     * `bound`: the tokens of `tokenHashes` ended, and the object of `workspaceId`, a personal workspace, is told (`accessHandOff/boundMint.ts`).
      */
-    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout"), v.literal("connection"), v.literal("chat"), v.literal("home")),
+    kind: v.union(v.literal("account"), v.literal("workspace"), v.literal("leave"), v.literal("fold"), v.literal("ungroup"), v.literal("rename"), v.literal("role"), v.literal("signout"), v.literal("connection"), v.literal("chat"), v.literal("home"), v.literal("bound")),
     /** `role`: the role `userId` gets, and who changed it. `connection`: `actorId` alone, who removed it. */
     role: v.optional(v.union(v.literal("owner"), v.literal("editor"), v.literal("member"))),
     actorId: v.optional(v.id("users")),
@@ -63,6 +64,7 @@ export const accessObjectOutboxTables = {
     chatId: v.optional(v.id("textGroups")),
     /** `ungroup`: `userIds` leave `groupId` in `workspaceId`, or the whole group goes (`accessHandOff/ungroup.ts`). */
     groupId: v.optional(v.id("workspaceGroups")),
+    tokenHashes: v.optional(v.array(v.string())),
     userIds: v.optional(v.array(v.id("users"))),
     wholeGroup: v.optional(v.boolean()),
     workspaceId: v.optional(v.id("workspaces")),

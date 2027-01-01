@@ -14,6 +14,7 @@
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
+import { boundSecret, boundToken } from "../accessHandOff/boundMint";
 import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { hashToken } from "../crypto";
 
@@ -44,9 +45,15 @@ async function startHandler(ctx: ActionCtx, body: Record<string, unknown>): Prom
 async function claimHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const ticket = stringField(body, "ticket");
   if (ticket === null || !TICKET_PATTERN.test(ticket)) return json({ error: "refused" });
-  const accessToken = `${HELPER_TOKEN_PREFIX}${randomOpaqueToken(32)}`;
-  const claimed = await ctx.runMutation(internal.functions.botHelpers.claimBotHelper, { hashedTicket: await hashToken(ticket), hashedAccessToken: await hashToken(accessToken) });
+  const mint = await boundSecret(HELPER_TOKEN_PREFIX);
+  const claimed = await ctx.runMutation(internal.functions.botHelpers.claimBotHelper, { hashedTicket: await hashToken(ticket), ...mint });
   if (claimed === null) return json({ error: "This command was already used or has expired. Ask start_helper for a new helper." });
+  const accessToken = await boundToken(ctx, HELPER_TOKEN_PREFIX, mint.secret, claimed.kept);
+  if (accessToken === null) {
+    // Nobody was given it, so the helper goes: its ticket is spent, and it would count against the bot's own.
+    await ctx.runMutation(internal.functions.botHelpers.endBotHelper, { helperId: claimed.helperId, hashedAccessToken: (claimed.kept!.row as { tokenHash: string }).tokenHash });
+    return json({ error: "Context couldn't start the helper just now. Ask start_helper for a new one." });
+  }
   return json({ accessToken, helperId: claimed.helperId, expiresAt: claimed.expiresAt });
 }
 

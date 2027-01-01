@@ -138,6 +138,32 @@ copy never takes one away.
 This is a step to one list of a person's workspaces instead of two: the copies
 went apart once, and a workspace on a Mac would not open on a phone.
 
+## A bounded token (2027-01-01)
+
+Three tokens stand for one piece of work and no sign-in of a person's: a seat run
+answering an ask in one note's mail, one part of a job on a computer, and a bot's
+helper. Each is kept by the object of the person it acts for, in a table of its own
+(`apps/mcp/src/workspaceStore/personBound.js`), so the session it opens is built from
+the one list of workspaces that object holds.
+
+- The row says what the token is for and never what it reaches. That is worked out at
+  every call: a seat run reaches the one shared workspace its ask is in, below owner,
+  with no names, to read and write at most; a computer run reaches what the person's
+  texts do; a helper what its bot does.
+- It ends with what it stands on: texting paused or a phone unlinked ends the first two,
+  for good, and removing the bot ends its helpers. So does leaving the workspace.
+- The control plane decides who gets one and hands out no token its object did not keep
+  (`lib/accessHandOff/boundMint.ts`). An end of its own (the part finished, the helper
+  closed, the computer removed) is queued and tried until the object has it.
+- An ended token stays ended: a keep still on its way never brings it back, and one made
+  before the person's texts ended is refused when it lands after.
+- A computer run stands on the person's own texts alone. A group chat starts none.
+
+Kept among the person's connections instead, a token bounded to one workspace would be
+one missed check away from opening them all, and would show in every list of them.
+`apps/mcp/test/boundTokens.test.mjs` and `apps/convex/__tests__/accessBoundMint.test.ts`
+fail when any of this is undone.
+
 ## Deleting an account or a workspace
 
 A mutation cannot call an object, so a deletion that touches any scope on

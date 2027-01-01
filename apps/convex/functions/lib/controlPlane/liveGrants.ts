@@ -123,8 +123,7 @@ export async function resolveRunGrant(
   if (machine === null || machine.status !== "active") return null;
   const parent = await ctx.db.get(row.parentGrantId);
   if (parent === null) return null;
-  if (parent.clientId !== TEXTS_CLIENT_ID && parent.clientId !== TEXTS_GROUP_CLIENT_ID) return null;
-  if (parent.clientId === TEXTS_CLIENT_ID && (await phoneSignInPaused(ctx, parent.userId))) return null;
+  if (parent.clientId !== TEXTS_CLIENT_ID || (await phoneSignInPaused(ctx, parent.userId))) return null;
   // The parent's own token expiry is replaced by the run's, so only the run's time bounds this grant here.
   const live = await validateLiveGrantRecord(ctx, { ...parent, accessTokenExpiresAt: row.expiresAt });
   if (live === null) return null;

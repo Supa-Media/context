@@ -14,10 +14,10 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { action, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { boundKey, boundSecretFields, endRun, endRunsOn, keptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
 import { recordAudit } from "./lib/audit";
 import { hashToken } from "./lib/crypto";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
-import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { TEXTS_CLIENT_ID } from "./textLinks";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { requireAuthId } from "./lib/signedIn";
@@ -346,26 +346,24 @@ export const declineByHash = internalMutation({
 });
 
 /**
- * Mint a run grant for one job part on one machine. The parent must be a live texting grant (a 1:1 chat's or a group
- * chat's); anything else, including an MCP client's own grant, is refused. Its lifetime is clamped to the run maximum.
+ * Mint a run grant for one job part on one machine. The parent must be a person's own live texting grant; anything else,
+ * a group chat's or an MCP client's included, is refused. Its lifetime is clamped to the run maximum.
  */
 export const issueTexMachineRunGrant = internalMutation({
   args: {
     hashedParentToken: v.string(),
-    hashedAccessToken: v.string(),
+    ...boundSecretFields,
     machineId: v.string(),
     runId: v.string(),
     jobId: v.optional(v.string()),
     expiresAt: v.number(),
   },
-  returns: v.object({ expiresAt: v.number() }),
+  returns: v.object({ expiresAt: v.number(), kept: v.optional(keptBoundValidator) }),
   handler: async (ctx, args) => {
     const parent = await resolveLiveGrant(ctx, args.hashedParentToken);
     if (parent === null) throw texMachineRefusal("MACHINE_RUN_PARENT_INVALID");
-    const clientId = parent.grant.clientId;
-    if (clientId !== TEXTS_CLIENT_ID && clientId !== TEXTS_GROUP_CLIENT_ID) {
-      throw texMachineRefusal("MACHINE_RUN_PARENT_INVALID");
-    }
+    // A group's work never runs on a person's computer (`apps/mcp/src/machines/reach.js`), and a run acts as the person's own texts.
+    if (parent.grant.clientId !== TEXTS_CLIENT_ID) throw texMachineRefusal("MACHINE_RUN_PARENT_INVALID");
 
     const machineId = ctx.db.normalizeId("texMachines", args.machineId);
     const machine = machineId === null ? null : await ctx.db.get(machineId);
@@ -375,11 +373,12 @@ export const issueTexMachineRunGrant = internalMutation({
     if (args.jobId !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(args.jobId)) throw texMachineRefusal("BAD_RUN");
 
     const now = Date.now();
-    const expiresAt = Math.min(args.expiresAt, now + TEX_MACHINE_RUN_MAX_MS);
+    const expiresAt = Math.floor(Math.min(args.expiresAt, now + TEX_MACHINE_RUN_MAX_MS));
     if (expiresAt <= now) throw texMachineRefusal("BAD_RUN");
 
+    const key = await boundKey(ctx, parent.grant.userId, args);
     await ctx.db.insert("texMachineRunGrants", {
-      hashedAccessToken: args.hashedAccessToken,
+      hashedAccessToken: key.hashedAccessToken,
       parentGrantId: parent.grant._id,
       machineId: machine._id,
       runId: args.runId,
@@ -387,7 +386,7 @@ export const issueTexMachineRunGrant = internalMutation({
       expiresAt,
       createdAt: now,
     });
-    return { expiresAt };
+    return { expiresAt, ...keptBound(key, { kind: "run", grantId: parent.grant._id, expiresAt }) };
   },
 });
 
@@ -400,7 +399,7 @@ export const revokeTexMachineRunGrant = internalMutation({
       .query("texMachineRunGrants")
       .withIndex("by_run", (q) => q.eq("runId", args.runId))
       .collect();
-    for (const row of rows) await ctx.db.delete(row._id);
+    for (const row of rows) await endRun(ctx, row);
     return { revoked: rows.length };
   },
 });
@@ -460,11 +459,7 @@ export async function revokeMachineAs(
 
   await ctx.db.patch(machine._id, { status: "revoked", revokedAt: Date.now() });
   // A revoked machine's run grants go with it: a part still running on it stops at its next request.
-  const runs = await ctx.db
-    .query("texMachineRunGrants")
-    .withIndex("by_machine", (q) => q.eq("machineId", machine._id))
-    .collect();
-  for (const run of runs) await ctx.db.delete(run._id);
+  await endRunsOn(ctx, machine._id);
   // Lent to a chat, it is no longer lent: its attachments go with it.
   const chats = await ctx.db
     .query("texMachineChats")

@@ -13,7 +13,8 @@ import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { getMembership } from "./lib/workspaceAuth";
 import { resolveLiveGrant, validateLiveGrantRecord } from "./lib/controlPlane/liveGrants";
-import { mayParentHelper } from "./lib/controlPlane/helperGrants";
+import { boundKey, boundSecretFields, endBound, keptBound, keptBoundValidator } from "./lib/accessHandOff/boundMint";
+import { helperInfoOf, mayParentHelper } from "./lib/controlPlane/helperGrants";
 import { TOKEN_HASH_PATTERN } from "./lib/crypto";
 
 export const BOT_HELPER_TICKET_TTL_MS = 10 * 60 * 1000;
@@ -76,7 +77,7 @@ export const startBotHelper = internalMutation({
       return { error: `This connection already has ${BOT_HELPERS_PER_GRANT} helpers running across its bots. End one with end_helper first.` };
     }
     const asked = typeof args.ms === "number" && Number.isFinite(args.ms) && args.ms > 0 ? args.ms : BOT_HELPER_DEFAULT_MS;
-    const expiresAt = now + Math.min(asked, BOT_HELPER_MAX_MS);
+    const expiresAt = now + Math.floor(Math.min(asked, BOT_HELPER_MAX_MS));
     const ticketExpiresAt = now + BOT_HELPER_TICKET_TTL_MS;
     await ctx.db.insert("botHelpers", {
       helperId: args.helperId,
@@ -98,8 +99,8 @@ export const startBotHelper = internalMutation({
 
 /** Spends a helper's ticket and keeps its new token's hash: `{helperId, expiresAt}`, or null for unknown, lapsed or spent. */
 export const claimBotHelper = internalMutation({
-  args: { hashedTicket: v.string(), hashedAccessToken: v.string() },
-  returns: v.union(v.null(), v.object({ helperId: v.string(), expiresAt: v.number() })),
+  args: { hashedTicket: v.string(), ...boundSecretFields },
+  returns: v.union(v.null(), v.object({ helperId: v.string(), expiresAt: v.number(), kept: v.optional(keptBoundValidator) })),
   handler: async (ctx, args) => {
     if (!TOKEN_HASH_PATTERN.test(args.hashedTicket) || !TOKEN_HASH_PATTERN.test(args.hashedAccessToken)) return null;
     const row = await ctx.db
@@ -112,13 +113,15 @@ export const claimBotHelper = internalMutation({
     const parent = await ctx.db.get(row.parentGrantId);
     if (parent === null || !mayParentHelper(parent.clientId)) return null;
     if ((await validateLiveGrantRecord(ctx, { ...parent, accessTokenExpiresAt: row.expiresAt })) === null) return null;
-    await ctx.db.patch(row._id, { hashedTicket: undefined, hashedAccessToken: args.hashedAccessToken });
-    return { helperId: row.helperId, expiresAt: row.expiresAt };
+    const key = await boundKey(ctx, parent.userId, args);
+    await ctx.db.patch(row._id, { hashedTicket: undefined, hashedAccessToken: key.hashedAccessToken });
+    const { expiresAt, ...helper } = helperInfoOf(row);
+    return { helperId: row.helperId, expiresAt, ...keptBound(key, { kind: "helper", grantId: row.parentGrantId, expiresAt, helper }) };
   },
 });
 
 /**
- * Ends a helper: by its own token, or by its bot's own grant. Deletes the row, so its token stops on the next request.
+ * Ends a helper: by its own token, or by its bot's own grant. Deletes the row, and its person's object is told.
  * `{bot, mail, note, name, botName}` of the one ended, or null when the token may not end it (or it is already gone).
  */
 export const endBotHelper = internalMutation({
@@ -135,6 +138,7 @@ export const endBotHelper = internalMutation({
     const parent = own ? null : await resolveLiveGrant(ctx, args.hashedAccessToken);
     if (!own && (parent === null || parent.grant._id !== row.parentGrantId)) return null;
     await ctx.db.delete(row._id);
+    await endBound(ctx, row.parentGrantId, [row.hashedAccessToken]);
     return { bot: row.bot, botName: row.botName, name: row.name, mail: row.mail, note: row.note };
   },
 });

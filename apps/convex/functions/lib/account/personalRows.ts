@@ -1,6 +1,7 @@
 import type { MutationCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { revokeSharesAddressedTo, voidCapabilitiesAddressedTo } from "./addressedTo";
+import { endRunsOn } from "../accessHandOff/boundMint";
 import { deleteAccountPhoto } from "../faces/people";
 import { deleteUserPlaces } from "../places";
 import { deleteTextLinksOf } from "../../textLinks";
@@ -244,6 +245,7 @@ export async function deletePersonalRows(
     .collect();
   for (const machine of machines) {
     for (const chat of await ctx.db.query("texMachineChats").withIndex("by_machine", (q) => q.eq("machineId", machine._id)).collect()) await ctx.db.delete(chat._id);
+    await endRunsOn(ctx, machine._id);
     await ctx.db.delete(machine._id);
   }
 

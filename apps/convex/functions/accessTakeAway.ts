@@ -15,6 +15,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, internalQuery, type ActionCtx } from "../_generated/server";
 import { internalMutationAfterTakeAway } from "./lib/rowWatch/mutations";
 import { takeAwaySteps, type TakeAwayStep, type TakeAwayTarget } from "./lib/accessHandOff/takeAway";
+import { boundId } from "./lib/accessHandOff/boundMint";
 import { chatHeld, chatRow, type ChatToken } from "./lib/accessHandOff/chatRows";
 import { tellHeld } from "./lib/accessHandOff/chatTell";
 import { finishHome, homePlan, homePlanOf, tellHomeObject, type HomePlan } from "./lib/chatHomes/tell";
@@ -58,6 +59,11 @@ export const planOf = internalQuery({
     if (job.kind === "rename") return { at: job.at, attempt: job.attempt, steps: await renameSteps(ctx, job) };
     if (job.kind === "signout") return { at: job.at, attempt: job.attempt, steps: await signedOutSteps(ctx, job) };
     if (job.kind === "connection") return { at: job.at, attempt: job.attempt, steps: await connectionSteps(ctx, job) };
+    if (job.kind === "bound") {
+      // `mustHold`: the object says it ended each, held or not, so an answer of anything less is asked again.
+      const told = job.workspaceId !== undefined && (await ctx.db.get(job.workspaceId)) !== null;
+      return { at: job.at, attempt: job.attempt, steps: told ? [{ scope: "person", workspaceId: job.workspaceId, home: "object", grantIds: (job.tokenHashes ?? []).map(boundId), mustHold: true }] : [] };
+    }
     if (job.kind === "chat") return { at: job.at, attempt: job.attempt, steps: [], tokens: await chatHeld(ctx, job) };
     if (job.kind === "home") return { at: job.at, attempt: job.attempt, steps: [], home: await homePlan(ctx, job) };
     if (job.kind === "role") return { at: job.at, attempt: job.attempt, steps: await roleSteps(ctx, job) };
@@ -201,7 +207,7 @@ export const finish = internalMutationAfterTakeAway({
     }
     await ctx.db.delete(id);
     // A fold or a rename is already in Convex: the objects were all that was owed.
-    if (job.kind === "fold" || job.kind === "rename" || job.kind === "chat") return true;
+    if (job.kind === "fold" || job.kind === "rename" || job.kind === "chat" || job.kind === "bound") return true;
     if (job.kind === "home") {
       await finishHome(ctx, job, homeNote);
       return true;

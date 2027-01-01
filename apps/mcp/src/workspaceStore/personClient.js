@@ -5,6 +5,7 @@
  */
 
 import { ACCESS_OPS } from "./access.js";
+import { BOUND_OPS } from "./personBound.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { FLAGS_OPS } from "./personFlags.js";
 import { PHONES_OPS } from "./personPhones.js";
@@ -41,6 +42,8 @@ export function personAccessClient(ask, personalWorkspaceId) {
     open: async ({ phoneHash, tokenHash, refreshHash, expiresAt, at }) => await call(TEXTING_OPS.OPEN, { phoneHash, tokenHash, refreshHash, expiresAt, at }),
     openFor: async ({ userId, phoneHash, tokenHash, refreshHash, expiresAt, at }) => await call(TEXTING_OPS.OPEN_FOR, { userId, phoneHash, tokenHash, refreshHash, expiresAt, at }),
   };
+  // Tokens bounded to one piece of work (`personBound.js`), kept as they are minted; `connections.revoke` ends one.
+  access.bound = { keep: async (row) => await call(BOUND_OPS.KEEP, { row }) };
   // Feature flags (`personFlags.js`): the person's whole set, written by the control plane.
   access.flags = {
     put: async (record) => await call(FLAGS_OPS.PUT, { record }),

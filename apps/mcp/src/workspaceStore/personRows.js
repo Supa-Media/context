@@ -21,6 +21,7 @@ import {
   checkSharedRow,
   isAccessHome,
 } from "./access.js";
+import { boundSessionFor, personBound } from "./personBound.js";
 import { checkChatConnection, chatSessionFor, TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
 import { personTexting, TEXTS_CLIENT_ID, TEXTING_GRANT_PREFIX } from "./personTexting.js";
 import { SCOPE_HOST } from "../hostScope.js";
@@ -301,6 +302,11 @@ export function personRows(sql) {
     digest,
     live,
     connectionByToken: (hash) => connectionBy("token_hash", hash),
+    /** One live or ended connection by its grant, or null. */
+    connection(grantId) {
+      const held = all(sql.exec(`SELECT row FROM access_rows WHERE tbl = 'connections' AND gone = 0 AND key = ?`, grantId))[0];
+      return held === undefined ? null : JSON.parse(held.row);
+    },
     connectionByRefresh: (hash) => connectionBy("refresh_hash", hash),
     /** Which person this object belongs to: set once, refused if a different one is named after. */
     pin(userId) {
@@ -340,6 +346,7 @@ export function personRows(sql) {
       }
     },
   };
+  self.bound = personBound(sql);
   self.texting = personTexting(sql, self);
   self.flags = personFlags(sql);
   self.phones = personPhones(sql, self);
@@ -369,12 +376,18 @@ export function sessionFor(store, tokenHash, now = Date.now()) {
   const actorUserId = store.person();
   if (actorUserId === null) return null;
   const connection = store.connectionByToken(tokenHash);
-  if (connection === null || connection.status !== "active" || !(connection.expiresAt > now)) return null;
+  if (connection === null) return boundSessionFor(store, tokenHash, actorUserId, now, (bounding) => personSession(store, bounding, actorUserId));
+  if (connection.status !== "active" || !(connection.expiresAt > now)) return null;
   if (connection.clientId === TEXTS_GROUP_CLIENT_ID) {
     // Texting paused by the person it acts as ends their chats' turns at once, as it ends their own.
     if (connection.chat === undefined || store.texting?.get()?.paused === true) return null;
     return chatSessionFor(connection, actorUserId, store.flags?.ids() ?? []);
   }
+  return personSession(store, connection, actorUserId);
+}
+
+/** A live connection's session, from the workspaces this object holds now; null once the one it was made at is gone. */
+function personSession(store, connection, actorUserId) {
   const reach = store.live("reach").filter((row) => row.workspaceId !== undefined);
   const own = reach.find((row) => row.workspaceId === connection.workspaceId && !row.pinned);
   if (own === undefined) return null;

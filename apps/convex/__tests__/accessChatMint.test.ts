@@ -277,3 +277,13 @@ test("an account being removed ends its chats' sign-ins in its object", async ()
   const mine = steps.find((step) => step.scope === "person" && step.workspaceId === personal);
   expect(mine).toMatchObject({ grantIds: expect.arrayContaining([chatConnectionId(await hashToken(token))]) });
 });
+
+test("ATTACK: a group chat's sign-in starts no run on a computer: one would read as its person's own texts", async () => {
+  const w = await world();
+  const token = await w.tokenOf();
+  expect(await w.kept(token)).not.toBeNull();
+  const machineId = await w.t.run((ctx) => ctx.db.insert("texMachines", { workspaceId: w.personal, ownerId: w.alice, name: "a-laptop", os: "macos", publicKey: "A".repeat(43), hashedGrant: "0".repeat(64), status: "active", createdAt: Date.now() }));
+  const answer = await gatewayPost(w.t, "/gateway/machines/run-grant", { parentToken: token, machineId, runId: `run_${"a".repeat(24)}`, expiresAt: Date.now() + 600_000 });
+  expect(answer.status).toBe(401);
+  expect(await w.t.run((ctx) => ctx.db.query("texMachineRunGrants").collect())).toEqual([]);
+});
