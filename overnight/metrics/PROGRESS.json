@@ -13,5 +13,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-01T12:41:17.085Z"
+  },
+  "metrics-4-trend-points": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-01T12:43:11.497Z"
   }
 }
