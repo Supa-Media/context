@@ -11,7 +11,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { Position } from "../../organization/settings/projectAuthority";
-import { holderOf } from "../../organization/page/orgTree";
+import { holderOf } from "../../appDoors/organization/names";
 
 const POSITION = /^(?:role:)?pos-([1-9]\d*)$/i;
 
