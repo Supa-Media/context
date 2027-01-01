@@ -136,9 +136,6 @@ const audits = (f: Fixture, action: string) =>
 
 const erasures = (f: Fixture) => f.t.run(async (ctx) => await ctx.db.query("trashErasures").collect());
 
-const marks = (f: Fixture) => f.t.run(async (ctx) => await ctx.db.query("workspaceObjectMarks").collect());
-const unmarked = (f: Fixture) => f.t.run(async (ctx) => await ctx.db.query("workspaceObjectUnmarked").collect());
-
 describe("emptying the trash where the notes live in the object", () => {
   test("a due stamp folder is erased by the object, and the bucket half finishes its keys", async () => {
     const f = await keyedFixture();
@@ -163,10 +160,6 @@ describe("emptying the trash where the notes live in the object", () => {
     expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
     expect(await erasures(f)).toEqual([]);
     expect(await f.t.run(async (ctx) => (await ctx.db.query("nodes").collect()).some((row) => row.goneAt === undefined && row.kind === "folder" && row.name === folder.slice(folder.lastIndexOf("/") + 1)))).toBe(false);
-
-    // No mark is opened and nothing is recorded as unmarked: the object was told by being the one that writes.
-    expect(await marks(f)).toEqual([]);
-    expect(await unmarked(f)).toEqual([]);
 
     const deletes = await audits(f, "file.delete");
     expect(deletes).toHaveLength(1);
@@ -243,7 +236,6 @@ describe("emptying the trash where the notes live in the object", () => {
     expect(await audits(f, "file.delete")).toEqual([]);
     // The trash is still there and still due: the next pass asks the object again.
     expect(await rowOf(f, key)).toMatchObject({ kind: "file" });
-    expect(await marks(f)).toEqual([]);
   });
 
   test("a run that dies after the object erased, before it recorded, leaves the bytes: a leak, never a wrong delete", async () => {

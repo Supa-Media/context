@@ -24,8 +24,8 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
-import { convexNodeTable } from "../../functions/lib/nodes/convexTable";
-import { applyObservation } from "../../functions/lib/nodes/observe";
+import { convexNodeTable } from "../standIn/convexTable.helpers";
+import { applyObservation } from "../standIn/observe.helpers";
 import type { LeftAudiences } from "../../functions/lib/nodes/table";
 import { translateMirror } from "../seededRules.helpers";
 

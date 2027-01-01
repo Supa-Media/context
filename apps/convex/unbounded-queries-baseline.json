@@ -48,7 +48,6 @@
     "apps/convex/functions/lib/managedErasure/queue.ts": 1,
     "apps/convex/functions/lib/managedProvisioningFns/standing.ts": 1,
     "apps/convex/functions/lib/nodes/accessRows.ts": 2,
-    "apps/convex/functions/lib/nodes/convexTable.ts": 1,
     "apps/convex/functions/lib/nodes/setAccess.ts": 1,
     "apps/convex/functions/lib/nodes/shareList.ts": 1,
     "apps/convex/functions/lib/obsidianPlugins/access.ts": 1,
@@ -59,7 +58,6 @@
     "apps/convex/functions/lib/places.ts": 6,
     "apps/convex/functions/lib/routines/app.ts": 4,
     "apps/convex/functions/lib/routines/sync.ts": 1,
-    "apps/convex/functions/lib/rowWatch/mutations.ts": 1,
     "apps/convex/functions/lib/rowWatch/watch.ts": 1,
     "apps/convex/functions/lib/shares/gatewayLinks.ts": 1,
     "apps/convex/functions/lib/shares/manage.ts": 1,
@@ -77,9 +75,7 @@
     "apps/convex/functions/lib/websites/resolver.ts": 1,
     "apps/convex/functions/lib/websites/routeChangeAt.ts": 1,
     "apps/convex/functions/lib/websites/routes.ts": 3,
-    "apps/convex/functions/moveCatchUpRows.ts": 1,
     "apps/convex/functions/nodeChaos.ts": 1,
-    "apps/convex/functions/nodesPrivacy.ts": 1,
     "apps/convex/functions/nodesPurge.ts": 6,
     "apps/convex/functions/noteMail.ts": 5,
     "apps/convex/functions/phoneCheck.ts": 1,
@@ -101,8 +97,7 @@
     "apps/convex/functions/textLinks.ts": 9,
     "apps/convex/functions/trashObject.ts": 1,
     "apps/convex/functions/usage.ts": 2,
-    "apps/convex/functions/workspaceMoves.ts": 1,
-    "apps/convex/functions/workspaceObjectPush.ts": 1
+    "apps/convex/functions/workspaceMoves.ts": 1
   },
   "crons": [
     "add new emails whose seven days are up",
@@ -115,7 +110,6 @@
     "keep the Convex copy of each file tree current",
     "move workspaces onto their objects",
     "purge expired feedback receipts",
-    "push waiting rows to workspace objects",
     "re-check revoked Google grants",
     "re-read routine folders",
     "read Gmail send-as addresses",

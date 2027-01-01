@@ -47,10 +47,9 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 (`serveWrites.js`), so an erase whose mirror is late still hands over its files. Tests:
 `apps/mcp/test/treeErase.test.mjs` (what an erase may name, pages, the answer beside `MIRROR_PENDING`),
 `__tests__/trash/objectEmptying.test.ts` (a whole pass, pages, refusals, a run that dies after the object erased),
-`__tests__/oldCopies/oldCopiesObjectDelete.test.ts`, `__tests__/workspaceObjectBackgroundMarks.test.ts` (no mark).
-- **Legacy guest folders stay on Convex, by the row push** (decided with the access workstream, 2026-11-03).
-  `syncFolderPeople` through `clearGuests` writes access from inside a mutation, which cannot call the object. Group
-  chats' homes were the other such writer until 2026-12-31: the object makes and keeps them now
+`__tests__/oldCopies/oldCopiesObjectDelete.test.ts`.
+- **Legacy guest folders** reach nobody: production holds none (2027-01-01), and nothing carries Convex's rows to an
+  object any more. The object makes and keeps group chats' homes
   ([chat-homes](../texting-assistant/chat-homes.md#the-workspace-makes-the-home-2026-12-31)).
 - **`texMigrationRows.switchKey`**: patches only bytes fields (`storageKey`, `etag`, `idCopy`), which never narrow;
   it moves with the Tex store work.
@@ -59,14 +58,12 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 
 - `nodesPurge.purge` / `forgetWorkspaceTree`: workspace and account deletion. The object goes with the workspace;
   this clears Convex's copy.
-- `accessMirror.apply`: applies the object's member, invite and connection changes, and is `internalMutationMirrored`
-  (no row outbox entry) since 2026-11-03. Where the notes live in the object, a member removal no longer deletes that
+- `accessMirror.apply`: applies the object's member, invite and connection changes. Where the notes live in the object, a member removal no longer deletes that
   person's grants in Convex: it schedules `accessMirrorGrants.drop`, which asks the object to drop them
   (`ws.write.dropGrantee`, with the remover as the actor, so the audit names who acted), and the object's change comes back for
   its audit row alone (`objectAccessMirror.dropGrantee`). Every answer but
-  an `ok` that dropped some (`NOT_READY`, a refusal, none held there, an object out of reach, no client) takes them out in Convex with a watched
-  write, so the row push carries it: a grant left behind would still reach someone the owner removed. An object that answers
-  `NOT_READY` queues its own drop too, and one that gave neither `ok` nor `NOT_READY` is asked again, for about a day and a half. Each try is booked with a look back at it (`lib/grants/takeGrantsOut.ts`). Between the
+  an `ok` that dropped some (`NOT_READY`, a refusal, none held there, an object out of reach, no client) takes them out of Convex's old rows too.
+  Only the object's drop takes them from the rows people are judged by, so one that answered anything but `ok` is asked again, for about a day and a half: a grant left behind would still reach someone the owner removed. Each try is booked with a look back at it (`lib/grants/takeGrantsOut.ts`). Between the
   removal and the drop there is one scheduled call in which the grant still stands. Elsewhere the mirror takes them
   out itself, as before. Tests: `__tests__/accessMirrorGrants.test.ts` (sabotage-checked: ignoring the home fails the
   mirror case, taking any answer as the drop fails the fallbacks).

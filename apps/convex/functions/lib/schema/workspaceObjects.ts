@@ -17,6 +17,11 @@ export const workspaceObjectTables = {
     home: v.union(v.literal("bucket"), v.literal("dual"), v.literal("object")),
     /** When `home` was last set. */
     since: v.number(),
+    /**
+     * The storage binding changed at this time and the object has not yet cleared the sealed copy it keeps
+     * (`functions/workspaceObjectBinding.ts`). Absent when nothing is owed.
+     */
+    bindingClearDue: v.optional(v.number()),
     /** Unused since Convex keeps no copy of a workspace on its object; older records still hold it. */
     treeCopyStoppedAt: v.optional(v.number()),
     /** When every body and the rows were last copied whole. */

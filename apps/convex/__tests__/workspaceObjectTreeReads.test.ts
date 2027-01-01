@@ -10,7 +10,7 @@
  * object behind part way fails rather than mixing the two. A content edit still waiting is read from the object.
  *
  * Sabotage, each confirmed to fail a case here: drop the object branch from `servedNodesStore` (the object-only rows
- * never show), drop the `treeReadsWait` check (a share taken back is served from the object's older rules), drop the
+ * never show), drop the
  * `behind` check on the first page (the object's pre-narrowing rules are used), ignore `root` in `filesPage`.
  */
 
@@ -28,7 +28,7 @@ import { fileInTree, treeJobs } from "../functions/lib/fileOps/treeChecks";
 import { texFolderOf } from "../functions/lib/routines/texFolder";
 import type { TestConvex } from "./fixtures.helpers";
 import { drainScheduled, seedTreeRows } from "./fixtures.helpers";
-import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 import { setList } from "./rowAccess.helpers";
 import { PATHS, actionCtx, pushedWorld } from "./objectTreeWorld.helpers";
 
@@ -153,42 +153,6 @@ describe("the control plane's tree reads come from the workspace object", () => 
     expect(ops()).not.toContain("ws.rows.files");
   });
 
-  test("a share taken back and not yet pushed is not answered at all, never from the object's older rules or Convex's rows", async () => {
-    const { t, workspaceId, ops } = await pushedWorld();
-    // The object stays reachable; only the push has not run yet (its scheduled drain waits below).
-    expect(
-      await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" }),
-    ).toMatchObject({ ok: true });
-    const before = ops().length;
-    expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
-    expect(ops().slice(before)).not.toContain("ws.rows.files");
-    await drainScheduled(t);
-    await drain(t, workspaceId);
-    const after = ops().length;
-    expect(await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team")).not.toContain("plans/a.md");
-    expect(ops().slice(after)).toContain("ws.rows.files");
-  });
-
-  test("a content edit still waiting is read from the object, and a long outbox is not", async () => {
-    const { t, workspaceId, ops } = await pushedWorld();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: [], access: false, at: Date.now() });
-    });
-    const before = ops().length;
-    expect(await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team")).toContain("plans/a.md");
-    expect(ops().slice(before)).toContain("ws.rows.files");
-    // Past the cap the read cannot see whether a later entry narrows, so nothing answers.
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("workspaceObjectOutbox").collect()) await ctx.db.delete(row._id);
-      for (let n = 0; n < 50; n += 1) {
-        await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: [], access: false, at: n });
-      }
-    });
-    const mid = ops().length;
-    expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
-    expect(ops().slice(mid)).not.toContain("ws.rows.files");
-  });
-
   test("an object with a mark open is not read, and Convex's rows don't answer for it", async () => {
     const { t, workspaceId, stores } = await pushedWorld();
     const held = stores.get(`workspace:${workspaceId}`)!;
@@ -264,14 +228,8 @@ describe("one folder's listing comes from the workspace object", () => {
     expect(JSON.stringify(team)).not.toContain("secret/rates.md");
   });
 
-  test("a change waiting in the outbox, or a mark open, leaves the listing to Convex", async () => {
+  test("a mark open leaves the listing unanswered", async () => {
     const { t, workspaceId, stores } = await pushedWorld();
-    expect(
-      await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" }),
-    ).toMatchObject({ ok: true });
-    expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "plans", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
-    await drainScheduled(t);
-    await drain(t, workspaceId);
     expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).not.toBeNull();
     stores.get(`workspace:${workspaceId}`)!.marks.open("listing-mark", 60_000);
     expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).toBeNull();

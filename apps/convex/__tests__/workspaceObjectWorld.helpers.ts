@@ -1,6 +1,6 @@
 /**
  * A control plane wired to real workspace objects (`apps/mcp/src/workspaceStore/serve.js` on node:sqlite) through the
- * gateway's real door, for the tests of what reaches them (`workspaceObjectPush.test.ts`, `workspaceObjectFirst.test.ts`).
+ * gateway's real door.
  */
 
 import { createRequire } from "node:module";
@@ -9,6 +9,9 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { handleWorkspaceStoreDoor } from "../../mcp/src/workspaceStore/door.js";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
+import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
+import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
+import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
@@ -16,6 +19,9 @@ import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { workspaceMarks } from "../../mcp/src/workspaceStore/marks.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
+import { fillObject } from "./standIn/fillObject.helpers";
+
+export { fillObject };
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -145,6 +151,30 @@ export async function world() {
   };
 }
 
+/**
+ * The whole object of a workspace made in this world, as `workspaceStore.js` builds it: the world's own keep no members,
+ * access or facts.
+ */
+export function wholeObject({ stores, env }: Pick<Awaited<ReturnType<typeof world>>, "stores" | "env">, workspaceId: Id<"workspaces">): void {
+  const sql = durableSql();
+  const objects = texObjects(sql);
+  stores.set(`workspace:${workspaceId}`, {
+    rows: workspaceRows(sql),
+    objects,
+    marks: workspaceMarks(sql),
+    person: personRows(sql),
+    phoneIndex: phoneIndexClient(env),
+    sql,
+    transact: (work: () => never) => sql.transact(work),
+    access: workspaceAccess(sql),
+    members: workspaceMembers(sql),
+    facts: workspaceFacts(sql, objects),
+    mirror: mirrorOutbox(sql),
+    mirrorSoon: () => {},
+    now: () => Date.now(),
+  } as never);
+}
+
 export async function setHome(t: TestConvex, workspaceId: Id<"workspaces">, home: "bucket" | "dual" | "object") {
   await t.run(async (ctx) => {
     const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
@@ -156,10 +186,7 @@ export async function setHome(t: TestConvex, workspaceId: Id<"workspaces">, home
 /** Move a workspace onto its object as the real move does: the whole tree and access pushed, then both sides at home `object`. */
 export async function moveOnto(w: Pick<Awaited<ReturnType<typeof world>>, "t" | "workspaceId" | "stores">) {
   await setHome(w.t, w.workspaceId, "object");
-  await w.t.run(async (ctx) => {
-    await ctx.db.insert("workspaceObjectOutbox", { workspaceId: w.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
-  });
-  await drain(w.t, w.workspaceId);
+  await fillObject(w.t, w.workspaceId);
   atHome(w);
 }
 
@@ -173,9 +200,6 @@ export function atHome({ stores, workspaceId }: Pick<Awaited<ReturnType<typeof w
   kept.facts ??= workspaceFacts(held.sql, held.objects);
 }
 
-export const outbox = (t: TestConvex, workspaceId: Id<"workspaces">) =>
-  t.run(async (ctx) => await ctx.db.query("workspaceObjectOutbox").withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId)).collect());
-
 export async function setFolder(t: TestConvex, workspaceId: Id<"workspaces">, owner: Id<"users">, path: string, base: "private" | "team") {
   const answer = await t.mutation(internal.functions.testAccess.setAccess, {
     workspaceId,
@@ -186,8 +210,6 @@ export async function setFolder(t: TestConvex, workspaceId: Id<"workspaces">, ow
   });
   expect(answer).toMatchObject({ ok: true });
 }
-
-export const drain = (t: TestConvex, workspaceId: Id<"workspaces">) => t.action(internal.functions.workspaceObjectPush.drain, { workspaceId });
 
 export const noteIdAt = (t: TestConvex, workspaceId: Id<"workspaces">, path: string) =>
   t.run(async (ctx) => {

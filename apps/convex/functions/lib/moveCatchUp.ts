@@ -20,17 +20,19 @@
  *  - Missing from the new bucket: created there, create-only, so a file that
  *    appears between the read and the write wins and the late one goes beside
  *    it instead.
- *  - Different in the new bucket: the late version is kept beside it, as a
- *    note of its own named `name (saved during the move).ext` in the same
- *    folder. We cannot tell which side is newer without trusting two
- *    providers' clocks against ours, and guessing wrong either way loses an
- *    edit; keeping both loses nothing. A note's bytes live at its id key and
- *    its name is a tree row (`notes-by-id.md`), so the copy is a new note id
- *    with its own key and a row beside the original's, carrying the
- *    original's access (`moveCatchUpRows.ts`). A copy under a key with no
- *    row would be a file nobody can open, which is the edit lost after all.
- *  - A late version of an id key no live row holds (a note trashed in the new
- *    bucket's tree) is not carried: nobody could open it.
+ *  - A file (`files/<id>.<ext>`) that is different in the new bucket: the late
+ *    version is kept beside it, as a file of its own named
+ *    `name (saved during the move).ext` in the same folder. We cannot tell
+ *    which side is newer without trusting two providers' clocks against ours,
+ *    and guessing wrong either way loses an edit; keeping both loses nothing.
+ *    The copy is a new id with its own key and a row in the workspace's object,
+ *    closed to everyone but the owner (`moveCatchUpRows.ts`). A copy under a
+ *    key with no row would be a file nobody can open.
+ *  - A late version of a file no live row holds (one trashed since) is not
+ *    carried: nobody could open it.
+ *  - A note (`notes/<id>.md`) is only ever created, never kept twice. Its text
+ *    is the workspace object's, which has every save; both buckets hold copies
+ *    written behind it, so a late one that differs is an older copy, not an edit.
  *  - A deletion in the old bucket is not carried: the note stays. A deleted
  *    note coming back is recoverable by deleting it again; a note deleted by a
  *    stale writer is not recoverable at all.
@@ -88,7 +90,7 @@ export interface CatchUpStore {
 /** One name beside a note a late version may take: free, a row keyed at `key`, or taken by something else. */
 export type BesideSlot = { free: true } | { free: false; key: string | null };
 
-/** The tree's side of keeping a late version beside its note (`moveCatchUpRows.ts`). */
+/** The object's side of keeping a late version beside its file (`moveCatchUpRows.ts`). */
 export interface CatchUpRows {
   /**
    * The path of the live row keyed at `key`, and each beside name's state in
@@ -97,7 +99,7 @@ export interface CatchUpRows {
   besideOf(key: string): Promise<{ path: string; slots: BesideSlot[] } | null>;
   /**
    * Gives the copy written at `key` its row at `path`, beside the note keyed
-   * at `original`, with that note's access. False when it could not: the name
+   * at `original`, for the owner alone. False when it could not: the name
    * was taken meanwhile, or the original is gone.
    */
   adopt(copy: { original: string; path: string; noteId: string; key: string; etag: string; size: number }): Promise<boolean>;
@@ -272,7 +274,8 @@ export async function catchUpObject(options: {
   } else if (sameBytes(bytes, await existing.arrayBuffer())) {
     return "same";
   }
-  if (noteIdOfKey(key) === null) return "left";
+  // Only a file's bytes live in the bucket; a note's are its object's (above).
+  if (!key.startsWith("files/") || noteIdOfKey(key) === null) return "left";
   return await keepBeside(target, options.rows, key, bytes);
 }
 

@@ -31,98 +31,17 @@ import {
   createUser,
   createWorkspace,
   drainScheduled,
-  keyWorkspace,
   setupTest,
 } from "./fixtures.helpers";
+import { connecting, connectingViaBindStorage, connectingWithObject } from "./provisioning.helpers";
 import { seedTreeFromBucket } from "./treeSeeding.helpers";
-import { bodyAtPath, notePaths, objectsOutsideNotes } from "./keyedFixture.onboard.helpers";
-import { type MemoryS3Options, memoryS3 } from "./storeStub.helpers";
-import { canSeeInRows, rowFolderRules } from "./scaffold/rowsAccess.helpers";
-import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
+import { objectsOutsideNotes } from "./keyedFixture.onboard.helpers";
+import { memoryS3 } from "./storeStub.helpers";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
-
-interface ConnectOptions extends MemoryS3Options {
-  structureTemplate?: "para" | "custom";
-  rootPrefix?: string;
-  bucket?: string;
-}
-
-/**
- * A workspace with a binding row and a stubbed bucket behind it, and **no
- * verification queued**.
- *
- * The row is inserted directly rather than through `bindStorage`, for the same
- * reason `fixtures.helpers.ts` inserts membership rows directly: going through
- * the public function would do something else as well — here, schedule a
- * verification. `convex-test` starts a `runAfter(0)` job eagerly, so that
- * scheduled run would race the explicit `t.action(...)` under test, and two
- * concurrent probes against one bucket produce results neither test wrote.
- * The scheduling itself is covered separately, through the real
- * `bindStorage`, below.
- *
- * The envelope is produced by the real `encryptSecret`, so the decrypt path
- * under test is the real one.
- */
-async function connecting(options: ConnectOptions = {}) {
-  const { structureTemplate, rootPrefix, bucket, ...bucketOptions } = options;
-  const t: TestConvex = setupTest();
-  const owner = await createUser(t, "owner@example.invalid");
-  const workspaceId = await createWorkspace(t, owner, "atlas", {
-    structureTemplate,
-  });
-
-  const bucketName = bucket ?? FAKE_STORAGE.bucket;
-  const backend = memoryS3(bucketName, bucketOptions);
-  vi.stubGlobal("fetch", backend.fetchImpl);
-
-  const encryptedSecretAccessKey = await encryptSecret(
-    FAKE_STORAGE.secretAccessKey,
-    requireKeyset(),
-    { workspaceId },
-  );
-  await t.run((ctx) =>
-    ctx.db.insert("storageBindings", {
-      workspaceId,
-      provider: FAKE_STORAGE.provider,
-      endpoint: FAKE_STORAGE.endpoint,
-      region: FAKE_STORAGE.region,
-      bucket: bucketName,
-      rootPrefix,
-      accessKeyId: FAKE_STORAGE.accessKeyId,
-      encryptedSecretAccessKey,
-      capabilities: { conditionalWrite: false },
-      status: "unverified" as const,
-      boundBy: owner,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    }),
-  );
-
-  return { t, owner, workspaceId, backend };
-}
-
-/** The same thing through the real public flow, which *does* schedule. */
-async function connectingViaBindStorage(options: ConnectOptions = {}) {
-  const { structureTemplate, rootPrefix, bucket, ...bucketOptions } = options;
-  const t: TestConvex = setupTest();
-  const owner = await createUser(t, "owner@example.invalid");
-  const workspaceId = await createWorkspace(t, owner, "atlas", {
-    structureTemplate,
-  });
-
-  const bucketName = bucket ?? FAKE_STORAGE.bucket;
-  const backend = memoryS3(bucketName, bucketOptions);
-  vi.stubGlobal("fetch", backend.fetchImpl);
-
-  await bindFakeStorage(t, owner, workspaceId, {
-    ...(bucket ? { bucket } : {}),
-    ...(rootPrefix ? { rootPrefix } : {}),
-  });
-  return { t, owner, workspaceId, backend };
-}
 
 /** Verify, with the tree's rows laid from the bucket first: the count is the tree's (`servedNoteCount`). */
 async function verifyCounted(t: TestConvex, workspaceId: Id<"workspaces">) {
@@ -656,8 +575,7 @@ describe("verification classifies the bucket without touching it", () => {
 
   /** A freshly scaffolded bucket is counted as it now stands, not as found. */
   test("a scaffold is counted after it lands, not before", async () => {
-    const { t, owner, workspaceId } = await connecting();
-    await keyWorkspace(t, workspaceId);
+    const { t, owner, workspaceId } = await connectingWithObject();
 
     await t.action(internal.functions.provisioning.verifyStorageBinding, {
       workspaceId,
@@ -721,29 +639,27 @@ describe("scaffolding the layout the caller asked for", () => {
   const PARA = { template: "para" as const, folders: [] };
 
   test("an empty bucket gets a context the gateway can read", async () => {
-    const { t, backend, workspaceId } = await connecting();
-    await keyWorkspace(t, workspaceId);
+    const { t, backend, workspaceId, folderRules, notePaths } = await connectingWithObject();
     const result = await t.action(
       internal.functions.provisioning.verifyStorageBinding,
       { workspaceId, structure: PARA },
     );
 
     expect(result).toMatchObject({ scaffolded: true, scaffoldReason: "created" });
-    expect(await notePaths(t, workspaceId)).toEqual(
+    expect(notePaths()).toEqual(
       ["inbox/about.md", "projects/about.md", "areas/about.md", "resources/about.md", "archive/about.md", "index.md"].sort(),
     );
     expect(objectsOutsideNotes(backend)).toEqual([]);
     expect(backend.objects.has(PRIVACY_KEY)).toBe(false);
 
     // The access is on the rows: one folder rule per PARA folder, all private.
-    const rules = await rowFolderRules(t, workspaceId);
+    const rules = folderRules();
     expect(rules.map((rule) => rule.prefix)).toEqual([...PARA_FOLDERS].sort());
     expect(rules.every((rule) => rule.vis === "private")).toBe(true);
   });
 
   test("a custom layout gets the owner's own folders, with their own words", async () => {
-    const { t, backend, workspaceId } = await connecting();
-    await keyWorkspace(t, workspaceId);
+    const { t, backend, workspaceId, bodyAt, folderRules, notePaths, sees } = await connectingWithObject();
     await t.action(internal.functions.provisioning.verifyStorageBinding, {
       workspaceId,
       structure: {
@@ -755,26 +671,26 @@ describe("scaffolding the layout the caller asked for", () => {
       },
     });
 
-    expect(await notePaths(t, workspaceId)).toEqual(["clients/about.md", "index.md", "reading/about.md"]);
+    expect(notePaths()).toEqual(["clients/about.md", "index.md", "reading/about.md"]);
     expect(objectsOutsideNotes(backend)).toEqual([]);
     expect(backend.objects.has(PRIVACY_KEY)).toBe(false);
     // Their description, verbatim, in the folder's about.md and in the index.
-    expect(await bodyAtPath(t, workspaceId, backend, "clients/about.md")).toContain("One folder per client.");
-    expect(await bodyAtPath(t, workspaceId, backend, "index.md")).toContain(
+    expect(bodyAt("clients/about.md")).toContain("One folder per client.");
+    expect(bodyAt("index.md")).toContain(
       "`reading/` — Books and articles worth keeping.",
     );
     // …and every one of them starts private, judged over the rows.
-    const rules = await rowFolderRules(t, workspaceId);
+    const rules = folderRules();
     expect(rules.map((rule) => rule.prefix)).toEqual(["clients", "reading"]);
     expect(rules.every((rule) => rule.vis === "private")).toBe(true);
-    expect(await canSeeInRows(t, workspaceId, "clients/acme.md", "team")).toBe(false);
+    expect(sees("clients/acme.md", "team")).toBe(false);
   });
 
   /**
    * The primary case. An existing workspace connects and sees nothing change.
    */
   test("an existing workspace is byte-identical afterwards", async () => {
-    const { t, backend, owner, workspaceId } = await connecting();
+    const { t, backend, owner, workspaceId } = await connectingWithObject();
     // Undo the empty-bucket assumption: this bucket has been live for months.
     backend.objects.clear();
     backend.seed(PRIVACY_KEY, "# hand written, do not touch\n");
@@ -802,8 +718,7 @@ describe("scaffolding the layout the caller asked for", () => {
   });
 
   test("running it twice writes nothing the second time", async () => {
-    const { t, backend, workspaceId } = await connecting();
-    await keyWorkspace(t, workspaceId);
+    const { t, backend, workspaceId } = await connectingWithObject();
     await t.action(internal.functions.provisioning.verifyStorageBinding, {
       workspaceId,
       structure: PARA,
@@ -823,7 +738,7 @@ describe("scaffolding the layout the caller asked for", () => {
   });
 
   test("a bucket that cannot be verified is never scaffolded", async () => {
-    const { t, backend, workspaceId } = await connecting({ readOnly: true });
+    const { t, backend, workspaceId } = await connectingWithObject({ readOnly: true });
     const result = await t.action(
       internal.functions.provisioning.verifyStorageBinding,
       { workspaceId, structure: PARA },
@@ -837,10 +752,9 @@ describe("scaffolding the layout the caller asked for", () => {
   });
 
   test("a customer's rootPrefix is honoured and is not tenancy", async () => {
-    const { t, backend, workspaceId } = await connecting({
+    const { t, backend, workspaceId, notePaths } = await connectingWithObject({
       rootPrefix: "notes/workspace/",
     });
-    await keyWorkspace(t, workspaceId);
     await t.action(internal.functions.provisioning.verifyStorageBinding, {
       workspaceId,
       structure: {
@@ -850,7 +764,7 @@ describe("scaffolding the layout the caller asked for", () => {
     });
 
     // Notes sit under their ids beneath the prefix; the manifest at its plain path.
-    expect(await notePaths(t, workspaceId)).toEqual(["index.md", "work/about.md"]);
+    expect(notePaths()).toEqual(["index.md", "work/about.md"]);
     // Only note bodies, under their ids: no access file, and nothing else beside them.
     expect([...backend.objects.keys()].filter((key) => !/notes\/[0-9a-f-]+\.md$/.test(key)).sort()).toEqual([]);
     expect(backend.objects.has("notes/workspace/privacy.md")).toBe(false);

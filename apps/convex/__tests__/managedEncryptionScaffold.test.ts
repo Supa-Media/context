@@ -23,17 +23,41 @@
  *   no `afterPlainWrites` once a plain layout has landed             1
  */
 
+import type { Id } from "../_generated/dataModel";
 import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { asUser, drainScheduled } from "./fixtures.helpers";
-import { isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
-import { emptyKeyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
+import { asUser, drainScheduled, type TestConvex } from "./fixtures.helpers";
+import { ADMIN, bindManaged, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
+import { setupWorld } from "./keyedFixture.onboard.helpers";
+import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
+import { managedBucketName } from "../functions/lib/managedStorage";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { memoryS3 } from "./storeStub.helpers";
 
 resetAfterEach();
 
 const PARA = { template: "para" as const, folders: [], kind: "personal" as const };
+
+/** A managed workspace with an empty bucket and its object open: where a new one is before its layout is written. */
+async function emptyManaged() {
+  process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
+  const w = await setupWorld((workspaceId) => memoryS3(managedBucketName(workspaceId)), { email: ADMIN });
+  await bindManaged(w.t, w.workspaceId, w.owner);
+  await w.t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: w.workspaceId, home: "object", since: Date.now(), backfilledAt: Date.now() }));
+  await w.t.action(internal.functions.workspaceObjectsMove.advance, { workspaceId: w.workspaceId });
+  return { ...w, staff: w.owner, ours: w.workspaceId };
+}
+
+/** Run what is queued with no gateway to hand the encryption walk to, so Convex walks the bucket itself. */
+async function walked(t: TestConvex, again?: { workspaceId: Id<"workspaces">; runId: number }) {
+  const origin = process.env.STORAGE_MOVER_ORIGIN!;
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
+  // A page already handed to the gateway, which answers none here, would be tried again minutes later.
+  if (again !== undefined) await t.action(internal.functions.managedEncryption.runWalk, again);
+  await drainScheduled(t, { except: "workspaceObjectBinding" });
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", origin);
+}
 
 /** Everything the scaffolder wrote, which is every key that is not a probe. */
 function scaffolded(backend: { objects: Map<string, unknown> }): string[] {
@@ -42,9 +66,9 @@ function scaffolded(backend: { objects: Map<string, unknown> }): string[] {
 
 describe("a layout applied to a sealed bucket", () => {
   test("is written sealed, and reads back through the product", async () => {
-    const { t, staff, ours, backend } = await emptyKeyedFixture();
+    const { t, staff, ours, backend, keyAt } = await emptyManaged();
     await asUser(t, staff).mutation(api.functions.managedEncryption.startRollout, { scope: "ours" });
-    await drainScheduled(t);
+    await walked(t);
     expect(await row(t, ours)).toMatchObject({ state: "encrypted" });
 
     // The bucket a newly provisioned workspace starts with: empty, and already
@@ -61,7 +85,7 @@ describe("a layout applied to a sealed bucket", () => {
     expect(written).not.toContain(PRIVACY_KEY);
     expect(written.length).toBeGreaterThan(1);
     // The layout's index note lands at its id key, named by its row.
-    expect(written).toContain(await keyOf({ t, workspaceId: ours, backend }, "index.md"));
+    expect(written).toContain(keyAt("index.md"));
     for (const key of written) {
       expect(isSealed(backend.bytesOf(key)), `${key} was written in the clear`).toBe(true);
     }
@@ -77,17 +101,18 @@ describe("a layout applied to a sealed bucket", () => {
     // @segunawe, 2026-10-14: the layout began while the row was `waiting`, so
     // its store wrote plain; the walk ran over the new bucket at the same
     // moment and was `encrypted` before the last files landed.
-    const { t, staff, ours, backend } = await emptyKeyedFixture();
+    const { t, staff, ours, backend } = await emptyManaged();
     await t.run(async (ctx) => {
       await ctx.db.insert("managedEncryptionRollout", { state: "running", scope: "ours", acceptsNew: false, updatedAt: Date.now() });
       await ctx.db.insert("managedEncryptionWorkspaces", { workspaceId: ours, state: "waiting", filesDone: 0, runId: 0, updatedAt: Date.now() });
     });
     let raced = false;
+    const reach = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: URL | RequestInfo, init?: RequestInit) => {
-      const response = await backend.fetchImpl(input, init);
+      const response = await reach(input, init);
       const url = String(input instanceof Request ? input.url : input);
       // The first layout write that lands. A probe object under `.context/probes/` does not count.
-      if (!raced && init?.method === "PUT" && !url.includes("probes/")) {
+      if (!raced && init?.method === "PUT" && url.includes("/notes/")) {
         raced = true;
         // The walk, elsewhere, reaching `encrypted` between two layout writes.
         await t.run(async (ctx) => {
@@ -109,8 +134,8 @@ describe("a layout applied to a sealed bucket", () => {
     expect(raced).toBe(true);
     // Walked again under a new run (it may already be under way).
     expect((await row(t, ours))!.runId).toBe(1);
-    vi.stubGlobal("fetch", backend.fetchImpl);
-    await drainScheduled(t);
+    vi.stubGlobal("fetch", reach);
+    await walked(t, { workspaceId: ours, runId: 1 });
 
     expect(await row(t, ours)).toMatchObject({ state: "encrypted" });
     const written = scaffolded(backend);
@@ -121,7 +146,7 @@ describe("a layout applied to a sealed bucket", () => {
   test("a bucket nobody enrolled is still written plain", async () => {
     // Same workspace, same bucket — but no rollout, so no encryption row. The
     // fix must not start sealing buckets that were never enrolled.
-    const { t, staff, ours, backend } = await emptyKeyedFixture();
+    const { t, staff, ours, backend } = await emptyManaged();
     expect(await row(t, ours)).toBeNull();
 
     await t.action(internal.functions.provisioning.verifyStorageBinding, {

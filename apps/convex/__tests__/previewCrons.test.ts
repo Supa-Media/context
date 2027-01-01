@@ -41,10 +41,10 @@ describe("scheduled jobs on a preview", () => {
     expect(Object.values(production).some((job) => seconds(job) < 3600)).toBe(true);
   });
 
-  test("one timer covers both recovery queues and Gmail keeps a five-minute recovery timer", async () => {
+  test("one timer looks for lost access pushes and Gmail keeps a five-minute recovery timer", async () => {
     const live = await jobsWith({ APP_ENV: "production" });
     expect(Object.keys(live).filter(name => seconds(live[name]!) === 60).sort()).toEqual([
-      "push waiting rows to workspace objects",
+      "push waiting access to workspace objects",
     ]);
     expect(seconds(live["copy mail into notes for flagged people"]!)).toBe(300);
   });

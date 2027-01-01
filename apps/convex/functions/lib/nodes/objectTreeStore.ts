@@ -9,13 +9,9 @@
  * `nodeTrees`. Privacy is still decided by the unchanged callers with `canSee`, over this mirror.
  *
  * It answers `null` where it cannot be the whole answer, and the caller answers not served: no copy is read in its
- * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, a waiting push may narrow what a reader
- * sees, replace the tree, or clear the binding (`workspaceObjectPush.treeReadsWait`), a chunked move is being drawn
- * over Convex's rows (`nodeRowMoves.drawn`, folded there and nowhere else), or the object is behind (a mark is open:
- * a narrowing Convex already took may not have landed). A content edit still
- * waiting in the outbox is read here: the object holds the notes, and a scan of every node document for that edit
- * was most of `nodes.listLive`. A page that finds the object behind part way through a walk fails the walk rather
- * than mix the two.
+ * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, or the object is
+ * behind (a mark is open: a narrowing it was told of may not have landed). A page that finds the object behind part way
+ * through a walk fails the walk rather than mix the two.
  */
 
 import { internal } from "../../../_generated/api";
@@ -82,16 +78,10 @@ type Options = {
   client?: WorkspaceObjectClient | null;
   caller?: string;
   /**
-   * The read is a writer's own, of names inside its operation (`treeNames.ts`). A write that may narrow opens a mark in
-   * the object first (`lib/rowWatch/objectFirst.ts`), so the object is `behind` for as long as the writer works: refusing
-   * it then refused every such write. The writer judges each name by the rules its operation loaded, never by these.
+   * The read is a writer's own, of names inside its operation (`treeNames.ts`): answered while a change is still on its
+   * way, since the writer judges each name by the rules its operation loaded, never by these.
    */
   writing?: boolean;
-  /**
-   * Only the rules are read, so a chunked move being drawn over Convex's rows does not matter: the object's rules speak
-   * of the object's own rows. Refusing them for it would refuse the very request that resumes a stalled move.
-   */
-  rulesOnly?: boolean;
 };
 
 /**
@@ -103,29 +93,14 @@ export async function objectTreeClient(
   workspaceId: Id<"workspaces">,
   options: Options = {},
 ): Promise<WorkspaceObjectClient | null> {
-  // Both questions are asked at once: each is a round trip, and every folder page waits on both
-  // (owner, 2026-11-24: the Areas page took seconds to draw).
-  // Settled, not raced: a workspace not on its object answers from its home alone, as it always did, whatever
-  // the other says; one on it is refused by it failing, as before.
-  const [home, waits] = await Promise.allSettled([
-    ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId }).catch(() => null),
-    // A change Convex committed and the object has not taken yet. A narrowing, a whole-tree push, an unmarked
-    // narrowing, or a binding clear: the object's rows may show what that change takes away, so the read is refused.
-    // A content edit still waiting is not one of those. The object already holds the notes, and scanning every
-    // node document to show one edit was most of `nodes.listLive`'s bytes (137 GB, Oct 18 to Nov 17).
-    ctx.runQuery(internal.functions.workspaceObjectPush.treeReadsWait, { workspaceId }),
-  ]);
-  if (home.status !== "fulfilled" || home.value !== "object") return null;
-  const client = options.client !== undefined ? options.client : consoleWorkspaceClient(ctx, workspaceId, { caller: options.caller ?? "tree" });
-  if (client === null) return null;
-  if (waits.status === "rejected") throw waits.reason;
-  if (waits.value) return null;
-  return client;
+  const home = await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId }).catch(() => null);
+  if (home !== "object") return null;
+  return options.client !== undefined ? options.client : consoleWorkspaceClient(ctx, workspaceId, { caller: options.caller ?? "tree" });
 }
 
 /** The rules the object holds for an audience, or `null` where it cannot say now (see the header): never Convex's in their place. */
 export async function objectRules(ctx: ActionCtx, workspaceId: Id<"workspaces">, audience: Audience): Promise<Required<HeldRules> | null> {
-  const client = await objectTreeClient(ctx, workspaceId, { caller: "rules", rulesOnly: true });
+  const client = await objectTreeClient(ctx, workspaceId, { caller: "rules" });
   if (client === null) return null;
   let answer: FilesAnswer;
   try {

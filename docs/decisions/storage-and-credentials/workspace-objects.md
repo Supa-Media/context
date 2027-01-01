@@ -403,8 +403,7 @@ Decided by Seyi (yes on 2026-12-22, context#1174). `/gateway/binding` asked `nod
 workspace on its object whose copy of the tree has stopped (`copyStale`), those rows are
 the stale side, so `nodesPrivacy.authority` (called with `failWhenCopyStopped`) throws and the route leaves `privacy` out. The gateway then
 treats everything as private (fail closed) until the object's own rules serve the request (`store/objectBinding.js`).
-With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. The pushes to the object
-(`rowWatch/drain.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
+With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. Rollback: turn the flag off. Before the flag goes
 on for staff, a staff read must compare the binding's rules with the object's for the same session (parity check).
 
 ## One folder through the file tree (SUPA-93, 2026-12-31)

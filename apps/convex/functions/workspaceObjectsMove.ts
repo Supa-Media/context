@@ -33,6 +33,8 @@ const FIRST_ACCESS_TRIES = 30;
 const HOUR_MS = 60 * 60_000;
 /** Workspaces one sweep starts. */
 const SWEEP_MAX = 10;
+/** Longer than a binding clear's own tries take (`workspaceObjectBinding.ts`). */
+const BINDING_OWED_MS = 15 * 60_000;
 
 async function openNotes(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<void> {
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "born" });
@@ -120,13 +122,15 @@ export const advance = internalAction({
   },
 });
 
-/** Hourly: a run for each workspace not wholly open in its object, and not tried within the hour. */
+/** Hourly: a run for each workspace not wholly open in its object, and not tried within the hour, and each binding still to clear. */
 export const sweep = internalAction({
   args: {},
   returns: v.object({ started: v.number(), waiting: v.number() }),
   handler: async (ctx): Promise<{ started: number; waiting: number }> => {
     const ids: Id<"workspaces">[] = await ctx.runQuery(internal.functions.workspaceObjectsMoveRows.toMove, { now: Date.now() });
     const now = ids.slice(0, SWEEP_MAX);
+    const owed = await ctx.runQuery(internal.functions.workspaceObjectPush.stale, { before: Date.now() - BINDING_OWED_MS });
+    for (const workspaceId of owed) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectBinding.clear, { workspaceId });
     for (const workspaceId of now) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectsMove.advance, { workspaceId, texts: true });
     return { started: now.length, waiting: ids.length - now.length };
   },

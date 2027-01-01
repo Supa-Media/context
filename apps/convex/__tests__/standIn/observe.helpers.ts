@@ -8,8 +8,8 @@
  * Nothing lists the bucket to decide which names exist.
  */
 
-import { folderChain, isKeyed, nodeKey, type NodeTable, type Observation, type StoredNode } from "./table";
-import { applyRow } from "./observeRows";
+import { folderChain, isKeyed, nodeKey, type NodeTable, type Observation, type StoredNode } from "../../functions/lib/nodes/table";
+import { applyRow } from "./observeRows.helpers";
 
 /** Answer of one observation: the paths the tree could not hold, because it holds something else there. */
 export interface ObserveResult {

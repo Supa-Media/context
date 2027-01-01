@@ -14,7 +14,7 @@ import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import { copyTree, FAKE_STORAGE, gatewayPost, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
-import { drain, moveOnto, world } from "./workspaceObjectWorld.helpers";
+import { fillObject, moveOnto, world } from "./workspaceObjectWorld.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
 
@@ -81,8 +81,7 @@ export async function holdsAll(w: Awaited<ReturnType<typeof objectHomeWorkspace>
   await w.t.run(async (ctx) => {
     const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique();
     await ctx.db.patch(home!._id, { backfilledAt: 1 });
-    await ctx.db.insert("workspaceObjectOutbox", { workspaceId: w.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
   });
-  await drain(w.t, w.workspaceId);
+  await fillObject(w.t, w.workspaceId);
   (held.rows as unknown as { markBackfilled: (at: number) => void }).markBackfilled(1);
 }

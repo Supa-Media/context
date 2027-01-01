@@ -25,17 +25,11 @@ import { INDEX_KEY, PARA_FOLDERS, PRIVACY_KEY } from "../functions/lib/scaffold"
 import { type TestConvex, FAKE_STORAGE, asUser, bindFakeStorage, captureError, createUser } from "./fixtures.helpers";
 import { createWorkspace, drainScheduled, errorCode, seedStorageBinding, setupTest } from "./fixtures.helpers";
 import { type MemoryS3Options, memoryS3 } from "./storeStub.helpers";
-import { canSeeInRows, rowFolderRules } from "./scaffold/rowsAccess.helpers";
-import {
-  bodyAtPath,
-  folderNoteBodies,
-  notePaths,
-  objectsOutsideNotes,
-  refuseNotesWithBodies,
-} from "./keyedFixture.onboard.helpers";
+import { folderNoteBodies, objectsOutsideNotes, setupWorld } from "./keyedFixture.onboard.helpers";
 import { clampScopes, visibilityTierOf } from "../functions/lib/consentScopes";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -52,17 +46,13 @@ async function connected(
   } = {},
 ) {
   const { seed, kind, ...bucketOptions } = options;
-  const t: TestConvex = setupTest();
-  const owner = await createUser(t, "owner@example.invalid");
-  const workspaceId = await createWorkspace(t, owner, "atlas", { kind });
-
   const backend = memoryS3(FAKE_STORAGE.bucket, bucketOptions);
   for (const [key, body] of Object.entries(seed ?? {})) backend.seed(key, body);
-  vi.stubGlobal("fetch", backend.fetchImpl);
+  const w = await setupWorld(backend, { kind });
 
-  await bindFakeStorage(t, owner, workspaceId);
-  await drainScheduled(t);
-  return { t, owner, workspaceId, backend };
+  await bindFakeStorage(w.t, w.owner, w.workspaceId);
+  await drainScheduled(w.t);
+  return w;
 }
 
 function binding(t: TestConvex, userId: Id<"users">, workspaceId: Id<"workspaces">) {
@@ -149,7 +139,7 @@ describe("connecting storage writes nothing and answers the question itself", ()
   });
 
   test("a rebind forgets what the previous bucket held", async () => {
-    const { t, owner, workspaceId } = await connected({
+    const { t, owner, workspaceId, useBucket } = await connected({
       seed: { "projects/ship-it.md": "# Ship it\n" },
     });
     expect((await binding(t, owner, workspaceId))?.scaffoldReason).toBe(
@@ -159,7 +149,7 @@ describe("connecting storage writes nothing and answers the question itself", ()
     // A different bucket entirely. Carrying the old conclusion forward would
     // have onboarding skip the question for storage nothing has looked at.
     const other = memoryS3("some-other-bucket");
-    vi.stubGlobal("fetch", other.fetchImpl);
+    useBucket(other);
     await bindFakeStorage(t, owner, workspaceId, { bucket: "some-other-bucket" });
 
     expect(await binding(t, owner, workspaceId)).toMatchObject({
@@ -176,7 +166,7 @@ describe("connecting storage writes nothing and answers the question itself", ()
 
 describe("the answer is what gets written", () => {
   test("the standard layout lands as five folders and a front page, and no access file", async () => {
-    const { t, owner, workspaceId, backend } = await connected();
+    const { t, owner, workspaceId, backend, notePaths } = await connected();
 
     expect(await apply(t, owner, workspaceId, { template: "para" })).toMatchObject({
       queued: true,
@@ -185,7 +175,7 @@ describe("the answer is what gets written", () => {
     });
     await drainScheduled(t);
 
-    expect(await notePaths(t, workspaceId)).toEqual(
+    expect(notePaths()).toEqual(
       ["Start here.md", "inbox/about.md", "projects/about.md", "areas/about.md", "resources/about.md", "archive/about.md", "index.md"].sort(),
     );
     expect(objectsOutsideNotes(backend)).toEqual([]);
@@ -196,11 +186,11 @@ describe("the answer is what gets written", () => {
   });
 
   test("the manifest says what belongs in each folder, one line each", async () => {
-    const { t, owner, workspaceId, backend } = await connected();
+    const { t, owner, workspaceId, bodyAt } = await connected();
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
-    const index = (await bodyAtPath(t, workspaceId, backend, "index.md"))!;
+    const index = bodyAt("index.md")!;
     for (const folder of PARA_FOLDERS) {
       expect(index).toContain(`\`${folder}/\` —`);
     }
@@ -209,17 +199,17 @@ describe("the answer is what gets written", () => {
   });
 
   test("a custom layout writes their folders, with their words as the folder notes", async () => {
-    const { t, owner, workspaceId, backend } = await connected();
+    const { t, owner, workspaceId, backend, bodyAt, notePaths } = await connected();
 
     expect(
       await apply(t, owner, workspaceId, { template: "custom", folders: CUSTOM }),
     ).toMatchObject({ template: "custom", folders: ["clients", "reading"] });
     await drainScheduled(t);
 
-    expect(await notePaths(t, workspaceId)).toEqual(["clients/about.md", "index.md", "reading/about.md"]);
+    expect(notePaths()).toEqual(["clients/about.md", "index.md", "reading/about.md"]);
     expect(objectsOutsideNotes(backend)).toEqual([]);
-    expect(await bodyAtPath(t, workspaceId, backend, "clients/about.md")).toContain("One folder per client.");
-    expect(await bodyAtPath(t, workspaceId, backend, "index.md")).toContain(
+    expect(bodyAt("clients/about.md")).toContain("One folder per client.");
+    expect(bodyAt("index.md")).toContain(
       "`reading/` — Books and articles worth keeping.",
     );
   });
@@ -235,7 +225,7 @@ describe("the answer is what gets written", () => {
       { template: "para" as const, expected: [...PARA_FOLDERS] },
       { template: "custom" as const, folders: CUSTOM, expected: ["clients", "reading"] },
     ]) {
-      const { t, owner, workspaceId, backend } = await connected();
+      const { t, owner, workspaceId, backend, folderRules, sees } = await connected();
       await apply(t, owner, workspaceId, {
         template: choice.template,
         folders: choice.folders,
@@ -244,11 +234,11 @@ describe("the answer is what gets written", () => {
 
       // Access is on the rows: no folder row takes `team` on a personal workspace.
       expect(backend.objects.has(PRIVACY_KEY)).toBe(false);
-      const rules = await rowFolderRules(t, workspaceId);
+      const rules = folderRules();
       expect(rules.every((rule) => rule.vis === "private")).toBe(true);
       for (const folder of choice.expected) {
         expect(
-          await canSeeInRows(t, workspaceId, `${folder}/anything.md`, "team"),
+          sees(`${folder}/anything.md`, "team"),
           `${folder} is team-visible`,
         ).toBe(false);
       }
@@ -586,14 +576,14 @@ describe("a scaffold that only partly lands can be finished from the console", (
   const FOLDER_NOTE_KEYS = PARA_FOLDERS.map((folder) => `${folder}/about.md`);
 
   test("lost folders are reported as a caveat on a success, not as a failure", async () => {
-    const { t, owner, workspaceId, backend } = await connected();
-    refuseNotesWithBodies(backend, () => true, folderNoteBodies());
+    const { t, owner, workspaceId, backend, notePaths, refuseNotes } = await connected();
+    refuseNotes(() => true, folderNoteBodies());
 
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
     // The context works: its front page landed, and access is on the rows, not in a file.
-    expect(await notePaths(t, workspaceId)).toContain("index.md");
+    expect(notePaths()).toContain("index.md");
     expect(backend.objects.has(PRIVACY_KEY)).toBe(false);
 
     const row = await binding(t, owner, workspaceId);
@@ -609,8 +599,8 @@ describe("a scaffold that only partly lands can be finished from the console", (
 
   test("the owner can retry and finish it — no S3 client required", async () => {
     const refuse = { readmes: true };
-    const { t, owner, workspaceId, backend } = await connected();
-    refuseNotesWithBodies(backend, () => refuse.readmes, folderNoteBodies());
+    const { t, owner, workspaceId, backend, notePaths, refuseNotes } = await connected();
+    refuseNotes(() => refuse.readmes, folderNoteBodies());
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
     expect((await binding(t, owner, workspaceId))?.scaffoldReason).toBe("partial");
@@ -622,7 +612,7 @@ describe("a scaffold that only partly lands can be finished from the console", (
     });
     await drainScheduled(t);
 
-    expect(await notePaths(t, workspaceId)).toEqual(["Start here.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
+    expect(notePaths()).toEqual(["Start here.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
     expect(objectsOutsideNotes(backend)).toEqual([]);
     const row = await binding(t, owner, workspaceId);
     expect(row).toMatchObject({ scaffolded: true, scaffoldReason: "created" });
@@ -631,13 +621,9 @@ describe("a scaffold that only partly lands can be finished from the console", (
 
   test("a run whose every write was refused is not created, and is retryable", async () => {
     const refuse = { all: true };
-    const { t, owner, workspaceId, backend } = await connected({
-      // Everything but the plumbing, so the writability probe still passes and
-      // the binding is genuinely connected. This is a bucket that accepts
-      // writes and then refuses these ones — a policy on the note surface, not
-      // a dead credential.
-      refuseWrite: (key) => refuse.all && !key.startsWith("."),
-    });
+    // Every note, and nothing else: the writability probe still passes and the binding is genuinely connected.
+    const { t, owner, workspaceId, backend, notePaths, refuseNotes } = await connected();
+    refuseNotes(() => refuse.all);
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
@@ -653,7 +639,7 @@ describe("a scaffold that only partly lands can be finished from the console", (
     await drainScheduled(t);
 
     expect((await binding(t, owner, workspaceId))?.scaffoldReason).toBe("created");
-    expect(await notePaths(t, workspaceId)).toEqual(["Start here.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
+    expect(notePaths()).toEqual(["Start here.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
     expect(objectsOutsideNotes(backend)).toEqual([]);
   });
 
@@ -665,8 +651,8 @@ describe("a scaffold that only partly lands can be finished from the console", (
    */
   test("re-verifying in between does not strand the half-written bucket", async () => {
     const refuse = { readmes: true };
-    const { t, owner, workspaceId, backend } = await connected();
-    refuseNotesWithBodies(backend, () => refuse.readmes, folderNoteBodies());
+    const { t, owner, workspaceId, backend, notePaths, refuseNotes } = await connected();
+    refuseNotes(() => refuse.readmes, folderNoteBodies());
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
@@ -686,13 +672,13 @@ describe("a scaffold that only partly lands can be finished from the console", (
     refuse.readmes = false;
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
-    expect(await notePaths(t, workspaceId)).toEqual(["Start here.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
+    expect(notePaths()).toEqual(["Start here.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
     expect(objectsOutsideNotes(backend)).toEqual([]);
   });
 
   test("rebinding to another bucket takes the licence with it", async () => {
-    const { t, owner, workspaceId, backend } = await connected();
-    refuseNotesWithBodies(backend, () => true, folderNoteBodies());
+    const { t, owner, workspaceId, refuseNotes, useBucket } = await connected();
+    refuseNotes(() => true, folderNoteBodies());
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
     expect((await binding(t, owner, workspaceId))?.scaffoldMissing).not.toEqual([]);
@@ -702,7 +688,7 @@ describe("a scaffold that only partly lands can be finished from the console", (
     // into it, earned somewhere else entirely.
     const other = memoryS3("some-other-bucket");
     other.seed("projects/theirs.md", "# Theirs\n");
-    vi.stubGlobal("fetch", other.fetchImpl);
+    useBucket(other);
     await bindFakeStorage(t, owner, workspaceId, { bucket: "some-other-bucket" });
     expect((await binding(t, owner, workspaceId))?.scaffoldMissing).toBeUndefined();
 
@@ -793,45 +779,45 @@ describe("choosing a layout never brings a credential near the caller", () => {
  */
 describe("a shared workspace is laid down for the people in it", () => {
   test("the folders come out readable by the workspace, on their rows", async () => {
-    const { t, owner, workspaceId, backend } = await connected({ kind: "shared" });
+    const { t, owner, workspaceId, backend, folderRules, sees } = await connected({ kind: "shared" });
 
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
     expect(backend.objects.has(PRIVACY_KEY)).toBe(false);
-    const folders = (await rowFolderRules(t, workspaceId)).map((rule) => [rule.prefix, rule.vis]);
+    const folders = folderRules().map((rule) => [rule.prefix, rule.vis]);
     expect(folders).toEqual([...PARA_FOLDERS].sort().map((folder) => [folder, "team"]));
-    expect(await canSeeInRows(t, workspaceId, "projects/kickoff.md", "team")).toBe(true);
+    expect(sees("projects/kickoff.md", "team")).toBe(true);
     // …and the front page is the one root note opened by name, not a bucket-wide widening.
-    expect(await canSeeInRows(t, workspaceId, INDEX_KEY, "team")).toBe(true);
+    expect(sees(INDEX_KEY, "team")).toBe(true);
     // Opening the scaffolded folders does not open the bucket: a path outside them stays shut.
-    expect(await canSeeInRows(t, workspaceId, "payroll/2026.md", "team")).toBe(false);
-    expect(await canSeeInRows(t, workspaceId, "root-level-note.md", "team")).toBe(false);
+    expect(sees("payroll/2026.md", "team")).toBe(false);
+    expect(sees("root-level-note.md", "team")).toBe(false);
     for (const folder of PARA_FOLDERS) {
-      expect(await canSeeInRows(t, workspaceId, `${folder}/about.md`, "team"), `${folder}/about.md`).toBe(true);
+      expect(sees(`${folder}/about.md`, "team"), `${folder}/about.md`).toBe(true);
     }
   });
 
   test("a workspace in the same deployment still starts all-private", async () => {
-    const { t, owner, workspaceId } = await connected();
+    const { t, owner, workspaceId, folderRules, sees } = await connected();
 
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
-    expect((await rowFolderRules(t, workspaceId)).every((rule) => rule.vis === "private")).toBe(true);
-    expect(await canSeeInRows(t, workspaceId, "projects/kickoff.md", "team")).toBe(false);
+    expect(folderRules().every((rule) => rule.vis === "private")).toBe(true);
+    expect(sees("projects/kickoff.md", "team")).toBe(false);
   });
 
   /** A custom layout opens the owner's own folders, and none of PARA's. */
   test("a custom layout opens the owner's own folders, not PARA's", async () => {
-    const { t, owner, workspaceId } = await connected({ kind: "shared" });
+    const { t, owner, workspaceId, folderRules, sees } = await connected({ kind: "shared" });
     await apply(t, owner, workspaceId, { template: "custom", folders: CUSTOM });
     await drainScheduled(t);
 
-    const folders = (await rowFolderRules(t, workspaceId)).map((rule) => [rule.prefix, rule.vis]);
+    const folders = folderRules().map((rule) => [rule.prefix, rule.vis]);
     expect(folders).toEqual([["clients", "team"], ["reading", "team"]]);
-    expect(await canSeeInRows(t, workspaceId, "clients/acme.md", "team")).toBe(true);
-    expect(await canSeeInRows(t, workspaceId, "projects/anything.md", "team")).toBe(false);
+    expect(sees("clients/acme.md", "team")).toBe(true);
+    expect(sees("projects/anything.md", "team")).toBe(false);
   });
 
   /**
@@ -841,7 +827,7 @@ describe("a shared workspace is laid down for the people in it", () => {
    * they can issue that would let a client read one note.
    */
   test("an editor's widest possible grant can read the workspace", async () => {
-    const { t, owner, workspaceId } = await connected({ kind: "shared" });
+    const { t, owner, workspaceId, sees } = await connected({ kind: "shared" });
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
 
@@ -852,7 +838,7 @@ describe("a shared workspace is laid down for the people in it", () => {
     expect(visibilityTierOf(editorScopes)).toBe("team");
 
     expect(
-      await canSeeInRows(t, workspaceId, "projects/kickoff.md", visibilityTierOf(editorScopes)),
+      sees("projects/kickoff.md", visibilityTierOf(editorScopes)),
     ).toBe(true);
   });
 });

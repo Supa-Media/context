@@ -17,6 +17,7 @@ import { workspaceClient } from "../../../mcp/src/workspaceStore/api.js";
 import { flushMirror } from "../../../mcp/src/workspaceStore/mirrorFlush.js";
 import { handleWorkspaceStoreDoor } from "../../../mcp/src/workspaceStore/door.js";
 import { FAKE_STORAGE, TEST_GATEWAY_SECRET, copyTree, createUser, createWorkspace, gatewayPost, seedStorageBinding, setupTest } from "../fixtures.helpers";
+import { fillObject } from "../standIn/fillObject.helpers";
 import { durableSqlite } from "../../../mcp/test/durableSqlite.mjs";
 import { memoryS3 } from "../storeStub.helpers";
 import { setFolder } from "../workspaceObjectWorld.helpers";
@@ -80,12 +81,7 @@ export async function movedWorld(notes: Record<string, string>, { flag = "on", a
   raw.rows.pinWorkspace(workspaceId);
   const rows = () => t.run(async (ctx) => (await ctx.db.query("nodes").collect()).filter((row) => row.workspaceId === workspaceId));
   // One repair at a time, when a test asks for it: what a move schedules is left where it is.
-  const push = async () => {
-    await t.run(async (ctx) => {
-      await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
-    });
-    await t.action(internal.functions.workspaceObjectPush.drain, { workspaceId });
-  };
+  const push = async () => await fillObject(t, workspaceId);
   await t.run(async (ctx) => {
     await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1, backfilledAt: 1 });
   });

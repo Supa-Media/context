@@ -11,10 +11,7 @@ icons) and the gateway's `/gateway/tree/manifest` and `/gateway/tree/facts` read
 judges them by the rules the object holds for the reader's audience. Callers judge with `canSee` as before; only
 where the rows and rules come from changes.
 
-Convex's rows answer only while the object cannot be the whole answer: the push's outbox holds a change Convex
-committed and the object has not taken (`workspaceObjectPush.treeReadsWait`),
-the object says `behind` (a mark is open), or
-the gateway cannot be reached from the deployment. A walk whose later page finds the object behind fails
+Nothing else answers: an object that says `behind` or cannot be reached is asked again, never stood in for. A walk whose later page finds the object behind fails
 (`ObjectTreeBehind`) rather than mix the object's rows with Convex's.
 
 The barrier's `list` (one folder: shared folder links, share cards, routines, plugins) asks the

@@ -16,11 +16,8 @@
  * back to convex for anything note related"). Asking it sent a busy object's readers to Convex, which read its tree from
  * the same object through the door, so a busy minute only got busier.
  *
- * Whether the object is behind (a change committed in the control plane and not yet pushed, such as a share just
- * taken back): the object says so itself. A writer that may narrow leaves a mark there before it commits, and an
- * answer given while one is still open says `behind: true` (`workspaceStore/marks.js`). The control plane is never
- * asked (2026-11-02, and since 2027-01-01 not through the binding or a socket's opening either): every narrowing writer, background jobs included, opens its mark first, and the production report of
- * writes that did not (`workspaceObjectMarks.report`) was empty before this went.
+ * Whether the object is behind is its own word (`behind: true`, `workspaceStore/marks.js`), and the control plane is
+ * never asked. Since 2027-01-01 no change reaches an object from there, so nothing opens a mark any more.
  */
 
 import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
@@ -113,9 +110,7 @@ export function objectReader({ client, home, scope, names, chatNames = null, wor
   if (audience === "chat" && !Array.isArray(chatNames)) return null;
   // `userId`: who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
   const judged = judgedOf({ scope, names, chatNames, userId, setupRead, seatRun });
-  // Behind by the object's own word: a writer that may narrow opened a mark there before it committed, and the
-  // change has not landed within the object's wait (`workspaceStore/marks.js`). Every narrowing writer goes first
-  // (`apps/convex/functions/lib/rowWatch/objectFirst.ts`), so nobody asks the control plane beside each read.
+  // Behind by the object's own word (`workspaceStore/marks.js`).
   const settledBehind = (answer) => {
     if (answer?.behind !== true) return false;
     log("workspace_object_behind", { workspaceId, by: "object" });

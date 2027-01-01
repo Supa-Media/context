@@ -10,8 +10,7 @@
  * Who may: an owner or an editor (removing a member, as the members op allowed), or the account itself (leaving). Whether the account is still a member is the caller's to know;
  * this takes the grants away either way, which can only narrow.
  *
- * `NOT_READY` as `ws.write.access` gives it: the control plane then takes the grants out itself
- * (`accessMirrorGrants.ts` `fallback`), and is sent the drop in its order too.
+ * `NOT_READY` as `ws.write.access` gives it: the control plane asks again (`accessMirrorGrants.ts`).
  */
 
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";

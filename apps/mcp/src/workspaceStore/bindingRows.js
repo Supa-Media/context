@@ -9,8 +9,8 @@
  * with a key derived from the gateway's secret, and only for this workspace.
  *
  * **Never stale past a change.** Every control-plane write to what the binding is made of (the bucket and its
- * credential, managed encryption, where the notes live) leaves an outbox entry that the push turns into
- * `ws.binding.clear` (`apps/convex/functions/lib/rowWatch/watch.ts`). A clear moves the epoch on, and a put names
+ * credential, managed encryption, where the notes live) owes this object a
+ * `ws.binding.clear`, sent until it lands (`apps/convex/functions/workspaceObjectBinding.ts`). A clear moves the epoch on, and a put names
  * the epoch it saw before it asked the control plane: a binding read before a change can never be kept after the
  * clear that change caused.
  */

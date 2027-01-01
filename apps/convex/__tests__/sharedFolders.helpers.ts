@@ -13,7 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { addMember, asUser, copyTree, createUser, drainScheduled, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { memoryS3 } from "./storeStub.helpers";
-import { atHome, drain, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
+import { atHome, fillObject, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
 import { rowNamesHeld } from "./rowNames.helpers";
 import { setList } from "./rowAccess.helpers";
 
@@ -91,15 +91,10 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
   await share("outside", "private", ["guest"]);
   await share("client", "private", ["ann", "guest"]);
   await setHome(w.t, w.workspaceId, "object");
-  // The object takes the whole tree once, as it does when a workspace moves onto it.
-  await w.t.run(async (ctx) => {
-    await ctx.db.insert("workspaceObjectOutbox", { workspaceId: w.workspaceId, nodeIds: [], all: true, access: true, at: Date.now() });
-  });
-
   /** Bring the object up to what the control plane holds. */
   const settle = async () => {
     await drainScheduled(w.t);
-    await drain(w.t, w.workspaceId);
+    await fillObject(w.t, w.workspaceId);
     atHome(w);
     await drainScheduled(w.t);
   };

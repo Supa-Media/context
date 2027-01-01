@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { internalQuery, type MutationCtx } from "../_generated/server";
-import { internalMutation, internalMutationUnlessNarrows } from "./lib/rowWatch/mutations";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { phoneSignInPaused } from "./lib/emailProof";
 import { recordAudit } from "./lib/audit";
@@ -214,10 +214,8 @@ export async function groupKeyOf(line: string, groupId: string): Promise<string>
  * One tagged message in a group, or one command. Mints a grant (the hashes
  * given) only when the answer is `ready` and `mint` is set.
  */
-export const applyGroupTurn = internalMutationUnlessNarrows({
+export const applyGroupTurn = internalMutation({
   args: {
-    /** Undo it all if anything here narrows what somebody sees, so it can run again marked (`lib/rowWatch/objectFirst.ts`). */
-    unlessNarrows: v.optional(v.boolean()),
     line: v.string(),
     groupKey: v.string(),
     sender: v.string(),

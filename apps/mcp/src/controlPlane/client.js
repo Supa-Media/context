@@ -14,10 +14,8 @@ export const CONTROL_PLANE_TIMEOUT_MS = 8_000;
 
 /**
  * How long a note save's own bookkeeping may take: a row's access (`/gateway/privacy`) and a keyed note's version
- * (`/gateway/note-ids/wrote`, `adopt`, `removed`). Each tells the workspace's object first and then waits briefly for
- * it (`apps/convex/functions/lib/rowWatch/drain.ts` `GATEWAY_SETTLE`), so it is a few calls rather than one lookup.
- * Under the 8-second lookup timeout, a push that was not landing made every save answer "control plane unavailable:
- * timed out" although the control plane had taken it (2026-11-02).
+ * (`/gateway/note-ids/wrote`, `adopt`, `removed`). Longer than a lookup: a save refused as "control plane unavailable"
+ * although the control plane had taken it is worse than a slow one (2026-11-02).
  */
 export const CONTROL_PLANE_WRITE_TIMEOUT_MS = 15_000;
 
