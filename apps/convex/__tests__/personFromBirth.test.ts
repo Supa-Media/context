@@ -125,6 +125,27 @@ describe("somebody new", () => {
     expect(await w.record()).toMatchObject({ personAccess: "object" });
   });
 
+  test("waits out a push that is running for a moment, and does not open seconds late", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const w = await newcomer();
+    expect(await w.t.mutation(internal.functions.accessObjectPush.claim, { workspaceId: w.personal, now: Date.now() })).toBe(true);
+    let asked = 0;
+    await w.t.action(async (ctx) => {
+      const counted = { ...ctx, scheduler: ctx.scheduler, runQuery: ctx.runQuery, runMutation: async (ref: never, args: never) => ((asked += 1), await ctx.runMutation(ref, args)) };
+      const opening = accessOntoObject(counted as never, w.personal, { only: "person" });
+      await vi.waitFor(() => expect(asked).toBe(1), { timeout: 2_000, interval: 5 });
+      await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId: w.personal });
+      const settled = opening.then(() => "opened", (error: unknown) => String(error));
+      let done: string | undefined;
+      void settled.then((how) => (done = how));
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+        expect(done).toBe("opened");
+      }, { timeout: 5_000, interval: 5 });
+    });
+    expect(await w.record()).toMatchObject({ personAccess: "object" });
+  });
+
   test("has their flags sent with them", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     const w = await newcomer();
