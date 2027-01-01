@@ -1,3 +1,4 @@
+import { currentEpoch } from "../epoch";
 import { isWritableProperty, noteProperties, propertyEdit } from "@context/sdk/operations";
 import { unchanged, type ChangeStore } from "./changeStore";
 import { settle, type PropertyChange } from "./propertyChanges";
@@ -13,7 +14,7 @@ interface ReadNote {
 
 export interface ChangeIO {
   read(noteId: string, path: string): Promise<ReadNote | null>;
-  write(path: string, text: string, etag: string, noteId: string): Promise<"saved" | "conflict">;
+  write(path: string, text: string, etag: string, noteId: string): Promise<"saved" | "conflict" | "refused">;
 }
 
 export interface SendResult {
@@ -23,7 +24,8 @@ export interface SendResult {
 }
 
 /** Each retry starts from the whole note again, including other people's edits. */
-export async function sendChanges(store: ChangeStore, io: ChangeIO): Promise<SendResult> {
+export async function sendChanges(store: ChangeStore, io: ChangeIO, onSaved?: (change: PropertyChange) => void): Promise<SendResult> {
+  const epoch = currentEpoch();
   const result: SendResult = { saved: 0, left: [], stopped: false };
   const byNote = new Map<string, PropertyChange[]>();
   for (const change of await store.list()) {
@@ -41,12 +43,14 @@ export async function sendChanges(store: ChangeStore, io: ChangeIO): Promise<Sen
   for (const [noteId, fields] of byNote) {
     let waiting = fields;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (epoch !== currentEpoch()) return { ...result, stopped: true };
       let note: ReadNote | null;
       try {
         note = await io.read(noteId, waiting[0]!.path);
       } catch {
         return { ...result, stopped: true };
       }
+      if (epoch !== currentEpoch()) return { ...result, stopped: true };
       const afterRead = await store.list();
       waiting = waiting.filter((change) => afterRead.some((entry) => unchanged(entry, change)));
       if (!note || note.noteId !== noteId || note.readOnly || note.encrypted || !note.etag) {
@@ -68,6 +72,7 @@ export async function sendChanges(store: ChangeStore, io: ChangeIO): Promise<Sen
           }
           case "done":
             await store.settle(change, null);
+            onSaved?.(change);
             result.saved++;
             break;
           case "write":
@@ -90,16 +95,32 @@ export async function sendChanges(store: ChangeStore, io: ChangeIO): Promise<Sen
         }
       }
       if (!writes.length) break;
+      // A previous attempt may have landed. Keep its confirmed value as the
+      // base if a version conflict makes us read again after this attempt.
+      const sending = writes.map((change) => ({
+        ...change, was: properties[change.key] ?? null, tried: change.value,
+      }));
+      const marked = await store.markTried(writes, sending);
+      if (!sending.every((field) => marked.some((entry) => unchanged(entry, field)))) continue;
+      if (epoch !== currentEpoch()) return { ...result, stopped: true };
+      let outcome;
       try {
-        if (await io.write(note.path, text, note.etag, noteId) === "conflict") {
-          waiting = writes;
-          continue;
-        }
+        outcome = await io.write(note.path, text, note.etag, noteId);
       } catch {
         return { ...result, stopped: true };
       }
-      for (const change of writes) {
+      if (epoch !== currentEpoch()) return { ...result, stopped: true };
+      if (outcome === "conflict") {
+        waiting = sending;
+        continue;
+      }
+      for (const change of sending) {
+        if (outcome === "refused") {
+          result.left.push({ change, why: "refused" });
+          continue;
+        }
         await store.settle(change, null);
+        onSaved?.(change);
         result.saved++;
       }
       break;

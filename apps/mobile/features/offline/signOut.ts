@@ -1,3 +1,4 @@
+import { changesWaiting } from "./changes/changeStore";
 import { forgetQueue, queuedCount } from "../feedback/queue";
 import { spooledAudioCounts } from "../recordings";
 import { meetings } from "../meetings/controller";
@@ -28,16 +29,17 @@ export async function signOutLosses(open: {
   contextId: string | null;
   changesHere: OutboxCounts;
 }): Promise<SignOutLosses> {
-  const [elsewhere, unsaved, reports] = await Promise.all([
+  const [elsewhere, unsaved, reports, fields] = await Promise.all([
     unsentOnDevice(open.contextId),
     quietly(async () => unsavedMeetings(openStore(), meetings.getSnapshot().records), new Set<string>(), "the count of meetings"),
     quietly(queuedCount, 0, "the count of feedback reports"),
+    quietly(() => changesWaiting(openStore()), { pending: 0, conflicted: 0 }, "the count of waiting properties"),
   ]);
   const { changesHere } = open;
   return {
     changes: {
-      pending: changesHere.pending + elsewhere.pending,
-      conflicted: changesHere.conflicted + elsewhere.conflicted,
+      pending: changesHere.pending + elsewhere.pending + fields.pending,
+      conflicted: changesHere.conflicted + elsewhere.conflicted + fields.conflicted,
       rejected: changesHere.rejected + elsewhere.rejected,
     },
     meetings: unsaved.size,

@@ -10,6 +10,8 @@ export interface PropertyChange {
   readonly was: FieldValue;
   readonly value: FieldValue;
   readonly at: number;
+  /** Value of the last write whose answer may have been lost. */
+  readonly tried?: FieldValue;
   /** Present when somebody else changed this field, including clearing it. */
   readonly theirs?: FieldValue;
 }
@@ -24,15 +26,20 @@ export function withChange(queue: readonly PropertyChange[], change: PropertyCha
   // Only a person's answer to a conflict moves the base. A cleared field is a real answer.
   const was = prior === undefined ? change.was : prior.theirs === undefined ? prior.was : prior.theirs;
   const others = queue.filter((entry) => entry !== prior);
-  if (!sameValue(was, change.value)) {
-    const { theirs: _answered, ...edit } = change;
-    others.push({ ...edit, was });
+  if (!prior) {
+    if (change.tried !== undefined || change.theirs !== undefined || !sameValue(was, change.value)) others.push(change);
+  } else {
+    const { theirs: _answered, tried: _previous, ...edit } = change;
+    // After a conflict the new base is known. Otherwise an undo must survive a lost reply.
+    if (prior.theirs === undefined && prior.tried !== undefined) others.push({ ...edit, was, tried: prior.tried });
+    else if (!sameValue(was, change.value)) others.push({ ...edit, was });
   }
   return others;
 }
 
 export function settle(change: PropertyChange, now: FieldValue): "done" | "write" | "ask" {
   if (sameValue(change.value, now)) return "done";
+  if (change.tried !== undefined && sameValue(change.tried, now)) return "write";
   return sameValue(change.was, now) ? "write" : "ask";
 }
 
