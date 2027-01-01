@@ -1,0 +1,8 @@
+{
+  "pictures": {
+    "state": "open",
+    "tries": 1,
+    "failed": "pnpm --dir apps/mobile exec jest __tests__/iphone/wiringAlerts.test.js",
+    "at": "2027-01-01T20:52:50.675Z"
+  }
+}
