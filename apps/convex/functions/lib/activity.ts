@@ -77,7 +77,7 @@ export interface ActivityLanded {
   teamVisible: boolean;
   /**
    * The activity file is not private in the rules it was written under: its row must be made private again
-   * (`nodesAccess.keepActivityPrivate`, run by the barrier). It names private notes, so it stays private.
+   * (`objectSetTier`, run by the barrier). It names private notes, so it stays private.
    */
   reprivate: boolean;
 }

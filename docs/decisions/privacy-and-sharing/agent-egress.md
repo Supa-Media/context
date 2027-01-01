@@ -401,9 +401,9 @@ the two surfaces. The console's screen for the list is still to come.
 An AI client can now add people to one note's list: `people: [{ who, role }]`
 on `set_visibility` (the `visibility` action of `manage`), where `who` is a
 member's or a group's `@handle` or anyone's email address. It adds and never
-removes, owner only, through the control plane's `addGrantees` op
-(`lib/nodes/addGrantees.ts`), which resolves every name the way the console's
-`setGrantees` does and gives one refusal for any that does not resolve.
+removes, owner only, in the workspace object (`ws.write.access`,
+`apps/mcp/src/store/objectAccess.js`), which resolves every name the way the share
+dialog does and gives one refusal for any that does not resolve.
 
 With the sharing judge on (2026-10-18, above) it runs when the person's words
 ask for it; without it, it runs at once, as since the widening gate was removed

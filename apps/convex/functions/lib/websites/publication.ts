@@ -35,8 +35,8 @@ const UNTOUCHED = accessRowFingerprint(null, []);
 
 /**
  * Turning a website on is the owner's gesture that publishes `website/`, so it
- * records that on the folder's row as `team` — unless the row already has a base
- * of its own, which is the owner's and stands. A `website/` the owner keeps
+ * records that on the folder's row as `team` — unless the row already has access
+ * of its own, a base or people named, which is the owner's and stands. A `website/` the owner keeps
  * private serves nothing.
  *
  * Written in the workspace object, and only while the folder's row has no access of its own (`objectSetTier`).

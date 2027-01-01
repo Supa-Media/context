@@ -585,7 +585,13 @@ export async function runFileOperationHandler(
   if (wroteActivity !== null) {
     // The activity file names private notes: whatever row it has, it is private again (non-negotiable 5).
     if ((wroteActivity as { reprivate: boolean }).reprivate) {
-      await objectSetTier(ctx, args.workspaceId, { path: ACTIVITY_PATH, base: "private", kind: "file" }).catch(() => {});
+      await objectSetTier(ctx, args.workspaceId, { path: ACTIVITY_PATH, base: "private", kind: "file" })
+        .then((answer) => (answer.ok ? null : (answer.code ?? "REFUSED")))
+        .catch((error: unknown) => (error instanceof Error ? error.name : "Error"))
+        // The next line written to it tries again; until then the log says it is still open.
+        .then((failed) => {
+          if (failed !== null) console.warn(JSON.stringify({ event: "activity_still_open", workspaceId: args.workspaceId, code: failed }));
+        });
     }
     await ctx
       .runMutation(internal.functions.files.markWorkspaceActivity, {

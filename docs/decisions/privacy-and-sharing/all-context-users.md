@@ -82,7 +82,7 @@ view grant, and the last page of that pass sets the switch in the same
 transaction; then every row in the morning's Members position, notes and folders
 alike, becomes base `team` with the `members` grant removed. It is idempotent and
 can be started again. Until the switch flips, the console writes Members the
-morning's way (`positionOf` in `functions/nodesAccess.ts`), which the second pass
+morning's way (`positionOf`, since 2026-12-31 only the object's `tierChange`), which the second pass
 converts, so nothing written in the window reaches every account by accident.
 Between the deploy and the first cron tick (at most fifteen minutes, plus the
 run itself), a plain `team` row is drawn as Members although pin readers still
@@ -170,7 +170,7 @@ summary (`privacy/widening.js`) say "every signed-in Context account" for
 **How the positions are written.** Members is a tier write
 (`POST /files/visibility` with `members: true`), and it is the one that touches the list: base `private`, the
 members grant added, everybody else kept. Every other tier write clears that
-grant (`lib/nodes/membersPosition.ts`), so Restricted means owners and the
+grant (`tierChange` in `apps/mcp/src/workspaceStore/accessWrite.js`), so Restricted means owners and the
 people named, with nothing hidden. Every list write sends the grant back
 (`granteeInputOf`, `requestOf`), so editing People never drops it, and People
 never draws it as a person.
@@ -212,8 +212,7 @@ directory of everyone on the platform.
 - Rebuilding a list without the `members` kind, or leaving it on a tier
   write: the grant silently vanishes on an edit, or survives a press of
   Restricted. Fails: `apps/convex/__tests__/nodes/membersPosition.test.ts`,
-  `apps/convex/__tests__/grants/addGrantees.test.ts` ("a members grant
-  stays"), `allContextUsersDialog.test.ts` ("adding somebody keeps the
+  `apps/mcp/test/tierWrite.test.mjs`, `allContextUsersDialog.test.ts` ("adding somebody keeps the
   members grant").
 - Dropping the confirm: one press opens a note to anyone who signs up. Fails:
   `allContextUsersDialog.test.ts` ("All Context users asks first").

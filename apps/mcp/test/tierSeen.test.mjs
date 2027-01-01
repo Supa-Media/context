@@ -127,6 +127,17 @@ for (const role of ["editor", "owner"]) {
   });
 }
 
+test("a workspace that does not answer once the text is stored: the save is said and recorded, its visibility not", async () => {
+  const at = object({ folder: "private", base: "team", grantees: [] });
+  const saved = await save(at, () => {
+    at.write = () => ({ ok: false, code: "NOT_READY" });
+  });
+  assert.equal(saved.refused, true);
+  assert.match(saved.text, /^saved: projects\/plan\.md .*visibility was not changed: the workspace did not answer/);
+  assert.match(saved.stored, /edited/);
+  assert.equal(saved.recorded.length, 1);
+});
+
 test("another note's setting changes nothing for this one", async () => {
   for (const [, start] of CASES) {
     const at = object(start);

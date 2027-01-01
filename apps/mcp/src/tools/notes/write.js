@@ -36,6 +36,7 @@ import { recordChange } from "../../activity/record.js";
 import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
+import { StorageUnavailable } from "../../store/factory.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { storeNoteImages } from "../../notes/uploadedImages.js";
@@ -581,13 +582,17 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     );
   }
   // Whether the tier asked for was refused after the text was stored: the save is recorded all the same, as private.
-  let tierRefused = false;
+  let tierRefused = null;
   if (desiredVisibility === "team" && !sealedHome && !tierKept && !inherited("team")) {
     try {
       await phase(store, "write_tier", () => persistExactVisibility(store, path, "team", rules));
     } catch (error) {
-      if (!(error instanceof Error) || error.message !== PRIVACY_CONCURRENT_ERROR) throw error;
-      tierRefused = true;
+      // No answer from the workspace is the same here: the text is stored, and it is private until somebody opens it.
+      const concurrent = error instanceof Error && error.message === PRIVACY_CONCURRENT_ERROR;
+      if (!concurrent && !(error instanceof StorageUnavailable)) throw error;
+      tierRefused = concurrent
+        ? "who can see it was changed while this save was in progress. Read it again before asking for team."
+        : "the workspace did not answer in time. It may still be private; ask for team again in a moment.";
     }
   }
   const savedVisibility = tierRefused ? "private" : desiredVisibility;
@@ -636,7 +641,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     await announceWriteToPresence(store, { path, noteId: put.noteId, content: body, etag: put.etag, actor: caretActor });
   }
   if (tierRefused) {
-    return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: who can see it was changed while this save was in progress. Read it again before asking for team.`);
+    return toolError(`saved: ${path} (etag ${put.etag}), but its visibility was not changed: ${tierRefused}`);
   }
   // After the note is safely stored, never before: a response file for a note
   // whose own write then failed is a file referring to a form that does not

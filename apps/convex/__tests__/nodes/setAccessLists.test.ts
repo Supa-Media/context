@@ -10,7 +10,6 @@
  *  - make `setAccessRow` treat an absent `grantees` as `[]` again: "a tier change keeps the owner's list" fails;
  *  - drop the `|| base === "inherit"` in `replaces`: "a reset to inherit clears the owner's list" fails;
  *  - drop the `MAX_GRANTEES` check: "101 grantees are refused" fails;
- *  - drop the `normalizeId` check in `testAccess.setAccess`: "a malformed id is INVALID" fails;
  *  - drop the `recordAudit` call: "a list change writes one audit row" fails;
  *  - move the audit or the cap check after the first write: "a refused change writes no audit row" fails.
  */
