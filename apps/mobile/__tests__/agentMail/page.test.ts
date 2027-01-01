@@ -18,12 +18,12 @@ const mockEditor = jest.fn((_props: { state: { path: string | null }; commenter?
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: (props: never) => mockEditor(props) }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { FAKE_THREADS, type FakeThread } from "../../features/console/agentMail/fake/mail";
-import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
+import { FAKE_THREADS, type FakeThread } from "../../features/console/mail/app/fake/mail";
+import { fakePorts } from "../../features/console/mail/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
-import type { MailPorts } from "../../features/console/agentMail/ports";
+import type { MailPorts } from "../../features/console/mail/app/ports";
 
 /** One the reader asked, answered and waiting for them. */
 const ANSWERED: FakeThread = (() => {
@@ -507,7 +507,7 @@ describe("on a phone", () => {
 });
 
 describe("sent while online", () => {
-  const { fakeOutbox } = require("../../features/console/agentMail/fake/ports") as typeof import("../../features/console/agentMail/fake/ports");
+  const { fakeOutbox } = require("../../features/console/mail/app/fake/ports") as typeof import("../../features/console/mail/app/fake/ports");
   const never = () => new Promise<never>(() => {});
   test("an answer is in its thread, and off Asks, before the server has answered", async () => {
     const { mail } = await show(1400);
@@ -555,7 +555,7 @@ describe("sent while online", () => {
 });
 
 describe("offline", () => {
-  const { fakeOutbox } = require("../../features/console/agentMail/fake/ports") as typeof import("../../features/console/agentMail/fake/ports");
+  const { fakeOutbox } = require("../../features/console/mail/app/fake/ports") as typeof import("../../features/console/mail/app/fake/ports");
   test("an answer waits in its thread, says so, and goes once back online", async () => {
     const mail = fakeMail();
     const outbox = fakeOutbox(mail.api, mail.now);

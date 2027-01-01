@@ -16,10 +16,10 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { fakeMail } from "../../features/console/agentMail/fake/api";
-import { fakePorts } from "../../features/console/agentMail/fake/ports";
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import { dragColumn, FACES_WIDTH, fitColumns, readColumns, RESTING } from "../../features/console/agentMail/parts/columns";
+import { fakeMail } from "../../features/console/mail/app/fake/api";
+import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import { dragColumn, FACES_WIDTH, fitColumns, readColumns, RESTING } from "../../features/console/mail/app/parts/columns";
 import { ThemeProvider } from "../../features/design/theme";
 import { pointerOn } from "../appFrameRender/fixtures";
 

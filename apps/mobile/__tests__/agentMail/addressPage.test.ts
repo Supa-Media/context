@@ -15,13 +15,13 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/agentMail/MailApp";
-import { fakeMail, noteOf, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { fakePorts, fakeSaved } from "../../features/console/agentMail/fake/ports";
-import { PagePane } from "../../features/console/agentMail/parts/PagePane";
-import type { PageHead } from "../../features/console/agentMail/ports";
-import { mailAddressFrom, mailHref, type MailAddress } from "../../features/console/mailPage/mailAddress";
-import type { SavedPort } from "../../features/console/agentMail/data/types";
+import { MailApp } from "../../features/console/mail/app/MailApp";
+import { fakeMail, noteOf, type FakeMail } from "../../features/console/mail/app/fake/api";
+import { fakePorts, fakeSaved } from "../../features/console/mail/app/fake/ports";
+import { PagePane } from "../../features/console/mail/app/parts/PagePane";
+import type { PageHead } from "../../features/console/mail/app/ports";
+import { mailAddressFrom, mailHref, type MailAddress } from "../../features/console/mail/page/mailAddress";
+import type { SavedPort } from "../../features/console/mail/app/data/types";
 import { ThemeProvider } from "../../features/design/theme";
 
 // Each of these draws the whole page several times over, which a busy machine takes more than the usual five seconds for.

@@ -7,7 +7,7 @@ export type SeatMailSent = { path: string } | { error: string };
 
 /**
  * What the office knows about a bot that the Bots page does not: its seats. The office's side panel
- * (`orgPage/OrgSidePanel.tsx`) hands it down, so the bot panel gets the seats and assistant powers editor and mail to
+ * (`organization/page/OrgSidePanel.tsx`) hands it down, so the bot panel gets the seats and assistant powers editor and mail to
  * the bot's position (Dev2, 2026-12-16: "position first"). The Bots page hands nothing.
  */
 export type BotPanelOrg = {

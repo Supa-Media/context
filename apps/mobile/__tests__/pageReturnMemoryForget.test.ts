@@ -32,7 +32,7 @@ jest.mock("../features/offline/epoch", () => ({
   endSession: () => 0,
 }));
 
-import { MAIL_HOME, type MailAddress } from "../features/console/mailPage/mailAddress";
+import { MAIL_HOME, type MailAddress } from "../features/console/mail/page/mailAddress";
 import { forgetPageReturn, pageReturnFor } from "../features/console/pageReturnMemory";
 import { forgetPageScrolls, leftAt, rememberScroll } from "../features/console/panes/browsePane/pageScroll";
 import { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies, forgetSavedCopies } from "../features/offline/forget";
