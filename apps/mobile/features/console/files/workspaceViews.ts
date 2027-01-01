@@ -30,7 +30,7 @@ export { MeetingPage, MeetingsListScreen, MeetingsTab, MeetingsTable } from "../
 // The rebuilt Meetings pages' parts in the first load's places, whose switch waits for them (`../../meetings/rebuiltViews.tsx`).
 export * as meetingViews from "../../meetings/eitherViews";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
-export { liveSender } from "../mail/app/live/mailSender";
+export { liveSender } from "../appDoors/mail/sender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
 // The older Mail page, for a person without the Agent Mail app (`../mail/page/MailPageEntry.tsx`).

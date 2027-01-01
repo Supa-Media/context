@@ -11,11 +11,11 @@ const AGAIN_MS = 15_000;
 const LONGEST_MS = 5 * 60_000;
 
 /** Loaded only when something is waiting, with the views it shares code with (`files/workspaceViews.ts`). */
-const loadSender = async (): Promise<typeof import("../mail/app/live/mailSender").liveSender> =>
+const loadSender = async (): Promise<typeof import("../appDoors/mail/sender").liveSender> =>
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
     ? (await import("../files/workspaceViews")).liveSender
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
-      (require("../mail/app/live/mailSender") as typeof import("../mail/app/live/mailSender")).liveSender;
+      (require("../appDoors/mail/sender") as typeof import("../appDoors/mail/sender")).liveSender;
 
 /**
  * Sends mail written on Agent Mail while offline, whether or not that page is open: at launch, when the device is back
