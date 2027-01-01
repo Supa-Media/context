@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import {
-  areasType, Button, layout, pointerType, PressRow, radii, space, Text, touchType, useThemedStyles, type Colors,
+  areasType, Button, layout, PageTitle, pointerType, PressRow, radii, space, Text, touchType, useThemedStyles, type Colors,
 } from "@context/sdk/screens";
 import { byStanding, homeWords } from "../../rules/standing.js";
 import type { AppArea, AreasHomeProps, State } from "./contract";
@@ -44,7 +44,7 @@ export function AreasHome(page: AreasHomeProps) {
       <ScrollView contentContainerStyle={compact ? styles.phone : styles.desktop}>
         {compact ? (
           <View style={styles.phoneHead}>
-            <AreaTitle compact>Areas</AreaTitle>
+            <PageTitle compact style={styles.phoneTitle}>Areas</PageTitle>
             {checkIn}
           </View>
         ) : (
@@ -180,6 +180,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   all: { fontSize: areasType.value, fontWeight: "600" },
   head: { gap: space.x1 },
   phoneHead: { gap: space.x2, alignItems: "flex-start" },
+  phoneTitle: { fontSize: touchType.body * 2, lineHeight: layout.minTouchTarget },
   under: { fontSize: pointerType.lede, color: colors.muted, lineHeight: space.x6 },
   heading: { fontSize: pointerType.ui, fontWeight: "600", marginBottom: space.x1 },
   group: { marginTop: space.x6 },

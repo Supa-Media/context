@@ -16,7 +16,8 @@ const kinds = { line: "Words", number: "A number", checkbox: "Yes or no" };
 export function CheckInNote(page: CheckInNoteProps) {
   const { compact, when, whenWords, asks, about, paused, intro, questions, onWhen, onText, onPause, onQuestion } = page;
   const styles = useThemedStyles(makeStyles);
-  const [adding, setAdding] = useState(false);
+  // Keep the editor for the version the writer saw when the dialog opened.
+  const [adding, setAdding] = useState<Add | null>(null);
   const [width, setWidth] = useState(0);
   const stacked = compact || (width > 0 && width < layout.noteColumn - layout.notePadX);
   const { save, saving, problem, setProblem } = useSave();
@@ -67,7 +68,7 @@ export function CheckInNote(page: CheckInNoteProps) {
           ))}
           {onQuestion ? (
             <PressRow testID="check-in-add-question" accessibilityLabel="Add a question" disabled={saving}
-              style={styles.add} hoverStyle={styles.hover} onPress={() => { setProblem(null); setAdding(true); }}>
+              style={styles.add} hoverStyle={styles.hover} onPress={() => { setProblem(null); setAdding(() => onQuestion); }}>
               <Icon name="plus" size={compact ? space.x5 : space.x4} />
               <Text style={detail}>Add a question</Text>
             </PressRow>
@@ -76,7 +77,7 @@ export function CheckInNote(page: CheckInNoteProps) {
           <Answers page={page} stacked={stacked} />
         </View>
       </ScrollView>
-      {adding && onQuestion ? <AddQuestion add={onQuestion} close={() => setAdding(false)} compact={compact} /> : null}
+      {adding && onQuestion ? <AddQuestion add={adding} close={() => setAdding(null)} compact={compact} /> : null}
     </View>
   );
 }

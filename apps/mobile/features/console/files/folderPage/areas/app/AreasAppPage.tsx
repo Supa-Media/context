@@ -1,5 +1,5 @@
 /** One folder per mount. The address chooses the area. Only the short trips away from it live in this page. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { whenChanges, whenWords, type CheckIn } from "@context/areas/rules/checkIns.js";
 import {
@@ -91,6 +91,13 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
     return () => { here.current = false; };
   }, []);
   const creating = useRef(false);
+  const redirect = useRef(false);
+  const quick = me ? quickCheckIn(selected, checkIns, me) : null;
+  const currentQuick = useRef(quick);
+  useLayoutEffect(() => {
+    currentQuick.current = quick;
+    if (open || picking) redirect.current = false;
+  }, [quick, open, picking]);
   const savingMetric = useRef(false);
   const madeArea = useRef(false);
   const close = () => setOpen(null);
@@ -98,6 +105,8 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const add = canEdit ? () => setOpen({ kind: "add", first: false }) : null;
 
   async function send(from: ReadCheckIn, values: FormSubmission["values"]) {
+    const latest = await source.readBody?.(from.aboutPath);
+    if (!latest || latest.encrypted || latest.text !== from.text) return "That check-in changed. Open it again.";
     const answer = await submit({ formId: from.checkIn.formId, values }, from.aboutPath);
     if (!answer.ok) return answer.message;
     refresh();
@@ -107,7 +116,7 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   if (open?.kind === "add" && canEdit) {
     const { first } = open;
     return (
-      <NewArea {...shared} areas={first ? areas : []} first={first}
+      <NewArea {...shared} areas={areas} first={first}
         onMake={async (name, good) => {
           const made = newArea(root, name, good, seats, notes);
           if ("problem" in made) return made.problem;
@@ -126,8 +135,16 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   const asked = !!me && isAskedAnything(checkIns, me);
   const waiting = asked ? flowItems(checkIns, areas, me, now) : [];
   if (open?.kind === "answer") {
-    return (
-      <CheckInFlow {...shared} items={open.items} next={nextWords(checkIns, me, now)} onClose={close}
+    // The queue and count stay fixed. Only show answers and area details still visible to this reader.
+    const items = open.items.map((item) => {
+      const from = checkIns.find((candidate) => candidate.aboutPath === item.from.aboutPath);
+      const area = areas.find((candidate) => candidate.folder === item.area.folder);
+      if (!from || !area || !from.checkIn.areas.includes(area.folder)) return null;
+      const last = from.answers.find((answer) => answer.area === area.folder && answer.id === item.last?.id) ?? null;
+      return { id: item.id, area, questions: item.questions, last };
+    });
+    if (items.every((item) => item !== null)) return (
+      <CheckInFlow {...shared} items={items} next={nextWords(checkIns, me, now)} onClose={close}
         onAnswer={async (item, values) => {
           // Keep the original count, but don't send an answer to a changed form or one that no longer asks me.
           const current = waiting.find(({ id }) => id === item.id);
@@ -160,6 +177,10 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
         onQuestion={edit ? async (question) => {
           let problem: string | null = null;
           const why = await edit(aboutPath, (latest) => {
+            if (latest !== text) {
+              problem = "That check-in changed. Open it again.";
+              return null;
+            }
             const next = withQuestion(latest, question);
             if (!("problem" in next)) return next.text;
             problem = next.problem;
@@ -175,6 +196,7 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
   async function addCheckIn(area: AppArea) {
     if (!tasks || !canEdit || !me || !dataFolder || creating.current) return;
     creating.current = true;
+    redirect.current = true;
     try {
       const taken = listings.listingOf(dataFolder)?.entries.map((entry) => entry.path) ?? [];
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -182,7 +204,7 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
       await tasks.io.create(made.path, made.text);
       if (!here.current) return;
       tasks.refresh([dataFolder, parentPath(made.path)]);
-      onSelect(made.path);
+      if (redirect.current) onSelect(made.path);
     } catch (error) {
       if (here.current) tasks.say(errorWords(error, "The check-in couldn’t be made. Try again."));
     } finally {
@@ -204,7 +226,6 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
       state: !verdict ? "quiet" : verdict.good ? "fine" : "slipping",
     };
   }) ?? [];
-  const quick = me ? quickCheckIn(selected, checkIns, me) : null;
   const last = checkIns.reduce<number | null>((latest, { answers }) => {
     const at = answers.at(-1)?.at;
     return at !== undefined && (latest === null || at > latest) ? at : latest;
@@ -221,6 +242,10 @@ export function AreasAppPage({ compact, host, listings, tree, seats, notes, sele
           }))}
           projects={related?.map(({ folder, name, status }) => ({ folder, name, words: status })) ?? null}
           onSay={quick ? async (standing, words) => {
+            const current = currentQuick.current;
+            if (current?.aboutPath !== quick.aboutPath || current.text !== quick.text) {
+              return "That check-in changed. Copy your words before reopening it.";
+            }
             const values = quickValues(quick, selected, standing, words);
             return "problem" in values ? values.problem : send(quick, values);
           } : null}

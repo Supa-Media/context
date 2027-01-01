@@ -1,7 +1,7 @@
 /** The pieces shared by the Areas pages. The host supplies each drawing, including the marks on the tape. */
 import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { areasType, layout, PageTitle, pointerType, space, Text, touchType, useColors } from "@context/sdk/screens";
+import { areasType, layout, PageTitle, pointerType, space, Text, useColors } from "@context/sdk/screens";
 import type { AppArea, Drawings, State } from "./contract";
 
 export const SIDE_WIDTH = 11 * space.x6;
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   desktopBar: { paddingLeft: layout.notePadX, paddingRight: space.x5, borderBottomWidth: StyleSheet.hairlineWidth },
   phoneBar: { paddingHorizontal: space.x4 },
   title: { fontSize: (pointerType.title + pointerType.noteTitle) / 2, lineHeight: space.x8 + space.x2, flexShrink: 1 },
-  phoneTitle: { fontSize: 2 * touchType.body, lineHeight: layout.minTouchTarget, flexShrink: 1 },
+  phoneTitle: { flexShrink: 1 },
   tape: { alignSelf: "flex-start", maxWidth: "100%" },
   measure: { fontSize: areasType.value, lineHeight: space.x5, flexShrink: 1 },
   value: { fontSize: areasType.value, fontWeight: "600" },

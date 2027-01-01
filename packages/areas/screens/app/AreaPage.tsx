@@ -72,7 +72,7 @@ export function AreaPage(page: AreaPageProps) {
             <Answers {...page} />
             {stacked && hasSide ? <Related {...page} /> : null}
           </ScrollView>
-          {onSay ? <Say key={folder} onSay={onSay} compact={compact} /> : null}
+          <Say key={folder} onSay={onSay} compact={compact} />
         </View>
         {!hasSide ? <View testID="area-page-side" /> : !stacked ? (
           <ScrollView key={folder} style={styles.side} contentContainerStyle={styles.sideContent}>
@@ -183,14 +183,18 @@ function Related({ area, draw, compact, others, checkIns, projects, onAddNumber,
   );
 }
 
-function Say({ compact, onSay }: { compact: boolean; onSay: NonNullable<AreaPageProps["onSay"]> }) {
+function Say({ compact, onSay }: { compact: boolean; onSay: AreaPageProps["onSay"] }) {
   const styles = useThemedStyles(makeStyles);
   const [standing, setStanding] = useState<"Good" | "Slipping" | null>(null);
   const [words, setWords] = useState("");
+  // The first keystroke or choice fixes which question the writer is answering.
+  const [reply, setReply] = useState<AreaPageProps["onSay"]>(null);
   const { saving, save, problem } = useSave();
+  if (!onSay && !reply) return null;
   async function send() {
-    if (!standing || saving) return;
-    if (await save(() => onSay(standing, words.trim()))) {
+    if (!standing || saving || !reply || !onSay) return;
+    if (await save(() => reply(standing, words.trim()))) {
+      setReply(null);
       setStanding(null);
       setWords("");
     }
@@ -201,18 +205,23 @@ function Say({ compact, onSay }: { compact: boolean; onSay: NonNullable<AreaPage
         <Text style={styles.muted}>How’s it going?</Text>
         {(["Good", "Slipping"] as const).map((choice) => (
           <SwipeChoice key={choice} testID={`area-say-${choice}`} radio label={choice} on={standing === choice}
-            style={compact && styles.target} disabled={saving} onPress={() => setStanding(choice)} />
+            style={compact && styles.target} disabled={saving || !onSay}
+            onPress={() => { setReply(() => reply ?? onSay); setStanding(choice); }} />
         ))}
       </View>
       <View style={styles.entry}>
         <TextField label="What’s happening?" labelHidden placeholder="What’s happening?" value={words}
-          onChangeText={setWords} editable={!saving} size="lg" onSubmitEditing={send} testID="area-say-words"
+          onChangeText={(next) => {
+            setReply(() => next || standing ? reply ?? onSay : null);
+            setWords(next);
+          }} editable={!saving && !!onSay} size="lg" onSubmitEditing={send} testID="area-say-words"
           style={styles.input} />
         {/* TextField's trailing decoration ignores presses. Keep the button beside the field. */}
         <Button label="Send" kind="icon" icon={(props) => <Icon name="arrowUp" {...props} />}
-          disabled={!standing || saving} onPress={send} size={compact ? "lg" : "md"} testID="area-say-send" style={styles.send} />
+          disabled={!standing || saving || !onSay} onPress={send} size={compact ? "lg" : "md"} testID="area-say-send" style={styles.send} />
       </View>
-      {problem ? <Text role="alert" variant="error">{problem}</Text> : null}
+      {!onSay ? <Text role="alert" variant="error">That check-in changed. Copy your words before leaving.</Text>
+        : problem ? <Text role="alert" variant="error">{problem}</Text> : null}
     </View>
   );
 }

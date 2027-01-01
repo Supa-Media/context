@@ -50,9 +50,8 @@
     "at": "2027-01-01T18:15:37.058Z"
   },
   "app-11-review": {
-    "state": "open",
+    "state": "done",
     "tries": 1,
-    "failed": "node scripts/precheck-tests.mjs --suite mobile --base $START",
-    "at": "2027-01-01T18:27:16.674Z"
+    "at": "2027-01-01T18:36:39.178Z"
   }
 }
