@@ -1,0 +1,8 @@
+{
+  "card": {
+    "state": "open",
+    "tries": 1,
+    "failed": "pnpm --dir apps/mobile exec jest __tests__/iphone/lockCard.test.ts __tests__/typeScale.test.ts __tests__/paletteDiscipline.test.ts __tests__/supa-framework.test.js __tests__/nativeImportGuard.test.js",
+    "at": "2027-01-01T20:52:50.656Z"
+  }
+}
