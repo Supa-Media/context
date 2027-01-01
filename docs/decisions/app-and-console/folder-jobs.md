@@ -80,7 +80,7 @@ identifying it as a special system thing, using the original names".
   when used (Tex, Website, Meetings) or optional, and one line on what it is for (`apps/mcp/src/orient/systemFolders.js`,
   owner 2026-10-18). A required one the connection cannot find is said as not
   found by this connection, never as absent. The paths are read from the rows
-  (`ask: "jobs"` on `/gateway/tree/facts`), and `archive_note` archives into
+  (`ask: "jobs"`, asked of the workspace's object), and `archive_note` archives into
   the folder doing the Archive's job.
 
 **Known limits.** A built-in folder of any size can be renamed or moved: a

@@ -55,7 +55,7 @@ import { workspaceMailIndex } from "./mailIndex.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
 export const PROPS_ASK_PATHS = 1_000;
-/** Renamed paths one links ask answers (the control plane's `MOVE_RENAMES_CAP`). */
+/** Renamed paths one links ask answers. */
 export const LINK_ASK_NAMES = 2_000;
 /** More notes without facts than this and a move reads every note (the control plane's `MOVE_UNPARSED_CAP`). */
 export const UNPARSED_CAP = 500;
@@ -368,8 +368,6 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
      * - `candidates` with `sources` and `names`: a move's link candidates, as the `links` ask answers them, unfiltered.
      * - `linking` with `paths`: `{linking: [path]}`, the named notes that hold links of their own,
      *   and every named note whose facts cannot be trusted, so a move still reads it.
-     * - `neighborRows` with `path`: `{rows: {present, current, links, byPath, byName}}`, that note's links and the notes
-     *   pointing at it by path and by bare name, unfiltered.
      * - `jobs`: `{served, jobs, roots}`, which folder does each built-in job and the root folder names, unfiltered (the
      *   control plane's `folderJobsOf`), for the barrier's job lens once Convex's copy of the tree has stopped (SUPA-93).
      * - `moveLinks`: `{links: {pointing, unparsed, shared, areas} | null}`, all a move's link rewrite needs, each looked
@@ -382,7 +380,6 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
       if (fields.ask === "candidates") return this.links({ sources: fields.sources, names: fields.names }, () => true);
       if (fields.ask === "moveLinks") return { served: true, links: linksOfMove(fields) };
       if (fields.ask === "linking") return { served: true, linking: this.linking({ paths: fields.paths }) };
-      if (fields.ask === "neighborRows") return this.neighborRows({ path: fields.path });
       const byPath = current();
       if (byPath === null) return NOT_SERVED;
       if (fields.ask === "links") {
@@ -484,29 +481,6 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     },
 
     /**
-     * The rows a neighbors answer is resolved from, unfiltered: the control plane judges each path itself (`lib/nodes/gatewayFacts.ts`), when it answers for a reader the
-     * object is behind for.
-     */
-    neighborRows({ path }) {
-      const [seed] = pathList([path], 1);
-      const byPath = notes();
-      if (!catchUp(byPath)) return NOT_SERVED;
-      const byKey = keyed(byPath);
-      const own = byPath.get(seed) ?? null;
-      const links = own === null ? [] : all(sql.exec("SELECT kind, target FROM ws_links WHERE key = ? LIMIT ?", own.key, NEIGHBOR_ROWS));
-      return {
-        served: true,
-        rows: {
-          present: own !== null,
-          current: own !== null && parsed(own),
-          links: links.map(({ kind, target }) => ({ kind, target })),
-          byPath: pointing(byKey, "path", seed, NEIGHBOR_ROWS),
-          byName: pointing(byKey, "name", bareNameOf(seed), NEIGHBOR_ROWS),
-        },
-      };
-    },
-
-    /**
      * `{ask: "neighbors", path}`: that note's links and backlinks among the notes the reader may see
      * (`tree/neighbors.js`). A seed the reader may not see answers exactly what a missing one does, after the same work.
      */
@@ -548,4 +522,4 @@ export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighb
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, because every caller judges each path itself. Never sent on a person's behalf by the gateway.
  */
-export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows", "moveLinks", "jobs"]);
+export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "moveLinks", "jobs"]);

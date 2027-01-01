@@ -121,8 +121,7 @@ bucket" below.
   until its live root listing lands (`useListings`), and a store that cannot
   be listed in order says so in its own words. A workspace with no bucket
   bound answers `STORAGE_NOT_CONNECTED`, as every operation on it does. The
-  gateway's `/gateway/tree/manifest` and `/gateway/tree/facts` answer
-  `{ served: false, loading: true }` in the same state, and start the copy.
+  gateway's `/gateway/tree/facts` answers `{ served: false }` in the same state.
 - **A List reads no note.** Lists and Boards take each note's front matter
   from its facts row: a note saved since it was parsed shows what was last
   parsed until the fill catches up, a note never parsed is listed as a gap
@@ -324,13 +323,15 @@ columns) is the tree's props of each note (`ask: "props"`,
 folder from its front note's first paragraph the same way. `evaluate_lists`
 opens the one note it was asked to evaluate, and `orient` its front page.
 
-- **The gateway asks `/gateway/tree/manifest`** (`lib/nodes/gatewayManifest.ts`)
-  with the person's own access token, as `/gateway/site` does. The workspace
+- **The gateway asks the workspace's object** (`apps/mcp/src/workspaceStore/manifest.js`).
+  Convex's own listing (`/gateway/tree/manifest`) is deleted (2027-01-01): every
+  workspace is on its object, and an object that cannot answer is never stood
+  in for. As the route did, the workspace
   is chosen from that grant's set, and the clearance is the gateway's own
   rule read off the grant: `private` only for an owner whose grant carries
   `context:private`. No request field names a scope.
-- **Privacy is decided twice, never once less.** The route hands the rows
-  and the rules mirror to the unchanged `syncManifest`, and the tools then
+- **Privacy is decided twice, never once less.** The object judges each row by
+  the rules it holds, and the tools then
   filter with `canSee` over the bucket's `privacy.md`, as they filtered the
   bucket's listing. A key reaches an agent only if both agree.
 - **One request per call, not one walk per folder.** An answer carries up
@@ -642,9 +643,8 @@ What fails if reversed:
   overwrites a newer one.
 - `apps/convex/__tests__/nodes/convexNodes.test.ts`: one workspace never
   reads or changes another's rows.
-- `apps/convex/__tests__/nodes/gatewayManifest.test.ts`: the gateway reads at
-  the grant's clearance in the grant's own contexts, and every refusal is the
-  bytes of a tree that does not serve.
+- `apps/convex/__tests__/nodes/gatewayClearance.test.ts`: the gateway reads at
+  the grant's clearance in the grant's own contexts.
 - `apps/mcp/test/treeServed.test.mjs`: each listing tool answers as the
   bucket does at owner and team clearance without listing a note folder, and
   a key the tree wrongly sends is still held back.

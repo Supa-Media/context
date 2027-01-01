@@ -139,17 +139,27 @@ test("a session that may not write never asks the object", async () => {
   assert.equal(c.calls.length, 0);
 });
 
-test("a guest, a chat, a bucket-home workspace or one behind asks the control plane", () => {
+test("a writing guest or group chat asks the object too, so it can make and move notes where it may", async () => {
+  for (const reader of [{ names: [READS_AS_GUEST] }, { names: [READS_AS_CHAT], chatNames: [] }, { names: [READS_AS_CHAT] }]) {
+    const c = client();
+    const store = {};
+    Object.defineProperty(store, "objectReading", { value: { home: "object" } });
+    Object.defineProperty(store, "objectNames", { value: objectFirstNames(options({ client: c, scope: "team", ...reader })) });
+    attachLinkCalls(store, { accessToken: "t", workspaceId: "w1" }, { readTreeFacts: async () => assert.fail("the control plane is not asked") }, {});
+    assert.deepEqual(await store.treeFacts({ ask: "names", paths: ["a.md", "b.md"] }), { served: true, files: ["a.md"], folders: [] });
+    assert.deepEqual(c.calls, [{ paths: ["a.md", "b.md"], canWrite: true }]);
+  }
+});
+
+test("a workspace not on its object asks no object", () => {
   const c = client();
-  assert.equal(objectFirstNames(options({ client: c, names: [READS_AS_GUEST] })), null);
-  assert.equal(objectFirstNames(options({ client: c, names: [READS_AS_CHAT], chatNames: [] })), null);
   assert.equal(objectFirstNames(options({ client: c, scope: "public" })), null);
   assert.equal(objectFirstNames(options({ client: c, home: "bucket" })), null);
   assert.equal(objectFirstNames(options({ client: c, home: "dual" })), null);
   assert.equal(objectFirstNames(options({ client: null })), null);
 });
 
-test("a count, another ask or a refusal falls back to the control plane; a failure or an object behind is busy", async () => {
+test("a count, another ask or a refusal is null; a failure or an object behind is busy", async () => {
   const ask = objectFirstNames(options({ client: client() }));
   assert.equal(await ask({ ask: "names", paths: ["a.md"], count: true }), null);
   assert.equal(await ask({ ask: "props", paths: ["a.md"] }), null);

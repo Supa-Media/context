@@ -64,7 +64,7 @@
  * (decided by the owner: "everything should be on convex"). The count comes
  * from whoever built the store (`countNotes`): the console's credential
  * barrier counts the tree's rows (`lib/nodes/servedCount.ts`), the gateway
- * asks the control plane (`/gateway/tree/facts`, `ask: "names"`). Only the key being written
+ * asks the control plane (`/gateway/tree/facts`, `ask: "names"`, `count`). Only the key being written
  * is still asked of the bucket, to tell a create from an edit: that is the
  * note being written.
  *

@@ -7,7 +7,8 @@
  *   and which a folder, as the workspace object holds them (`objectFacts.ts` `objectNamesTaken`). A move's,
  *   an archive's or a folder move's destination check asks this rather than
  *   GET the name; the write itself stays `onlyIf: { absent: true }`, which is
- *   the truth for a name the tree has not heard of yet.
+ *   the truth for a name the tree has not heard of yet. Asked only by a gateway from before 2027-01-01, for a group
+ *   chat's or a guest's write; the gateway since asks the object itself, and this half goes once it is live.
  * - `count: true`: how many notes the workspace holds, for the free plan's
  *   cap (`apps/mcp/src/store/noteCap.js`), from the rows
  *   (`servedCount.ts`) rather than a walk of the bucket.
@@ -26,7 +27,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { stringField } from "../gatewayAuth";
-import { GATEWAY_PATH_LENGTH } from "./gatewayManifest";
+import { GATEWAY_PATH_LENGTH } from "./gatewayClearance";
 import { servedNoteCount } from "./servedCount";
 import { objectNamesTaken } from "./objectFacts";
 
@@ -69,30 +70,12 @@ export async function namesFor(ctx: ActionCtx, body: Record<string, unknown>): P
 
 /** The workspace this token may write, chosen from its grant's own set, or null. */
 export async function writableWorkspace(ctx: ActionCtx, accessToken: string, expected: string): Promise<Id<"workspaces"> | null> {
-  return await writableWith(ctx, accessToken, expected, ["owner", "editor"]);
-}
-
-/**
- * As `writableWorkspace`, for a write the gateway has already decided and only
- * records: any live member may do it, since members write form answers. A
- * grant that names the workspace with `context:write` and any role, or null.
- */
-export async function memberWritableWorkspace(ctx: ActionCtx, accessToken: string, expected: string): Promise<Id<"workspaces"> | null> {
-  return await writableWith(ctx, accessToken, expected, ["owner", "editor", "member"]);
-}
-
-async function writableWith(
-  ctx: ActionCtx,
-  accessToken: string,
-  expected: string,
-  roles: readonly string[],
-): Promise<Id<"workspaces"> | null> {
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
     places: [expected],
   });
   if (session === null || !session.scopes.includes(SCOPE_WRITE)) return null;
   const entry = session.workspaces.find((workspace) => workspace.workspaceId === expected);
-  if (entry === undefined || !roles.includes(entry.role)) return null;
+  if (entry === undefined || (entry.role !== "owner" && entry.role !== "editor")) return null;
   return entry.workspaceId as Id<"workspaces">;
 }

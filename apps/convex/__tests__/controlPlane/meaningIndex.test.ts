@@ -11,7 +11,12 @@ import { FAKE_D1, TEST_GATEWAY_SECRET, gatewayPost, seedAppSecret, type TestConv
 import { ACCESS_A, twoConnectedTenants } from "./fixtures.helpers";
 
 /** The answer as the gateway's store takes it: the rules come from the workspace's object, never from Convex. */
-const withObjectRules = (wire: string) => JSON.stringify({ ...JSON.parse(wire), privacy: { etag: "fake", folders: [], notes: [] } });
+/** The gateway opens a workspace only where it can reach its object; nothing in this file asks the object anything. */
+const GATEWAY_ENV = { WORKSPACE_STORE: { idFromName: (name: string) => name, get: () => ({ fetch: async () => Response.json({}) }) } };
+const withObjectRules = (wire: string) => {
+  const opened = JSON.parse(wire);
+  return JSON.stringify({ ...opened, binding: { ...opened.binding, notesHome: "object" }, privacy: { etag: "fake", folders: [], notes: [] } });
+};
 
 async function configureD1(t: TestConvex): Promise<void> {
   await seedAppSecret(t, "SEARCH_D1_API_TOKEN", FAKE_D1.apiToken);
@@ -138,7 +143,7 @@ describe("/gateway/binding — the meaning index", () => {
       { CONTROL_PLANE_URL: "https://control-plane.test", GATEWAY_SECRET: TEST_GATEWAY_SECRET },
       { fetchImpl: async () => new Response(withObjectRules(wire), { status: 200, headers: { "Content-Type": "application/json" } }) },
     );
-    const store = (await storeForSession({ workspaceId: aliceWs, accessToken: ACCESS_A }, {}, controlPlane)) as unknown as {
+    const store = (await storeForSession({ workspaceId: aliceWs, accessToken: ACCESS_A, scope: "private" }, GATEWAY_ENV, controlPlane)) as unknown as {
       meaningOn: boolean;
       meaningIndex: unknown;
     };

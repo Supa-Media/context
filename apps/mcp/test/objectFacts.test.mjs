@@ -181,11 +181,30 @@ test("neighbors match the shared resolver, and a hidden seed answers what a miss
   const missing = await ws.facts({ ask: "neighbors", path: "projects/nowhere.md", ...team });
   assert.deepEqual(hidden, missing);
   assert.deepEqual(missing.neighbors, { links: [], backlinks: [], complete: true });
-  // The same resolver the control plane runs.
+  // The resolver by itself.
   assert.deepEqual(
     resolveNeighbors("projects/plan.md", { links: [{ kind: "name", target: "brief" }], byPath: [], byName: [] }, new Set(["projects/brief.md", "projects/plan.md"])),
     { links: ["projects/brief.md"], backlinks: [] },
   );
+});
+
+test("a name means the note beside the one linking, else the one visible note carrying it, and a path may be percent-encoded", () => {
+  const none = { links: [], byPath: [], byName: [] };
+  const visible = new Set(["a/plan.md", "a/secret/plan.md", "a/secret/codes.md", "b/mine.md", "a/later.md", "b/x/later.md", "a/road map.md"]);
+  // codes.md's [[plan]] is the plan.md beside it; mine.md's could be either, so it names neither.
+  assert.deepEqual(resolveNeighbors("a/plan.md", { ...none, byName: ["a/secret/codes.md", "b/mine.md", "a/later.md"] }, visible).backlinks, ["a/later.md"]);
+  assert.deepEqual(resolveNeighbors("b/mine.md", { ...none, links: [{ kind: "name", target: "later" }, { kind: "path", target: "a/road%20map.md" }, { kind: "path", target: "a/missing.md" }] }, visible).links, ["a/road map.md"]);
+});
+
+test("hidden backlinkers never change a team reader's answer, however many", { skip }, async () => {
+  const { ws } = await seeded();
+  const ask = async () => JSON.stringify(await ws.facts({ ask: "neighbors", path: "projects/plan.md", ...team }));
+  const before = await ask();
+  const hidden = Array.from({ length: 250 }, (_, n) => ({ id: `h${n}`, noteId: ID(1_000 + n), path: `projects/secret/h${n}.md`, kind: "file", at: 12 }));
+  await ws.rows.put(hidden);
+  for (const row of hidden) await ws.bodies.put(`notes/${row.noteId}.md`, "See [[plan]].\n");
+  assert.equal((await ws.facts({ ask: "neighbors", path: "projects/plan.md", ...owner })).neighbors.backlinks.length, 252);
+  assert.equal(await ask(), before);
 });
 
 test("an encrypted note is sealed: no props, no links", { skip }, async () => {
@@ -238,7 +257,7 @@ test("no object reading where the notes do not live there, the binding says behi
   assert.notEqual(objectFirstFacts(READING(client, { names: [READS_AS_CHAT], chatNames: ["+15550000000"] })), null);
 });
 
-test("an ask the object does not serve goes to the control plane; failing or behind is busy", async () => {
+test("an ask the object does not serve is null; failing or behind is busy", async () => {
   // Never the control plane instead (the owner, 2026-11-06): it read the same busy object through its door.
   const failing = objectFirstFacts(READING({ facts: async () => { throw new Error("down"); } }));
   await assert.rejects(failing({ ask: "props", paths: ["a.md"] }), WorkspaceBusy);
@@ -248,15 +267,18 @@ test("an ask the object does not serve goes to the control plane; failing or beh
   await assert.rejects(behind({ ask: "props", paths: ["a.md"] }), WorkspaceBusy);
 });
 
-test("store.treeFacts answers from the object when it serves, and from the control plane otherwise", async () => {
+test("store.treeFacts answers from the object, and asks the control plane only for chaos and forwarding", async () => {
   const cp = [];
   const controlPlane = { readTreeFacts: async (_token, _ws, request) => (cp.push(request.ask), { served: true, from: "convex" }) };
   const store = {};
   Object.defineProperty(store, "objectFacts", { value: async (request) => (request.ask === "props" ? { served: true, from: "object" } : null) });
+  Object.defineProperty(store, "objectReading", { value: { home: HOMES.OBJECT } });
   attachLinkCalls(store, { accessToken: "t", workspaceId: "ws_one" }, controlPlane, {});
   assert.equal((await store.treeFacts({ ask: "props", paths: [] })).from, "object");
   assert.equal((await store.treeFacts({ ask: "chaos" })).from, "convex");
-  assert.deepEqual(cp, ["chaos"]);
+  assert.equal((await store.treeFacts({ ask: "forwarding" })).from, "convex");
+  for (const ask of ["links", "neighbors", "jobs", "names"]) assert.deepEqual(await store.treeFacts({ ask }), { served: false }, ask);
+  assert.deepEqual(cp, ["chaos", "forwarding"]);
   const plain = {};
   attachLinkCalls(plain, { accessToken: "t", workspaceId: "ws_one" }, controlPlane, {});
   assert.equal((await plain.treeFacts({ ask: "props", paths: [] })).from, "convex");
@@ -308,18 +330,6 @@ test("which moved notes hold links, through the door: unfiltered, read at their 
   // Not served before the notes live here.
   const dual = await seeded({ home: HOMES.DUAL, workspaceId: "ws_two" });
   assert.deepEqual(await dual.ws.factRows({ ask: "linking", paths: ["projects/plan.md"] }), { served: false });
-});
-
-test("a note's neighbor rows through the door are unfiltered, in the control plane's shape", { skip }, async () => {
-  const { ws } = await seeded();
-  const answer = await ws.factRows({ ask: "neighborRows", path: "projects/plan.md" });
-  assert.equal(answer.served, true);
-  assert.equal(answer.rows.present, true);
-  assert.equal(answer.rows.current, true);
-  assert.deepEqual(answer.rows.byName.sort(), ["projects/brief.md", "projects/secret/hidden.md"]);
-  assert.deepEqual(answer.rows.links.map((link) => `${link.kind} ${link.target}`).sort(), ["name brief", "path projects/notes.md"]);
-  const missing = await ws.factRows({ ask: "neighborRows", path: "projects/none.md" });
-  assert.deepEqual(missing.rows, { present: false, current: false, links: [], byPath: [], byName: [] });
 });
 
 /* ------------------------------- folder jobs ------------------------------- */
@@ -500,8 +510,12 @@ test("an interrupted relative-link repair stays stale even if the note moves bac
   const path = ROWS[0].path;
   rows.put([ROWS[0]]);
   await objects.put("notes/" + ID(1) + ".md", TEXTS[1]);
-  const first = facts.neighborRows({ path });
-  assert.ok(first.rows.links.length);
+  const held = () => {
+    facts.neighbors({ path }, () => true);
+    return sql.exec("SELECT kind, target FROM ws_links ORDER BY kind, target").toArray().map((row) => `${row.kind} ${row.target}`);
+  };
+  const first = held();
+  assert.ok(first.length);
   const move = () => facts.rows({ ask: "moveLinks", sources: [], names: ["brief"], shared: [], folders: [] }).links;
   assert.deepEqual(move().pointing, [path]);
   // The relative ../projects/notes.md must resolve to a new target so
@@ -514,7 +528,7 @@ test("an interrupted relative-link repair stays stale even if the note moves bac
   rows.put([{ ...ROWS[0], at: 30 }]);
   const pending = move();
   assert.ok([...pending.pointing, ...pending.unparsed].includes(path));
-  assert.deepEqual(facts.neighborRows({ path }), first);
+  assert.deepEqual(held(), first);
 });
 
 test("a property edit keeps 2,000 links in place and concurrent saves cannot replace them", { skip }, async () => {

@@ -221,12 +221,12 @@ const LOOKUP_MAX = 200;
 /**
  * The store with its reads and writes routed through the id layer.
  *
- * `lookup(paths)` answers `{keyed, notes, texHomes?}` as `noteIdLookup` does:
+ * `lookup(paths)` answers `{keyed, notes, texHomes?}` (`objectLookup.js`):
  * a new note at a path `texHomes` names is kept in that owner's Tex object. `wrote(record)`
  * reports a write, `adopt(note)` asks for a new keyed row and `removed(note)`
  * retires one; each is bound by the caller to one request's session, so this
- * module holds no credential. All four are required. `resolve(noteIds)`, as
- * `noteIdResolve` answers it, is optional: without it no note is found by id.
+ * module holds no credential. All four are required. `resolve(noteIds)`
+ * is optional: without it no note is found by id.
  * `lookupRead(paths)`, optional, answers the same question for a read only
  * (`get`, `head`, `exists`, one read's view), where a new note's Tex home does
  * not matter: the workspace object's own "no note here" (`objectLookup.js`).

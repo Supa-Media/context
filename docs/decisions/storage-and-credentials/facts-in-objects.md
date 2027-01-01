@@ -76,10 +76,10 @@ not flick from a file name to a heading.
 **The control plane keeps none** (2026-12-31). Its copy (`nodeLinks`,
 `nodeFactState`, each row's `parsed`, `props`, `sealed` and `chaosNote`), the
 fill that kept it and the readers' fallbacks to it are deleted, since every
-workspace is on its object. The gateway's fallback when the object is behind
-(`/gateway/tree/facts`) still answers: the control plane asks the object for
-its unfiltered rows (`neighborRows`, `candidates`, `props`, `chaos`) and
-judges them with its own rules. The chaos score's daily history
+workspace is on its object. The gateway's fallback to the control plane for
+links, props, neighbors, names and folder jobs is deleted too (2027-01-01): it
+asked the same object through its door, so an object that could not answer is
+now said as such. The chaos score's daily history
 (`nodeChaosDays`) stays on the control plane; `jobs` and `forwarding` are
 answered by the object, the second from a copy of the ledger the control plane
 sends it whole behind each change
@@ -115,8 +115,7 @@ moved note's links; skipping `sees` names private notes to a team reader.
 **The tests that fail:** `apps/mcp/test/objectFacts.test.mjs`,
 `apps/convex/__tests__/nodes/objectFacts.test.ts`,
 `apps/convex/__tests__/sharedTitles.test.ts`,
-the "where the notes live
-in their object" cases of `apps/convex/__tests__/nodes/gatewayFacts.test.ts`,
+`apps/convex/__tests__/nodes/gatewayFacts.test.ts`,
 `apps/mobile/__tests__/useSharedWithMe.test.ts` and the "where the
 notes live in their object" cases of
 `apps/convex/__tests__/controlPlane/texTriage.test.ts`.

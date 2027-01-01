@@ -1,7 +1,6 @@
 /**
  * The agent tools' listing of a workspace (`tree/served.js`), answered by its object from its own rows and rules:
- * the same answer `/gateway/tree/manifest` gives from the Convex tree
- * (`apps/convex/functions/lib/nodes/gatewayManifest.ts`), without the control plane.
+ * the only listing there is, since Convex's own was deleted (2027-01-01).
  *
  * Every live file row under the folder that the reader may see, judged by the same check every other answer here
  * goes through (`serve.js` `judgeFor`: the reader's audience's rules, `canSee`, failing closed), in UTF-8 byte order
@@ -9,7 +8,7 @@
  * anything about a row the reader was not given.
  *
  * The refusals are the tree's:
- * - no rules held: `{ served: false }`, and the gateway asks the control plane, as it does today;
+ * - no rules held: `{ served: false }`, and the listing is refused;
  * - a folder the reader cannot see answers as an empty one: no entries, no cursor;
  * - plumbing (`.context/`, any dot folder) reaches nobody: `canSee` refuses it.
  *
@@ -24,7 +23,7 @@ import { folderPathOf, folderVisibleAtScope } from "./listing.js";
 import { FILE_SHAPES, LISTED_ABOUTS } from "./rows.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
 
-/** Entries one answer carries: the tree's own page (`GATEWAY_PAGE_ENTRIES`). */
+/** Entries one answer carries: most workspaces whole. */
 export const MANIFEST_PAGE_ENTRIES = 10_000;
 
 /** The deepest a level listing goes (`depth`): a folder page draws its children and their children, never more. */
