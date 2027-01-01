@@ -1,0 +1,690 @@
+diff --git a/apps/mcp/src/activity/readActivity.js b/apps/mcp/src/activity/readActivity.js
+index 69a2b113b..d677f3e6e 100644
+--- a/apps/mcp/src/activity/readActivity.js
++++ b/apps/mcp/src/activity/readActivity.js
+@@ -24,7 +24,7 @@ import { toolError, toolText } from "../tools/results.js";
+ export async function toolReadActivity(store, scope, rules, overrides, args) {
+   const limit = Number.isInteger(args?.limit) ? args.limit : 30;
+   if (limit < 1 || limit > 200) return toolError("limit must be between 1 and 200");
+-  const object = await getWithLegacyFallback(store, ACTIVITY_PATH);
++  const object = typeof store.ownLog === "function" ? await store.ownLog() : await getWithLegacyFallback(store, ACTIVITY_PATH);
+   if (!object) {
+     return toolText(
+       "(no activity recorded yet — this context's activity file appears once something changes)",
+@@ -45,7 +45,14 @@ export async function toolReadActivity(store, scope, rules, overrides, args) {
+     it was shared, which is the direction that fails closed. The historical
+     path is not lost: `.context/audit/` keeps it, and `list_changes` prints it.
+   */
+-  const forwarding = await readForwarding(store);
++  let forwarding;
++  try {
++    // Without the ledger a note moved out of this caller's sight can't be told from one that stayed: only the owner,
++    // who sees both, is answered without it.
++    forwarding = await readForwarding(store, { known: scope !== "private" });
++  } catch {
++    return toolError("the workspace couldn't be read just now. Try again in a moment.");
++  }
+   const forwarded = parseActivityFile(await object.text()).map((entry) => ({
+     ...entry,
+     paths: entry.paths.map((path) => forwardPath(forwarding, path)),
+diff --git a/apps/mcp/src/activity/record.js b/apps/mcp/src/activity/record.js
+index ef066dae3..dd75456a4 100644
+--- a/apps/mcp/src/activity/record.js
++++ b/apps/mcp/src/activity/record.js
+@@ -492,7 +492,8 @@ async function recordActivity(store, change) {
+     // clients writing notes in the same second — and a third would be a queue
+     // this file has no business growing.
+     for (let attempt = 0; attempt < 2; attempt += 1) {
+-      const existing = await store.get(ACTIVITY_PATH);
++      // The file is private: a teammate's own lookup of it finds nothing, and their change would go unrecorded.
++      const existing = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
+       // Plain Markdown, never an editing history (`@context/collaboration` `eligible`): the file is rebuilt whole
+       // from what was read, so the conditional put below refuses a write that landed since, and this reads again.
+       const current = existing ? await existing.text() : "";
+diff --git a/apps/mcp/src/controlPlane/changeReporters.js b/apps/mcp/src/controlPlane/changeReporters.js
+index 69142de5e..2be66cef1 100644
+--- a/apps/mcp/src/controlPlane/changeReporters.js
++++ b/apps/mcp/src/controlPlane/changeReporters.js
+@@ -87,9 +87,12 @@ export function attachSmallData(store, workspaceId, controlPlane, readLedger) {
+       : () => (typeof store.treeFacts === "function" ? store.treeFacts({ ask: "forwarding" }) : null);
+   Object.defineProperty(store, "forwardingLedger", {
+     value: {
+-      read: async () => {
++      /** `known`: an answer nobody gave is an error, for a caller that must not take it for "nothing moved". */
++      read: async ({ known = false } = {}) => {
+         const answer = await ask();
+-        return answer?.served === true && Array.isArray(answer.forwarding) ? answer.forwarding : [];
++        if (answer?.served === true && Array.isArray(answer.forwarding)) return answer.forwarding;
++        if (known) throw new Error("the ledger was not served");
++        return [];
+       },
+       record: (moves) => controlPlane.recordMoved(workspaceId, { forwarding: moves }),
+     },
+diff --git a/apps/mcp/src/forwarding.js b/apps/mcp/src/forwarding.js
+index 2284c9460..241071aa1 100644
+--- a/apps/mcp/src/forwarding.js
++++ b/apps/mcp/src/forwarding.js
+@@ -323,17 +323,18 @@ function hopFrom(entries, path) {
+  * empty ledger. A read that threw would turn "we could not look up a
+  * forwarding address" into "this share is broken", and the caller's own
+  * not-found is the better answer. `strict` throws instead, for the app's read,
+- * which has an answer for "ask again" and drops its copy of a missing note.
++ * which has an answer for "ask again" and drops its copy of a missing note. `known` throws for a ledger nobody served
++ * too: a list filtered by where notes are now can't be filtered without it.
+  */
+-export async function readForwarding(store, { strict = false } = {}) {
++export async function readForwarding(store, { strict = false, known = false } = {}) {
+   const held = heldLedger(store);
+   try {
+-    if (held !== null) return servedForwarding(await held.read());
++    if (held !== null) return servedForwarding(await held.read({ known }));
+     const object = await store.get(FORWARDING_PATH);
+     if (object === null) return emptyState();
+     return parseForwarding(await object.text());
+   } catch (error) {
+-    if (strict) throw error;
++    if (strict || known) throw error;
+     return emptyState();
+   }
+ }
+diff --git a/apps/mcp/src/history/serve.js b/apps/mcp/src/history/serve.js
+index 1a67d6a24..dcdb2968d 100644
+--- a/apps/mcp/src/history/serve.js
++++ b/apps/mcp/src/history/serve.js
+@@ -80,7 +80,8 @@ function empty(source = "index") {
+ /** The file's lines, or `null` when it could not be read (absent is `[]`). */
+ async function readFile(store) {
+   try {
+-    const object = await store.get(ACTIVITY_PATH);
++    // A teammate's own lookup has nothing at a private name; every line is filtered for them below (`filtersFor`).
++    const object = typeof store.ownLog === "function" ? await store.ownLog() : await store.get(ACTIVITY_PATH);
+     if (!object) return { etag: null, entries: [] };
+     return { etag: typeof object.etag === "string" ? object.etag : null, entries: parseActivityFile(await object.text()) };
+   } catch {
+@@ -285,7 +286,10 @@ export async function historyAnswer(session, store, privacy, params, env, option
+ async function gather(session, store, privacy, env, { from, to, now, defer = (work) => Promise.resolve(work).catch(() => {}), maxRows }) {
+   const budget = storageBudget(searchBudgetFor(env));
+   budget.take(2);
+-  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store)]);
++  // Without the ledger, a line can't be judged by where its note is now: only the owner, who sees both places, is
++  // answered without it.
++  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store, { known: session.scope !== "private" }).catch(() => null)]);
++  if (forwarding === null) return empty().history;
+   const filters = await filtersFor(session, store, privacy, forwarding);
+ 
+   const client = historyClientOf(store);
+diff --git a/apps/mcp/src/store/idLayout.js b/apps/mcp/src/store/idLayout.js
+index 5092e0ae4..e209224ec 100644
+--- a/apps/mcp/src/store/idLayout.js
++++ b/apps/mcp/src/store/idLayout.js
+@@ -26,6 +26,7 @@
+  * Built only from the Web APIs, no Node modules, as the rest of the gateway is.
+  */
+ 
++import { ACTIVITY_PATH } from "../../../../packages/shared/src/activity.cjs";
+ import { commitInObjectDoor } from "./idLayoutCommit.js";
+ import { isIdKey, isPlumbing } from "../privacy/engine.js";
+ import { idKeyFor, newNoteId } from "./noteIdKeys.js";
+@@ -331,7 +332,13 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
+     return method === "exists" || method === "existsMetadata" ? false : null;
+   };
+ 
+-  if (typeof store.get === "function") wrapped.get = routedRead("get");
++  if (typeof store.get === "function") {
++    wrapped.get = routedRead("get");
++    // `activity.md`, for the readers that filter it line by line for the person asking (`activity/readActivity.js`,
++    // `history/serve.js`) and for nobody else. The file is private, so a team reader's own lookup has nothing there.
++    // It takes no path, so it can open no other note.
++    wrapped.ownLog = async () => await routedRead("get", lookup)(ACTIVITY_PATH);
++  }
+   if (typeof store.head === "function") wrapped.head = routedRead("head");
+   if (typeof store.exists === "function") wrapped.exists = routedRead("exists");
+   // The probe `read_note` asks before it reads (`objectExists`, metadata only).
+diff --git a/apps/mcp/test/agentEgressFixtures.mjs b/apps/mcp/test/agentEgressFixtures.mjs
+index 015ed2232..33c655cdc 100644
+--- a/apps/mcp/test/agentEgressFixtures.mjs
++++ b/apps/mcp/test/agentEgressFixtures.mjs
+@@ -23,7 +23,7 @@ import {
+ } from "./controlPlaneStub.mjs";
+ import { AI_GATEWAY_ENV, AI_GATEWAY_ORIGIN, BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
+ import { PENDING_PREFIX, DONE_PREFIX } from "../src/tools/approvals.js";
+-import { teamNow } from "./accessRows.mjs";
++import { effectiveVisibility } from "../src/privacy/engine.js";
+ 
+ export const S3_ENDPOINT = "https://s3.example-egress.test";
+ export const TOKEN_MCP = `cat_egress_mcp_${"0".repeat(24)}`;
+@@ -145,7 +145,6 @@ export async function createEgressWorld() {
+   const controlPlane = createControlPlaneStub();
+   const restoreControlPlane = controlPlane.install();
+   controlPlane.serveTreesFrom(null, { s3 });
+-  notesOnObjects(controlPlane, null); // write_note asks the tree whether the note exists
+   const model = fakeModel();
+   const withStubs = globalThis.fetch;
+   globalThis.fetch = async (input, init) => {
+@@ -258,10 +257,15 @@ export async function createEgressWorld() {
+     // The gateway's own Tex-store objects (`texStore.js`), as the gateway keeps them.
+     const tex = texStoreNamespace();
+     const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, SITE_SHOTS: browser, TEX_STORE: tex.namespace, ...AI_GATEWAY_ENV };
++    const homes = notesOnObjects(controlPlane, env);
+ 
+-    // Access is the control plane's rows: the seeded rules with every row change the gateway sent applied.
++    // The gateway changes access on the workspace object.
+     const privacyText = () => bucket.get("privacy.md")?.body ?? "";
+-    const teamVisible = (path) => teamNow(controlPlane, "ws_egress", privacyText(), path);
++    const teamVisible = (path) => {
++      const rules = homes.open("ws_egress").store.rows.rules("member");
++      return effectiveVisibility(path, rules.folders.map(({ prefix, visibility }) => ({ prefix, vis: visibility })),
++        new Map(rules.notes.map((note) => [note.path, note.visibility]))) === "team";
++    };
+     // The store deletes by tombstone (`store/logicalDelete.js`), so a key in
+     // the raw bucket is live only while its body is not a marker.
+     const objectsUnder = (prefix) =>
+diff --git a/apps/mcp/test/attention.test.mjs b/apps/mcp/test/attention.test.mjs
+index 8d70a900d..a9f56c395 100644
+--- a/apps/mcp/test/attention.test.mjs
++++ b/apps/mcp/test/attention.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * GETTING THE PERSON'S ATTENTION, CONTEXT'S SIDE (owner, 2026-10-17): the
+  * `notify_me` tool (`send` action `notify`, `src/tools/attention.js`) is offered
+@@ -83,6 +84,7 @@ before(async () => {
+   await controlPlane.addGrant({ workspaceId: "ws_attention", role: "owner", userId: "user_pinged", accessToken: TOKEN_OWNER, scopes: owner, clientId: "mcp_client_attention", clientName: "Claude Code" });
+   await controlPlane.addGrant({ workspaceId: "ws_attention", role: "editor", userId: "user_guest", accessToken: TOKEN_EDITOR, scopes: ["context:read", "context:write"], clientId: "mcp_client_attention_editor" });
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+ });
+ beforeEach(() => {
+   controlPlane.dreams.attention.asks.length = 0;
+diff --git a/apps/mcp/test/bulkMove.test.mjs b/apps/mcp/test/bulkMove.test.mjs
+index 83c569191..e8a57205f 100644
+--- a/apps/mcp/test/bulkMove.test.mjs
++++ b/apps/mcp/test/bulkMove.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * ONE MOVE FOR NOTES AND FOLDERS, ONE OR MANY (Dev, 2026-12-13).
+  *
+@@ -47,6 +48,7 @@ async function setUp() {
+   const controlPlane = createControlPlaneStub();
+   const restores = [s3.install(), controlPlane.install()];
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, ENV);
+   controlPlane.addWorkspace(WS, "moves", s3Binding("moves-bucket"));
+   for (const [accessToken, scopes, clientId] of [
+     [TOKEN, ["context:read", "context:write", "context:private"], "mcp_client_move"],
+diff --git a/apps/mcp/test/bulkNotes.test.mjs b/apps/mcp/test/bulkNotes.test.mjs
+index bf14c35cb..fc4d9dd9f 100644
+--- a/apps/mcp/test/bulkNotes.test.mjs
++++ b/apps/mcp/test/bulkNotes.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * BULK NOTES, AND A SAVE THAT DOES NOT WAIT FOR THE CHAOS SCORE (2026-11-03).
+  *
+@@ -47,6 +48,7 @@ async function setUp() {
+   const controlPlane = createControlPlaneStub();
+   const restores = [s3.install(), controlPlane.install()];
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, ENV);
+   controlPlane.addWorkspace(WS, "bulk", s3Binding("bulk-bucket"));
+   await controlPlane.addGrant({
+     accessToken: TOKEN,
+diff --git a/apps/mcp/test/chatgptSecrets.test.mjs b/apps/mcp/test/chatgptSecrets.test.mjs
+index b22e9f872..f9a58fec8 100644
+--- a/apps/mcp/test/chatgptSecrets.test.mjs
++++ b/apps/mcp/test/chatgptSecrets.test.mjs
+@@ -68,7 +68,7 @@ try {
+     { webhook: MADE_UP },
+     { bot_run: { op: "login-finish", bot: "sample", loginId: "sample", code: MADE_UP } },
+     { bot_run: { op: "key", bot: "sample", key: MADE_UP } },
+-    { area: "areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
++    { area: "2-areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
+   ]) refusals.push([args, await call("set_area", args)]);
+   pairing = await call("pair_device", { code: MADE_UP });
+   await new Promise(done => setTimeout(done, 50)); // the counts a call reports after its answer
+@@ -94,7 +94,7 @@ assert.equal((await call("create_note", { path: "tex/kept.md", content: "# Kept
+ assert.ok(stored().includes("Kept sample"), "the look at stored notes sees none, so it proves nothing");
+ // What set_area and the bot guide still answer names neither argument.
+ for (const [name, args, says] of [
+-  ["set_area", { area: "areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
++  ["set_area", { area: "2-areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
+   ["orient", { about: "bots" }, /done by the person in the Context app/],
+   ["orient", { about: "set_area" }, /Input schema/],
+ ]) {
+diff --git a/apps/mcp/test/datePropertiesWrite.test.mjs b/apps/mcp/test/datePropertiesWrite.test.mjs
+index 9c718845a..ef0cd4d46 100644
+--- a/apps/mcp/test/datePropertiesWrite.test.mjs
++++ b/apps/mcp/test/datePropertiesWrite.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * Date properties filled on the save paths (Dev2, 2026-11-10; `notes/dateStamp.js`):
+  *
+@@ -76,6 +77,8 @@ async function appRead(path) {
+ }
+ 
+ const etagOf = (text) => /etag[: ]+(c2\.[A-Za-z0-9.-]+|[^\s)]+)/.exec(text)?.[1];
++/** An etag's version: a read's also names the note, as `@name/<id>:<version>`, and a create's doesn't. */
++const versionOf = (etag) => etag.slice(etag.lastIndexOf(":") + 1);
+ const write = (args) => call("write_note", args);
+ const read = async (path) => {
+   const answer = await call("read_note", { path });
+@@ -99,6 +102,7 @@ const BINDING = {
+ 
+ let restore = [];
+ let controlPlane;
++let homes;
+ 
+ before(async () => {
+   forgetTimeZones();
+@@ -107,8 +111,10 @@ before(async () => {
+   controlPlane = createControlPlaneStub();
+   restore.push(controlPlane.install());
+   controlPlane.serveTreesFrom(null, { s3 });
++  homes = notesOnObjects(controlPlane, env);
+   controlPlane.dreams.state.timeZone = "America/Chicago";
+   controlPlane.addWorkspace("ws_dates", "dates", BINDING);
++  homes.open("ws_dates").store.rows.put([{ id: "projects", kind: "folder", path: "projects", at: 1 }]);
+   await controlPlane.addGrant({
+     workspaceId: "ws_dates",
+     userId: "user_owner",
+@@ -130,7 +136,7 @@ test("an agent's write fills both keys, in the owner's zone, and its etag stays
+   assert.match(valueOf(first.body, "date created"), ISO_CHICAGO);
+   assert.match(valueOf(first.body, "date modified"), ISO_CHICAGO);
+   // The etag the write handed back is the note's version: the dates were in that save, not a second one.
+-  assert.equal(first.etag, etagOf(created.text));
++  assert.equal(versionOf(first.etag), versionOf(etagOf(created.text)));
+ 
+   await new Promise((resolve) => setTimeout(resolve, 1100));
+   const edited = await write({ path, content: first.body.replace("First.", "Second."), expected_etag: first.etag });
+@@ -161,6 +167,7 @@ test("the owner's zone the binding carries is the zone written, with no /gateway
+ 
+ test("a binding with no zone said asks /gateway/time-zone, as before", async () => {
+   forgetTimeZones();
++  homes.open("ws_dates").store.sql.exec("DELETE FROM ws_date_zone");
+   const before = controlPlane.calls.filter((entry) => entry.path === "/gateway/time-zone").length;
+   const path = "projects/asked-zone.md";
+   const created = await write({ path, content: "---\ntitle: Asked\ndate created:\n---\n\nFirst.\n" });
+diff --git a/apps/mcp/test/dreamNow.test.mjs b/apps/mcp/test/dreamNow.test.mjs
+index d357f18f8..51c0316c8 100644
+--- a/apps/mcp/test/dreamNow.test.mjs
++++ b/apps/mcp/test/dreamNow.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * `dream_now` (`manage` action `dream_now`): the person's own agent starts
+  * Tex's dream now instead of at 3 am (owner, 2026-10-17, for onboarding). Tex's own dream dispatcher and its texted-turn listing are Tex's, tested with Tex.
+@@ -81,6 +82,8 @@ before(async () => {
+   const s3 = createS3Backend(S3_ENDPOINT);
+   restoreS3 = s3.install();
+   controlPlane = createControlPlaneStub();
++  controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+   restoreControlPlane = controlPlane.install();
+   controlPlane.addWorkspace("ws_dream", "dreamer", binding("dream-bucket"));
+   s3.bucketFor("dream-bucket").set("index.md", { body: "# Front page", etag: "i0" });
+diff --git a/apps/mcp/test/globalOrientNote.test.mjs b/apps/mcp/test/globalOrientNote.test.mjs
+index fe40e3c3e..70cafe987 100644
+--- a/apps/mcp/test/globalOrientNote.test.mjs
++++ b/apps/mcp/test/globalOrientNote.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * The Context.LC-wide note every `orient` carries: `guides/agents.md` in the
+  * pinned `@context-lc` workspace, shown first, capped at fifty lines.
+@@ -87,6 +88,7 @@ before(async () => {
+   restoreControlPlane = controlPlane.install();
+   // The access rules and the tree come from each workspace's own bucket, as the control plane serves them.
+   controlPlane.serveTreesFrom(null, { s3 });
++  notesOnObjects(controlPlane, env);
+ 
+   controlPlane.addWorkspace("ws_mine", "mine", binding("global-mine", "AA"));
+   controlPlane.addWorkspace("ws_pinned", "context-lc", binding("global-pinned", "BB"), { kind: "shared" });
+diff --git a/apps/mcp/test/historyRoute.test.mjs b/apps/mcp/test/historyRoute.test.mjs
+index 48cc0fc76..e52633b5c 100644
+--- a/apps/mcp/test/historyRoute.test.mjs
++++ b/apps/mcp/test/historyRoute.test.mjs
+@@ -1,3 +1,4 @@
++import { notesOnObjects } from "./objectHomes.mjs";
+ /**
+  * A REPLAY'S HISTORY IN ONE ASK — `GET /agent-activity?history_since=`.
+  *
+@@ -135,8 +136,8 @@ async function setUp({ budget, tables: withTables = true } = {}) {
+     PRESENCE_ROOM: createLiveNamespace(),
+     ...(budget ? { SEARCH_SUBREQUEST_BUDGET: String(budget) } : {}),
+   };
+-  // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
+   controlPlane.serveTreesFrom(env, { s3 });
++  notesOnObjects(controlPlane, env);
+   return {
+     s3,
+     tables,
+diff --git a/apps/mcp/test/idLayoutKeys.test.mjs b/apps/mcp/test/idLayoutKeys.test.mjs
+index 9e762d7e1..1d6d03bb2 100644
+--- a/apps/mcp/test/idLayoutKeys.test.mjs
++++ b/apps/mcp/test/idLayoutKeys.test.mjs
+@@ -460,10 +460,10 @@ test("narrowNote keeps only a well-formed note entry", () => {
+  * Sabotage: drop the refusal in `sessionStore.js` -> a case is served a store with no layer. A session whose notes are
+  * in its object is served the layer (`objectBinding.test.mjs`).
+  */
+-test("a keyed session whose notes are not in its object is refused, never served its frozen paths", async () => {
++test("a keyed session without a way to reach its object is refused, never served its frozen paths", async () => {
+   for (const said of [{ keyed: true }, { idLayout: "keys" }, { idLayout: "keys", keyed: true }]) {
+     await assert.rejects(
+-      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: BINDING, ...said }) }),
++      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: { ...BINDING, notesHome: "object" }, ...said }) }),
+       /id layer/,
+     );
+   }
+diff --git a/apps/mcp/test/machineRunShares.test.mjs b/apps/mcp/test/machineRunShares.test.mjs
+index 505a1dd33..bef5333dc 100644
+--- a/apps/mcp/test/machineRunShares.test.mjs
++++ b/apps/mcp/test/machineRunShares.test.mjs
+@@ -65,7 +65,7 @@ test("a job can't start an area routine, by either name or beside another change
+   await heldBothWays("set_area", { ...RUN, area: "areas/finance", modes: ["improve"] }, START);
+   await heldBothWays("manage", { action: "area", args: RUN }, START);
+   // An ordinary AI client's reaches the routine code (this world keeps no routines).
+-  assert.match(textOf(await call(world.env, TOKEN_MCP, "set_area", RUN)), /routines aren't in its own store/);
++  assert.match(textOf(await call(world.env, TOKEN_MCP, "set_area", RUN)), /no routine at .* that this connection can read/);
+ });
+ 
+ test("a job can't send a bot's mail to an outside address", async () => {
+@@ -156,7 +156,7 @@ test("nobody else is held by this: another AI client, Tex, or a bot's own run, o
+     assert.notEqual(shared.isError, true, textOf(shared));
+     assert.equal(world.teamVisible(path), true);
+   }
+-  assert.match(textOf(await call(world.env, TOKEN_BOT, "set_area", RUN)), /routines aren't in its own store/);
++  assert.match(textOf(await call(world.env, TOKEN_BOT, "set_area", RUN)), /no routine at .* that this connection can read/);
+ });
+ 
+ test("each held call writes one log line naming the tool and the rule, never its arguments", async () => {
+diff --git a/apps/mcp/test/objectHomes.mjs b/apps/mcp/test/objectHomes.mjs
+index 12b4ca77d..063ee3ee9 100644
+--- a/apps/mcp/test/objectHomes.mjs
++++ b/apps/mcp/test/objectHomes.mjs
+@@ -10,7 +10,7 @@
+ import { WorkspaceStore } from "../src/workspaceStore.js";
+ import { seedAccess, basesOf } from "../src/benchWorld/access.js";
+ import { texKeyFor } from "../src/store/texRouting.js";
+-import { callTexStore, texStoreStub } from "../src/texStore/wire.js";
++import { texBucket, texStoreStub } from "../src/texStore/wire.js";
+ import { durableSqlite } from "./durableSqlite.mjs";
+ import { createHash } from "node:crypto";
+ 
+@@ -45,11 +45,18 @@ export function notesOnObjects(controlPlane, env) {
+     store.rows.setHome("object");
+     store.rows.setEncryption("none");
+     store.rows.markBackfilled(1);
+-    const made = { object, store, seen: new Map(), rules: null, busy: Promise.resolve() };
++    const made = { object, store, seen: new Map(), rules: null, given: new Set(), busy: Promise.resolve() };
+     objects.set(workspaceId, made);
+     return made;
+   }
+ 
++  // A seed write for a person's Tex goes to this same object. Going through
++  // the fixture again would queue another pull behind the one doing the write.
++  const seedEnv = { WORKSPACE_STORE: {
++    idFromName: (name) => ({ name, toString: () => name }),
++    get: (id) => open(id.name.replace(/^workspace:/, "")).object,
++  } };
++
+   async function pull(workspaceId) {
+     const ledger = controlPlane.ledgerOfNotes(workspaceId);
+     if (ledger === null) return;
+@@ -66,7 +73,7 @@ export function notesOnObjects(controlPlane, env) {
+       const tex = controlPlane.kindOf(workspaceId) === "personal" && path.startsWith("tex/") && isNote(path) && env.TEX_STORE;
+       const storageKey = row?.storageKey ?? (tex ? texKeyFor(`person:${workspaceId}`, own) : own);
+       let etag = entry.etag;
+-      if (tex) etag = (await callTexStore(texStoreStub(env, { person: workspaceId }), "put", { key: storageKey, options: {} }, bytes))?.etag ?? etag;
++      if (tex) etag = (await texBucket(texStoreStub(seedEnv, { person: workspaceId })).put(own, bytes)).etag;
+       else if (isNote(path)) ({ etag } = await store.objects.put(storageKey, bytes));
+       else await ledger.write(storageKey, bytes);
+       store.rows.put([{ id: row?.id ?? `f-${noteId}`, path, noteId, kind: "file", storageKey, etag, size: bytes.length, uploaded: entry.uploaded ?? Date.now(), at: Date.now() }]);
+@@ -83,7 +90,18 @@ export function notesOnObjects(controlPlane, env) {
+     if (made.rules !== rules.etag) {
+       made.rules = rules.etag;
+       for (const { prefix } of rules.folders) if (store.rows.byPath(prefix) === null) store.rows.put([{ id: `d-${noteIdOf(workspaceId, prefix)}`, path: prefix, kind: "folder", at: 1 }]);
+-      seedAccess(store, { bases: basesOf(rules).filter(({ base }) => base === "private" || base === "team") });
++      const bases = basesOf(rules).map((base) => ({ ...base, kind: store.rows.byPath(base.path)?.kind ?? base.kind }));
++      // A tier the rules no longer give is taken off its row, or it would go on answering for it.
++      const named = new Set(bases.map(({ path }) => path));
++      for (const row of store.access.set()?.rows ?? []) {
++        if (row.base !== null && made.given.has(row.path) && !named.has(row.path)) store.access.writeRecord({ ...row, base: null }, store.access.set().version + 1);
++      }
++      made.given = named;
++      const tiers = bases.filter(({ base }) => base === "private" || base === "team");
++      const { version } = seedAccess(store, { bases: tiers });
++      // A group rule cannot be reduced to a tier. Preserve the fixture's full
++      // member view instead of leaving a group note open to its parent folder.
++      if (tiers.length !== bases.length) store.rows.putRules({ ...rules, accessVersion: version }, "member");
+     }
+   }
+ 
+@@ -118,7 +136,10 @@ export function notesOnObjects(controlPlane, env) {
+           const made = open(workspaceId);
+           const inTurn = (work) => { const next = made.busy.then(work); made.busy = next.catch(() => {}); return next; };
+           await inTurn(() => pull(workspaceId));
++          const version = made.store.rows.rules("member")?.accessVersion;
+           const response = await made.object.fetch(request);
++          const current = made.store.rows.rules("member");
++          if (current && current.accessVersion !== version) controlPlane.holdRules(workspaceId, current);
+           if (WRITES.test(request.headers?.get("x-tex-call") ?? "")) await inTurn(() => push(workspaceId));
+           return response;
+         },
+diff --git a/apps/mcp/test/ownLogObject.test.mjs b/apps/mcp/test/ownLogObject.test.mjs
+new file mode 100644
+index 000000000..677887f77
+--- /dev/null
++++ b/apps/mcp/test/ownLogObject.test.mjs
+@@ -0,0 +1,121 @@
++/**
++ * A team connection's recent activity, from a workspace whose notes live in its object (`idLayout.js` `ownLog`).
++ *
++ * 2027-01-01: `activity.md` is always private, so the object answers a team reader's lookup of it with nothing. The two
++ * readers that filter it line by line for that person (`read_activity`, a replay) took that as "no activity yet".
++ *
++ * Sabotage, each run and seen to fail here: read it with `store.get` again in either reader; drop `visibleEntries`'s
++ * event-time flag; serve `ownLog` for any path `read_note` asks; keep a merged line's count and words; read the log with
++ * `store.get` in `recordChange`; drop `known` from either
++ * reader's ledger read.
++ */
++import assert from "node:assert/strict";
++import { test } from "node:test";
++
++import activity from "../../../packages/shared/src/activity.cjs";
++import { recordChange } from "../src/activity/record.js";
++import { historyAnswer } from "../src/history/serve.js";
++import { workspaceForwarding } from "../src/workspaceStore/forwardingRows.js";
++import { SLUG, frontDoorWorld, post, skip } from "./frontDoorWorld.mjs";
++import { withBucket } from "./noteWriteWorld.mjs";
++
++const LOG = "0199a000-0000-7000-8000-000000000001";
++const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
++const line = (minutes, path, vis) => ({ at: at(minutes), kind: "added", paths: [path], n: 1, vis, by: "@kemi", via: "Claude", note: null });
++const LINES = [line(5, "areas/one.md", "team"), line(10, "areas/held.md", "private"), line(15, "secret/two.md", "team")];
++const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }], notes: [] };
++
++const world = async (scopes, ledger = []) => {
++  const w = await frontDoorWorld({
++    clientId: "claude", scopes, backfilled: true, rules: RULES,
++    rows: [
++      { id: "d-areas", path: "areas", kind: "folder", at: 1 },
++      { id: LOG, noteId: LOG, path: "activity.md", kind: "file", at: 2, storageKey: `notes/${LOG}.md`, etag: "e-log" },
++    ],
++    bodies: [[`notes/${LOG}.md`, activity.renderFile(LINES, "")]],
++  });
++  // Where moved notes are now. `null`: the object was never told, and the control plane here can't be reached.
++  w.object.store.facts ??= {};
++  w.object.store.forwarding = workspaceForwarding(w.object.store.sql);
++  if (ledger !== null) w.object.store.forwarding.put({ version: 1, entries: ledger });
++  return w;
++};
++const call = async (w, name, args) => {
++  const response = await post(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
++  const { result } = await response.json();
++  return { text: result?.content?.[0]?.text ?? "", isError: result?.isError === true };
++};
++const TEAM = ["context:read", "context:write"];
++
++test("a team connection reads the lines it may see, and only those", { skip }, withBucket(async () => {
++  const { text } = await call(await world(TEAM), "read_activity", {});
++  assert.match(text, /areas\/one\.md/);
++  assert.doesNotMatch(text, /held|secret/);
++}));
++
++test("its owner still reads every line", { skip }, withBucket(async () => {
++  const { text } = await call(await world([...TEAM, "context:private"]), "read_activity", {});
++  for (const path of ["areas/one.md", "areas/held.md", "secret/two.md"]) assert.ok(text.includes(path), path);
++}));
++
++const many = (n, more) => ({ ...line(5, "areas/1.md", "team"), paths: [1, 2, 3, 4, 5].map((i) => `areas/${i}.md`), n, note: "the last one's words", ...more });
++
++test("a line that counts notes it doesn't name says neither how many nor the last one's words", () => {
++  const canSee = () => true;
++  const seen = (entry, owner = false) => activity.visibleEntries([entry], { owner, canSee })[0];
++  for (const entry of [many(6), many(9, { kind: "remembered" }), many(3, { kind: "remembered" })]) {
++    assert.deepEqual([seen(entry).n, seen(entry).note], [5, null]);
++    assert.deepEqual(seen(entry, true), entry, "the owner's own record");
++  }
++  const folderMove = { ...line(5, "areas/old", "team"), kind: "moved", paths: ["areas/old", "areas/new"], n: 12, note: "tidied" };
++  for (const entry of [many(5), folderMove, { ...line(5, "areas/1.md", "team"), kind: "remembered", n: 8, note: "eight facts" }]) assert.deepEqual(seen(entry), entry);
++});
++
++test("a teammate's change is added to the log it can't open", async () => {
++  let text = activity.renderFile(LINES, "");
++  const puts = [];
++  const store = {
++    capabilities: { conditionalWrite: true, conditionalCreate: true },
++    get: async () => null,
++    ownLog: async () => ({ etag: "e-log", text: async () => text }),
++    put: async (key, body, options) => {
++      if (key !== "activity.md") return { etag: "x" };
++      puts.push(options?.onlyIf);
++      if (options?.onlyIf?.etagMatches !== "e-log") return null;
++      text = body;
++      return { etag: "e-2" };
++    },
++  };
++  await recordChange(store, "create_note", "team", ["areas/three.md"], { team_visible: true, size: 4_000 });
++  await new Promise((resolve) => setTimeout(resolve, 20));
++  assert.deepEqual(puts, [{ etagMatches: "e-log" }]);
++  assert.ok(text.includes("areas/three.md") && text.includes("areas/one.md"));
++});
++
++test("a teammate is asked to try again when nobody can say where a note is now", { skip }, withBucket(async () => {
++  const w = await world(TEAM, null);
++  const { text, isError } = await call(w, "read_activity", {});
++  assert.equal(isError, true, text);
++  assert.doesNotMatch(text, /one\.md/);
++}));
++
++test("the file itself stays shut to a team connection", { skip }, withBucket(async () => {
++  const { text, isError } = await call(await world(TEAM), "read_note", { path: "activity.md" });
++  assert.equal(isError, true, text);
++  assert.doesNotMatch(text, /one\.md|held|secret/);
++}));
++
++test("a teammate's replay has the file's newest lines, filtered the same way", async () => {
++  const text = activity.renderFile(LINES, "");
++  const log = { etag: "e-log", text: async () => text };
++  // As the object answers a team reader: nothing at the name, and the log only through `ownLog`.
++  const store = { get: async () => null, list: async () => ({ objects: [], truncated: false }), ownLog: async () => log };
++  const session = { scope: "team", actorClientId: "context_console", grantedGroups: new Set() };
++  const privacy = { rules: [{ prefix: "areas", vis: "team" }], overrides: new Map() };
++  const { history } = await historyAnswer(session, store, privacy, new URLSearchParams({ history_since: String(Date.now() - 3_600_000) }), {});
++  assert.deepEqual(history.entries.flatMap((entry) => entry.paths), ["areas/one.md"]);
++  // Nobody can say where the notes are now: nothing is shown, and the answer doesn't call itself whole.
++  const unserved = { ...store, forwardingLedger: { read: async ({ known } = {}) => { if (known) throw new Error("not served"); return []; }, record: async () => {} } };
++  const { history: none } = await historyAnswer(session, unserved, privacy, new URLSearchParams({ history_since: String(Date.now() - 3_600_000) }), {});
++  assert.deepEqual([none.entries, none.complete], [[], false]);
++});
+diff --git a/apps/mcp/test/smallDataHooks.test.mjs b/apps/mcp/test/smallDataHooks.test.mjs
+index e89dc6f40..8e71de2d1 100644
+--- a/apps/mcp/test/smallDataHooks.test.mjs
++++ b/apps/mcp/test/smallDataHooks.test.mjs
+@@ -165,6 +165,11 @@ test("a store with no token to ask with reads an empty ledger, not the bucket's"
+   assert.deepEqual(raw.gets, []);
+ });
+ 
++test("a caller that must know is told when nobody served the ledger", async () => {
++  const { store } = heldStore([], { withToken: false });
++  await assert.rejects(readForwarding(store, { known: true }));
++});
++
+ test("a trail into a hidden place is not found, exactly as a path that never existed", async () => {
+   const { store } = heldStore([
+     // As `/gateway/tree/facts` answers a team reader: the end it may not see is null.
+diff --git a/apps/mcp/test/unit.list b/apps/mcp/test/unit.list
+index ab1ad46bf..0d2d943ba 100644
+--- a/apps/mcp/test/unit.list
++++ b/apps/mcp/test/unit.list
+@@ -442,3 +442,4 @@ test/workspaceTables.workerd.test.mjs
+ test/searchOnlyFromObject.test.mjs
+ test/noteCapGateway.test.mjs
+ test/storedNoteWrite.test.mjs
++test/ownLogObject.test.mjs
+diff --git a/docs/decisions/app-and-console/quick-create-and-activity-feed.md b/docs/decisions/app-and-console/quick-create-and-activity-feed.md
+index cc9678b44..f86a761de 100644
+--- a/docs/decisions/app-and-console/quick-create-and-activity-feed.md
++++ b/docs/decisions/app-and-console/quick-create-and-activity-feed.md
+@@ -234,6 +234,13 @@ What a simplification of any of this costs, and the test that fails:
+   finds it otherwise; a member gets a *rendering* through `readActivity`, never
+   the file. `is refused to a member, and taken back if somebody publishes it`
+   fails, and the failure is an index of every private filename in the context.
++  Where notes live in the workspace's object, a member's own lookup of the file
++  finds nothing, so the two readers that render it (`read_activity`, a replay)
++  and the writer that adds to it (`recordChange`) ask `store.ownLog()`, which
++  opens this one file and takes no path (2027-01-01). Neither reader answers a
++  member without the ledger of moved notes, and a line that left notes out of
++  its list tells them only of the ones it names. `ownLogObject.test.mjs` holds
++  all of it.
+ - **Filtering on the stored flag alone.** A note taken back into private must
+   drop out of lines written while it was shared, so `canSee` is re-derived per
+   reader at read time. `drops a note out of the member's view when it is taken
+diff --git a/packages/shared/src/activityReading.cjs b/packages/shared/src/activityReading.cjs
+index eeb5a91e6..e0e6676ce 100644
+--- a/packages/shared/src/activityReading.cjs
++++ b/packages/shared/src/activityReading.cjs
+@@ -6,6 +6,9 @@
+ 
+ const { visibleMoves } = require("./activityMoves.cjs");
+ 
++/** As many notes as a line names (`activity.cjs`). */
++const MAX_ENTRY_PATHS = 5;
++
+ /**
+  * The entries a given reader may see.
+  *
+@@ -19,7 +22,11 @@ const { visibleMoves } = require("./activityMoves.cjs");
+  *     for everyone who lost it, including from lines written while it was
+  *     shared.
+  *
+- * `owner` skips both, because the file is the owner's own record and they can
++ * A merged line counts more notes than it names (`MAX_ENTRY_PATHS`), and its
++ * words are its newest change's. What it doesn't name can't be judged, so a
++ * reader is told only of the notes named: their count, and no words.
++ *
++ * `owner` skips all of it, because the file is the owner's own record and they can
+  * read it as a note in any case.
+  */
+ function visibleEntries(entries, options) {
+@@ -33,7 +40,17 @@ function visibleEntries(entries, options) {
+     })
+     // A pair is history, never forwarded, so `paths` passing says nothing
+     // about it: the folder a note left can have been made private since.
+-    .map((entry) => visibleMoves(entry, canSee));
++    .map((entry) => namedOnly(visibleMoves(entry, canSee)));
++}
++
++/**
++ * The line without what it says of notes it doesn't name. Only a full list leaves any out: a folder's move names two
++ * folders and counts the notes in them, and a `remembered` line's `n` counts facts.
++ */
++function namedOnly(entry) {
++  const named = entry.paths.length;
++  const unnamed = named >= MAX_ENTRY_PATHS && (entry.kind === "remembered" || entry.n > named);
++  return unnamed ? { ...entry, n: named, note: null } : entry;
+ }
+ 
+ /** How many of these are newer than the reader's last visit. */

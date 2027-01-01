@@ -38,7 +38,15 @@
     "docs/decisions/storage-and-credentials/object-row-writes.md",
     "docs/decisions/storage-and-credentials/privacy-from-the-object.md",
     "docs/decisions/storage-and-credentials/verification-and-model-key.md",
-    "docs/decisions/storage-and-credentials/workspace-objects.md"
+    "docs/decisions/storage-and-credentials/workspace-objects.md",
+    "apps/mcp/src/activity/readActivity.js",
+    "apps/mcp/src/activity/record.js",
+    "apps/mcp/src/controlPlane/changeReporters.js",
+    "apps/mcp/src/forwarding.js",
+    "apps/mcp/src/history/serve.js",
+    "apps/mcp/src/store/idLayout.js",
+    "packages/shared/src/activityReading.cjs",
+    "docs/decisions/app-and-console/quick-create-and-activity-feed.md"
   ],
   "steps": [
     {
@@ -83,11 +91,12 @@
         "apps/mcp/test/landing.test.mjs",
         "apps/mcp/test/machineRunShares.test.mjs"
       ],
-      "do": "Each of these files is refused because its workspaces have their notes in a bucket. Give it `notesOnObjects(<its control plane>, env)` from test/objectHomes.mjs, right after its `env` and its control plane both exist (look at how `fixture` did it in a file like this one). A file with no `serveTreesFrom` line needs the call too, and sometimes a bucket for the control plane to keep its notes in. Then run the file and read what still fails. Three causes are likely: the call comes before `env` is set; the case reads an old key in the bucket by name, where it should ask the gateway or the fixture; or the fixture itself lacks something real, which you add to test/objectHomes.mjs once for everybody, and then run the earlier steps' files again. Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
+      "do": "Run `git apply convex-kit/gateway/start/files-1.patch` once. It holds the first attempt at this step and the planner's four answers: a create's etag and a read's are compared by their version; the routine cases expect the answer an object gives; the replay case passes because the gateway itself was wrong and is fixed here as it is on main (`store.ownLog`); and test/objectHomes.mjs keeps group rules and takes off a tier the rules no longer give. Read it, then prove. Change nothing else unless a proof fails. For the later parts, the rule stays: Never change what a case expects of who can read or write something, or of what a person is told. If such a case fails and the fixture is right, park the step with the case's name: it may be a real fault.",
       "breaks": "Making a case pass by loosening it. The runner can't see that; the planner reads every changed assertion.",
       "prove": [
         "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/answerOnce.test.mjs test/attention.test.mjs test/bulkMove.test.mjs test/bulkNotes.test.mjs test/cards.test.mjs test/chatgptParity.test.mjs test/chatgptSecrets.test.mjs test/checkInTimes.test.mjs test/datePropertiesWrite.test.mjs test/directoryEndpoint.test.mjs test/dreamNow.test.mjs test/globalOrientNote.test.mjs test/historyRoute.test.mjs test/idLayoutKeys.test.mjs test/landing.test.mjs test/machineRunShares.test.mjs",
-        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs"
+        "export NODE_OPTIONS=\"--import $PWD/convex-kit/gateway/probe.mjs\" && cd apps/mcp && node test/run.mjs unit --only test/appTurnWords.test.mjs test/botRunOnTex.test.mjs test/contextOpenOnce.test.mjs test/liveToolList.test.mjs test/mailSubjects.test.mjs test/mailThreads.test.mjs test/mcpNoteLinks.test.mjs test/noteMail.test.mjs test/noteMailDelivery.test.mjs test/noteRunWrites.test.mjs test/positionMemoryLive.test.mjs test/redactNote.test.mjs",
+        "cd apps/mcp && node test/run.mjs unit --only test/ownLogObject.test.mjs test/smallDataHooks.test.mjs test/gatewaySourceGuards.test.mjs"
       ]
     },
     {
@@ -365,5 +374,8 @@
         "grep -q gatewayObjectsOnly apps/mcp/test/unit.list"
       ]
     }
+  ],
+  "again": [
+    "files-1"
   ]
 }
