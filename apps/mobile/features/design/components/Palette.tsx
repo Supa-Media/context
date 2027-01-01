@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Modal,
   Platform,
@@ -12,7 +12,7 @@ import {
   type NativeSyntheticEvent,
   type Role,
 } from "react-native";
-import { paletteKey, rank, type PaletteItem } from "../../console/files/palette";
+import { paletteKey, rank, type PaletteItem, type PreparedNames } from "../../console/files/palette";
 import { mergeRanked } from "./paletteMerge";
 import { SEE_ALL_ID, seeAllItem } from "./paletteHandoffs";
 import { reducedRecallMessage } from "../../console/files/useContextSearch";
@@ -254,10 +254,18 @@ export function Palette({
   const typing = useMemo(() => filters?.suggest(query) ?? null, [filters, query]);
   const words = typing?.rest ?? query;
 
-  const untyped = words.trim() === "" && recent !== undefined && recent.length > 0;
+  /*
+    The letter is drawn first and the names are ranked for it after, so a
+    workspace of any size never holds up the field. `listed` is the words the
+    rows on screen are for; it is behind `words` for as long as a ranking takes.
+  */
+  const listed = useDeferredValue(words);
+  /** This palette's folded names (`PreparedNames`), gone when it closes. */
+  const names = useRef<PreparedNames>(new WeakMap());
+  const untyped = listed.trim() === "" && recent !== undefined && recent.length > 0;
   const ranked = useMemo(
-    () => (untyped ? recent.map((item) => ({ item, score: 0, ranges: [] })) : rank(words, items)),
-    [untyped, recent, words, items],
+    () => (untyped ? recent.map((item) => ({ item, score: 0, ranges: [] })) : rank(listed, items, undefined, names.current)),
+    [untyped, recent, listed, items],
   );
 
   /**
@@ -371,10 +379,17 @@ export function Palette({
     },
     [onChoose, onSearchOpen, onSeeAll, query, filters, search, matches],
   );
+  /** Enter pressed before the rows caught up with the words: it opens the first row for the words, not the row still drawn. */
+  const enterWaits = useRef(false);
   const choose = useCallback(() => {
+    enterWaits.current = listed !== words;
+    if (enterWaits.current) return;
     const match = matches[selected];
     if (match !== undefined) open(match.item);
-  }, [matches, selected, open]);
+  }, [matches, selected, open, listed, words]);
+  useEffect(() => {
+    if (enterWaits.current && listed === words) choose();
+  }, [choose, listed, words]);
 
   /**
    * Wraps, in both directions. The alternative — stopping dead at the ends —
@@ -438,6 +453,7 @@ export function Palette({
       ref={input}
       value={query}
       onChangeText={(next) => {
+        enterWaits.current = false;
         setQuery(filters ? filters.absorb(next) : next);
         // A new query is a new list; the highlight belongs on its top row.
         setCursor(0);
