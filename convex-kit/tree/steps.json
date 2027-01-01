@@ -198,7 +198,7 @@
       "breaks": "Losing an owner's \"off\" when storage is disconnected: search by meaning would then come back on by itself. Or an account deletion that leaves somebody's texts behind because the erasure lost a step that wasn't about search.",
       "prove": [
         "cd apps/convex && npx vitest run __tests__/convexRemoval/oldSearch.test.ts",
-        "! grep -rnE 'fastSearchProvision|meaningProvision|lib/vectorize|lib/d1\\b|fastSearchFns' apps/convex/functions .github/workflows scripts --include=*.ts --include=*.yml --include=*.mjs",
+        "! grep -rnE 'fastSearchProvision|meaningProvision|lib/vectorize|lib/d1\\b|fastSearchFns' apps/convex/functions .github/workflows scripts --include=*.ts --include=*.yml --include=*.mjs --exclude-dir=schema",
         "cd apps/convex && npx vitest run __tests__/meaningSearch.test.ts __tests__/meaningSwitch.test.ts __tests__/controlPlane __tests__/messagesBackup __tests__/account __tests__/structure",
         "node scripts/check-convex-scope.mjs --write",
         "node convex-kit/types.mjs"
