@@ -193,8 +193,7 @@ gateway wrote on every save. By the end no search was answered from one: in ten 
 - **A save writes no index outside the object.** The bucket's own index (`search/shards.js`) is kept only for a store
   with no object behind it.
 - **Convex makes no search database.** It can still delete one (`fastSearchProvision.releaseIndex`): when a workspace is
-  deleted or its storage changes, or when staff run "Old search copies" (`old-search-copies.yml`), which deletes every
-  workspace's old database and old meaning index.
+  deleted or its storage changes.
 - **Nothing reads the old databases** (2027-01-01). The one thing only they held, each workspace's oldest replay lines,
   was copied into its own tables first, idle workspaces included (`workspaceTables.js`). The gateway is never told of a
   database or given the token for one. Convex deletes one when its workspace or its storage goes, and empties it of a Mac's texts when the Messages backup is deleted.
