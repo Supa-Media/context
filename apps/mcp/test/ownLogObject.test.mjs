@@ -6,7 +6,8 @@
  *
  * Sabotage, each run and seen to fail here: read it with `store.get` again in either reader; drop `visibleEntries`'s
  * event-time flag; serve `ownLog` for any path `read_note` asks; keep a merged line's count and words; read the log with
- * `store.get` in `recordChange`; drop `strict` from `read_activity`'s ledger read.
+ * `store.get` in `recordChange`; drop `known` from either
+ * reader's ledger read.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -66,7 +67,8 @@ test("a line that counts notes it doesn't name says neither how many nor the las
     assert.deepEqual([seen(entry).n, seen(entry).note], [5, null]);
     assert.deepEqual(seen(entry, true), entry, "the owner's own record");
   }
-  for (const entry of [many(5), { ...line(5, "areas/1.md", "team"), kind: "remembered", n: 8, note: "eight facts" }]) assert.deepEqual(seen(entry), entry);
+  const folderMove = { ...line(5, "areas/old", "team"), kind: "moved", paths: ["areas/old", "areas/new"], n: 12, note: "tidied" };
+  for (const entry of [many(5), folderMove, { ...line(5, "areas/1.md", "team"), kind: "remembered", n: 8, note: "eight facts" }]) assert.deepEqual(seen(entry), entry);
 });
 
 test("a teammate's change is added to the log it can't open", async () => {
@@ -112,4 +114,8 @@ test("a teammate's replay has the file's newest lines, filtered the same way", a
   const privacy = { rules: [{ prefix: "areas", vis: "team" }], overrides: new Map() };
   const { history } = await historyAnswer(session, store, privacy, new URLSearchParams({ history_since: String(Date.now() - 3_600_000) }), {});
   assert.deepEqual(history.entries.flatMap((entry) => entry.paths), ["areas/one.md"]);
+  // Nobody can say where the notes are now: nothing is shown, and the answer doesn't call itself whole.
+  const unserved = { ...store, forwardingLedger: { read: async ({ known } = {}) => { if (known) throw new Error("not served"); return []; }, record: async () => {} } };
+  const { history: none } = await historyAnswer(session, unserved, privacy, new URLSearchParams({ history_since: String(Date.now() - 3_600_000) }), {});
+  assert.deepEqual([none.entries, none.complete], [[], false]);
 });

@@ -286,7 +286,10 @@ export async function historyAnswer(session, store, privacy, params, env, option
 async function gather(session, store, privacy, env, { from, to, now, defer = (work) => Promise.resolve(work).catch(() => {}), maxRows }) {
   const budget = storageBudget(searchBudgetFor(env));
   budget.take(2);
-  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store)]);
+  // Without the ledger, a line can't be judged by where its note is now: only the owner, who sees both places, is
+  // answered without it.
+  const [file, forwarding] = await Promise.all([readFile(store), readForwarding(store, { known: session.scope !== "private" }).catch(() => null)]);
+  if (forwarding === null) return empty().history;
   const filters = await filtersFor(session, store, privacy, forwarding);
 
   const client = historyClientOf(store);

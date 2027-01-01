@@ -43,10 +43,13 @@ function visibleEntries(entries, options) {
     .map((entry) => namedOnly(visibleMoves(entry, canSee)));
 }
 
-/** The line without what it says of notes it doesn't name. A `remembered` line's `n` counts facts, so its full list is the sign. */
+/**
+ * The line without what it says of notes it doesn't name. Only a full list leaves any out: a folder's move names two
+ * folders and counts the notes in them, and a `remembered` line's `n` counts facts.
+ */
 function namedOnly(entry) {
   const named = entry.paths.length;
-  const unnamed = entry.kind === "remembered" ? named >= MAX_ENTRY_PATHS : entry.n > named;
+  const unnamed = named >= MAX_ENTRY_PATHS && (entry.kind === "remembered" || entry.n > named);
   return unnamed ? { ...entry, n: named, note: null } : entry;
 }
 

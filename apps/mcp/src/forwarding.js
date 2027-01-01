@@ -323,17 +323,18 @@ function hopFrom(entries, path) {
  * empty ledger. A read that threw would turn "we could not look up a
  * forwarding address" into "this share is broken", and the caller's own
  * not-found is the better answer. `strict` throws instead, for the app's read,
- * which has an answer for "ask again" and drops its copy of a missing note.
+ * which has an answer for "ask again" and drops its copy of a missing note. `known` throws for a ledger nobody served
+ * too: a list filtered by where notes are now can't be filtered without it.
  */
-export async function readForwarding(store, { strict = false } = {}) {
+export async function readForwarding(store, { strict = false, known = false } = {}) {
   const held = heldLedger(store);
   try {
-    if (held !== null) return servedForwarding(await held.read());
+    if (held !== null) return servedForwarding(await held.read({ known }));
     const object = await store.get(FORWARDING_PATH);
     if (object === null) return emptyState();
     return parseForwarding(await object.text());
   } catch (error) {
-    if (strict) throw error;
+    if (strict || known) throw error;
     return emptyState();
   }
 }

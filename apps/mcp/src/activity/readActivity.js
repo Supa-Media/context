@@ -49,7 +49,7 @@ export async function toolReadActivity(store, scope, rules, overrides, args) {
   try {
     // Without the ledger a note moved out of this caller's sight can't be told from one that stayed: only the owner,
     // who sees both, is answered without it.
-    forwarding = await readForwarding(store, { strict: scope !== "private" });
+    forwarding = await readForwarding(store, { known: scope !== "private" });
   } catch {
     return toolError("the workspace couldn't be read just now. Try again in a moment.");
   }
