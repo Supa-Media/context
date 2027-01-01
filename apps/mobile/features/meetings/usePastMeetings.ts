@@ -29,7 +29,8 @@ export const PAST_REFRESH_MS = 60_000;
 
 const directories = new WeakMap<object, Map<string, { at: number; meetings: PastMeeting[] }>>();
 
-export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeting[] | null {
+/** `within` is how old an answer may be; one older than that is not given while a new one is asked for. */
+export function usePastMeetings(workspaces: readonly PastWorkspace[], within?: number): PastMeeting[] | null {
   const convex = useConvex();
   const grant = useConsoleGrant();
   // The grant callback changes with the login. Never serve another login's cached directory.
@@ -37,7 +38,10 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
   directories.set(grant, cache);
   const key = workspaces.map((w) => `${w.id}:${w.slug}`).join(",");
   const cached = (): PastMeeting[] | null => {
-    const parts = workspaces.map((w) => cache.get(w.id)?.meetings);
+    const parts = workspaces.map((w) => {
+      const held = cache.get(w.id);
+      return within !== undefined && held !== undefined && Date.now() - held.at >= within ? undefined : held?.meetings;
+    });
     return parts.every((part) => part !== undefined) ? parts.flatMap((part) => part ?? []) : null;
   };
   const [meetings, setMeetings] = useState<PastMeeting[] | null>(cached);
@@ -49,7 +53,7 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
     void Promise.all(
       workspaces.map(async (workspace) => {
         const held = cache.get(workspace.id);
-        if (held !== undefined && now - held.at < PAST_REFRESH_MS) return held.meetings;
+        if (held !== undefined && now - held.at < (within ?? PAST_REFRESH_MS)) return held.meetings;
         const workspaceId = workspace.id as Id<"workspaces">;
         const url = folderNotesUrl(MCP_ENDPOINT);
         try {
@@ -80,7 +84,7 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [convex, grant, key]);
+  }, [convex, grant, key, within]);
 
   return meetings;
 }
