@@ -1,11 +1,15 @@
+import { during } from "../observability/timing/stalls";
 import { Directory, File, Paths } from "expo-file-system";
+import { currentEpoch } from "./epoch";
+import { layeredStore } from "./mirrorStoreLayered";
+import { damaged, openPhoneDatabase } from "./phoneDatabase";
 import { breathe } from "./breathe";
 import type { CacheScope } from "./keys";
 import { bodyFileName, segmentName, segmentValue } from "./mirrorPath";
-import { guardMirror, type MirrorRoot, type MirrorSlot, type MirrorStore } from "./mirrorStoreCore";
+import { guardMirror, type MirrorRoot, type MirrorSlot, type MirrorStore, type RawMirrorStore } from "./mirrorStoreCore";
 
 /**
- * The mirror's storage — native: one file per note body.
+ * Native storage uses SQLite when available. Older builds keep one file per note body.
  *
  * ```
  * <document>/context-offline/v1/<scope>/<workspaceId>/index.json
@@ -16,11 +20,12 @@ import { guardMirror, type MirrorRoot, type MirrorSlot, type MirrorStore } from 
  * **The document directory, not the cache directory.** The cache directory is
  * the OS's to empty under storage pressure, silently, and a mirror that
  * vanishes on a train is exactly the failure this feature exists to remove.
- * The copies are still disposable derivatives (non-negotiable #3) — every one
+ * Note copies are disposable derivatives (non-negotiable #3) — each one
  * is rebuilt by the next sync — but *we* decide when they go: sign-out, leaving,
  * losing a context, and the prune after a complete sync. The document
  * directory is included in device backups by default, as `AsyncStorage`'s
- * store already is; nothing here is a credential.
+ * store already is; nothing here is a credential. Pending pictures stay in
+ * these files because the server may not have their bytes yet.
  *
  * **Every segment is encoded** (`mirrorPath.ts`), and that is the security
  * property of this file: a bucket key is untrusted input, and `..` in one must
@@ -64,22 +69,14 @@ function ensure(directory: Directory): void {
   if (!directory.exists) directory.create({ intermediates: true, idempotent: true });
 }
 
+// The guard turns failed reads into misses. Migration must see errors and retry
+// instead of counting an unreadable file as already moved.
 async function readText(file: File): Promise<string | null> {
-  try {
-    if (!file.exists) return null;
-    return await file.text();
-  } catch {
-    return null;
-  }
+  return file.exists ? file.text() : null;
 }
 
 function removeIfThere(entry: File | Directory): void {
-  try {
-    if (entry.exists) entry.delete();
-  } catch {
-    // A file that will not go is caught by the verification that follows every
-    // clear (`forget.ts`), which is where "left behind" is reported.
-  }
+  if (entry.exists) entry.delete();
 }
 
 function decodedName(name: string): string | null {
@@ -97,8 +94,13 @@ function decodedName(name: string): string | null {
 
 /** The raw file store, guarded. Exported for its own test; use `openMirrorStore`. */
 export function fileMirrorStore(): MirrorStore {
-  return guardMirror({
+  return guardMirror(rawFiles());
+}
+
+function rawFiles(afterClear?: () => void): RawMirrorStore {
+  return {
     kind: "files",
+    alone: true,
     // Every call that touches the disk synchronously breathes first
     // (`breathe.ts`): a sync's run of them must not hold every tap.
     readIndex: async (scope, workspaceId) =>
@@ -107,7 +109,7 @@ export function fileMirrorStore(): MirrorStore {
       await breathe();
       const directory = workspaceDir(scope, workspaceId);
       ensure(directory);
-      new File(directory, "index.json").write(json);
+      during("list-write", () => new File(directory, "index.json").write(json));
     },
     readBody: async (scope, workspaceId, slot, path) =>
       readText(new File(slotDir(scope, workspaceId, slot), bodyFileName(path))),
@@ -115,7 +117,9 @@ export function fileMirrorStore(): MirrorStore {
       await breathe();
       const directory = slotDir(scope, workspaceId, slot);
       ensure(directory);
-      new File(directory, bodyFileName(path)).write(text);
+      const write = () => new File(directory, bodyFileName(path)).write(text);
+      if (slot === "lists") during("titles-write", write);
+      else during("note-write", write);
     },
     removeBody: async (scope, workspaceId, slot, path) => {
       await breathe();
@@ -138,11 +142,26 @@ export function fileMirrorStore(): MirrorStore {
     },
     forgetWorkspace: async (workspaceId) => {
       for (const scope of SCOPES) removeIfThere(workspaceDir(scope, workspaceId));
+      afterClear?.();
     },
     clearAll: async () => {
       removeIfThere(root());
+      afterClear?.();
     },
-  });
+  };
+}
+
+function moveFiles(store: MirrorStore, epoch: number): void {
+  let retries = 0;
+  const batch = async () => {
+    try {
+      const left = await store.carry!(epoch, 8);
+      if (left !== null && left > 0) setTimeout(batch, 50);
+    } catch {
+      if (epoch === currentEpoch() && retries++ < 5) setTimeout(batch, 3000);
+    }
+  };
+  setTimeout(batch, 50);
 }
 
 let opened: Promise<MirrorStore | null> | null = null;
@@ -165,10 +184,63 @@ export function mirrorSupported(): boolean {
 export function openMirrorStore(): Promise<MirrorStore | null> {
   opened ??= (async () => {
     try {
-      const store = fileMirrorStore();
+      const epoch = currentEpoch();
       // Touch the document directory once, so a platform that cannot reach it
       // answers `null` here rather than failing on every write later.
-      void root().exists;
+      during("list-read", () => root().exists);
+      // This marker must outlive both a file-store sign-out and a workspace
+      // removal. A failed SQLite deletion may leave the old account's rows
+      // intact. Never expose that connection until a verified clear succeeds.
+      const reset = new File(Paths.document, "offline-notes-reset");
+      const mark = () => {
+        if (!reset.exists) reset.write("1");
+      };
+      const failed = (error: unknown): never => {
+        // A full disk may prevent the marker too. Report the original failure.
+        try { mark(); } catch { /* reported below */ }
+        throw error;
+      };
+      let available = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Only a committed replacement or removal schedules cleanup. A busy
+      // checkpoint leaves the log dirty for the next burst or opening.
+      const scheduleTidy = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void store.tidy!().catch(() => {}), 1000);
+      };
+      const database = await openPhoneDatabase(async (driver) => {
+        const { openSqlNotes } = during("list-read", () =>
+          // eslint-disable-next-line @typescript-eslint/no-require-imports -- only an app with the database loads it.
+          require("@context/offline-store") as typeof import("@context/offline-store"));
+        const notes = await openSqlNotes({
+          run: (steps) => driver.run(steps).catch((error) => {
+            if (damaged(error)) failed(error);
+            throw error;
+          }),
+        }, scheduleTidy, damaged);
+        if (reset.exists) {
+          await notes.clearAll();
+          reset.delete();
+        }
+        // Even a transient clear failure can leave another account's rows.
+        return {
+          ...notes,
+          clearAll: () => notes.clearAll().catch(failed),
+          forgetWorkspace: (ws: string) => notes.forgetWorkspace(ws).catch(failed),
+        };
+      }, () => { available = true; });
+      if (database === null) {
+        try {
+          mark();
+        } catch {
+          // A build without SQLite has no database to invalidate. Otherwise
+          // finish removing files before retrying the marker on each clear.
+          if (available) return guardMirror(rawFiles(mark));
+        }
+        return fileMirrorStore();
+      }
+      const store: MirrorStore = guardMirror(layeredStore(database, rawFiles()));
+      moveFiles(store, epoch);
       return store;
     } catch {
       return null;

@@ -1,3 +1,4 @@
+import { currentEpoch } from "./epoch";
 import type { Cached } from "./cache";
 import { CACHE_SCOPES, readableAt, type CacheScope } from "./keys";
 import { utf8Length } from "./mirrorPath";
@@ -184,14 +185,23 @@ export function updateIndex(
   change: (index: MirrorIndex) => Promise<boolean> | boolean,
   options: { create: boolean } = { create: true },
 ): Promise<boolean> {
+  const cleared = store.clearRevision?.(workspaceId);
+  const ended = () => cleared === null || currentEpoch() !== epoch || store.clearRevision?.(workspaceId) !== cleared;
   return withLock(store, `${scope}\u001f${workspaceId}`, async () => {
-    const existing = await readIndex(store, scope, workspaceId);
-    if (existing === null && !options.create) return false;
-    const from = existing ?? emptyIndex();
-    // Changed on the side: an abandoned change must leave the held list alone.
-    const draft = { ...from, folders: new Map(from.folders), entries: new DraftEntries(from.entries) };
-    if (!(await change(draft))) return false;
-    return commitDraft(store, epoch, scope, workspaceId, existing, draft);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (ended()) return false;
+      const revision = store.wholeFirst ? store.revision?.(scope, workspaceId) : undefined;
+      const existing = await heldIndex(store, scope, workspaceId, attempt > 0);
+      if (ended() || (existing === null && !options.create)) return false;
+      const from = existing ?? emptyIndex();
+      const draft = { ...from, folders: new Map(from.folders), entries: new DraftEntries(from.entries) };
+      if (!(await change(draft)) || ended()) return false;
+      if (await commitDraft(store, epoch, scope, workspaceId, existing, draft, revision)) return true;
+      // A repair by carry can change the revision while a draft awaits I/O.
+      // Reapply it to fresh rows, unless this session or workspace has gone.
+      if (revision === undefined || ended()) return false;
+    }
+    throw new Error("Mirror list kept changing during save");
   });
 }
 
@@ -238,12 +248,15 @@ export async function placeBody(
       });
       if (!kept) return false;
       base = existing.etag;
+    } else if (await readBody(store, scope, workspaceId, "base", path, existing.etag) !== null) {
+      // A prior attempt may already have saved the ancestor and replaced current.
+      base = existing.etag;
     }
   } else if (base !== undefined && !wanted.has(base)) {
     base = undefined;
   }
 
-  if (existing?.base !== undefined && base === undefined) {
+  if (incoming.encrypted || (existing?.base !== undefined && base === undefined)) {
     await store.removeBody(scope, workspaceId, "base", path);
   }
 
@@ -467,8 +480,8 @@ export async function mirroredAncestor(
   let fallback: { text: string; etag: string } | null = null;
   for (const at of readableAt(scope)) {
     const entry = (await readIndex(store, at, workspaceId))?.entries.get(path);
-    if (entry === undefined || !entry.body) continue;
-    if (baseEtag !== null && entry.base === baseEtag) {
+    if (!entry?.body || entry.encrypted) continue;
+    if (baseEtag !== null) {
       const text = await readBody(store, at, workspaceId, "base", path, baseEtag);
       if (text !== null) return { text, etag: baseEtag };
     }

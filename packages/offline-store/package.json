@@ -1,0 +1,15 @@
+{
+  "name": "@context/offline-store",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local copy of notes over a transactional SQLite driver",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  }
+}

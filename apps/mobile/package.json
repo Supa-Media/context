@@ -43,6 +43,7 @@
     "@context/meetings": "workspace:*",
     "@context/metrics": "workspace:*",
     "@context/obsidian-runtime": "workspace:*",
+    "@context/offline-store": "workspace:*",
     "@context/projects": "workspace:*",
     "@context/recordings": "workspace:*",
     "@context/sdk": "workspace:*",
