@@ -183,6 +183,7 @@ export function pinFoldCoveredBy(ctx, from) {
   const foldedCovers = new Set(covers.map((cover) => fold(cover.path)));
   const without = new PrivacyOverrides();
   for (const note of member.rules.notes) if (!leaving(note.path)) without.set(note.path, note.visibility);
+  // full-scan-ok: one live-row pass per moved cover, matched in JS with the engine NFC+lowercase fold; SQLite lower() folds ASCII only and never normalizes, so an index on it would miss non-ASCII and normalization folds.
   const live = ctx.sql.exec("SELECT id, path, kind, note_id FROM ws_rows WHERE gone = 0").toArray();
   const targets = [];
   const seen = new Set();
