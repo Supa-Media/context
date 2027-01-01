@@ -404,6 +404,9 @@ test/moveWholeFolderMerge.test.mjs
 test/moveWholeFolderFoldAccess.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
+test/objectSignals.test.mjs
+test/objectSignalsCases.test.mjs
+test/objectSignalsTimes.test.mjs
 test/objectPeople.test.mjs
 test/objectAsks.test.mjs
 test/folderMail.test.mjs
@@ -450,3 +453,5 @@ test/chartApartReads.test.mjs
 test/chartApartRuns.test.mjs
 test/chartApartUnreadable.test.mjs
 test/ownLogObject.test.mjs
+test/localQueryParity.test.mjs
+test/deviceFirst.test.mjs
