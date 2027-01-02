@@ -137,7 +137,8 @@ describe("recordHourly", () => {
       events: [event(workspaceId)],
       at: AT,
     });
-    expect(result).toEqual({ applied: 0 });
+    // And says so, so the gateway stops sending for an hour.
+    expect(result).toEqual({ applied: 0, kept: false });
     expect(await hourly(t)).toHaveLength(0);
   });
 
@@ -220,10 +221,12 @@ describe("recordHourly", () => {
     const t = setupTest();
     const paid = await workspace(t, "mine", true);
     const free = await workspace(t, "theirs", false);
-    await t.mutation(internal.functions.usage.recordHourly, {
+    const result = await t.mutation(internal.functions.usage.recordHourly, {
       events: [event(paid.workspaceId), event(free.workspaceId)],
       at: AT,
     });
+    // One of them is kept, so nothing says to stop.
+    expect(result).toEqual({ applied: 1 });
     const rows = await hourly(t);
     expect(rows).toHaveLength(1);
     expect(rows[0].workspaceId).toBe(paid.workspaceId);

@@ -231,8 +231,7 @@ export async function gatewayUsageHandler(
   if (hourly.length === 0) return json({ applied: 0 });
 
   try {
-    const { applied } = await ctx.runMutation(internal.functions.usage.recordHourly, { events: hourly });
-    return json({ applied });
+    return json(await ctx.runMutation(internal.functions.usage.recordHourly, { events: hourly }));
   } catch {
     // See the header: a counter must never be the reason a tool call is
     // retried. The gateway is not waiting on this and has nothing to do with

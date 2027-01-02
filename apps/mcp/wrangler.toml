@@ -381,7 +381,7 @@ class_name = "SearchStore"
 tag = "v19-search-store"
 new_sqlite_classes = ["SearchStore"]
 
-# Short-lived per-workspace batches of dashboard counters. No durable data.
+# Short-lived per-workspace batches of usage counts. All it keeps is when to ask the control plane again.
 [[durable_objects.bindings]]
 name = "USAGE_BATCH"
 class_name = "UsageBatch"

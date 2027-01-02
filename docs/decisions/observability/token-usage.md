@@ -66,8 +66,10 @@ nothing, and their rows say `unknown`.
 
 `recordHourly` writes nothing for a workspace whose plan is not paying. The
 gateway does not know plans, so it reports for everyone and the control plane
-drops. A free workspace keeps the daily counters it always had. History starts
-when a workspace upgrades.
+drops. A free workspace keeps the daily counters it always had. Since
+2027-01-02 the control plane says when it keeps nothing for a workspace, and the
+gateway stops sending that workspace's breakdown for an hour (`usage/batch.js`),
+so history starts within an hour of a workspace upgrading.
 
 The daily totals by client family are gateway points for every workspace since
 2027-01-02 ([call-counts](./call-counts.md)), and the staff report reads only
