@@ -358,7 +358,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     layout claims, which is the one class jsdom cannot check.
   */
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
-  if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
+  if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture organization={first(params.at) === "organization"} />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
   if (first(params.screen) === "phone-shell") return <PhoneShellFixture />;
   // SUPA-527 route A: fixture-only Notes↔Mail switching surface with the return timing harness. Synthetic fixture
