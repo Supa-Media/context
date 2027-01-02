@@ -4,7 +4,6 @@
  * page's own address, so there is never a second writer. Closing gives it back.
  */
 
-import { useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
@@ -13,7 +12,7 @@ import { ConflictResolver } from "@context/mail/host/editor";
 import { LinkTakerProvider } from "@context/mail/host/notes";
 import { useFolderLists } from "@context/mail/host/offline";
 import type { Presence } from "@context/mail/host/people";
-import { capabilitiesForRole, cloudIdOf, consoleOrigin, useOptionalConsoleData } from "@context/mail/host/places";
+import { type MailData, type MailWorkspace, capabilitiesForRole, cloudIdOf, consoleOrigin, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
 import { type Colors, Loading, space, Text, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { useNoteLinks } from "../data/noteLinks";
 import { useMailLook } from "../parts/look";
@@ -22,6 +21,12 @@ import type { PageLink } from "../parts/MailWords";
 import { PageEditor } from "../parts/PageEditor";
 import type { PageHead } from "../ports";
 import { headingOf, workspaceOf } from "./pageLink";
+
+// Hand the original workspace and page back to the host for comment recipients.
+interface PageComments {
+  useComments(data: MailData | null, here: MailWorkspace | null | undefined, source: Parameters<typeof useNoteComments>[2]): ReturnType<typeof useNoteComments>;
+}
+const usePageComments: PageComments["useComments"] = useNoteComments;
 
 function NotHere({ onHead }: { onHead: (head: PageHead) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -35,7 +40,7 @@ function NotHere({ onHead }: { onHead: (head: PageHead) => void }) {
 /** A page this mailbox can't show, said plainly, with the way to where it is. */
 function Elsewhere({ page, there, onHead }: { page: PageLink; there: string; onHead: (head: PageHead) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const router = useRouter();
+  const openAddress = useOpenAddress();
   // No "Full page" over it: that opens this workspace's pages.
   useEffect(() => {
     onHead({ missing: true });
@@ -44,7 +49,7 @@ function Elsewhere({ page, there, onHead }: { page: PageLink; there: string; onH
   return (
     <View style={styles.say} testID="agent-mail-page-elsewhere">
       <Text style={styles.muted}>{`This page is in @${there}. Mail shows one workspace’s pages at a time.`}</Text>
-      <TextLink label={`Open it in @${there}`} onPress={() => router.push(page.href.replace(/^https?:\/\/[^/]+/, "") as Href)} />
+      <TextLink label={`Open it in @${there}`} onPress={() => openAddress(page.href.replace(/^https?:\/\/[^/]+/, ""))} />
     </View>
   );
 }
@@ -55,7 +60,7 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
   const links = useNoteLinks();
   const here = data?.contexts.find((each) => each.id === data.selectedContextId);
   const device = useFolderLists(data?.folderLists === undefined ? (cloudIdOf(here) ?? undefined) : undefined, here?.role);
-  const texInNote = useNoteComments(data, here, data?.folderLists ?? device);
+  const texInNote = usePageComments(data, here, data?.folderLists ?? device);
   const there = workspaceOf(page.href);
   const elsewhere = there !== null && here !== undefined && there !== here.slug.toLowerCase();
   const files = data?.files;

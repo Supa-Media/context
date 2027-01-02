@@ -3,8 +3,8 @@
 import { texBotView, useTexBot } from "@context/mail/host/botCards";
 import { AREAS, botHealth, botsOf, cardPresence, environmentFolderOf, environmentsIn, helpersOf, legacyBotsFolder, othersEnvironments, runOfCard, useBotHelperNotes, useBotRun, useBotRunIO, useNotesIn, useNotesUnder } from "@context/mail/host/bots";
 import type { FolderListSource, ListNote, PropertyChanges } from "@context/mail/host/notes";
-import { api, useAreasOn, useQueryWhileSignedIn } from "@context/mail/host/places";
-import { areasFolderNow, botsFolder, type Id } from "@context/mail/host/start";
+import { useAreasOn, useBotHooks } from "@context/mail/host/places";
+import { areasFolderNow, botsFolder } from "@context/mail/host/start";
 import { createElement, useMemo } from "react";
 import type { MailParty } from "../data/types";
 import type { BotView } from "../ports";
@@ -28,7 +28,7 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
   const withEnvironments = useNotesUnder(source, bot === null ? null : environmentFolderOf(bot.card.path), cards ?? NONE);
   const io = useBotRunIO(workspaceId);
   const runner = useBotRun(bot === null ? undefined : io, bot?.slug ?? "");
-  const hooks = useQueryWhileSignedIn(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
+  const hooks = useBotHooks(bot === null ? null : workspaceId);
   // Its own runner answers `on: false` where it is not run by Context.
   const live = runner.status?.on === true ? runner.status : null;
 

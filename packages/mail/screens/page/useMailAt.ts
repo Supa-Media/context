@@ -15,17 +15,17 @@ export function useMailAt(pathname: string): MailAddress | null {
 const PAGES = ["map", "trash", "org", "meeting"] as const;
 
 /** The console's router. From an address of Agent Mail's or the Organization app's, opening the map, the trash or the org chart goes back to the console first. */
-export function useMailRouter(router: ConsoleRouter, slug: string | null, behind: string | null, cleanUrls: boolean): ConsoleRouter {
+export function useMailRouter<Router extends ConsoleRouter>(router: Router, slug: string | null, behind: string | null, cleanUrls: boolean): Router {
   return useMemo(() => {
     if (slug === null) return router;
     return {
       ...router,
-      setParams: (params: Record<string, unknown>) => {
+      setParams: (params: Parameters<ConsoleRouter["setParams"]>[0]) => {
         const page = PAGES.find((each) => typeof params[each] === "string");
-        if (page === undefined) return router.setParams(params as never);
+        if (page === undefined) return router.setParams(params);
         const href = behind === null ? browseHref(slug, { cleanUrls }) : noteHref(slug, behind, undefined, { cleanUrls });
-        router.push(`${href}${href.includes("?") ? "&" : "?"}${page}=${encodeURIComponent(String(params[page]))}` as never);
+        router.push(`${href}${href.includes("?") ? "&" : "?"}${page}=${encodeURIComponent(String(params[page]))}`);
       },
-    } as ConsoleRouter;
+    };
   }, [router, slug, behind, cleanUrls]);
 }
