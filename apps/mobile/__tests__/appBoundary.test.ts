@@ -34,23 +34,6 @@ test("only the wiring names the Projects package", () => {
 
 /** Libraries that draw and nothing else, which an app names as it names React Native. */
 const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-reanimated", "react-native-safe-area-context", "react-native-svg"];
-/** What an app still takes from a library of the console's. Each goes behind `packages/<app>/host`, and this list only gets shorter. */
-const STILL_TAKES: readonly string[] = [];
-/** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
-const STILL_BORROWS: readonly string[] = [
-  "organization/host/areas.d.ts",
-  "organization/host/bots.d.ts",
-  "organization/host/data.d.ts",
-  "organization/host/draw.d.ts",
-  "organization/host/faces.d.ts",
-  "organization/host/folder.d.ts",
-  "organization/host/notes.d.ts",
-  "organization/host/page.d.ts",
-  "organization/host/places.d.ts",
-  "organization/host/settings.d.ts",
-  "organization/host/shell.d.ts",
-  "organization/host/start.d.ts",
-];
 
 test("an app's screens import only the SDK, shared helpers, their own package, React and what draws", () => {
   expect(appScreens).toContain(screens);
@@ -65,22 +48,20 @@ test("an app's screens import only the SDK, shared helpers, their own package, R
       imports(folder, file).filter((name) => /^[@\w./-]+$/.test(name) && !allowed(name)).map((name) => `packages/${own}/screens/${file} imports ${name}`),
     );
   });
-  expect([...new Set(outside)].sort()).toEqual(STILL_TAKES);
+  expect([...new Set(outside)].sort()).toEqual([]);
 });
 
 test("what an app asks the console for is written in the app's own package", () => {
   const packages = join(__dirname, "../../../packages");
   const groups = readdirSync(packages).flatMap((app) => (existsSync(join(packages, app, "host")) ? readdirSync(join(packages, app, "host")).map((file) => `${app}/host/${file}`) : []));
   const contracts = groups.filter((file) => file.endsWith(".d.ts"));
-  expect(contracts.filter((file) => /"@\/features/.test(readFileSync(join(packages, file), "utf8")))).toEqual(STILL_BORROWS);
-  // One written out here is also held to the props the console's components need (`appHostsFit.ts`).
-  const held = [...readFileSync(join(features, "console/appHostsFit.ts"), "utf8").matchAll(/NeedsMore<typeof import\("\.\/appHosts\/([\w/]+)"\), typeof import\("@context\/(\w+)\/host\/(\w+)"\)>/g)];
-  expect(held.every(([, file, app, name]) => file === `${app}/${name}`)).toBe(true);
-  expect(held.map(([, , app, name]) => `${app}/host/${name}.d.ts`).sort()).toEqual(contracts.filter((file) => !STILL_BORROWS.includes(file)).sort());
+  expect(contracts.filter((file) => /"@\/features/.test(readFileSync(join(packages, file), "utf8")))).toEqual([]);
   // Each is supplied by a file of the console's, and throws where nobody supplies it.
   for (const file of contracts) {
     const [app, , name] = file.replace(".d.ts", "").split("/");
-    expect(existsSync(join(features, `console/appHosts/${app}/${name}.ts`))).toBe(true);
+    const supplies = readFileSync(join(features, `console/appHosts/${app}/${name}.ts`), "utf8");
+    // Checked both ways: what is supplied stands in for the contract, and the contract gives the console's components what they need.
+    for (const check of ["Fits", "NeedsMore"]) expect(supplies).toContain(`${check}<typeof import("./${name}"), typeof import("@context/${app}/host/${name}")>`);
     expect(groups).toContain(`${app}/host/${name}.js`);
   }
 });

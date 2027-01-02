@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 export { MAIL_HOME } from "../../appDoors/mail/address";
 export { BotDetails } from "../../appDoors/mail/bot";
 export type { BotView, PanelLink } from "../../appDoors/mail/bot";
@@ -22,3 +23,4 @@ declare module "@context/bots/host/mail" {
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostMail = Fits<typeof import("./mail"), typeof import("@context/bots/host/mail")>;
+export type HostMailAsks = Nothing<NeedsMore<typeof import("./mail"), typeof import("@context/bots/host/mail")>>;

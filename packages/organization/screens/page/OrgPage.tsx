@@ -1,11 +1,10 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import type { Listings } from "@context/organization/host/data";
-import type { FolderPageHost } from "@context/organization/host/folder";
+import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import type { ListNote } from "@context/organization/host/notes";
 import { areasFolderNow, useAreasOn } from "@context/organization/host/places";
 import { Button, CloseButton, type Colors, EmptyState, PageTitle, space, Text, useThemedStyles } from "@context/sdk/screens";
-import type { Position } from "../settings/projectAuthority";
+import type { Position } from "@context/organization/host/approvals";
 import { OrgChartTree } from "./OrgChartTree";
 import { seatCounts } from "./orgTree";
 import { useAreaNotes } from "./useAreaNotes";

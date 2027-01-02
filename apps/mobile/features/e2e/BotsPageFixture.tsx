@@ -10,7 +10,6 @@ import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { PageSlide } from "../design/components/PageSlide";
 import { useColors } from "../design/theme";
-import type { SeatIO, SeatState } from "../../../../packages/organization/screens/folder/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/botServer/useBotRunIO";
 import type { RunComputer } from "../../../../packages/bots/screens/page/botComputers";
 import type { RunHealth, RunStatus } from "../../../../packages/bots/screens/page/runSetup";
@@ -19,6 +18,9 @@ import type { Bot } from "../../../../packages/bots/screens/page/bots";
 import { BotLookupsScope, botLookups } from "../../../../packages/bots/screens/page/botHealth";
 import { workItemsOf } from "../../../../packages/bots/screens/page/botWork";
 import type { HookRow } from "../../../../packages/bots/screens/page/PanelBotHook";
+
+type SeatIO = NonNullable<FolderPageHost["seat"]>;
+type SeatState = NonNullable<Awaited<ReturnType<SeatIO["load"]>>>;
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared

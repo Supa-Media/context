@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { ConvexError } from "convex/values";
@@ -34,3 +35,4 @@ export function useOpenAddress() {
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostPlaces = Fits<typeof import("./places"), typeof import("@context/mail/host/places")>;
+export type HostPlacesAsks = Nothing<NeedsMore<typeof import("./places"), typeof import("@context/mail/host/places")>>;

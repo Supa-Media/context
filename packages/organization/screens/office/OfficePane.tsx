@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button, type Colors, layout, PressRow, space, Text, useColors, useThemedStyles, ViewSwitch } from "@context/sdk/screens";
-import { usePeopleNames, usePlace } from "../page/peopleNames";
+import { usePeopleNames } from "@context/organization/host/approvals";
+import { usePlace } from "../page/peopleNames";
 import { easternClock, OfficeView } from "./OfficeView";
 import type { OfficeSelection, OrgLiveSnapshot } from "./officeModel";
 import { clockWords, dayStart, dayWindow, dayWords, eventsPerHour, firstDay, replayAt, stepDay, type OrgReplay } from "./officeReplay";

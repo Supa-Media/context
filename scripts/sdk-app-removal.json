@@ -63,5 +63,6 @@
     "packages/desktop-bridge/src/contract.ts",
     "scripts/sdkNoteDirectory.test.mjs"
   ],
+  "organization": [],
   "projects": []
 }

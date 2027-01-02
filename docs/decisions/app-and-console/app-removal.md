@@ -91,9 +91,13 @@ date the gateway, the console and the SDK itself all failed to build without
   and its registration in the console goes as any app's does. Its screens are not all in
   its package yet, so its folders in the console go too, and the files that hand
   them over become plain ones (`handedOver`).
-- **The gateway is built with it really gone too** (2026-12-31). The app's folder
-  there, `apps/mcp/src/projects/`, is its adapter: it wires the package to the
-  gateway and goes with it. So its files left the shrinking list, and what the
+- **Organization is optional at build time.** In a disposable checkout, run
+  `node scripts/without-app.mjs organization` before installing dependencies.
+  Organization has no switch in Settings. Its folder shows the
+  ordinary files and its rail button disappears. Context keeps the
+  [approval and position rules](./organization-apart.md).
+- **The gateway also builds without Projects** (2026-12-31). The adapter in
+  `apps/mcp/src/projects/` connects Projects to the gateway and leaves with it. So its files left the shrinking list, and what the
   folder takes from the gateway is a list of its own in `appFolders.test.mjs`,
   which only shrinks (51 files on this date). The adapter is not a second home:
   a rule Projects decides belongs in the package, and the ones still in the

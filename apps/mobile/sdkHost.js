@@ -3,7 +3,7 @@ const path = require("node:path");
 
 const hosts = path.join(__dirname, "features", "console", "appHosts");
 /** An app too big for the SDK's contract alone names the rest of what it needs in `packages/<app>/host`, and a file here supplies each. */
-const appHosts = readdirSync(hosts);
+const appHosts = readdirSync(hosts, { withFileTypes: true }).filter((each) => each.isDirectory()).map((each) => each.name);
 
 /*
   ── WHAT THE HOST SUPPLIES TO AN APP'S SCREENS ──

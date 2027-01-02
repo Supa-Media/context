@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 import { createElement, type ComponentProps } from "react";
 import type { NoteEditorProps } from "@context/mail/host/notes";
 import { ConflictResolver as Resolver } from "../../files/ConflictResolverEntry";
@@ -15,3 +16,4 @@ export function ConflictResolver(props: ComponentProps<typeof Resolver>) {
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostEditor = Fits<typeof import("./editor"), typeof import("@context/mail/host/editor")>;
+export type HostEditorAsks = Nothing<NeedsMore<typeof import("./editor"), typeof import("@context/mail/host/editor")>>;

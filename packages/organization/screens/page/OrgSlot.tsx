@@ -3,6 +3,13 @@
 import type { ComponentProps, ComponentType } from "react";
 import { lazyView, loadWorkspaceViews } from "@context/organization/host/start";
 
+/** The console loads this screen with the other workspace views. */
+declare module "@context/organization/host/start" {
+  interface WorkspaceViews {
+    OrgViews: typeof import("./OrgViews").OrgViews;
+  }
+}
+
 /**
  * The org's Office and Chart (`OrgViews.tsx`). Where the build splits, it loads with the note and folder views
  * (`apps/mobile/features/console/files/workspaceViews.ts`): the chart reads areas and metrics as the Areas page does, so loading it with the first

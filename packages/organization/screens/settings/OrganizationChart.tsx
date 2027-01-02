@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ChoiceGroup } from "@context/organization/host/settings";
 import { Button, type Colors, EmptyState, Icon, layout, PressRow, radii, space, Text, TextField, useThemedStyles, ViewSwitch } from "@context/sdk/screens";
-import { areaOwners, orderedPositions, positionName, type Chart, type Position } from "./projectAuthority";
+import { areaOwners, orderedPositions, positionName, type Chart, type Position } from "@context/organization/host/approvals";
 
 const views = [
   { label: "Reporting lines", value: "org" },

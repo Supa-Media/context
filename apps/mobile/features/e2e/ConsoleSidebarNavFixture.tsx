@@ -34,7 +34,7 @@ const CHAPTERS = "2 Kings";
  * through `ConsoleFrame` — exercising the exact state transition that caused
  * the left file tree and top-bar toggle to disappear in SUPA-261.
  */
-export function ConsoleSidebarNavFixture() {
+export function ConsoleSidebarNavFixture({ organization = false }: { organization?: boolean } = {}) {
   const router = useRouter();
   const baseData = useE2EFixtureConsoleData();
   /** Each folder's rows as they were last dragged into order (`useFolderJobs.placeFolder`); kept only here. */
@@ -46,6 +46,25 @@ export function ConsoleSidebarNavFixture() {
   // `0-inbox`, `1-projects`, and `2-areas` so the browser guard clicks all four.
   const data = useMemo(() => {
     const root = baseData.files.listings[""];
+    // A shared workspace where the Organization page and rail button would normally be available.
+    if (organization && root) {
+      const path = "organization";
+      return {
+        ...baseData,
+        demo: false,
+        contexts: baseData.contexts.map((context) => context.id === baseData.selectedContextId ? { ...context, kind: "shared" as const } : context),
+        files: {
+          ...baseData.files,
+          selectedPath: path,
+          listings: {
+            ...baseData.files.listings,
+            "": { ...root, entries: [...root.entries, folder(path, "team")] },
+            [path]: listing(path, "team", [folder("organization/positions", "team"), file("organization/charter.md")]),
+            "organization/positions": listing("organization/positions", "team", []),
+          },
+        },
+      };
+    }
     const placeFolder = (_path: string, parent: string, paths: readonly string[]) => {
       if (parent === "") setWorkspaceSort("custom");
       else setSort("custom");
@@ -81,7 +100,7 @@ export function ConsoleSidebarNavFixture() {
         },
       },
     };
-  }, [baseData, orders, sort]);
+  }, [baseData, orders, sort, organization]);
 
   const cleanIndex = useCleanPathIndex(data.files.contextId, data.files.listings, data.files.linkPaths);
   const selectedPath = data.files.selectedPath;

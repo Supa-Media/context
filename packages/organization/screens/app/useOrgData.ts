@@ -6,20 +6,17 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AREAS } from "@context/organization/host/areas";
-import type { Listings } from "@context/organization/host/data";
-import type { FolderPageHost } from "@context/organization/host/folder";
+import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import type { ListNote } from "@context/organization/host/notes";
 import { areasFolderNow, useAreasOn } from "@context/organization/host/places";
 import { onReturnToApp } from "@context/organization/host/shell";
-import { errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { errorWords, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import type { OrgLiveSnapshot } from "../office/officeModel";
 import { useOrgLiveIO, type OrgLiveIO } from "../office/useOrgLiveIO";
-import { usePeopleNames } from "../page/peopleNames";
 import { readAreaNotes, useAreaNotes } from "../page/useAreaNotes";
 import { useOrgAreas, type OrgAreas } from "../page/useOrgAreas";
-import { requestAuthority, type Request } from "../settings/projectAuthority";
+import { readSeatData, requestAuthority, usePeopleNames, type Request, type SeatData } from "@context/organization/host/approvals";
 import { heldBack } from "../settings/seatSettings";
-import { readSeatData, type SeatData } from "../settings/useSeatSettings";
 import type { OrgProjects } from "./orgProjects";
 import { useOrgProjects } from "./useOrgProjects";
 import { useOrgDraft } from "./draft";
@@ -79,7 +76,7 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
         url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(context.slug)}/files/project-authority`,
         workspaceId: context.id,
         request,
-        token: async (refresh) => (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,
+        token: async (refresh) => (await mint({ workspaceId: context.id }, refresh)).accessToken,
       }) as Promise<Record<string, unknown>>,
     [context.id, context.slug, mint],
   );

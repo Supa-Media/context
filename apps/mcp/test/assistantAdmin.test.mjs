@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { authorityAction } from "../src/approvals/authorityAction.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { POWERS, ACTING_POWERS } from "../src/seats/assistantPowers.js";
-import { memoryAccess } from "../src/organization/positionMemory.js";
+import { memoryAccess } from "../src/seats/positionMemory.js";
 import { adminAssistantFor, adminAssistantOf, assistantChartProblems } from "../src/approvals/assistantAdmin.js";
 import { assistantMaySwitch } from "../src/botRunner/appRoute.js";
 import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";

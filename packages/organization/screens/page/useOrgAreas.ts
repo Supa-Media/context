@@ -4,11 +4,11 @@
  * (`useAreaNotes.ts`).
  */
 import { AREA_CHART, type AreaChart, type AreaHeadlines, type Seat } from "@context/organization/host/areas";
-import type { Headline, Listings, Metric, MetricNote } from "@context/organization/host/data";
-import type { FolderPageHost } from "@context/organization/host/folder";
+import type { Headline, Metric, MetricNote } from "@context/organization/host/data";
+import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import type { ListNote } from "@context/organization/host/notes";
 import { useMemo } from "react";
-import type { Position } from "../settings/projectAuthority";
+import type { Position } from "@context/organization/host/approvals";
 import { areasByPosition, areasIn, type AreasByPosition } from "./orgAreas";
 
 export interface OrgAreas extends AreasByPosition, Pick<AreaChart, "Metric" | "metricWords" | "Bar"> {

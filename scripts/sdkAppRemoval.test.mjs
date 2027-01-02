@@ -16,7 +16,7 @@ import { BINDINGS, REMOVALS, bindingWithout, withoutLines } from "./without-app.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
-const APPS = ["areas", "meetings", "projects"];
+const APPS = ["areas", "meetings", "organization", "projects"];
 /** Tests of an app inside the console's own pages. They go with that app, so they may name it and no other. */
 function testsOf(app) { return `apps/mobile/__tests__/apps/${app}/`; }
 // The only places that may name an app: one list for the server, one for the
@@ -27,10 +27,13 @@ const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/
   ...APPS.map(testsOf)];
 // An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
 // listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
-const ADAPTERS = { areas: "apps/mcp/src/areas/", projects: "apps/mcp/src/projects/" };
+const ADAPTERS = { areas: "apps/mcp/src/areas/", organization: "apps/mcp/src/organization/", projects: "apps/mcp/src/projects/" };
 // An app's own folders in the console, for one whose screens are not in its package yet. They go with it too, and only its
 // hand-over files (`handedOver` in without-app.mjs) import them.
-const IN_CONSOLE = { areas: ["apps/mobile/features/console/files/folderPage/areas/", "apps/mobile/features/e2e/areas/"] };
+const IN_CONSOLE = {
+  areas: ["apps/mobile/features/console/files/folderPage/areas/", "apps/mobile/features/e2e/areas/"],
+  organization: ["apps/mobile/features/console/appHosts/organization/", "apps/mobile/features/e2e/organization/"],
+};
 const goesWith = (file, app) => [`packages/${app}/`, ADAPTERS[app], ...(IN_CONSOLE[app] ?? [])].some(folder => folder && file.startsWith(folder));
 // What an app may import besides its own files.
 const FOR_APPS = ["sdk", "shared"];
@@ -39,6 +42,7 @@ const STILL_REACH = {
   areas: [],
   meetings: ["packages/meetings/package.json", "packages/meetings/test/chunks.test.mjs",
     "packages/meetings/test/recorder.test.mjs", "packages/meetings/test/test.mjs"],
+  organization: [],
   projects: [],
 };
 const CODE = /\.[cm]?[jt]sx?$/;
@@ -106,8 +110,11 @@ const sources = new Map(list("--cached", "--others", "--exclude-standard", "--de
 const folders = new Map([...sources].filter(([file]) => /^packages\/.*package\.json$/.test(file))
   .map(([file, source]) => [JSON.parse(source).name, posix.dirname(file)]).filter(([name]) => name));
 
+// Only a door replaced during removal may import the package from shared console code.
+const screenDoor = (file, app) => file.startsWith(`apps/mobile/features/console/appDoors/${app}/`);
+const replacedDoor = (file, app) => screenDoor(file, app) && Object.hasOwn(REMOVALS[app]?.handedOver ?? {}, file);
 const filesNeeding = app => [...sources].filter(([file, source]) =>
-  !goesWith(file, app) && !registers(file, app) && needsApp(file, source, app)).map(([file]) => file).sort();
+  !goesWith(file, app) && !registers(file, app) && !replacedDoor(file, app) && needsApp(file, source, app)).map(([file]) => file).sort();
 
 const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
 
@@ -137,8 +144,13 @@ test("taking an app out of the checkout takes out all that names it in the conso
     assert.equal(folders.get(name), `packages/${app}`);
     // A list that says nothing of this app stays as it is.
     const consoles = placesOf(app).filter(place => place.startsWith("apps/mobile/") && (!sources.has(place) || needsApp(place, sources.get(place), app))).sort();
-    const taken = [...gone.filter(folder => !goesWith(folder + "/", app)).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
-    assert.deepEqual(taken.sort(), consoles);
+    if (app === "areas") {
+      const shared = testsOf("organization") + "orgAppAreasRoot.test.ts";
+      assert.ok(targets(shared, sources.get(shared)).includes(testsOf("areas") + "mockChartMetrics"));
+      consoles.push(shared);
+    }
+    const taken = [...gone.filter(folder => !goesWith(folder + "/", app)).map(folder => CODE.test(folder) ? folder : folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
+    assert.deepEqual(taken.sort(), consoles.sort());
     for (const [file, specifier] of Object.entries(plain)) {
       const stand = target(file, specifier) + ".ts";
       assert.ok(sources.has(stand), stand);
@@ -157,12 +169,15 @@ test("only its hand-over files reach an app's own folders in the console, and ea
     const { folders: gone, handedOver } = REMOVALS[app];
     for (const folder of own) assert.ok(gone.includes(folder.slice(0, -1)), folder);
     const reaching = [...sources].filter(([file, source]) => !gone.some(folder => inside(file, folder)) && CODE.test(file) &&
-      targets(file, source).some(path => own.some(folder => inside(path, folder.slice(0, -1))))).map(([file]) => file);
+      targets(file, source).some(path => own.some(folder => inside(path, folder.slice(0, -1))) ||
+        (screenDoor(file, app) && inside(path, `packages/${app}`)))).map(([file]) => file);
     assert.deepEqual(reaching.sort(), Object.keys(handedOver).sort(), `ask the ${app} app through its hand-over files`);
     for (const [file, plain] of Object.entries(handedOver)) {
       const stand = [".ts", ".tsx"].map(end => target(file, plain) + end).find(path => sources.has(path));
       assert.ok(stand, `${plain} beside ${file}`);
       assert.ok(!reaching.includes(stand), stand);
+      if (app === "organization" && screenDoor(file, app)) assert.equal(plain, "../noOrganization", file);
+      assert.ok(!needsApp(stand, sources.get(stand), app), stand);
     }
   }
 });
@@ -217,13 +232,16 @@ test("taking one app out of the gateway leaves the others registered", () => {
   const of = app => files.filter(file => registration(file, app)).map(file => file.slice(BINDINGS.length + 1, -3));
   assert.deepEqual(of("areas"), ["actions", "catalog", "notes", "parts", "routines"]);
   assert.ok(of("projects").length >= 12 && !of("projects").includes("parts"));
-  // Organization supplies the org chart and can't be taken out yet, so it is no app of `APPS` (SUPA-541).
-  assert.deepEqual(files.filter(file => ![...Object.keys(ADAPTERS), "organization"].some(app => registration(file, app))), [], "each registers an app this knows");
+  assert.deepEqual(of("organization"), ["chart", "parts", "routines"]);
+  assert.deepEqual(files.filter(file => !Object.keys(ADAPTERS).some(app => registration(file, app))), [], "each registers an app this knows");
   // Without one of them, what the others registered in the same file is still there.
   const left = (app, file) => bindingWithout(sources.get(`${BINDINGS}/${file}.js`), app);
   for (const [app, kept] of [["areas", ["projectTools,", "meetingTools,"]], ["projects", ["meetingTools,", "manifest: areasApp"]]]) {
     for (const each of kept) assert.ok(left(app, "catalog").includes(each), `${each} without ${app}`);
   }
+  assert.equal(left("organization", "chart"), 'export * from "../noApps.js";\n');
+  assert.match(left("organization", "parts"), /  areas,/);
+  assert.match(left("organization", "routines"), /source: areaRoutineSource/);
   assert.match(left("areas", "actions"), /projects: \{[\s\S]*meetings: \{/);
   assert.doesNotMatch(left("projects", "actions"), /projects|const check/);
   assert.equal(left("projects", "save"), 'export * from "../noApps.js";\n');
