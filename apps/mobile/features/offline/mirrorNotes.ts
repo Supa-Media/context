@@ -1,4 +1,5 @@
 import type { NotesAsk } from "@context/offline-store";
+import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.js";
 import { noteLede } from "../console/files/folderPage/lede";
 import type { ListNote, PropertyValue } from "../console/files/listBlock/model";
@@ -55,6 +56,14 @@ export async function listedWhole(store: MirrorStore, scope: CacheScope, workspa
   return (found === undefined ? (await readIndex(store, scope, workspaceId))?.listedComplete : found.listed) === true;
 }
 
+/** Whether the copy's list is whole and names nothing at `path`. */
+export async function knownAbsent(store: MirrorStore, scope: CacheScope, workspaceId: string, path: string): Promise<boolean> {
+  const found = await notesAsked(store, scope, workspaceId, { at: [path] });
+  if (found !== undefined) return found.listed === true && found.rows.length === 0;
+  const index = await readIndex(store, scope, workspaceId);
+  return index?.listedComplete === true && !index.entries.has(path);
+}
+
 /** One note's row in the copy. */
 export async function entryAt(store: MirrorStore, scope: CacheScope, workspaceId: string, path: string): Promise<MirrorEntry | undefined> {
   const found = await notesAsked(store, scope, workspaceId, { at: [path] });
@@ -108,4 +117,28 @@ export async function readFacts(store: MirrorStore, scope: CacheScope, workspace
     if (facts.length > 0 && (await store.writeFacts?.(epoch, scope, workspaceId, facts).catch(() => false)) !== true) kept = false;
   }
   return { rows: out, kept };
+}
+
+/**
+ * The front notes directly in each of `folders`, an about with its words, in one question. `null` where this copy can't
+ * be asked one, its list is not whole, or one of them is not here yet: the server is waited for.
+ */
+export async function frontsHeld(store: MirrorStore, scope: CacheScope, workspaceId: string, folders: readonly string[]): Promise<ListNote[] | null> {
+  const epoch = currentEpoch();
+  const at = folders.flatMap((folder) => FRONT_NOTES.map((name) => (folder === "" ? name : `${folder}/${name}`)));
+  const found = await notesAsked(store, scope, workspaceId, { at });
+  if (found?.listed !== true) return null;
+  // A locked note is no row of a list, as the server lists none.
+  const { rows } = await readFacts(store, scope, workspaceId, found.rows.filter(({ entry }) => entry.encrypted !== true));
+  const fronts = await Promise.all(
+    rows.map(async ({ entry, note }) => {
+      if (note === null) return null;
+      const listed = listedNote(entry, note);
+      if (!/(?:^|\/)about\.md$/.test(entry.path)) return listed;
+      const text = await mirroredBodyAt(store, scope, workspaceId, entry);
+      return text === null ? null : { ...listed, text };
+    }),
+  );
+  if (epoch !== currentEpoch()) return null;
+  return fronts.every((note) => note !== null) ? fronts : null;
 }

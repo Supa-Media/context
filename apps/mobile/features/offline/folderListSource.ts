@@ -7,7 +7,8 @@ import type { CacheScope } from "./keys";
 import { forgetMirroredNote, mirroredBodyAt, putMirroredNotes, type Needed } from "./mirror";
 import { onMirrorListed, onMirrorNotesChanged, publishMirrorNotesChanged, requestMirrorFolder } from "./mirrorEvents";
 import { mirroredListNotes } from "./mirrorLists";
-import { entryAt } from "./mirrorNotes";
+import { frontsFirst } from "./frontsFirst";
+import { entryAt, frontsHeld, knownAbsent } from "./mirrorNotes";
 import type { MirrorStore } from "./mirrorStoreCore";
 import { onBucketWrite } from "../console/files/bucketWrites";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
@@ -80,6 +81,9 @@ export interface FolderListInputs {
   deviceFirst?: boolean;
 }
 
+/** Sheets read by the name they would have, whether or not there is one: a project's steps, an area's readings. */
+const GUESSED_SHEET = /(?:^|[/.])lifecycle\.csv$|(?:^|\/)metrics\.csv$/;
+
 /** How long a server answer stands before a reload asks again behind it. */
 export const LIST_REFRESH_MS = 15_000;
 
@@ -107,6 +111,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     changeCount += 1;
     for (const listener of [...listeners]) listener();
   };
+  /** Written here, perhaps before the copy's list heard of it. */
+  const wrote = new Set<string>();
   const signalFor = (options?: FolderReadOptions) => options?.signal ?? new AbortController().signal;
   type Listed = Awaited<ReturnType<typeof tableListNotes>>;
   /*
@@ -122,6 +128,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   /** The newest epoch asked per list: an older request that settles late never changes shared state. */
   const latestEpoch = new Map<string, number>();
   const stale = () => {
+    fronts.stale();
     for (const each of answered.values()) each.at = 0;
   };
   /*
@@ -214,6 +221,31 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       throw error;
     }
   };
+  const askFront = async (folders: readonly string[], options?: FolderReadOptions): Promise<readonly ListNote[]> => {
+    const key = JSON.stringify(folders);
+    try {
+      // A gateway that failed throws here, to the device's copy: never the control plane, which asks the same object.
+      const frontOptions: FolderReadOptions = { ...options, epoch: options?.epoch ?? changeCount };
+      const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders, frontOptions);
+      const front = quick ?? (await serverFrontNotes(io, folders, signalFor(frontOptions)));
+      lastFront.set(key, front);
+      return front;
+    } catch (error) {
+      // A restart mid-deploy is answered with the front notes this list last read, rather than none (a bot "with no
+      // card"). Never after a refusal, for the reason `heldComplete` gives.
+      if (!isReadCancelled(error) && isServerRefusal(error)) lastFront.delete(key);
+      throw error;
+    }
+  };
+  const fronts = frontsFirst({
+    held: async (folders) => {
+      const store = await openMirror().catch(() => null);
+      return store === null ? null : frontsHeld(store, scope, workspaceId, folders);
+    },
+    ask: askFront,
+    changed,
+    refreshMs: LIST_REFRESH_MS,
+  });
   const isAbout = (path: string) => path.endsWith("/about.md");
   /** A whole listing cut to the about notes, for a source that cannot list those alone. */
   const aboutsOf = (list: Listed): Listed => ({
@@ -284,20 +316,11 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         return out;
       };
       if (online()) {
-        const key = JSON.stringify(folders);
         try {
-          // A gateway that failed throws here, to the device's copy: never the control plane, which asks the same object.
-          const frontOptions: FolderReadOptions = { ...options, epoch: options?.epoch ?? changeCount };
-          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders, frontOptions);
-          const front = quick ?? (await serverFrontNotes(io, folders, signalFor(frontOptions)));
-          lastFront.set(key, front);
-          return front;
+          return await (deviceFirst ? fronts.load(folders, options) : askFront(folders, options));
         } catch (error) {
           if (isReadCancelled(error)) throw error;
-          // A restart mid-deploy: the front notes this list last read, rather than none (a bot "with no card"). Never
-          // after a refusal, for the reason `heldComplete` gives.
-          if (isServerRefusal(error)) lastFront.delete(key);
-          const held = keepsCompleteTree() ? lastFront.get(key) : undefined;
+          const held = keepsCompleteTree() ? lastFront.get(JSON.stringify(folders)) : undefined;
           return held ?? (await offlineFront());
         }
       }
@@ -332,6 +355,13 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
       };
       if (online()) {
+        // Every project and area is asked for a sheet by name, and most have none: the list on this device says so.
+        if (GUESSED_SHEET.test(path) && !wrote.has(path)) {
+          const store = await openMirror().catch(() => null);
+          const absent = store !== null && (await knownAbsent(store, scope, workspaceId, path).catch(() => false));
+          if (options?.signal?.aborted === true) throw new ReadCancelled();
+          if (absent) return null;
+        }
         try {
           return await fromServer();
         } catch (error) {
@@ -388,6 +418,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       const stopNotes = onMirrorNotesChanged(signalled);
       const stopWrites = onBucketWrite((write) => {
         if (write.workspaceId !== workspaceId) return;
+        wrote.add(write.path);
         stale();
         tell();
       });
@@ -413,6 +444,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           setLede: (path: string, text: string, options?: { create?: boolean }) =>
             rewrite(path, (current) => setNoteLede(current, text), options),
           remember: async (written: readonly string[], gone: readonly string[]) => {
+            for (const path of written) wrote.add(path);
             for (const path of written) await remember(path).catch(() => {});
             if (gone.length > 0) await forget(gone).catch(() => {});
             if (epoch !== currentEpoch()) return;
@@ -463,6 +495,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         written = (await io.writeNote(at, text, expectedEtag, onlyCurrent, expectedNoteId)).path;
       },
     });
+    if (answer === null) wrote.add(written);
     if (answer === null && epoch === currentEpoch()) {
       await remember(written).catch(() => {});
       if (epoch !== currentEpoch()) return answer;
