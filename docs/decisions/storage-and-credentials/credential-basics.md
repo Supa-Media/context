@@ -447,9 +447,9 @@ The control plane reaches a workspace's objects through the gateway's doors with
 ticket for that one workspace. The ticket was a random word kept as a row, written for every action that reached an
 object and asked back for by the gateway: 17% of the control plane's calls, for a fact that fits in the ticket.
 
-The doors now also read a token the control plane signs (`apps/mcp/src/texStore/signedTicket.js`), and the control plane
-moves over to it once they do everywhere. It names the workspace, the owners
-it reaches and when it ends, five minutes on, and the gateway checks it against the keys the control plane publishes at
+The ticket is now a token the control plane signs (`apps/convex/functions/lib/objectTicket.ts`,
+`apps/mcp/src/texStore/signedTicket.js`). It names the workspace, the one owner it reaches (the workspace itself, or one
+group chat) and when it ends, five minutes on, and the gateway checks it against the keys the control plane publishes at
 `/.well-known/jwks.json`. Nothing is stored, and nothing is asked about a ticket.
 
 - **It is signed with the key that signs sessions, not with the gateway secret.** Both sides hold that secret, so a
@@ -460,6 +460,7 @@ it reaches and when it ends, five minutes on, and the gateway checks it against 
 - **It cannot be taken back before it ends.** Neither could the row: nothing ever deleted a live one.
 - **Changing the key**: publish the new public key beside the old one, wait ten minutes, then sign with it. The keys are
   kept five minutes in the data center and five in the gateway, so a key withdrawn is refused within ten.
-- The gateway reads both kinds while the control plane moves over.
+- The gateway still reads the older kind, so the control plane can be put back alone. Only the one-off
+  `scripts/share-token-copy.mjs` still makes one.
 
-Tests: `apps/mcp/test/signedTicket.test.mjs`: every wrong ticket is refused, and each of the doors asks for both proofs.
+Tests: `apps/convex/__tests__/objectDoor.test.ts`: what is signed, and for whom. `apps/mcp/test/signedTicket.test.mjs`: every wrong ticket is refused, and each of the doors asks for both proofs.

@@ -21,6 +21,7 @@ import { fillObject } from "../standIn/fillObject.helpers";
 import { durableSqlite } from "../../../mcp/test/durableSqlite.mjs";
 import { memoryS3 } from "../storeStub.helpers";
 import { setFolder } from "../workspaceObjectWorld.helpers";
+import { openTexStoreTicket } from "../objectTicket.helpers";
 
 const OBJECT = import.meta.glob("../../../mcp/src/workspaceStore*.js", { eager: true, import: "WorkspaceStore" });
 const WorkspaceStore = Object.values(OBJECT)[0];
@@ -52,9 +53,7 @@ export async function movedWorld(notes: Record<string, string>, { flag = "on", a
     object = new (WorkspaceStore as any)(state, { ...env, CONTEXT_MOVE_LOG: value });
     return object.ready();
   };
-  const controlPlane = {
-    openTexStoreTicket: async (ticket: string) => ((await (await gatewayPost(t, "/gateway/tex-store/open", { ticket })).json()) as Json).opened,
-  };
+  const controlPlane = { openTexStoreTicket };
   const failing = new Set<string>();
   const answers = new Map<string, () => Response>();
   const asked: string[] = [];

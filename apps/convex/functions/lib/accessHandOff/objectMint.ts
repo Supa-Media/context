@@ -97,7 +97,7 @@ export function objectPair(personalWorkspaceId: Id<"workspaces">): { accessToken
 
 type Put = (rows: unknown[]) => Promise<unknown>;
 export type OpenConnections = (ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">) => Put | null;
-function connectionsPut(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">, options: { ticketAhead?: (settled: Promise<void>) => void; timeoutMs?: number } = {}): Put | null {
+function connectionsPut(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">, options: { timeoutMs?: number } = {}): Put | null {
   const client = consoleWorkspaceClient(ctx, personalWorkspaceId, { caller: "objectMint", ...options }) as unknown as { access?: { connections?: { put?: Put } } } | null;
   return client?.access?.connections?.put ?? null;
 }
@@ -114,21 +114,6 @@ export async function putConnection(ctx: ActionCtx, personalWorkspaceId: Id<"wor
   } catch {
     return false;
   }
-}
-
-/**
- * The door to `personalWorkspaceId`'s connections with its ticket already on its way, so the grant's row and the ticket
- * are made at the same time. Only for a caller already known to be that person. `settled` is waited on when the grant is
- * refused, so nothing is left running; the ticket then expires unused.
- */
-export function openConnectionsAhead(ctx: ActionCtx, personalWorkspaceId: Id<"workspaces">): { open: OpenConnections; settled: Promise<void> } {
-  let settled: Promise<void> = Promise.resolve();
-  const put = connectionsPut(ctx, personalWorkspaceId, {
-    ticketAhead: (ticket) => {
-      settled = ticket;
-    },
-  });
-  return { open: () => put, settled };
 }
 
 /** Give the object the grant Convex just wrote behind, or revoke it and fail the mint. */

@@ -218,10 +218,9 @@ export const brokenAuthStore = internalMutation({
 /**
  * Set environment variables for one call and put them back exactly.
  *
- * `signIn` needs a signing key and an origin that nothing else in this suite
- * does. Restoring rather than assigning matters because these tests share a
- * process: a leaked `JWT_PRIVATE_KEY` would let a later test mint a session it
- * has no business minting and pass for the wrong reason.
+ * `signIn` needs an origin that nothing else in this suite does, and a signing
+ * key of its own. Restoring rather than assigning matters because these tests
+ * share a process, and a later test would read what this one left.
  */
 export function withEnv(values: Record<string, string>): () => void {
   const previous = new Map<string, string | undefined>();

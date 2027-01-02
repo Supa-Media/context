@@ -160,7 +160,6 @@ test("somebody new in the chat is judged by at once, by a turn already running t
   await linkPhone(t, cy, "+15555550144");
   await addMember(t, shared, cy, "member");
   await tokenOf(BO, [ALICE, BO, "+15555550144", LINE]);
-  expect((await kept(running))!.workspaces[1]!.people).toHaveLength(2);
   expect(await told()).toEqual([]);
   const now = (await kept(running))!;
   expect((now.workspaces[1]!.people as { userId: string }[]).map((person) => person.userId).sort()).toEqual([alice, bo, cy].map(String).sort());
