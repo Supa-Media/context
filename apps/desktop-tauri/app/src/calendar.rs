@@ -27,6 +27,14 @@ pub fn now_ms() -> i64 {
 pub fn set_upcoming(shell: &Arc<Shell>, upcoming: Upcoming) {
     #[cfg(debug_assertions)]
     eprintln!("[desktop] the day: {} meetings", upcoming.meetings.len());
+    if let Some(off) = upcoming.meetings_off {
+        if shell.settings.get().meetings_off != off {
+            // What could not be written still holds until the app quits.
+            let _ = shell
+                .settings
+                .update(|settings| settings.meetings_off = off);
+        }
+    }
     shell.calendar.lock().unwrap().upcoming = upcoming;
     look(shell);
 }
@@ -91,6 +99,7 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
         .unwrap()
         .asked
         .insert(meeting.id.clone());
+    let take_notes = take_notes && !shell.settings.get().meetings_off;
     #[cfg(target_os = "macos")]
     if take_notes && !shell.recording() && !shell.flags.fake {
         crate::meeting_panel::start(shell, Some(meeting));
@@ -105,8 +114,9 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
 }
 
 pub fn record(shell: &Arc<Shell>, meeting: Option<Meeting>) {
+    // Off, the recorder itself refuses and says why.
     #[cfg(target_os = "macos")]
-    if !shell.flags.fake {
+    if !shell.flags.fake && !shell.settings.get().meetings_off {
         crate::meeting_panel::start(shell, meeting);
         return;
     }

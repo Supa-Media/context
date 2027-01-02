@@ -32,6 +32,9 @@ pub struct Settings {
     watch_calls: Option<bool>,
     pub capture_enabled: bool,
     pub ask_before_every_meeting: bool,
+    /// Meetings is turned off in the person's own workspace, as the console last said.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub meetings_off: bool,
     pub blocklist: Vec<String>,
     /// Always false, and written so an older app reads it that way.
     imessage_enabled: bool,
@@ -55,6 +58,7 @@ impl Default for Settings {
             watch_calls: Some(true),
             capture_enabled: false,
             ask_before_every_meeting: true,
+            meetings_off: false,
             blocklist: Vec::new(),
             imessage_enabled: false,
             messages_backup: true,
@@ -126,6 +130,7 @@ impl Settings {
             capture_enabled: flag("captureEnabled", false),
             // A file that says anything but `false` asks.
             ask_before_every_meeting: flag("askBeforeEveryMeeting", true),
+            meetings_off: flag("meetingsOff", false),
             blocklist,
             imessage_enabled: false,
             messages_backup: flag("messagesBackup", defaults.messages_backup),

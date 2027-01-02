@@ -30,6 +30,8 @@ export function upcomingView(meeting: CalendarEvent): UpcomingMeetingView {
  */
 let askBefore: number | null = DEFAULT_ASK_BEFORE_MS;
 let lastMeetings: readonly CalendarEvent[] = [];
+/** Meetings' switch in the person's own workspace, or `undefined` while this page hasn't read it. */
+let meetingsOff: boolean | undefined;
 
 /**
  * Settings › Meetings' "Ask on the Mac": how long before a meeting, or `null`
@@ -41,13 +43,26 @@ export function setShellAskBefore(ms: number | null): void {
   tellShellUpcoming(lastMeetings);
 }
 
+/** Whether this page is in an app that has a menu bar to tell. */
+export const shellTakesMeetingsOff = (): boolean => getDesktopBridge()?.calendar !== undefined;
+
+/**
+ * The Mac app's menu bar records without this page, so it is told when Meetings is off, and keeps it until told again.
+ * Signing out tells it nothing: whoever signs in next does.
+ */
+export function setShellMeetingsOff(off: boolean): void {
+  if (off === meetingsOff) return;
+  meetingsOff = off;
+  tellShellUpcoming(lastMeetings);
+}
+
 export function tellShellUpcoming(meetings: readonly CalendarEvent[]): void {
   lastMeetings = meetings;
   const askBeforeMs = askBefore;
   const calendar = getDesktopBridge()?.calendar;
   if (calendar === undefined) return;
   try {
-    calendar.setUpcoming({ meetings: meetings.map(upcomingView), askBeforeMs });
+    calendar.setUpcoming({ meetings: meetings.map(upcomingView), askBeforeMs, ...(meetingsOff === undefined ? {} : { meetingsOff }) });
   } catch {
     // The menu bar is a convenience; the console's own Join still works.
   }

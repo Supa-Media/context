@@ -55,6 +55,7 @@ const { fakeRecorder } = require("../features/meetings/capture/fake") as typeof 
 const { memoryStore } = require("../features/offline/memory") as typeof import("../features/offline/memory");
 const { joinStartInput } = require("../features/meetings/join") as typeof import("../features/meetings/join");
 const { setScheduledMeetings, clearScheduledMeetings, mergeAnswer } = require("../features/meetings/scheduled") as typeof import("../features/meetings/scheduled");
+const { setShellMeetingsOff } = require("../features/meetings/shellCalendar") as typeof import("../features/meetings/shellCalendar");
 const { AsideStrip } = require("../features/console/aside/AsideStrip") as typeof import("../features/console/aside/AsideStrip");
 const { MeetingPage } = require("../features/meetings/host/MeetingPage") as typeof import("../features/meetings/host/MeetingPage");
 const { MeetingsTab } = require("../features/meetings/host/MeetingsTab") as typeof import("../features/meetings/host/MeetingsTab");
@@ -401,6 +402,20 @@ describe("the Mac app's menu bar is handed the same meetings", () => {
     setScheduledMeetings({ status: "ready", meetings: [weekly], reconnect: [] });
     clearScheduledMeetings();
     expect(fake.upcomingPushes.at(-1)?.meetings).toEqual([]);
+  });
+
+  test("the menu bar is told when Meetings is turned off or on, and again after signing out nothing new", () => {
+    const fake = fakeDesktopBridge();
+    scope.desktop = fake.bridge;
+    setScheduledMeetings({ status: "ready", meetings: [weekly], reconnect: [] });
+    expect(fake.upcomingPushes.at(-1)).not.toHaveProperty("meetingsOff");
+    setShellMeetingsOff(true);
+    setShellMeetingsOff(true);
+    expect(fake.upcomingPushes).toHaveLength(2);
+    clearScheduledMeetings();
+    expect(fake.upcomingPushes.at(-1)).toEqual({ meetings: [], askBeforeMs: 60_000, meetingsOff: true });
+    setShellMeetingsOff(false);
+    expect(fake.upcomingPushes.at(-1)?.meetingsOff).toBe(false);
   });
 });
 

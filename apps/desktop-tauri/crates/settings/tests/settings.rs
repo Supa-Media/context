@@ -19,6 +19,11 @@ fn an_electron_file_is_read_and_written_back_in_its_own_shape() {
     store.update(|_| {}).unwrap();
     let back: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(back, electron);
+
+    store.update(|s| s.meetings_off = true).unwrap();
+    assert!(SettingsStore::open(dir.path()).get().meetings_off);
+    store.update(|s| s.meetings_off = false).unwrap();
+    assert!(!SettingsStore::open(dir.path()).get().meetings_off);
 }
 
 #[test]

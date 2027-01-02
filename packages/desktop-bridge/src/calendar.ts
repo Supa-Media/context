@@ -30,4 +30,10 @@ export interface UpcomingMeetings {
   meetings: UpcomingMeetingView[];
   /** How long before a meeting the shell asks, or `null` for never. */
   askBeforeMs: number | null;
+  /**
+   * Meetings is turned off in the person's own workspace, where every meeting is filed: the menu bar offers no
+   * recording and looks for no call. Left out until the page knows. Additive: an older shell drops it, and keeps
+   * offering what the page then starts nothing for.
+   */
+  meetingsOff?: boolean;
 }

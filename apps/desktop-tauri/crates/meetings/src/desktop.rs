@@ -114,9 +114,10 @@ impl Http for Client {
 
 fn read(settings: &Settings) -> MeetingSettings {
     MeetingSettings {
-        detection_enabled: settings.detection_enabled,
+        detection_enabled: settings.detection_enabled && !settings.meetings_off,
         capture_enabled: settings.capture_enabled,
         ask_before_every_meeting: settings.ask_before_every_meeting,
+        meetings_off: settings.meetings_off,
         blocklist: settings.blocklist.clone(),
         transcription: match settings.transcription {
             Transcription::Cloud => "cloud".into(),
@@ -396,6 +397,7 @@ impl CaptureService for Meetings {
     fn tray(&self) -> CaptureTray {
         let session = self.service.view();
         let seen = self.service.latest_detection();
+        let settings = self.settings.get();
         let phase = match session.as_ref().map(|session| session.state) {
             Some(MeetingState::Failed) => CapturePhase::Failed,
             Some(MeetingState::Finalizing) => CapturePhase::Finalizing,
@@ -413,11 +415,13 @@ impl CaptureService for Meetings {
                 .map(|session| session.title)
                 .or_else(|| seen.and_then(|seen| seen.result.suggested_title)),
             degraded,
-            detection_enabled: if cfg!(target_os = "macos") {
-                self.settings.get().watch_calls()
-            } else {
-                self.settings.get().detection_enabled
-            },
+            detection_enabled: !settings.meetings_off
+                && if cfg!(target_os = "macos") {
+                    settings.watch_calls()
+                } else {
+                    settings.detection_enabled
+                },
+            meetings_off: settings.meetings_off,
         }
     }
 
@@ -532,6 +536,18 @@ mod tests {
         keychain.write("not a key").unwrap();
         assert_eq!(audio_key(&keychain), None);
         assert_eq!(keychain.read().as_deref(), Some("not a key"));
+    }
+
+    #[test]
+    fn turned_off_no_call_is_looked_for_and_the_choice_to_watch_is_kept() {
+        let mut settings = Settings::default();
+        settings.detection_enabled = true;
+        assert!(read(&settings).detection_enabled);
+        settings.meetings_off = true;
+        let off = read(&settings);
+        assert!(off.meetings_off && !off.detection_enabled);
+        settings.meetings_off = false;
+        assert!(read(&settings).detection_enabled);
     }
 
     #[test]

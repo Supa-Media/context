@@ -301,6 +301,17 @@ fn the_menu_bar_names_the_next_meeting_and_opens_only_call_hosts() {
         ],
     }));
     assert_eq!(upcoming.meetings.len(), 1);
+    assert_eq!(upcoming.meetings_off, None, "an older page says nothing");
+    for (said, heard) in [
+        (json!(true), Some(true)),
+        (json!(false), Some(false)),
+        (json!("yes"), None),
+    ] {
+        assert_eq!(
+            upcoming_from(&json!({ "meetingsOff": said })).meetings_off,
+            heard
+        );
+    }
     let start = upcoming.meetings[0].starts_at_ms;
     let next = upcoming.next(start - 10 * 60_000).unwrap();
     assert_eq!(

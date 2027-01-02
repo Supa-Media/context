@@ -133,13 +133,14 @@ fn draw(shell: &Arc<Shell>) {
         *held = None;
     }
     let settings = shell.settings.get();
-    let watch = settings.watch_calls() && settings.blocklist.is_empty();
-    let detected = settings
-        .detection_enabled
+    // Off, no call is looked for and nothing is offered. A recording that runs keeps its card.
+    let on = !settings.meetings_off;
+    let watch = on && settings.watch_calls() && settings.blocklist.is_empty();
+    let detected = (on && settings.detection_enabled)
         .then(|| shell.services().capture.detection())
         .flatten()
         .and_then(|d| d.episode);
-    let scheduled = calendar::prompt(shell);
+    let scheduled = calendar::prompt(shell).filter(|_| on);
     let mut data = json!({"watch":watch, "episode":detected, "scheduled":scheduled.as_ref().map(|m| &m.id),
         "recording":shell.recording()});
     if let Some(f) = held.as_ref() {

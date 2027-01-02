@@ -15,6 +15,8 @@ pub struct MeetingSettings {
     pub detection_enabled: bool,
     pub capture_enabled: bool,
     pub ask_before_every_meeting: bool,
+    /// Meetings is turned off: nothing is looked for, and only the page starts a recording.
+    pub meetings_off: bool,
     pub blocklist: Vec<String>,
     /// `"cloud"` or `"on-device"`, as `settings.json` spells it.
     pub transcription: String,
@@ -26,6 +28,7 @@ impl Default for MeetingSettings {
             detection_enabled: false,
             capture_enabled: false,
             ask_before_every_meeting: true,
+            meetings_off: false,
             blocklist: Vec::new(),
             transcription: "on-device".into(),
         }

@@ -53,6 +53,8 @@ pub struct Upcoming {
     pub meetings: Vec<Meeting>,
     /// `None` is "never ask".
     pub ask_before_ms: Option<i64>,
+    /// Meetings is turned off in the person's own workspace. `None` where the page said nothing of it.
+    pub meetings_off: Option<bool>,
 }
 
 impl Default for Upcoming {
@@ -60,6 +62,7 @@ impl Default for Upcoming {
         Self {
             meetings: Vec::new(),
             ask_before_ms: Some(DEFAULT_ASK_BEFORE_MS),
+            meetings_off: None,
         }
     }
 }
@@ -153,6 +156,7 @@ pub fn upcoming_from(payload: &Value) -> Upcoming {
     Upcoming {
         meetings,
         ask_before_ms,
+        meetings_off: payload["meetingsOff"].as_bool(),
     }
 }
 

@@ -504,6 +504,10 @@ impl Service {
         if self.recording() {
             return Ok(());
         }
+        // Not asked of the page's own Record: the page knows the switch first.
+        if (self.host.settings)().meetings_off {
+            return Err(notices::MEETINGS_OFF);
+        }
         self.allowed()?;
         let episode = format!("manual:{}", now_ms());
         self.answer(&episode, Decision::Granted);

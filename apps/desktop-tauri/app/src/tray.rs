@@ -17,6 +17,8 @@ use crate::{calendar, connect, window};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Choices {
     recording: bool,
+    /// Meetings is turned off: no record, no join, no watching.
+    off: bool,
     next: Option<(String, bool)>,
     watching: bool,
     connected: bool,
@@ -118,10 +120,12 @@ fn redraw(shell: &Arc<Shell>) {
 
 fn choices(shell: &Shell) -> Choices {
     let services = shell.services();
+    let capture = services.capture.tray();
     Choices {
         recording: shell.recording(),
+        off: capture.meetings_off,
         next: calendar::next(shell).map(|m| (m.title, m.conference_url.is_some())),
-        watching: services.capture.tray().detection_enabled,
+        watching: capture.detection_enabled,
         connected: services.connection.view().state == ConnectionState::Connected,
         update_ready: shell.updates.ready(),
         #[cfg(target_os = "linux")]
@@ -139,40 +143,41 @@ fn menu(shell: &Shell, choices: &Choices) -> tauri::Result<Menu<Wry>> {
         let heading = MenuItemBuilder::with_id("tray-next", title)
             .enabled(false)
             .build(app)?;
-        let join = if *has_call {
+        let notes = if *has_call {
             "Join and take notes"
         } else {
             "Take notes"
         };
-        menu = menu.item(&heading).item(&item("tray-join-notes", join)?);
+        menu = menu.item(&heading);
+        if !choices.off {
+            menu = menu.item(&item("tray-join-notes", notes)?);
+        }
         if *has_call {
             menu = menu.item(&item("tray-join", "Join only")?);
         }
         menu = menu.separator();
     }
-    menu = menu.item(&if choices.recording {
-        item("tray-end", "End & write up")?
-    } else {
-        item("tray-record", "Record a meeting")?
-    });
+    if choices.recording {
+        menu = menu.item(&item("tray-end", "End & write up")?);
+    } else if !choices.off {
+        menu = menu.item(&item("tray-record", "Record a meeting")?);
+    }
     #[cfg(target_os = "macos")]
     {
         menu = menu.item(&item("tray-voice", "Voice model…")?);
     }
-    menu = menu
-        .item(&item("tray-open", "Open Context")?)
-        .separator()
-        .item(
-            &CheckMenuItemBuilder::with_id("tray-watch", "Watch for meetings")
-                .checked(choices.watching)
-                .build(app)?,
-        )
-        .separator()
-        .item(&if choices.connected {
-            item("tray-disconnect", "Disconnect this machine")?
-        } else {
-            item("tray-connect", "Connect this machine...")?
-        });
+    menu = menu.item(&item("tray-open", "Open Context")?).separator();
+    if !choices.off {
+        let watch = CheckMenuItemBuilder::with_id("tray-watch", "Watch for meetings")
+            .checked(choices.watching)
+            .build(app)?;
+        menu = menu.item(&watch).separator();
+    }
+    menu = menu.item(&if choices.connected {
+        item("tray-disconnect", "Disconnect this machine")?
+    } else {
+        item("tray-connect", "Connect this machine...")?
+    });
     if choices.keeps_notes {
         menu = menu.item(&item("save-kept", "Save notes kept on this computer…")?);
     }

@@ -39,8 +39,22 @@ turned the two tools off keeps them off.
   same meetings. Settings › Meetings keeps the two yes-or-no answers about sound
   leaving the device, since dictation asks them too.
 
-Not covered: the Mac app's own menu bar can record with no window open, and it
-does not know the switch. That recording is saved like any other.
+- **The desktop app's menu bar follows it** (2027-01-02, Seyi: off "should
+  remove the UI and stop the functionality of the app"). The console says
+  whether the person's own workspace has Meetings off with the day's meetings
+  (`meetingsOff` in `packages/desktop-bridge/src/calendar.ts`), and the app keeps
+  it in its settings, so it holds with no window open. Off, the menu has no
+  Record, Take notes or Watch for meetings, no call is looked for, and the
+  recorder refuses one started from there. A recording that runs keeps End and
+  is filed. The page's own Record is not refused by the app: the page knows its
+  switch first. In the desktop app the page asks the person's own workspace
+  each time it starts or comes to the front, and says only what was answered:
+  nothing remembered is no answer. Signing out says nothing.
+
+An app from before this still shows Record in its menu. On a Mac the recording
+is the page's to start, and with Meetings off the page starts none; on Linux it
+is recorded, and saved like any other. The old Electron shell
+(`apps/desktop`), now only a development harness, does not know the switch.
 
 `list_meetings` and `read_meeting` now share the workspace's budget for app
 calls, as Projects' tools do, so a very busy workspace can be told to try again
@@ -49,4 +63,6 @@ in a minute.
 Held by `apps/mobile/__tests__/consoleChrome/meetingsOff.test.ts` (turned off in
 the middle of a recording, on a computer and a phone, the app stopped or not),
 `meetingsSwitch.test.ts`, `appLayoutGate.test.ts` (the calendar) and
-`apps/mcp/test/meetingsApp.test.mjs`.
+`apps/mcp/test/meetingsApp.test.mjs`. In the desktop app the recorder's refusal
+is held by `apps/desktop-tauri/crates/meetings/tests/turned_off.rs`; what its menu
+leaves out has no test of its own.

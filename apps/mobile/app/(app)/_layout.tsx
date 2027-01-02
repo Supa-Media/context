@@ -261,7 +261,7 @@ export default function AppLayout() {
   // Today's meetings from the person's own calendars, for Join and take notes. Not asked with Meetings off in their own
   // workspace, where every meeting is filed: the Mac's menu bar would go on offering to record them.
   const meetingsOff = useMeetingsOff();
-  useOwnSwitchAgain(authed ? ownId : null);
+  useOwnSwitchAgain(authed ? ownId : null, { shell: true });
   useScheduledMeetingsSource({
     enabled: authed && meetingsOff.read && !meetingsOff.own,
     settled: !auth.isLoading && (!auth.isAuthenticated || meetingsOff.read),
