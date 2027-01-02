@@ -10,7 +10,7 @@
  *  4. `keepPlaces` not called.                               → "the next switch is drawn from the phone, with no answer"
  *  5. `keepPlaces` given the epoch of the write.               → "signing out clears what was kept"
  *  6. Kept places read at any clearance.                     → "what was kept as an owner is not drawn for a member"
- *  7. `fed` ignored in `useHomeAsk`.                         → "with no edit of theirs in Recent"
+ *  7. `fed` ignored in `homeNeeds`.                         → "with no edit of theirs in Recent"
  *  8. The key not compared in `useHomeSource`.               → the same
  *  9. No page memory.                                        → "with nothing kept and no answer"
  */
@@ -66,7 +66,7 @@ async function home(role = "owner") {
   const memory = createPageMemory();
   const Console = ({ ws, note }: { ws: Ws; note: boolean }) => {
     const places = useHomePlaces(ws, true, visibilityTierForRole(role));
-    const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places, entries: feed.entries, fed: feed.loaded });
+    const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places, entries: feed.entries });
     const source = useHomeSource(ws, role, LISTINGS[ws], undefined, question);
     useLayoutEffect(() => void handed.push({ ws, titles: source.notes.map((note) => note.title), recents: places.recents.map((each) => each.path) }));
     // A note open takes Home down, as the console does.

@@ -7,7 +7,7 @@ import { inboxPaths, type InboxActivity } from "./inboxModel";
 
 export interface HomeQuestion extends HomeAsk {
   names: DeviceNames | undefined;
-  /** Whether it names the person's own notes yet: their pins and recents are in, and where Recent has no edit of theirs, the feed is too. */
+  /** Whether the pins and recents in it are the person's own yet (`useHomePlaces`). */
   settled: boolean;
   /** The question, as a word: the same one is not asked again. */
   key: string;
@@ -15,16 +15,12 @@ export interface HomeQuestion extends HomeAsk {
 
 const NONE: readonly never[] = [];
 
-/** Whether Recent says this person wrote anything here. */
-export const wroteIn = (recents: readonly HomeRecent[]): boolean => recents.some((recent) => recent.editedAt !== undefined || recent.kind === "edited");
-
 /** What a phone's pages need of its copy: the notes they name, and the folders on screen. */
 export function useHomeAsk({
   names,
   listings,
   places,
   entries = NONE,
-  fed = true,
   tagged = false,
   held,
 }: {
@@ -32,8 +28,6 @@ export function useHomeAsk({
   listings?: Readonly<Record<string, FolderListing | undefined>>;
   places?: { pins: readonly HomePin[]; recents: readonly HomeRecent[] | null; settled?: boolean };
   entries?: readonly InboxActivity[];
-  /** Whether `entries` has been read. */
-  fed?: boolean;
   tagged?: boolean;
   held?: string;
 }): HomeQuestion {
@@ -41,8 +35,7 @@ export function useHomeAsk({
   const recents = places?.recents ?? NONE;
   const paths = useMemo(() => inboxPaths(pins, recents, entries), [pins, recents, entries]);
   const folders = Object.keys(listings ?? {}).sort().join("\n");
-  // With no edit of theirs in Recent, the feed says whether they wrote anything, and until it does Home would draw everyone's newest.
-  const settled = places?.settled !== false && (fed || wroteIn(recents));
+  const settled = places?.settled !== false;
   const key = useMemo(() => JSON.stringify([paths, folders, tagged, held ?? null, settled]), [paths, folders, tagged, held, settled]);
   return useMemo(
     () => ({

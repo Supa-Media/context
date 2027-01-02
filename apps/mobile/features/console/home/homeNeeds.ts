@@ -1,11 +1,13 @@
 import { answered, unanswered, type Need } from "@context/sdk/page";
 import type { HomePin, HomeRecent } from "./homeModel";
 import type { InboxActivity } from "./inboxModel";
-import { wroteIn } from "./useHomeAsk";
 import type { HomePlaces } from "./useHomePlaces";
 import type { HomeSource } from "./useHomeSource";
 
 const NO_ENTRIES: readonly InboxActivity[] = [];
+
+/** Whether Recent says this person wrote anything here. */
+const wroteIn = (recents: readonly HomeRecent[]): boolean => recents.some((recent) => recent.editedAt !== undefined || recent.kind === "edited");
 
 /**
  * What the phone's Home is drawn from, and when each of them counts as in. Each says what to draw when nobody could

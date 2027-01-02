@@ -113,7 +113,7 @@ export function useFolderListing({
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
   const { paths: macPaths, retry: retryNotes, asking: askingNotes } = useMacNotePaths(files, compact && files.onAMac === true);
   const homeAsk = useHomeAsk({
-    names: files.deviceNames, listings: files.listings, places, entries: data.activity?.entries, fed: data.activity?.loaded ?? true,
+    names: files.deviceNames, listings: files.listings, places, entries: data.activity?.entries,
     tagged: folderDialog?.kind === "tags" || folderDialog?.kind === "tagsMany",
     held: folderMenu?.hold === true && folderMenu.target.kind === "row" && folderMenu.target.row.kind === "folder" ? folderMenu.target.row.path : undefined,
   });
