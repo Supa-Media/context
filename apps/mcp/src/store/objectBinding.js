@@ -15,7 +15,7 @@
  *   workspace holds a data key (`encryption` `none` or `keyed`, never unknown);
  * - the reader is a live member there, and its member rules are held;
  * - the sealed binding opens with this gateway's secret, for this workspace, was read under `FRESH_MS` ago (or under
- *   `SERVE_STALE_MS` on the bucket's own key, refreshed behind the response), and names this workspace; and it carries
+ *   `SERVE_STALE_MS` on the bucket's own key, refreshed behind the response once a day), and names this workspace; and it carries
  *   a data key exactly when the object says the workspace is keyed.
  *
  * A keyed workspace's data key is kept in the same seal (decided 2026-11-02, the owner's "keys in the box"): 35 of 38
@@ -41,18 +41,22 @@ import { isObjectRestart } from "../workspaceStore/restartRetry.js";
 import { TexObjectRefused } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
 
 /**
- * How long a kept binding is used. Under the five minutes before a temporary bucket credential expires that the
- * control plane stops handing it out (`credentialOpening.ts` `TEMPORARY_CREDENTIAL_MARGIN_MS`), so a kept one is
- * never used past its credential; also how long a note cap may take to reach a request.
+ * How long a kept binding with a temporary credential is used. Under the five minutes before such a credential
+ * expires that the control plane stops handing it out (`credentialOpening.ts` `TEMPORARY_CREDENTIAL_MARGIN_MS`), so a kept one is
+ * never used past its credential.
  */
 export const FRESH_MS = 4 * 60 * 1000;
 /**
- * How long a kept binding may still be served once it is past `FRESH_MS`, with the control plane asked behind the
- * response for the next request (decided 2026-11-03, Dev's "every read and write under 0.1 s"). Only a binding on the
- * bucket's own key: one carrying a temporary credential (`sessionToken`) is never served past `FRESH_MS`, since that
- * credential may expire. Every change to the binding's own rows already clears the kept copy (`BINDING_TABLES`), and
- * who may read is decided by the object on every request, so what a stale copy can carry is a plan's note cap or a
- * search index's descriptor, each one request behind.
+ * How long a kept binding on the bucket's own key is served before the control plane is asked again, behind the
+ * response. Every change to what the answer is made of clears the kept copy (`BINDING_TABLES`, the plan and the search
+ * switch among them since 2027-01-01), so asking sooner only brought back what was already held. Once a day still
+ * picks up what no row says, such as a deployment's own settings.
+ */
+export const REFRESH_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long a kept binding may be served at all (decided 2026-11-03, Dev's "every read and write under 0.1 s"). Only a
+ * binding on the bucket's own key: one carrying a temporary credential (`sessionToken`) is never served past
+ * `FRESH_MS`, since that credential may expire. Who may read is decided by the object on every request.
  */
 export const SERVE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 /** A kept binding stamped this far ahead of the gateway's clock is not trusted. */
@@ -119,11 +123,12 @@ function isDataKey(key) {
 /**
  * A binding answer the object may keep: nothing in it that a kept copy must not carry, and a data key exactly when
  * the object says the workspace holds one. The control plane answers "no key" and "a key that would not open" alike,
- * so a keyed workspace answered with none is never kept.
+ * so a keyed workspace answered with none is never kept, nor is an answer with a part it could not read (`unsure`).
  */
 function keepable(answer, workspaceId, encryption) {
   const binding = answer?.binding;
   if (!binding || typeof binding !== "object" || binding.status !== "active" || binding.workspaceId !== workspaceId) return false;
+  if (answer.unsure === true) return false;
   if (binding.notesHome !== "object") return false;
   if (answer.rotation !== null) return false;
   if (answer.managedEncryption !== null && answer.managedEncryption?.mode !== "encrypted") return false;
@@ -200,9 +205,10 @@ export async function openedFromObject(session, env, { now = Date.now, client = 
   if (!value || typeof value !== "object" || !("binding" in value)) return fail("seal_refused", { keep, rules: held.rules });
   const answer = bindingAnswerOf({ ...value, privacy: held.rules }, (parsed, key) => parsed[key]);
   if (!keepable(answer, session.workspaceId, held.encryption)) return fail("kept_not_usable", { keep, rules: held.rules });
-  if (age > FRESH_MS) {
-    // Past fresh: served only on the bucket's own key, and the control plane is asked behind the response.
-    if (typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale", { keep, rules: held.rules });
+  // Past fresh: served only on the bucket's own key.
+  if (age > FRESH_MS && typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale", { keep, rules: held.rules });
+  if (age > REFRESH_MS) {
+    // The control plane is asked behind the response.
     return { opened: { ...answer, keyed: true }, source: "object", reason: "stale_served", refresh: keep, wake };
   }
   return { opened: { ...answer, keyed: true }, source: "object", reason: null, wake };

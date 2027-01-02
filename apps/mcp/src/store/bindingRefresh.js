@@ -1,9 +1,9 @@
 /**
  * How often a workspace's kept binding is refreshed behind the response (`sessionStore.js` `refreshBehind`).
  *
- * A binding past `FRESH_MS` is still served from the workspace's object, and the control plane's `/gateway/binding`
+ * A binding past `REFRESH_MS` is still served from the workspace's object, and the control plane's `/gateway/binding`
  * is asked behind the response so the next request finds a fresh copy (`store/objectBinding.js`). Without a gate, every
- * request that finds the copy past fresh asks again: about 5,100 control-plane calls a day in production (Worker logs,
+ * request that finds the copy past that age asks again: about 5,100 control-plane calls a day in production (Worker logs,
  * 2026-12-08 to 12-09), several at once for a busy workspace, and during a Convex slow stretch each one waits out the
  * 8 s abort and Convex reports "Client disconnected" (SUPA-180, option A).
  *

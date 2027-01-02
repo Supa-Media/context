@@ -109,6 +109,8 @@ export interface OpenedGatewayBinding {
    * `docs/decisions/billing.md`, "The free managed tier".
    */
   noteCap?: number;
+  /** A sibling could not be read, so what it says by being absent is a guess: answered, never kept by the object. */
+  unsure?: true;
   /**
    * Managed-storage encryption's mode, where the workspace's managed bucket is
    * being or has been encrypted. Absent for plain, which includes every bucket

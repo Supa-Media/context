@@ -13,7 +13,8 @@ import { bindingRows } from "../src/workspaceStore/bindingRows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { openBinding, sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { FRESH_MS, SERVE_STALE_MS, openedFromObject } from "../src/store/objectBinding.js";
+import { FRESH_MS, REFRESH_MS, SERVE_STALE_MS, openedFromObject } from "../src/store/objectBinding.js";
+import { bindingAnswerOf } from "../src/controlPlane/session.js";
 import { READS_AS_CHAT, READS_AS_GUEST } from "../src/privacy/engine.js";
 
 let DatabaseSync = null;
@@ -294,13 +295,21 @@ test("a workspace whose object does not know its keying, or whose notes are not 
   assert.equal((await open(v)).reason, "notes_not_in_object");
 });
 
-test("a binding older than FRESH_MS is served from the object and refreshed behind, and stale past SERVE_STALE_MS", { skip }, async () => {
+test("a binding on the bucket's own key is served unasked until REFRESH_MS, then refreshed behind, and stale past SERVE_STALE_MS", { skip }, async () => {
   const w = await world();
   await open(w);
   // A clock the test can move: `now` is what the gateway reads, and a refresh stamps the moment it is called.
   const clock = { shift: 0 };
   const now = () => Date.now() + clock.shift;
-  clock.shift = FRESH_MS + 1;
+  // Past FRESH_MS and up to a day: served as it is, and nothing is asked behind the response.
+  for (const shift of [FRESH_MS + 1, REFRESH_MS - 1000]) {
+    clock.shift = shift;
+    const held = await open(w, w.session, now);
+    assert.equal(held.source, "object");
+    assert.equal(held.reason, null);
+    assert.equal(held.refresh, undefined);
+  }
+  clock.shift = REFRESH_MS + 1000;
   const served = await open(w, w.session, now);
   assert.equal(served.source, "object");
   assert.equal(served.reason, "stale_served");
@@ -340,6 +349,17 @@ test("ATTACK: a temporary credential is never served past FRESH_MS, and the cont
   assert.equal(next.reason, "stale");
   assert.equal(next.kept.kept, true);
   assert.equal(w.calls.binding, 2);
+});
+
+test("an answer with a part the control plane could not read is used and never kept", { skip }, async () => {
+  const w = await world();
+  w.controlPlane.extra = bindingAnswerOf({ ...answerFor("ws_one"), noteCap: undefined, unsure: true }, (parsed, key) => parsed[key]);
+  const first = await open(w);
+  assert.equal(first.source, "control_plane");
+  assert.deepEqual(first.kept, { kept: false, reason: "not_keepable" });
+  w.controlPlane.extra = {};
+  assert.equal((await open(w)).reason, "none_kept");
+  assert.equal((await open(w)).source, "object");
 });
 
 test("a clear while the control plane was being asked: the answer read before it is not kept", { skip }, async () => {
@@ -566,7 +586,7 @@ test("a sheet handed to an object that cannot watch it logs a code and nothing o
 });
 
 /**
- * SUPA-180: a kept copy past FRESH_MS is served and refreshed behind the response. With `BINDING_REFRESH_SPACING=on`
+ * SUPA-180: a kept copy past REFRESH_MS is served and refreshed behind the response. With `BINDING_REFRESH_SPACING=on`
  * two such opens in a row ask the control plane once, and after a failed refresh not again within the backoff; off,
  * each asks, as before. Who may read is still the object's answer on both: both opens are served from it.
  * Sabotage: calling `later(refreshBehind(...))` without `mayRefresh` in `sessionStore.js` fails the "on" half.
@@ -579,12 +599,12 @@ test("stale opens through the session store: the refresh is spaced per workspace
     const w = await world();
     w.env.BINDING_REFRESH_SPACING = spacing;
     w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
-    // Kept once, then aged past FRESH_MS in the object's own row.
+    // Kept once, then aged past REFRESH_MS in the object's own row.
     await open(w);
     const object = w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`));
     const age = () => {
       const row = object.store.binding.get();
-      object.store.binding.put({ sealed: row.sealed, at: Date.now() - FRESH_MS - 1000, epoch: row.epoch });
+      object.store.binding.put({ sealed: row.sealed, at: Date.now() - REFRESH_MS - 1000, epoch: row.epoch });
     };
     const asked = w.calls.binding;
     let failing = spacing === "on";

@@ -97,7 +97,9 @@ to prevent:
   without it almost no request took this path.
 - **Never stale past a change.** Every write to the tables a binding is made of
   (`storageBindings`, `managedEncryptionWorkspaces`, `workspaceObjectHomes`,
-`workspaceDataKeys`, `workspaceKeyRotations`), and to the owner's zone the
+`workspaceDataKeys`, `workspaceKeyRotations`, and since 2027-01-01
+  `workspacePlans` for its note cap and `meaningIndexes` for the search
+  switch), and to the owner's zone the
   answer carries (`accountTimeZones`, for every workspace that person made), is
   watched like a row write (`lib/rowWatch/watch.ts` `BINDING_TABLES`,
   `OWNER_ZONE_TABLE`): the
@@ -109,19 +111,24 @@ to prevent:
   every store open) is never asked, and the switch that asked it again is gone
   (2027-01-01). What that gives up: a change to the binding's own rows reaches a request when its
   clear lands (scheduled at once, usually under a second), not when it
-  commits. Narrowing access is not in that gap: it is the object's own write. A copy is fresh
-  for `FRESH_MS` (4 minutes), under the 5-minute margin before a temporary
+  commits. Narrowing access is not in that gap: it is the object's own write. A copy with a
+  temporary credential is used for `FRESH_MS` (4 minutes), under the 5-minute margin before a temporary
   bucket credential expires.
 - **Past fresh, served and refreshed behind** (2026-11-03, for Dev's "every
   read and write under 0.1 s": a miss cost about 310 ms, and most requests
   came more than four minutes after the last one). A copy on the bucket's own
-  key is still served for up to `SERVE_STALE_MS` (7 days), and the control
-  plane is asked behind the response (`ctx.waitUntil`) so the next request has
-  a fresh one. A copy carrying a temporary credential (`sessionToken`) is never
+  key is served for up to `SERVE_STALE_MS` (7 days), and once it is
+  `REFRESH_MS` (a day) old the control plane is asked behind the response
+  (`ctx.waitUntil`) so the next request has a fresh one. That wait was four
+  minutes until 2027-01-01, when the re-asking was the largest group of
+  Convex calls left: about 600 in three hours, six Convex functions each,
+  to bring back what a clear already guards. An answer with a part the
+  control plane could not read says `unsure` and is never kept, so a failed
+  billing read cannot stand for a day. A copy carrying a temporary credential (`sessionToken`) is never
   served past fresh. Nothing about who may read rides on the copy (the session
   and the object's member check are live on every request) and every change to
-  the binding's own rows clears it, so what can lag is a plan's note cap, a
-  feature switch or a search index's descriptor, by one request.
+  the rows it is made of clears it, so what can lag, by up to a day, is a
+  setting of the deployment itself, such as pricing being switched on.
 - **The refresh behind is spaced** (2026-12-09, SUPA-180 "Client
   disconnected", option A by Steve Jobs). Unspaced, every request that found
   the copy past fresh asked `/gateway/binding` again: about 5,100 calls a day

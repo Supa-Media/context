@@ -19,14 +19,15 @@ import type { MutationCtx } from "../../../_generated/server";
 import { ACCESS_TABLES, mayMatter, type AccessSource, type AccessWrite } from "../accessHandOff/record";
 
 /**
- * The tables a workspace's storage binding is made of: the bucket and its credential, managed encryption, the data keys and their rotations, and where
- * the notes live. A write to one clears the binding the workspace's object keeps (`apps/mcp/src/workspaceStore/
+ * The tables a workspace's storage binding is made of: the bucket and its credential, managed encryption, the data keys and their rotations, where
+ * the notes live, and what the answer carries beside them (`../../bindingSiblings.ts`): the plan, for its note cap, and
+ * the owner's switch for search by meaning. A write to one clears the binding the workspace's object keeps (`apps/mcp/src/workspaceStore/
  * bindingRows.js`), so a request never opens a store from a binding older than the change.
  */
-export const BINDING_TABLES = ["storageBindings", "managedEncryptionWorkspaces", "workspaceObjectHomes", "workspaceDataKeys", "workspaceKeyRotations"] as const;
+export const BINDING_TABLES = ["storageBindings", "managedEncryptionWorkspaces", "workspaceObjectHomes", "workspaceDataKeys", "workspaceKeyRotations", "workspacePlans", "meaningIndexes"] as const;
 type BindingTable = (typeof BINDING_TABLES)[number];
-/** Fields of a binding row that no request's store is built from (the automatic move's lease and last word among them). */
-const BINDING_QUIET = new Set(["treeCopyStoppedAt", "scaffoldQueuedAt", "layoutHealAt", "leftBehind", "moveLeaseUntil", "moveTriedAt", "moveNote", "bindingClearDue"]);
+/** Fields of these rows that no request's store is built from (the automatic move's lease and last word among them, and the count of notes). */
+const BINDING_QUIET = new Set(["treeCopyStoppedAt", "scaffoldQueuedAt", "layoutHealAt", "leftBehind", "moveLeaseUntil", "moveTriedAt", "moveNote", "bindingClearDue", "noteCount", "noteCountedAt", "noteCountTruncated"]);
 
 /**
  * A person's chosen zone. The binding answer carries it as the owner's zone of every workspace they made
