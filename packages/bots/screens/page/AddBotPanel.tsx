@@ -9,7 +9,7 @@ import { useState } from "react";
 import type { AddDone } from "./addBotMemory";
 import { StyleSheet, View } from "react-native";
 import { writeClipboard } from "@context/bots/host/draw";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { Button, CloseButton, type Colors, Icon, pointerType, radii, space, Text, TextLink, useColors, useThemedStyles } from "@context/sdk/screens";
 import { HARNESS_LABEL } from "@context/shared/src/botRunner.cjs";
 import { StepBody } from "./AddBotSteps";

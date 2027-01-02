@@ -16,7 +16,7 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native"
 import { giveFocusBack, PushedPage, usePushedOver } from "@context/bots/host/draw";
 import { type Face, OwnerFace } from "@context/bots/host/faces";
 import { agentName, AREAS, botCardsIn, botsFolder, type FolderListSource, type ListNote, type OwnerSearch, type PropertyChanges, type RoutineStateNow, useAreasOn } from "@context/bots/host/folder";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { useFocusBack } from "@context/bots/host/shell";
 import { BackButton, type Colors, GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact, space, StatusWords, Text, useThemedStyles } from "@context/sdk/screens";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";

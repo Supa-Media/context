@@ -36,7 +36,7 @@ export interface BotsFolderProps {
   /** Reads a note's text at the reader's clearance. Absent where nothing can be read. */
   readBody?: BotsPageProps["read"];
   onPanel?: (panel: ((width: number) => ReactNode) | null) => void;
-  host?: FolderPageHost;
+  host?: FolderPageHost & { readonly botRun?: BotsPageProps["run"] };
   /** On a bot's own folder page (`bots/<bot>/`), that bot's slug: the page is that bot. */
   bot?: string;
   /** Whether every note of the folder has been read. */

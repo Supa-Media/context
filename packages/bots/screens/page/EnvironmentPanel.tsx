@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, type TextInput as NativeField } from "react-native";
 import { useMailIO } from "@context/bots/host/mail";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { BackButton, Button, CloseButton, type Colors, fonts, pointerType, space, Text, TextField, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { EMPTY_FORM, FIELD_ORDER, NETWORKS, NETWORK_HELP, NETWORK_LABEL, checkForm, formOf, nameOf, noteOf, titleOf, type EnvironmentForm, type EnvironmentSummary, type FormErrors, type FormField, type Network } from "./environments";
 import { EnvironmentSecrets } from "./EnvironmentSecrets";

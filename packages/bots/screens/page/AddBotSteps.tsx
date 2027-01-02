@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { type Colors, space, Text, TextField, useThemedStyles } from "@context/sdk/screens";
 import { BILLING_LABEL, HARNESSES, HARNESS_LABEL, MODELS, PLANS, dollars, modelOf, tokenWords, type Harness, type Plan, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import { anyComputerAllows, COMPUTER_NOTE } from "./botComputers";

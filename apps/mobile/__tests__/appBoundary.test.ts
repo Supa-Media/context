@@ -35,20 +35,9 @@ test("only the wiring names the Projects package", () => {
 /** Libraries that draw and nothing else, which an app names as it names React Native. */
 const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-reanimated", "react-native-safe-area-context", "react-native-svg"];
 /** What an app still takes from a library of the console's. Each goes behind `packages/<app>/host`, and this list only gets shorter. */
-const STILL_TAKES: readonly string[] = [
-  "packages/bots/screens/page/PanelBotHook.tsx imports convex/react",
-];
+const STILL_TAKES: readonly string[] = [];
 /** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
 const STILL_BORROWS: readonly string[] = [
-  "bots/host/chat.d.ts",
-  "bots/host/checks.d.ts",
-  "bots/host/draw.d.ts",
-  "bots/host/faces.d.ts",
-  "bots/host/folder.d.ts",
-  "bots/host/mail.d.ts",
-  "bots/host/server.d.ts",
-  "bots/host/shell.d.ts",
-  "bots/host/start.d.ts",
   "organization/host/areas.d.ts",
   "organization/host/bots.d.ts",
   "organization/host/data.d.ts",

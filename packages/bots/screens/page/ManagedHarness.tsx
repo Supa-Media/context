@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Linking, Platform, View, useWindowDimensions } from "react-native";
 import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { SolidButton } from "@context/bots/host/draw";
-import type { ManagedSetup, SetupAnswer, TestedProvider } from "@context/bots/host/server";
+import type { ManagedSetup, SetupAnswer, TestedProvider } from "./runIO";
 import { densityFor } from "@context/bots/host/shell";
 import { Button, space, Text, TextLink, useColors } from "@context/sdk/screens";
 import { Note, OptionRows, Ways } from "./RunParts";

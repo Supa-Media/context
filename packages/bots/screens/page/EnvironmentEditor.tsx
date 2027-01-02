@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 import type { PropertyChanges } from "@context/bots/host/folder";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { type Colors, Text, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { StyleSheet } from "react-native";
 import { summaryWords, titleOf, type EnvironmentSummary } from "./environments";

@@ -16,21 +16,10 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { makeSigningKey } from "@context/shared/src/botHooks.cjs";
 import { SolidButton, writeClipboard } from "@context/bots/host/draw";
-import { useAction, useMutation } from "convex/react";
-import { api, type Id, useQueryWhileSignedIn } from "@context/bots/host/server";
+import { useBotHookList, useBotHookSaves, type HookRow } from "@context/bots/host/server";
 import { Button, type Colors, fonts, space, Text, TextField, TextLink, useThemedStyles } from "@context/sdk/screens";
 
-/** One saved webhook as the list answers it: never the address or a secret. */
-export interface HookRow {
-  bot: string;
-  host: string;
-  headerEnds: string | null;
-  setByName: string;
-  lastCallAt: number | null;
-  lastCallOk: boolean | null;
-  lastCallStatus: number | null;
-  canReplace: boolean;
-}
+export type { HookRow } from "@context/bots/host/server";
 
 /** The webhook, as drawn: what is saved and its last call, or the form to save one. */
 export function BotHookView({
@@ -218,11 +207,8 @@ export function BotHookView({
 
 /** The webhook of one bot in one workspace, read and saved through the account server. */
 export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra, compact = false }: { workspaceId: string; bot: string; label?: string; canEdit: boolean; extra?: React.ReactNode; compact?: boolean }) {
-  const id = workspaceId as Id<"workspaces">;
-  const rows = useQueryWhileSignedIn(api.functions.botHooks.botHookList, { workspaceId: id });
-  const setHook = useAction(api.functions.botHooks.setBotHook);
-  const testHook = useAction(api.functions.botHooks.testBotHook);
-  const removeHook = useMutation(api.functions.botHooks.removeBotHook);
+  const rows = useBotHookList(workspaceId);
+  const { save, test, remove } = useBotHookSaves(workspaceId, bot);
   const name = mailJoinName(bot);
   const row = rows === undefined ? undefined : (rows.find((entry) => entry.bot === name) ?? null);
   return (
@@ -231,13 +217,9 @@ export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra, c
       label={label}
       row={row}
       canEdit={canEdit}
-      save={async (address, headerLine, signingKey) => {
-        await setHook({ workspaceId: id, bot, address, signingKey, ...(headerLine === "" ? {} : { headerLine }) });
-      }}
-      test={() => testHook({ workspaceId: id, bot })}
-      remove={async () => {
-        await removeHook({ workspaceId: id, bot });
-      }}
+      save={save}
+      test={test}
+      remove={remove}
       extra={extra}
       compact={compact}
     />

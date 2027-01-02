@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { type Colors, GroupHeading, ListGroup, ListRow, RowFact, space, Text, useThemedStyles } from "@context/sdk/screens";
 import type { Bot } from "./bots";
 import { summaryWords, titleOf, usedWords, type EnvironmentSummary } from "./environments";

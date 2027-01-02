@@ -16,6 +16,15 @@ type NeedsMore<Host, Contract> = {
 }[keyof Contract & keyof Host & Capitalize<string>];
 type Nothing<Name extends never> = Name;
 
+export type BotsChat = Nothing<NeedsMore<typeof import("./appHosts/bots/chat"), typeof import("@context/bots/host/chat")>>;
+export type BotsChecks = Nothing<NeedsMore<typeof import("./appHosts/bots/checks"), typeof import("@context/bots/host/checks")>>;
+export type BotsDraw = Nothing<NeedsMore<typeof import("./appHosts/bots/draw"), typeof import("@context/bots/host/draw")>>;
+export type BotsFaces = Nothing<NeedsMore<typeof import("./appHosts/bots/faces"), typeof import("@context/bots/host/faces")>>;
+export type BotsFolder = Nothing<NeedsMore<typeof import("./appHosts/bots/folder"), typeof import("@context/bots/host/folder")>>;
+export type BotsMail = Nothing<NeedsMore<typeof import("./appHosts/bots/mail"), typeof import("@context/bots/host/mail")>>;
+export type BotsServer = Nothing<NeedsMore<typeof import("./appHosts/bots/server"), typeof import("@context/bots/host/server")>>;
+export type BotsShell = Nothing<NeedsMore<typeof import("./appHosts/bots/shell"), typeof import("@context/bots/host/shell")>>;
+export type BotsStart = Nothing<NeedsMore<typeof import("./appHosts/bots/start"), typeof import("@context/bots/host/start")>>;
 export type MailApprovals = Nothing<NeedsMore<typeof import("./appHosts/mail/approvals"), typeof import("@context/mail/host/approvals")>>;
 export type MailBotCards = Nothing<NeedsMore<typeof import("./appHosts/mail/botCards"), typeof import("@context/mail/host/botCards")>>;
 export type MailBots = Nothing<NeedsMore<typeof import("./appHosts/mail/bots"), typeof import("@context/mail/host/bots")>>;
