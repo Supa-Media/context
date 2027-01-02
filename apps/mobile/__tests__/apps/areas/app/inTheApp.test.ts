@@ -228,7 +228,7 @@ describe("what it shows", () => {
     expect(label("areas-home-check-in")).toBe("Check in, 1 waiting");
     await open("areas/team", w);
     expect(words("area-page-side")).toContain("Every Monday at 9:00 AM Asks ada");
-    expect(words("area-page-side")).toMatch(/Projects short-form in progress Notes and routines$/i);
+    expect(words("area-page-side")).toMatch(/Projects short-form in progress Notes and routines/i);
   });
 
   test("a reader can answer but change nothing", async () => {

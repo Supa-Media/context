@@ -173,7 +173,7 @@ function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAdd
         </View>
       ) : null}
       <PressRow testID="area-folder" style={styles.row} hoverStyle={styles.hover} accessibilityLabel="Notes and routines" onPress={onFolder}>
-        {facts("Notes and routines", "")}
+        {facts("Notes and routines", "Also its mail and main goal")}
       </PressRow>
     </View>
   );
