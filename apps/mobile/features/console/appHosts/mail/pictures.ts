@@ -3,11 +3,11 @@ import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import type { UIImagePickerPreferredAssetRepresentationMode } from "expo-image-picker";
 import type { OnPhone, PicturePage as MailPage, sharePicture as share } from "@context/mail/host/pictures";
 
-/** Load each native library at the action that needs it. Tests supply the same calls here. */
+/** Load each native library at the action that needs it. Tests replace only the modules, so export selection stays here. */
 export const native = {
-  photos: async () => (await import("expo-image-picker")).launchImageLibraryAsync,
-  files: async () => (await import("expo-document-picker")).getDocumentAsync,
-  page: async () => (await import("react-native-webview")).WebView,
+  photos: () => import("expo-image-picker"),
+  files: () => import("expo-document-picker"),
+  page: () => import("react-native-webview"),
   storage: () => import("expo-file-system"),
   sharing: () => import("expo-sharing"),
 };
@@ -15,14 +15,14 @@ export const native = {
 /** Ask for JPEG rather than an iPhone's HEIC, so the recipient can open it in a browser. */
 const AS_JPEG = "compatible" as UIImagePickerPreferredAssetRepresentationMode.Compatible;
 export async function choosePhotos(room: number): Promise<OnPhone[]> {
-  const choose = await native.photos();
+  const { launchImageLibraryAsync: choose } = await native.photos();
   const result = await choose({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: room, orderedSelection: true, quality: 0.7, preferredAssetRepresentationMode: AS_JPEG });
   if (result.canceled) return [];
   return result.assets.map((asset) => ({ uri: asset.uri, name: asset.fileName ?? "", type: asset.mimeType ?? "image/jpeg", size: asset.fileSize ?? 0 }));
 }
 
 export async function chooseDocuments(types: readonly string[]): Promise<OnPhone[]> {
-  const choose = await native.files();
+  const { getDocumentAsync: choose } = await native.files();
   const result = await choose({ type: [...types], multiple: true, copyToCacheDirectory: true });
   if (result.canceled) return [];
   return result.assets.map((asset) => ({ uri: asset.uri, name: asset.name, type: asset.mimeType ?? "", size: asset.size ?? 0 }));
@@ -49,7 +49,7 @@ export function PicturePage({ uri, html, script, onMessage, onError }: Parameter
   useEffect(() => {
     let active = true;
     void Promise.all([native.page(), native.storage()]).then(
-      ([Browser, storage]) => { if (active) setPage({ Browser, storage }); },
+      ([{ WebView: Browser }, storage]) => { if (active) setPage({ Browser, storage }); },
       () => { if (active) failed.current(); },
     );
     return () => { active = false; };

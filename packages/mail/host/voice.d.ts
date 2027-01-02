@@ -29,10 +29,6 @@ export function useComposerDictation(input: {
 };
 
 /** Mail carries the account's dictation service from the live page to the message box. */
-export interface SpeechPort {
-  allowed(): Promise<boolean>;
-  allow(gone: AbortSignal): Promise<void>;
-  toText(recording: { base64: string; mimeType: string; durationMs: number }, gone: AbortSignal): Promise<string>;
-}
+export type SpeechPort = object;
 export function useLiveSpeech(): SpeechPort | null;
-export const SpeechContext: { Provider(props: { value: SpeechPort | null; children: ReactNode }): ReactNode };
+export const SpeechContext: { Provider(props: { value: SpeechPort | null; children?: ReactNode }): ReactNode };
