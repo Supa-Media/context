@@ -1,3 +1,4 @@
+import { mirroredNames } from "./mirrorFolders";
 import { CACHE_SCOPES } from "./keys";
 import { placeBody, readIndex, updateIndex, type Needed } from "./mirror";
 import { within } from "./outboxPaths";
@@ -77,8 +78,8 @@ export async function moveMirroredBody(
 export async function mirroredPathsWithin(store: MirrorStore, workspaceId: string, folder: string): Promise<string[]> {
   const paths = new Set<string>();
   for (const scope of CACHE_SCOPES) {
-    const index = await readIndex(store, scope, workspaceId);
-    for (const path of index?.entries.keys() ?? []) if (within(path, folder)) paths.add(path);
+    const named = (await mirroredNames(store, scope, workspaceId))?.paths ?? (await readIndex(store, scope, workspaceId))?.entries.keys();
+    for (const path of named ?? []) if (within(path, folder)) paths.add(path);
   }
   return [...paths];
 }

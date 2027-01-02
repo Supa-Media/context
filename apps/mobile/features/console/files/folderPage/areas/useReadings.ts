@@ -19,7 +19,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ListNote } from "../../listBlock/model";
-import { isReadCancelled, type FolderReadOptions } from "../../folderReadQueue";
+import { isReadCancelled, type FolderReadOptions } from "../../readCancelled";
 import { pageCacheGeneration, tabKeyOfBody } from "../pageCache";
 import { keepSection, keptSection } from "../pageCacheTab";
 import { METRICS_SHEET, readingsOf, type Reading, type Readings } from "./readings";
@@ -93,7 +93,7 @@ function fresh(readBody: ReadBody, folders: readonly string[], since: number): b
   });
 }
 
-/** Read every one of `folders`' sheets; the shared folder-read queue bounds how many reach the server at once. */
+/** Read every one of `folders`' sheets. */
 export function readReadings(readBody: ReadBody, folders: readonly string[], options?: FolderReadOptions): Promise<void> {
   const cache = keptFor(readBody);
   // A read with its caller's signal is that caller's alone: another caller's read is never cancelled with it, and a
@@ -146,7 +146,7 @@ export function useReadings(tree: AreaNode, notes: readonly ListNote[], readBody
     if (fresh(readBody, folders, stamp)) return;
     let current = true;
     const controller = new AbortController();
-    void readReadings(readBody, folders, { priority: "readAhead", signal: controller.signal }).then(() => {
+    void readReadings(readBody, folders, { signal: controller.signal }).then(() => {
       if (current) setLanded((count) => count + 1);
     });
     return () => {

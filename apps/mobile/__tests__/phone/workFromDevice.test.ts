@@ -182,12 +182,12 @@ describe("the Work page", () => {
     await fill(NOTES);
     const { source, asked, shown } = phone(device());
     const first = new AbortController();
-    void readFolder(source, "projects", false, { priority: "page", signal: first.signal }).catch(() => {});
+    void readFolder(source, "projects", false, { signal: first.signal }).catch(() => {});
     await settle();
     expect(shown()).toHaveLength(2);
     first.abort();
     const second = new AbortController();
-    void readFolder(source, "projects", true, { priority: "page", signal: second.signal }).catch(() => {});
+    void readFolder(source, "projects", true, { signal: second.signal }).catch(() => {});
     await settle();
     expect([asked.length, shown()?.length]).toEqual([2, 2]);
     second.abort();

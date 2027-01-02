@@ -26,7 +26,7 @@ import { folderStatuses, groupOfStatus } from "../console/files/folderPage/statu
 import { assigneeOf, comparePriority, ownersOf, priorityOf, priorityWord } from "../console/files/folderPage/taskProps";
 import { archiveFolderNow, areasFolderNow } from "../console/files/jobIcons/jobFoldersNow";
 import { baseName, parentPath } from "../console/files/paths";
-import { isReadCancelled } from "../console/files/folderReadQueue";
+import { isReadCancelled } from "../console/files/readCancelled";
 
 /** The group a status word is in, by the list a folder has when it names none of its own. */
 export function statusGroupOf(status: string) {

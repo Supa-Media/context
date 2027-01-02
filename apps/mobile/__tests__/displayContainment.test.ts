@@ -408,7 +408,8 @@ describe("the console contains a name it did not choose", () => {
       // invisible characters into the filename somebody unzips.
       "features/console/files/zip.ts",
       // A key for the offline mirror, compared rather than drawn.
-      "features/offline/mirrorSearch.ts",
+      "features/offline/searchRank.ts",
+      "features/offline/mirrorSearchAsked.ts",
       // A folder list's leaf, handed straight to folderLabel or displayName,
       // which contain it. The rest of that file is checked above rather than
       // asserted here: it also draws a row's title, a property value and a

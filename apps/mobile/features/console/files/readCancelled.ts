@@ -1,0 +1,17 @@
+export interface FolderReadOptions {
+  /** The source's change epoch the read observes; a newer epoch supersedes an older read. */
+  readonly epoch?: number;
+  readonly signal?: AbortSignal;
+}
+
+/** A read that was cancelled before it could answer. Nothing was dropped from a drawn page for it. */
+export class ReadCancelled extends Error {
+  constructor(message = "folder read cancelled") {
+    super(message);
+    this.name = "ReadCancelled";
+  }
+}
+
+export function isReadCancelled(error: unknown): boolean {
+  return error instanceof ReadCancelled || (typeof error === "object" && error !== null && (error as { name?: string }).name === "ReadCancelled");
+}

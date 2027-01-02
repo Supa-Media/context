@@ -4,7 +4,7 @@
  *
  * This is the whole of "being told": a server cannot wake an agent, but the
  * agent calls us all the time, so every answer can carry the news. It costs a
- * control-plane lookup and one read of the mail's note (one call to its
+ * lookup of the mailbox (`mail/joins.js`) and one read of the mail's note (one call to its
  * workspace object where the note lives there, which counts the new lines
  * itself: `workspaceStore/mailOps.js`), only on calls that pass a mailbox, and it never fails the call it rides on: anything that goes
  * wrong is simply no line.

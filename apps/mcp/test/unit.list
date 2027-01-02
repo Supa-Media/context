@@ -102,6 +102,7 @@ test/bugRoutingMail.test.mjs
 test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/personChoices.test.mjs
+test/mailJoins.test.mjs
 test/mailArchive.test.mjs
 test/convertPages.test.mjs
 test/convertPagesUndo.test.mjs

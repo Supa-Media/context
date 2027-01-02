@@ -1,11 +1,11 @@
 /**
  * SUPA-528 permission variants and mid-read revocation, driven through the real folder-read
- * layer (`folderListSource`, `pageCache`, the shared queue) over made-up fixtures.
+ * layer (`folderListSource`, `pageCache`) over made-up fixtures.
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
-import { createFolderReadQueue, ReadCancelled } from "../features/console/files/folderReadQueue";
+import { ReadCancelled } from "../features/console/files/readCancelled";
 import { cachedFolder, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { folderListSource } from "../features/offline/folderListSource";
 import type { FolderNotesPage } from "../features/offline/serverLists";
@@ -17,7 +17,7 @@ afterEach(() => {
   forgetPageCache();
 });
 
-describe("folder permissions under the queue (SUPA-528)", () => {
+describe("folder permissions (SUPA-528)", () => {
   test.each([
     ["FORBIDDEN", "You are not a member of this context."],
     ["UNAUTHORIZED", "This grant was revoked."],
@@ -25,7 +25,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
     ["SOMETHING_ADDED_LATER", "Not allowed."],
   ])("permission refusal %s drops the kept list, is not cached and the next open asks again", async (code, message) => {
     forgetPageCache();
-    const queue = createFolderReadQueue({ enabled: true, limit: 2 });
     const page = (paths: string[]): FolderNotesPage => ({
       available: true,
       notes: paths.map((path) => ({ path, props: JSON.stringify({ properties: {}, heading: path }) })),
@@ -43,7 +42,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
       workspaceId: "ws-test",
       scope: "team",
       canEdit: false,
-      queue,
       online: () => true,
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
@@ -77,7 +75,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
 
   test.each(["STORAGE_NOT_CONNECTED", "STORAGE_UNUSABLE"])("outage %s is not a refusal and keeps the last complete list", async (code) => {
     forgetPageCache();
-    const queue = createFolderReadQueue({ enabled: true, limit: 2 });
     const page = (paths: string[]): FolderNotesPage => ({
       available: true,
       notes: paths.map((path) => ({ path, props: JSON.stringify({ properties: {}, heading: path }) })),
@@ -89,7 +86,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
       workspaceId: "ws-test",
       scope: "team",
       canEdit: false,
-      queue,
       online: () => true,
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
@@ -124,17 +120,16 @@ describe("folder permissions under the queue (SUPA-528)", () => {
     { scope: "owner", device: "mobile" },
     { scope: "owner", device: "desktop" },
   ];
-  test.each(variants)("permission variant $scope on $device: same permitted rows as baseline, no withheld path shown", async ({ scope, device }) => {
+  test.each(variants)("permission variant $scope on $device: all permitted rows, no withheld path shown", async ({ scope, device }) => {
     const fixture = buildFixture(false);
     const target = "projects/project-0";
     const withheld = (note: ListNote) => note.path === `${target}/plan.md` || note.path === `${target}/tasks/t1.md`;
     const visible = (note: ListNote) => scope === "owner" || !withheld(note);
-    const baseline = await openTarget(fixture, false, 12, target, device, visible);
-    const candidate = await openTarget(fixture, true, 12, target, device, visible);
-    expect(candidate.paths).toEqual(baseline.paths);
+    const expected = fixture.notes.filter(visible).map(note => note.path).filter(path => path.startsWith(target + "/")).sort();
+    const candidate = await openTarget(fixture, 12, target, device, visible);
+    expect(candidate.paths).toEqual(expected);
     expect(candidate.complete).toBe(true);
     expect(candidate.settled).toBe(true);
-    expect(candidate.duplicatePeak).toBeLessThanOrEqual(1);
     expect(candidate.paths).toContain(`${target}/about.md`);
     expect(candidate.paths).toContain(`${target}/tasks/about.md`);
     if (scope === "team") {
@@ -149,7 +144,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
   test("mid-read revocation: a late pre-revocation answer is dropped and the refused fresh read is not cached", async () => {
     forgetPageCache();
     const fixture = buildFixture(false);
-    const queue = createFolderReadQueue({ enabled: true, limit: 2 });
     let phase: "ok" | "revoked" | "restored" = "ok";
     let targetCalls = 0;
     const firstGate = deferred<void>();
@@ -162,7 +156,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
       workspaceId: "ws-test",
       scope: "team",
       canEdit: false,
-      queue,
       online: () => true,
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
@@ -193,12 +186,12 @@ describe("folder permissions under the queue (SUPA-528)", () => {
       },
     });
     const stop = source.subscribe?.(() => {});
-    const first = readFolder(source, fixture.target, false, { priority: "page" });
+    const first = readFolder(source, fixture.target, false);
     await sleep(0);
     expect(targetCalls).toBe(1);
     phase = "revoked";
     announceBucketWrite({ workspaceId: "ws-test", path: `${fixture.target}/plan.md` });
-    const fresh = readFolder(source, fixture.target, true, { priority: "page" });
+    const fresh = readFolder(source, fixture.target, true);
     await expect(fresh).rejects.toBeInstanceOf(ConvexError);
     expect(cachedFolder(source, fixture.target)).toBeUndefined();
     expect(targetCalls).toBe(2);
@@ -207,16 +200,15 @@ describe("folder permissions under the queue (SUPA-528)", () => {
     // The late old answer resolved, but the newer read had already been started: it files nothing.
     expect(cachedFolder(source, fixture.target)).toBeUndefined();
     phase = "restored";
-    const again = await readFolder(source, fixture.target, false, { priority: "page" });
+    const again = await readFolder(source, fixture.target, false);
     expect(again.complete).toBe(true);
     expect(cachedFolder(source, fixture.target)?.notes.map((note) => note.path)).toContain(`${fixture.target}/about.md`);
     stop?.();
   });
 
-  test("mid-read revocation: forgetting the session cancels an open in flight and its late answer files nothing", async () => {
+  test("mid-read revocation: after forgetting the session a late answer files nothing", async () => {
     forgetPageCache();
     const fixture = buildFixture(false);
-    const queue = createFolderReadQueue({ enabled: true, limit: 1 });
     const gate = deferred<void>();
     let targetCalls = 0;
     const listing = (folder: string): FolderNotesPage => {
@@ -228,7 +220,6 @@ describe("folder permissions under the queue (SUPA-528)", () => {
       workspaceId: "ws-test",
       scope: "team",
       canEdit: false,
-      queue,
       online: () => true,
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
@@ -253,12 +244,16 @@ describe("folder permissions under the queue (SUPA-528)", () => {
         writeNote: async (path) => ({ path }),
       },
     });
-    const open = readFolder(source, fixture.target, false, { priority: "page" });
+    const controller = new AbortController();
+    const open = readFolder(source, fixture.target, false, { signal: controller.signal });
+    const pending = readFolder(source, fixture.target);
     await sleep(0);
     expect(targetCalls).toBe(1);
     forgetPageCache();
+    controller.abort();
     await expect(open).rejects.toBeInstanceOf(ReadCancelled);
     gate.resolve();
+    await pending;
     await sleep(0);
     expect(cachedFolder(source, fixture.target)).toBeUndefined();
   });

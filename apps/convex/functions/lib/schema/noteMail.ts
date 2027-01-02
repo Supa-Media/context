@@ -53,6 +53,12 @@ export const noteMailTables = {
      * or a read mark. Its runs get a bounded token (`lib/controlPlane/seatRunGrants.ts`).
      */
     seat: v.optional(v.literal(true)),
+    /**
+     * When an ordinary connection's join was kept by the note's own workspace object, which answers for it since
+     * (`apps/mcp/src/mail/joins.js`, 2027-01-02). The row is no join any more: it only says which workspace an id
+     * given out before then is in.
+     */
+    movedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_mailboxId", ["mailboxId"])
