@@ -47,7 +47,9 @@ turned the two tools off keeps them off.
   Record, Take notes or Watch for meetings, no call is looked for, and the
   recorder refuses one started from there. A recording that runs keeps End and
   is filed. The page's own Record is not refused by the app: the page knows its
-  switch first. Signing out says nothing; whoever signs in next does.
+  switch first. In the desktop app the page asks the person's own workspace
+  each time it starts or comes to the front, and says only what was answered:
+  nothing remembered is no answer. Signing out says nothing.
 
 An app from before this still shows Record in its menu. On a Mac the recording
 is the page's to start, and with Meetings off the page starts none; on Linux it

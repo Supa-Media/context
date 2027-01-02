@@ -43,6 +43,9 @@ export function setShellAskBefore(ms: number | null): void {
   tellShellUpcoming(lastMeetings);
 }
 
+/** Whether this page is in an app that has a menu bar to tell. */
+export const shellTakesMeetingsOff = (): boolean => getDesktopBridge()?.calendar !== undefined;
+
 /**
  * The Mac app's menu bar records without this page, so it is told when Meetings is off, and keeps it until told again.
  * Signing out tells it nothing: whoever signs in next does.

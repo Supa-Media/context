@@ -97,11 +97,6 @@ jest.mock("../features/auth/EndedSession", () => ({
 }));
 
 let mockCalendar = false;
-const mockShellOff: boolean[] = [];
-jest.mock("../features/meetings/shellCalendar", () => ({
-  ...(jest.requireActual("../features/meetings/shellCalendar") as object),
-  setShellMeetingsOff: (off: boolean) => void mockShellOff.push(off),
-}));
 jest.mock("../features/meetings/scheduled", () => ({
   ...(jest.requireActual("../features/meetings/scheduled") as object),
   useScheduledMeetingsSource: ({ enabled }: { enabled: boolean }) => void (mockCalendar = enabled),
@@ -427,11 +422,10 @@ test("a session the server says is over is looked into, and one it answers is le
   expect(mockRefused).toBe(false);
 });
 
-test("today's calendar is read for Join only where the person's own workspace has Meetings on, and the Mac app is told", async () => {
+test("today's calendar is read for Join only where the person's own workspace has Meetings on", async () => {
   const { forgetMeetingsOff, sayMeetingsOff, useMeetingsOff } = require("../features/meetings/switchedOff") as typeof import("../features/meetings/switchedOff");
   mockAuthState = { isLoading: false, isAuthenticated: true };
   mockPathname = "/console";
-  mockShellOff.length = 0;
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(function Reads() { useMeetingsOff(); return null; })));
   const nora = () => signedInClient([{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }]);
@@ -443,11 +437,6 @@ test("today's calendar is read for Join only where the person's own workspace ha
   act(() => sayMeetingsOff("w1", "own"));
   render(nora());
   expect(mockCalendar).toBe(false);
-  expect(mockShellOff).toEqual([false, false, true]);
-  // Signed out, nothing is said: the Mac app keeps what it knows until somebody signs in.
-  mockAuthState = { isLoading: false, isAuthenticated: false };
-  render(nora());
-  expect(mockShellOff).toHaveLength(3);
   act(() => { sayMeetingsOff("w1", null); sayMeetingsOff("w2", null); root.unmount(); });
   forgetMeetingsOff();
 });

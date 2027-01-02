@@ -11,6 +11,7 @@ import type { ConsoleData } from "../features/console/types";
 import { meetings } from "../features/meetings/controller";
 import { MeetingPage } from "../features/meetings/host/MeetingPage";
 import { useOwnSwitchAgain } from "../features/meetings/useOwnSwitchAgain";
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { BrowseScreen } from "../features/console/BrowseScreen";
 import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 import { forgetMeetingsOff, sayMeetingsOff, useMeetingsOff, type SwitchedOff } from "../features/meetings/switchedOff";
@@ -249,6 +250,45 @@ describe("one's own workspace, asked again from a shared one", () => {
     await settle();
     expect(own()).toBe(false);
   });
+});
+
+// Sabotage: tell it without `heard`, or ask only what is remembered off → fails.
+test("a desktop app is told the switch its person's workspace answers, never a guess, and signing out tells it nothing", async () => {
+  const scope = globalThis as { desktop?: unknown };
+  const fake = fakeDesktopBridge();
+  scope.desktop = fake.bridge;
+  const told = () => fake.upcomingPushes.flatMap((push) => (push.meetingsOff === undefined ? [] : [push.meetingsOff]));
+  let sign: (id: string | null) => void = () => {};
+  mount(createElement(function App() {
+    const [id, set] = useState<string | null>("mine");
+    sign = set;
+    useOwnSwitchAgain(id, { shell: true });
+    return null;
+  }));
+  await settle();
+  expect(told()).toEqual([]);
+  mockOwn = false;
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await settle();
+  expect(told().at(-1)).toBe(true);
+  // Signed out and in again, this device remembers nothing, and the workspace can't be asked.
+  const before = told().length;
+  mockOwn = "unreachable";
+  act(() => { sign(null); forgetMeetingsOff(); });
+  await settle();
+  act(() => sign("mine"));
+  // The console opens, which reads the device again.
+  mount(createElement(function Console() { useMeetingsOff(); return null; }));
+  await settle();
+  expect(told().slice(before)).not.toContain(false);
+  mockOwn = true;
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await settle();
+  expect(told().at(-1)).toBe(false);
+  act(() => sayMeetingsOff("mine", "own"));
+  await settle();
+  expect(told().at(-1)).toBe(true);
+  delete scope.desktop;
 });
 
 test("without the Meetings tab the panel shows the first it has, and none where it has none", () => {
