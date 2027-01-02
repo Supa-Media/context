@@ -8,7 +8,7 @@
  *
  * One socket talks to one object, chosen by the gateway from the session and
  * never from anything the client names:
- *   `?of=workspace`  the grant's workspace object: `members`, `invites`
+ *   `?of=workspace`  the grant's workspace object: `members`, `invites`, `share_links`
  *   `?of=person`     the person's own (personal workspace) object: `reach`,
  *                    `my_invites`, `connections`, `grant_list`, `shared_to_me`, `shared_seen`,
  *                    `activity_news`
@@ -34,12 +34,12 @@ const ACCESS_PROTOCOL = "context.access";
 const ACCESS_SOCKET_PATH = "/presence/access";
 const ACCESS_SIDES = ["workspace", "person"];
 const ACCESS_TOPICS = {
-  workspace: ["members", "invites"],
+  workspace: ["members", "invites", "share_links"],
   person: ["reach", "my_invites", "connections", "grant_list", "shared_to_me", "shared_seen", "activity_news"],
 };
 /** The writes each side answers; anything else is refused before it reaches a handler. */
 const ACCESS_OPS = {
-  workspace: ["invite", "revoke_invite", "remove_member", "set_role"],
+  workspace: ["invite", "revoke_invite", "remove_member", "set_role", "share_link_make", "share_link_end", "share_link_name", "share_link_collect"],
   person: ["accept_invite", "decline_invite", "revoke_connection", "mark_shared_seen", "mark_activity_seen"],
 };
 const ACCESS_SOCKET_MAX_MS = 5 * 60_000;

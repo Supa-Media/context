@@ -326,6 +326,8 @@ export class WorkspaceStore {
       shareLinks: workspaceShareLinks(sql),
       // What a link's token is worked out from (`workspaceStore/shareTokens.js`).
       shareKey: this.env?.GATEWAY_SECRET,
+      // The links the control plane held for this workspace, asked for once (`workspaceStore/shareCarry.js`).
+      takeShareLinks: async (workspaceId) => await createControlPlane(this.env).takeShareLinks(workspaceId),
       log,
       // The people this workspace's rows name, told so (`workspaceStore/grantNews.js`), and what others told this person.
       grantNews: grantNews(sql, { inboxes, workspaceId: () => rows.workspaceId(), transact: (work) => this.state.storage.transactionSync(work) }),

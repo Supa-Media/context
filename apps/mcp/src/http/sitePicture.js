@@ -41,7 +41,7 @@ const cannotSay = () => new Response(null, { status: 503, headers: HEADERS });
  * Pictures one isolate reads at once: each holds its bytes up to three times over while it is opened (sealed, plain,
  * answered), and a page's are all asked for together. One that gets no turn is asked of the control plane by the router.
  */
-const reading = leasedTurns({ limit: 3, waitMs: 6_000 });
+export const reading = leasedTurns({ limit: 3, waitMs: 6_000 });
 
 /** Which pictures a page publishes, by what was asked: ids and names only, never a credential, and only settled answers. */
 const published = new Map();
@@ -97,9 +97,14 @@ async function readPicture(env, { ref, ask }, now) {
     console.log(JSON.stringify({ event: "site_picture_not_opened", reason }));
     return cannotSay();
   }
+  return (await readStored(env, opened, workspaceId, ref, HEADERS)) ?? none();
+}
+
+/** A stored picture, whole, or null where there is none or it is no picture's size. Whoever asks has judged it first. */
+export async function readStored(env, opened, workspaceId, ref, headers) {
   const file = await getWithLegacyFallback(storeForOpenedBinding(opened, workspaceId, env), ref.key);
-  if (!file || file.size > MAX_SITE_PICTURE_BYTES) return none();
+  if (!file || file.size > MAX_SITE_PICTURE_BYTES) return null;
   const bytes = await file.arrayBuffer();
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_SITE_PICTURE_BYTES) return none();
-  return new Response(bytes, { headers: { ...HEADERS, "Content-Type": ref.mimeType, "Content-Length": String(bytes.byteLength) } });
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_SITE_PICTURE_BYTES) return null;
+  return new Response(bytes, { headers: { ...headers, "Content-Type": ref.mimeType, "Content-Length": String(bytes.byteLength) } });
 }

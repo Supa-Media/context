@@ -137,6 +137,10 @@ function selfTest() {
       `${name}.js, which decides or changes who can see something, trips 2`,
       of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
     ]),
+    ...["http/shareLinks", "workspaceStore/accessTopics"].map((name) => [
+      `${name}.js, which answers a share link and lets its owner change one, trips 2`,
+      of(`apps/mcp/src/${name}.js`, test).join() === "2",
+    ]),
     ...["call", "operations", "tools"].map((name) => [
       `${name}.js, which decides what ChatGPT may do and which secrets it may ask for, trips 2`,
       of(`apps/mcp/src/mcp/chatgpt/${name}.js`, test).join() === "2",

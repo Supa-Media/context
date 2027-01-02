@@ -17,6 +17,38 @@ import { personAccessTopics } from "./personTopics.js";
 
 const TOPICS = { members: ["members"], invites: ["invites"] };
 
+/** What a change did, by its kind (`shareLinks.js` `CHANGES`), or null where it left the link as it was. */
+const DID = {
+  make: ({ made }) => (made ? "made" : null),
+  end: () => "ended",
+  name: ({ was, link }) => (link.slug === was ? null : link.slug === null ? "unnamed" : "named"),
+  collect: ({ changed, link }) => (!changed ? null : link.collect === true ? "collecting" : "closed"),
+};
+
+/** One line of the workspace's history for a link's change, which the control plane keeps. The link's own change stands without it. */
+function linkToldTo(mirror) {
+  if (typeof mirror !== "function") return null;
+  return async (store, { by, kind, answer }) => {
+    const did = DID[kind](answer);
+    if (did === null) return;
+    const { slug, audience, entryKind, entryPath, recipient, legacyHash, collect, createdAt } = answer.link;
+    const change = {
+      op: "share_link", did, by, at: Date.now(), path: entryPath, audience, entryKind, collect: collect === true, madeAt: createdAt,
+      ...(recipient === null ? {} : { recipient }),
+      ...(legacyHash === null ? {} : { legacyHash }),
+      ...(did === "named" ? { slug } : did === "unnamed" ? { slug: answer.was } : {}),
+    };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return void (await mirror(store.rows.workspaceId(), change));
+      } catch {
+        // Asked once more, then said in the log.
+      }
+    }
+    store.log?.("share_link_not_recorded", { did });
+  };
+}
+
 export function watchMembers(store, access, env, deps = {}) {
   const members = store.members;
   if (!members) return;
@@ -32,6 +64,12 @@ export function watchMembers(store, access, env, deps = {}) {
       }
     })();
   access.provide(workspaceAccessTopics(store, { profilesFor, mirror: deps.mirror }));
+
+  // Every change to a share link, whoever made it, is shown to its owners at once and put in the workspace's history.
+  store.shareTold = async (change) => {
+    access.changed(["share_links"]);
+    await (deps.linkTold ?? linkToldTo(deps.mirror))?.(store, change);
+  };
 
   const put = members.put.bind(members);
   const remove = members.remove.bind(members);

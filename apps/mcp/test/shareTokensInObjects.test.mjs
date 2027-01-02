@@ -15,7 +15,7 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { SHARE_LINK_OPS, workspaceShareLinks } from "../src/workspaceStore/shareLinks.js";
-import { SHARE_OPEN_OPS } from "../src/workspaceStore/shareLinkOpens.js";
+import { SHARE_OPEN_OPS, linkedOutsideHere } from "../src/workspaceStore/shareLinkOpens.js";
 import { shareLinkToken, shareTokenHash, shareTokenHome } from "../src/workspaceStore/shareTokens.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { SEALED } from "../src/privacy/engine.js";
@@ -473,7 +473,7 @@ test("a form's link takes answers to its cap, and says once when it nears it", a
   const take = async (slug = "form") => await a.ask("ws.sharelinks.take", { slug });
   assert.equal((await take()).near, null);
   assert.deepEqual((await take()).near, { shareId, sharedBy: "u-owner", collected: 4, cap: 5 });
-  assert.deepEqual(await take(), { served: true, taken: true, near: null });
+  assert.deepEqual(await take(), { served: true, taken: true, path: "plans/q1.md", slug: "form", near: null }, "where its form is now, for the answer to be filed");
   assert.deepEqual(await take(), { served: true, taken: false });
   assert.deepEqual(await take("read"), { served: true, taken: null });
   assert.equal((await a.ask("ws.sharelinks.open", { slug: "form" })).view.collecting, true);
@@ -581,4 +581,35 @@ test("the control plane's door reaches no share link", async () => {
     const response = await handleWorkspaceStoreDoor(request, { GATEWAY_SECRET: "s3cret-for-test" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: "wsA", owners: [] }) } });
     assert.equal(response.status, 403, `${op} is refused`);
   }
+});
+
+test("a short name's audience and the workspace's public notes are told without opening anything", async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  await carry(a, await row("s1", { slug: "q1" }), await row("s2", { slug: "team", audience: "members" }), await row("s3", { slug: "over", expiresAt: 1 }), await row("s4", { entryId: NOTE(5), entryPath: "plans/held.md", slug: "held" }), await row("s5", { entryId: NOTE(2), entryPath: "plans", entryKind: "folder", slug: "all" }), await row("s6", { entryId: NOTE(7), sharedBy: "u-editor", slug: "not-owner" }));
+  const audience = async (slug) => (await a.ask("ws.sharelinks.named", { slug })).audience;
+  assert.deepEqual([await audience("q1"), await audience("team"), await audience("all"), await audience("over"), await audience("not-owner"), await audience("none")], ["anyone", "members", "anyone", null, null, null]);
+  const { links } = await a.ask("ws.sharelinks.public");
+  assert.deepEqual(links.map(({ path }) => path), ["plans/q1.md"], "the one note anyone can open: no folder, no team's link, nothing held back or no owner's");
+  assert.equal((await w.opened(links[0].token)).view.text, "# Q1\n");
+});
+
+test("a link that reaches somebody outside is told for the notes it opens", async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  const outside = async (...ids) => await linkedOutsideHere(a.store, ids, 10);
+  a.store.takeShareLinks = async () => { throw new Error("away"); };
+  assert.equal(await outside(NOTE(1)), null, "nothing is said while the links are not here");
+  delete a.store.takeShareLinks;
+  await carry(
+    a,
+    await row("s1", { expiresAt: 8_000_000_000_000 }),
+    await row("s2", { entryId: NOTE(7), entryPath: "plans/q2.md", audience: "members" }),
+    await row("s3", { entryId: NOTE(5), entryPath: "plans/held.md", audience: "named", person: { kind: "user", id: "u-member" } }),
+    await row("s4", { entryId: NOTE(6), entryPath: "plans/design/logo.md", audience: "named", person: { kind: "user", id: "u-out" } }),
+    await row("s5", { entryId: null, entryPath: "plans/gone.md", audience: "named", person: null }),
+  );
+  assert.deepEqual([await outside(NOTE(1)), await outside("plans/q1.md"), await outside("x", NOTE(6)), await outside("plans/gone.md")], [true, true, true, true]);
+  assert.deepEqual([await outside(NOTE(7)), await outside(NOTE(5)), await outside(), await outside("plans")], [false, false, false, false]);
+  assert.equal(await linkedOutsideHere(a.store, [NOTE(1)], 8_000_000_000_001), false, "past its end");
 });

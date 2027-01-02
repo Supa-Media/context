@@ -282,14 +282,20 @@ export const SHARE_LINK_OPS = Object.freeze({
 const isOwner = (store, by) => text(by, 64) && store.members?.member?.(by)?.role === "owner";
 
 /**
- * A link as its owner is shown it: with its token, and where its note is now. Where the key is no longer the one its
- * token was made with, the new one's hash is kept beside those already sent, which keep opening it.
+ * A kept link's token, to be copied or pointed at. Where the key is no longer the one it was made with, the new one's
+ * hash is kept beside those already sent, which keep opening it.
  */
-async function shown(store, row) {
+export async function tokenOf(store, row) {
   const token = await shareLinkToken(store.shareKey, store.rows.workspaceId(), row.shareId);
   const tokenHash = await shareTokenHash(token);
   const now = tokenHash === row.tokenHash ? row : store.shareLinks.get(row.shareId);
   if (now !== null && now.tokenHash !== tokenHash) store.shareLinks.put({ ...now, tokenHash });
+  return token;
+}
+
+/** A link as its owner is shown it: with its token, and where its note is now. */
+async function shown(store, row) {
+  const token = await tokenOf(store, row);
   const { shareId, audience, recipient, entryKind, entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collect, collected, cap } = row;
   return { shareId, token, audience, recipient, entryKind, entryPath: entryRowOf(store.rows, row)?.path ?? entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collecting: collect === true, collected, cap };
 }
@@ -307,6 +313,6 @@ export async function serveShareLinks(store, op, fields, now = Date.now()) {
   need(Object.hasOwn(CHANGES, fields.kind), "not a change to a link");
   const answer = await CHANGES[fields.kind](store, fields, fields.by, now);
   if (!answer.ok) return { carried: true, ...answer };
-  store.shareTold?.({ by: fields.by, kind: fields.kind, answer });
+  await store.shareTold?.({ by: fields.by, kind: fields.kind, answer });
   return { carried: true, ...answer, link: await shown(store, answer.link) };
 }

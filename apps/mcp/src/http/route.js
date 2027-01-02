@@ -106,6 +106,7 @@ import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStor
 import { SEARCH_STORE_WIPE_PATH, TEXTS_ERASE_PATH, handleSearchStoreWipe, handleTextsErase } from "../searchStoreDoor.js";
 import { ALERT_PICTURE_PATH, handleAlertPicture } from "../live/alertPicture.js";
 import { SITE_PICTURE_PATH, handleSitePicture } from "./sitePicture.js";
+import { SHARE_PATHS, handleShareLinks } from "./shareLinks.js";
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
@@ -145,6 +146,8 @@ export async function route(request, env, ctx) {
     if (url.pathname === ALERT_PICTURE_PATH) return await handleAlertPicture(request, env);
     // A published page's picture, asked for by the router (`http/sitePicture.js`): the page is the whole authority.
     if (url.pathname === SITE_PICTURE_PATH) return await handleSitePicture(request, env);
+    // What a share link opens and how it looks (`http/shareLinks.js`): the link is the whole authority.
+    if (SHARE_PATHS.has(url.pathname)) return await handleShareLinks(request, env, url.pathname);
     // A bot's webhook header, sent from its shell with a one-time ticket (`http/botHookUpload.js`), the same way.
     if (url.pathname === BOT_HOOK_PATH) return await handleBotHookUpload(request, env);
     // A bot's helper's config, claimed from the bot's shell with the one-time ticket start_helper gave (`http/botHelperClaim.js`).
