@@ -96,7 +96,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     (await accounts(store,bot)).find(e=>e.meta.antigravity.ref===p.antigravity_account) : null;
   const connected = !!entry && !entry.meta.codex.off;
   const previous = previousClaudeFor(p);
-  const billing = current.harness !== "claude-code" ? p.claude_billing : current.billing;
+  const billing = current.harness !== "claude-code" ? p.claude_billing ?? shared.CLAUDE_SIGN_IN : current.billing;
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
     const ownClaude = harness === "claude-code";

@@ -238,9 +238,11 @@ export function hasFallbackLine(props) {
 
 /**
  * Whether the card's `fallbacks:` line changes on a switch: cards whose line names a provider, and bots on shared logins only
- * (no sign-in of their own for any provider). Other bots' cards keep their backup lines.
+ * (no sign-in of their own for any provider). Other bots' cards keep their backup lines, and so does a bot that pays
+ * with its own API key: as a backup, Claude would run on a plan, which that card never asked for.
  */
 export function movesOldMainToBackup(props, sharedOnly) {
+  if (runSettings(props).billing !== CLAUDE_SIGN_IN) return false;
   return hasFallbackLine(props) || sharedOnly;
 }
 

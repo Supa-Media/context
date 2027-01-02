@@ -31,7 +31,7 @@ const CASES: [string, string, NonNullable<BotRunIO["order"]>, NonNullable<BotRun
   ["saved", "Saved: nothing changed yet", async () => answer(["codex", "google"]), accept],
   ["none", "No backups chosen", async () => answer([], { available: [row("codex", null)] }), accept],
   ["own", "Its own sign-in and no fallbacks line", async () => answer([], { main: row("claude", 1, "this bot's own sign-in"), available: [], sharing: false }), accept],
-  ["shared-only", "Only shared logins: Harness can't change it yet", async () => answer(["codex"], { harnessChanges: false }), accept],
+  ["shared-only", "Harness can't change it", async () => answer(["codex"], { harnessChanges: false }), accept],
   ["drops", "A backup with no login", async () => answer(["codex"], { available: [], drops: [{ id: "google", name: "Google" }] }), accept],
   ["empty", "No logins in the environment", async () => answer([], { main: row("claude", null, "no login in bot-dev"), available: [], sharedLogins: 0 }), accept],
   ["loading", "Loading", () => new Promise(() => {}), accept],

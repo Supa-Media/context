@@ -443,6 +443,31 @@ test("an own-sign-in bot whose card says no backups is never put on the shared p
   }
 });
 
+test("a bot paying with its own API key never gains a backup on the shared Claude plan, there or back", async () => {
+  const card = cardOf("billing: deepseek-key", "model: deepseek-flash", "fallbacks: [codex]");
+  const { store, app, text } = await world({ card });
+  await saveCredential(store, { bot: "ledger", name: "Ledger", billing: "deepseek-key", secret: "sk-" + "d".repeat(40) });
+  await connect(store, "ledger", chat("own"));
+  const move = async (harness, model) => {
+    const tested = await app({ op: "test", bot: "ledger", harness, model });
+    assert.equal(tested.status, 200, JSON.stringify(tested.body));
+    if (harness === "codex") assert.doesNotMatch(JSON.stringify(tested.body.tries ?? []), /claude/i);
+    const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+    assert.equal(switched.status, 200, JSON.stringify(switched.body));
+    return text();
+  };
+  assert.match(await move("codex", "gpt-5.4"), /^fallbacks: \[codex\]$/m);
+  const home = noteProperties(await move("claude-code", "deepseek-flash"));
+  assert.deepEqual([home.harness, home.model, home.billing], ["claude-code", "deepseek-flash", "deepseek-key"]);
+});
+
+test("a Codex card that never saved a Claude model can test the one its status names on its own Claude", async () => {
+  const { app } = await world({ card: cardOf("harness: codex", "model: gpt-5.4"), own: true, shared: false });
+  const { body: status } = await app({ op: "status", bot: "ledger", harness: "codex" });
+  const tested = await app({ op: "test", bot: "ledger", harness: "claude-code", model: status.previous });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+});
+
 test("shared Google logins at their limit say when to try again", async () => {
   const { store, app } = await world();
   const until = Date.now() + 3_600_000;
@@ -465,7 +490,7 @@ test("another person's logins never open, and a bot's own connection is not swit
   assert.equal(models.status, 409);
   assert.doesNotMatch(JSON.stringify(models.body), /sk-ant|theirs|sealed/);
   const before = await text();
-  // A connection bound as one of the owner's bots cannot switch, even with the flag on.
+  // A connection bound as one of the owner's bots cannot switch.
   store.objectReading = { home: "object", scope: "private", workspaceId: WS, names: [], client: { mail: { bound: async () => ({ served: true, bots: [{ bot: "ledger" }] }) } } };
   const result = await callTool("set_area", { bot_run: { bot: "ledger", op: "switch", testId: "00000000-0000-0000-0000-000000000000", revision: "r" } }, store, "team", { session: { ...store.actor, workspaceId: WS, workspaceSlug: "team", scopes: ["context:read", "context:write"] } });
   assert.equal(result.isError, true);
@@ -619,7 +644,7 @@ test("a login reconnected during the test invalidates it instead of validating t
   assert.equal(await readSharedProbe(googleWorld.store, "ledger"), null);
 });
 
-test("API-key status does not read the shared environment under the flag", async () => {
+test("API-key status does not read the shared environment", async () => {
   const { store, app } = await world({ card: cardOf("billing: anthropic-key", "environment: ade/web"), shared: false, colleague: { note: "present", logins: false } });
   store.env.WORKSPACE_STORE = { idFromName: (id) => id, get: () => ({ fetch: async () => { throw new Error("workspace busy"); } }) };
   const status = await app({ op: "status", bot: "ledger", harness: "codex" });
