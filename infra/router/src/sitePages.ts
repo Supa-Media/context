@@ -49,10 +49,11 @@ const CHECKED_SECONDS = 300;
  */
 const KEPT_SECONDS = 86_400;
 /**
- * A page's words plus the pictures it carries: Convex caps those at 4 MB of
- * bytes (`lib/websites/images.ts`), which is under 5.6 MB as base64.
+ * A page's words plus the pictures it carries: Convex caps those at 7 MB of
+ * bytes, and its design's at 4 MB (`lib/fileOps/publishedImages.ts`), which
+ * is under 15.4 MB as base64.
  */
-const MAX_ANSWER = 8_000_000;
+const MAX_ANSWER = 16_000_000;
 
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
@@ -110,10 +111,10 @@ async function postJson(url: string, body: unknown, limitMs: number): Promise<un
 
 /**
  * The answer's shape, in the key: a copy kept before pages carried their
- * pictures, design or page icons, or whose HTML page lost an embed, is
- * not served in place of one that does.
+ * pictures, design or page icons, whose HTML page lost an embed, or that
+ * left out pictures past the old 4 MB, is not served in place of one that does.
  */
-const PAGE_FORMAT = "v7";
+const PAGE_FORMAT = "v8";
 
 /** Our own key, built from checked parts; the request's URL never reaches it. */
 export function pageKey(ask: SitePageAsk, revision: string, kind: "copy" | "checked" | "visit" = "copy"): Request {

@@ -130,6 +130,13 @@ describe("a page's pictures at their own addresses", () => {
     expect(page.design.frame).toContain(ICON);
   });
 
+  it("serves a page whose pictures come to the most Convex sends, a design's included", async () => {
+    answers.acme = () => Response.json({ revision, cacheable: true, address: { ...PAGE, images: { "big.png": `data:image/png;base64,${"A".repeat(15_400_000)}` } } });
+    const answer = await visit(`${ASK}&pictures=linked`);
+    expect(answer.status).toBe(200);
+    expect(((await answer.json()) as typeof PAGE).images).toEqual({ "big.png": expect.stringMatching(/^\/_site\/picture\/acme\//) });
+  });
+
   it("gives an app that does not ask, and an answer that is not kept, the pictures inline", async () => {
     expect(await (await visit(ASK)).json()).toEqual(PAGE);
     revision = "5:rel_1:scanned:pending";

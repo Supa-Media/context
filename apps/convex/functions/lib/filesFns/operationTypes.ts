@@ -100,7 +100,7 @@ export type FileOperation =
       teamVisible: boolean;
     }
   | { kind: "writeImage"; leaf: string; bytes: ArrayBuffer; contentType: string }
-  | { kind: "readPublishedImages"; leaves: string[] }
+  | { kind: "readPublishedImages"; leaves: string[]; forPage?: boolean }
   | { kind: "readPublishedFile"; leaf: string }
   | { kind: "readImage"; leaf: string }
   | { kind: "addBuiltInFolder"; role: string }

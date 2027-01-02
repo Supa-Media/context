@@ -44,7 +44,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { siteLinkCatalog } from "./linkCatalog";
-import { MAX_PUBLISHED_IMAGE_BYTES, MAX_PUBLISHED_IMAGES } from "./images";
+import { MAX_PAGE_IMAGES, MAX_PAGE_IMAGES_TOTAL, MAX_PUBLISHED_IMAGE_BYTES } from "./images";
 import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "./links";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { scanWebsiteRoutes } from "./routes";
@@ -377,10 +377,10 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
       const label = (match[2] ?? match[3] ?? "").trim();
       if (label !== "" && leaves.includes(match[1]!)) labelPicture(match[1]!, label);
     }
-    if (leaves.length > MAX_PUBLISHED_IMAGES) {
+    if (leaves.length > MAX_PAGE_IMAGES) {
       warnings.push({
         path: page.objectKey,
-        why: `this page shows ${leaves.length} pictures and a page draws at most ${MAX_PUBLISHED_IMAGES}; the rest are left out`,
+        why: `this page shows ${leaves.length} pictures and a page draws at most ${MAX_PAGE_IMAGES}; the rest are left out`,
       });
     }
     for (const match of markdown.matchAll(/!\[[^\]\n]*\]\(\s*<?(https?:\/\/[^)\s>]+)>?/gi)) {
@@ -487,6 +487,21 @@ async function sizePictures(
   return [...sized, ...skipped, ...pictures.filter((picture) => picture.problem !== null)];
 }
 
+/** Pages whose pictures together are over what one page draws, so some show as words. */
+export function heavyPages(pages: readonly Page[], pictures: readonly SiteCheckPicture[]): SiteCheck["warnings"] {
+  const size = new Map(pictures.map((picture) => [picture.name, picture.problem === null ? (picture.bytes ?? 0) : 0]));
+  const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+  return pages.flatMap(({ objectKey, markdown }) => {
+    if (websiteCodeLanguage(objectKey) !== null) return [];
+    const total = publishedImageLeaves(markdown).reduce((sum, leaf) => sum + (size.get(leaf) ?? 0), 0);
+    if (total <= MAX_PAGE_IMAGES_TOTAL) return [];
+    return [{
+      path: objectKey,
+      why: `this page's pictures come to ${mb(total)} MB and a page draws at most ${mb(MAX_PAGE_IMAGES_TOTAL)} MB; the ones that do not fit show as words, so attach smaller copies`,
+    }];
+  });
+}
+
 /** The whole check for one workspace's site, read at the publication clearance. */
 export async function siteCheckFor(
   ctx: ActionCtx,
@@ -520,10 +535,12 @@ export async function siteCheckFor(
     shares: published.entries.filter((entry) => entry.kind === "share"),
     ...(inspect === undefined ? {} : { inspect }),
   });
+  const pictures = await sizePictures(ctx, workspaceId, analysis.pictures);
   return {
     enabled: true,
     draft: await draftOf(snapshot),
     ...analysis,
-    pictures: await sizePictures(ctx, workspaceId, analysis.pictures),
+    pictures,
+    warnings: [...analysis.warnings, ...heavyPages(snapshot.pages, pictures)],
   };
 }

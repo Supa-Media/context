@@ -521,8 +521,9 @@ images, so the pictures a page embeds arrive inside its answer as `data:` URLs
 outside code (`![[paste-….png]]`, `![alt](paste-….png)`) is read, through the
 store's own `readImage` leaf rule at the publication clearance, so publishing a
 page publishes the pictures in it and no other object in the store. A picture
-over 2 MB, past 4 MB in one answer (the homepage's whole site is one answer),
-past 24 leaves, or of a type browsers do not draw (HEIC, SVG) is left out and
+over 2 MB, past 4 MB in one answer (the homepage's whole site is one answer)
+or 7 MB for one website page ([why](websites/picture-addresses.md#how-much-one-page-may-show)),
+past 24 leaves (40 for a page), or of a type browsers do not draw (HEIC, SVG) is left out and
 shows as missing. The router and the app each re-check every entry and keep
 only an inline PNG, JPEG, GIF or WebP under a stored leaf, so no answer can make
 a visitor's browser fetch an address. The homepage's editor answers

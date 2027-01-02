@@ -13,7 +13,8 @@ import { PUBLISHED_IMAGE_LEAF } from "../publishedImages";
 import { SITE_PICTURE_ADDRESS } from "../siteDesign/html";
 
 const PICTURE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const MAX = 24;
+/** As many as Convex sends with one page (`MAX_PAGE_IMAGES`, `lib/fileOps/publishedImages.ts`). */
+const MAX = 40;
 
 export type PublishedImages = Readonly<Record<string, string>>;
 

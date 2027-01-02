@@ -238,9 +238,13 @@ async function finish(
   const key = page.copy === null ? null : new Request(`https://site-html.invalid/${HTML_FORMAT}/${host}/${page.copy}`);
   const hit = key === null ? undefined : await cache?.match(key).catch(() => undefined);
   if (hit) return { html: await hit.text(), revision: keptUnder };
+  let keeping: Promise<void> | undefined;
   const view = await linkedAddress(ask, await page.read(), (pictures) => {
-    if (cache !== null && page.copy !== null) ctx.waitUntil(keepPictures(cache, page.copy, pictures));
+    if (cache !== null && page.copy !== null) keeping = keepPictures(cache, page.copy, pictures);
   });
+  // Kept before the document names them: a browser asks for them all at once, and each one not kept yet reads the whole
+  // page's answer (up to 15 MB) into memory again.
+  await keeping;
   const html = finishedHtml(view as unknown as Page, ask, keptUnder, host);
   if (html === null) return leaveToApp(keptUnder);
   if (cache !== null && key !== null) ctx.waitUntil(cache.put(key, keptText(html)).catch(() => undefined));

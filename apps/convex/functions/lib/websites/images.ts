@@ -15,8 +15,8 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { publishedImageLeaves, type ResolvedWebsitePage } from "@context/shared";
 import { PUBLICATION_CLEARANCE } from "./publication";
-import { MAX_PUBLISHED_IMAGES } from "../fileOps/publishedImages";
-export { MAX_PUBLISHED_IMAGES, MAX_PUBLISHED_IMAGE_BYTES, MAX_PUBLISHED_IMAGES_TOTAL } from "../fileOps/publishedImages";
+import { MAX_PAGE_IMAGES, MAX_PUBLISHED_IMAGES } from "../fileOps/publishedImages";
+export { MAX_PAGE_IMAGES, MAX_PAGE_IMAGES_TOTAL, MAX_PUBLISHED_IMAGES, MAX_PUBLISHED_IMAGE_BYTES, MAX_PUBLISHED_IMAGES_TOTAL } from "../fileOps/publishedImages";
 
 const PICTURE_TYPES = new Map([
   ["png", "image/png"],
@@ -34,18 +34,19 @@ export function base64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/** `leaf → data: URL` for the stored pictures `markdowns` embed, within the caps. */
+/** `leaf → data: URL` for the stored pictures `markdowns` embed, within the caps; `forPage` takes one page's own, larger ones. */
 export async function readPublishedImages(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   markdowns: readonly string[],
+  forPage = false,
 ): Promise<Record<string, string>> {
-  const leaves = [...new Set(markdowns.flatMap(publishedImageLeaves))].slice(0, MAX_PUBLISHED_IMAGES);
+  const leaves = [...new Set(markdowns.flatMap(publishedImageLeaves))].slice(0, forPage ? MAX_PAGE_IMAGES : MAX_PUBLISHED_IMAGES);
   if (leaves.length === 0) return {};
   const response = await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId,
     ...PUBLICATION_CLEARANCE,
-    operation: { kind: "readPublishedImages", leaves },
+    operation: { kind: "readPublishedImages", leaves, ...(forPage ? { forPage } : {}) },
   }).catch(() => null);
   if (response?.kind !== "publishedImages") return {};
   const images: Record<string, string> = {};
@@ -67,6 +68,6 @@ export async function pagePictures(
   markdown = "",
 ): Promise<{ images?: Record<string, string> }> {
   const icon = page.audience === "public" && page.favicon ? [`![[${page.favicon}]]`] : [];
-  const images = await readPublishedImages(ctx, workspaceId, [...icon, markdown]).catch(() => ({}));
+  const images = await readPublishedImages(ctx, workspaceId, [...icon, markdown], true).catch(() => ({}));
   return Object.keys(images).length ? { images } : {};
 }
