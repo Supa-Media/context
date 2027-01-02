@@ -1,10 +1,10 @@
 /**
  * Where a workspace's small data stands (`smallDataState`,
  * `lib/schema/smallData.ts`): whether its bucket files have been imported,
- * the version of its icons and of its forwarding ledger, and whether the
- * files are owed a write from them.
+ * the version of its forwarding ledger, and whether the file is owed a write
+ * from it.
  *
- * Every change to the rows goes through `markChanged`, which asks for one
+ * Every change to the rows goes through `markLedgerChanged`, which asks for one
  * sync (`lib/smallData/sync.ts`): the import first, where it has not run,
  * then the files written from the rows. One sync is scheduled or running at
  * a time (`syncAt`); a change made while one runs is picked up by that one,
@@ -46,19 +46,37 @@ function initialState(workspaceId: Id<"workspaces">) {
   };
 }
 
-/** Whether the workspace's bucket files have been read in. */
-export async function smallDataImported(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<boolean> {
-  return (await smallDataStateOf(db, workspaceId))?.importedAt !== undefined;
+/** Whether the ledger's file is behind its rows. */
+export function ledgerOwed(state: SmallDataState): boolean {
+  return state.forwardingExported < state.forwardingVersion;
 }
 
-/** Whether either file is behind its rows. */
+/**
+ * Whether the icons' file is owed to a bucket the workspace moved to. What a change owes it is the object's to know
+ * (`looks.ts`), and it can't tell one bucket from the next.
+ */
+export function iconsOwed(state: SmallDataState): boolean {
+  return state.looksCarriedAt !== undefined && state.iconsExported < state.iconsVersion;
+}
+
+/** Whether either file is. */
 export function exportOwed(state: SmallDataState | null): boolean {
-  return state !== null && (state.forwardingExported < state.forwardingVersion || state.iconsExported < state.iconsVersion);
+  return state !== null && (ledgerOwed(state) || iconsOwed(state));
 }
 
 /** Whether a sync wants to run: never imported, or a file owed a write. */
 export function syncWanted(state: SmallDataState | null): boolean {
   return state === null || state.importedAt === undefined || exportOwed(state);
+}
+
+/** Whether the workspace's object has yet to be given the icons and emoji names. One whose notes live elsewhere can't be. */
+async function looksOwed(ctx: MutationCtx, workspaceId: Id<"workspaces">, state: SmallDataState | null): Promise<boolean> {
+  if (state?.looksCarriedAt !== undefined) return false;
+  const record = await ctx.db
+    .query("workspaceObjectHomes")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .unique();
+  return record?.home === "object";
 }
 
 function leased(state: SmallDataState | null, now: number): boolean {
@@ -71,7 +89,7 @@ function leased(state: SmallDataState | null, now: number): boolean {
  */
 export async function planSmallDataSync(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number) {
   const state = await smallDataStateOf(ctx.db, workspaceId);
-  if (!syncWanted(state) || leased(state, now)) return null;
+  if (leased(state, now) || !(syncWanted(state) || (await looksOwed(ctx, workspaceId, state)))) return null;
   return async () => {
     if (state === null) await ctx.db.insert("smallDataState", { ...initialState(workspaceId), syncAt: now });
     else await ctx.db.patch(state._id, { syncAt: now });
@@ -100,17 +118,11 @@ export async function requestSmallDataSync(ctx: MutationCtx, workspaceId: Id<"wo
   return true;
 }
 
-/** The rows changed: move the version, which owes the file a write, and ask for the sync that writes it. */
-export async function markChanged(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  which: "forwarding" | "icons",
-): Promise<void> {
+/** The ledger changed: move its version, which owes the file a write, and ask for the sync that writes it. */
+export async function markLedgerChanged(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
   const state = await ensureSmallDataState(ctx, workspaceId);
-  await ctx.db.patch(state._id, {
-    ...(which === "forwarding" ? { forwardingVersion: state.forwardingVersion + 1 } : { iconsVersion: state.iconsVersion + 1 }),
-  });
+  await ctx.db.patch(state._id, { forwardingVersion: state.forwardingVersion + 1 });
   await requestSmallDataSync(ctx, workspaceId);
   // The workspace object's copy of the ledger follows every change (`objectLedger.ts`).
-  if (which === "forwarding") await sendLedgerToObject(ctx, workspaceId);
+  await sendLedgerToObject(ctx, workspaceId);
 }

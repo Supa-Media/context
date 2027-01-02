@@ -15,6 +15,7 @@ import type { Id } from "../../../_generated/dataModel";
 import { json, stringField } from "../gatewayAuth";
 import { peopleMarks } from "../../usagePeople";
 import { markRouteChangeAt } from "../websites/routeChangeAt";
+import { changeLooks } from "../smallData/looks";
 
 /**
  * The gateway saying that a line landed in a context's `activity.md`.
@@ -425,8 +426,9 @@ function touchSmallData(value: unknown, withKind: boolean): { from: string; to: 
 }
 
 /**
- * The gateway reporting a change to the tree: its forwarding addresses and the
- * icons it carries, recorded in Convex (`smallData.ts`) before this answers, so
+ * The gateway reporting a change to the tree: its forwarding addresses, recorded
+ * in Convex (`smallData.ts`), and, only where the workspace's object did not take
+ * them itself, the icons it carries (`lib/smallData/looks.ts`), before this answers, so
  * the agent's next read follows them; the bucket's files are written from those
  * rows. The rows of the change itself were written by its own seam.
  *
@@ -454,10 +456,7 @@ export async function gatewayTreeTouchHandler(
       await ctx.runMutation(internal.functions.smallData.recordForwarding, { workspaceId: id, moves: forwarding, now: Date.now() });
     }
     if (icons.length > 0) {
-      await ctx.runMutation(internal.functions.smallData.remapIcons, {
-        workspaceId: id,
-        moves: icons.map(({ from, to }) => ({ from, to })),
-      });
+      await changeLooks(ctx, id, { kind: "moved", moves: icons.map(({ from, to }) => ({ from, to })) });
     }
   } catch {
     // A workspace id that is not well formed, or a write that failed: the

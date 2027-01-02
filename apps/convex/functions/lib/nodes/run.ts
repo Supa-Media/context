@@ -4,7 +4,8 @@
  * store the barrier opened:
  *
  *  - `nodesSmallData`: import the icons, emoji and forwarding files once, then
- *    write the files from the Convex rows (`lib/smallData/sync.ts`).
+ *    write the files from what is held (`lib/smallData/sync.ts`), or the
+ *    icons' alone behind a change to one.
  *
  * Nothing here lists the bucket to decide which names exist: rows are written
  * by the product's seam (`notes-by-id`). The sweep, the re-check and the parity
@@ -15,7 +16,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { FileStore } from "../fileOps";
 import type { FileOperation, OperationResult } from "../filesFns/operationTypes";
-import { runSmallDataSync } from "../smallData/sync";
+import { runSmallDataSync, writeIconsFile } from "../smallData/sync";
 
 export type NodesOperation = Extract<FileOperation, { kind: "nodesSmallData" }>;
 
@@ -30,5 +31,5 @@ export async function runNodesOperation(
   store: FileStore,
 ): Promise<OperationResult> {
   // The icons, emoji and forwarding files: not part of the copy, so a pause never holds them back.
-  return { kind: "nodesKept", complete: await runSmallDataSync(ctx, args.workspaceId, store) };
+  return { kind: "nodesKept", complete: await (args.operation.iconsOnly === true ? writeIconsFile : runSmallDataSync)(ctx, args.workspaceId, store) };
 }

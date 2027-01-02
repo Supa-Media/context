@@ -1,8 +1,8 @@
 /**
  * Folder icons: the emoji somebody gave a folder from "Set icon…" in its menu.
  *
- * Held in Convex (`folderIcons`, `lib/schema/smallData.ts`) since 2026-10-14,
- * and read from there: no bucket is opened to list or set one. Each change is
+ * Held by the workspace's object (`lib/smallData/looks.ts`) since 2027-01-02:
+ * no bucket is opened to list or set one. Each change is
  * written to the workspace's own `.context/folder-icons.json` afterwards
  * (`lib/smallData/sync.ts`), so the export keeps them. Who sees which is
  * decided by the workspace object's rules (`lib/fileOps/folderIcons.ts`). Any
@@ -10,8 +10,8 @@
  * what everybody's folder list looks like, so it takes an editor, the same
  * role renaming the folder takes.
  *
- * Until a workspace's file has been imported, it shows the icons Convex
- * holds, which may be none; asking starts the import.
+ * The first ask of a workspace whose object has none yet brings it the icons
+ * Convex held.
  */
 
 import { audienceOfNames } from "./lib/pinnedReaders";
@@ -39,6 +39,7 @@ import { NO_BUCKET, servedNodesStore } from "./lib/nodes/manifestStore";
 import { servedStoreOrNotServed } from "./lib/nodes/treeGate";
 import { attachTreeListing } from "./lib/nodes/treeNames";
 import { fileAccessOf } from "./lib/filesFns/fileAccess";
+import { changeLooks, looksOf } from "./lib/smallData/looks";
 
 type Icons = Array<{ path: string; icon: string }>;
 
@@ -65,14 +66,11 @@ async function visible(
   workspaceId: Id<"workspaces">,
   clearance: ReturnType<typeof clearanceOf>,
 ): Promise<Icons> {
-  // A workspace whose file has not been imported yet starts that here.
-  await ctx.runMutation(internal.functions.smallData.request, { workspaceId }).catch(() => {});
   const tree = await servedNodesStore(ctx, workspaceId, NO_BUCKET, "member", "tree:icons");
   if (tree === null) return [];
   // A pin reader's icons are judged by a guest's rules (`lib/pinnedReaders.ts`).
   const state = await judgedState(ctx, workspaceId, audienceOfNames(clearance.names));
-  const held = await ctx.runQuery(internal.functions.smallData.icons, { workspaceId });
-  const icons = visibleFolderIcons(Object.fromEntries(held.map(({ path, icon }) => [path, icon])), { clearance, state });
+  const icons = visibleFolderIcons((await looksOf(ctx, workspaceId)).icons, { clearance, state });
   return Object.entries(icons).map(([path, icon]) => ({ path, icon }));
 }
 
@@ -103,13 +101,12 @@ export const set = action({
         clearance,
         state: await judgedState(ctx, args.workspaceId, "member"),
         tree,
-        hasEmoji: async (name) =>
-          (await ctx.runQuery(internal.functions.smallData.emojiLeaf, { workspaceId: args.workspaceId, name })) !== null,
+        hasEmoji: async (name) => Object.hasOwn((await looksOf(ctx, args.workspaceId)).emoji, name),
       });
     } catch (error) {
       throw toConvexError(error);
     }
-    await ctx.runMutation(internal.functions.smallData.setIcon, { workspaceId: args.workspaceId, path, icon: args.icon });
+    await changeLooks(ctx, args.workspaceId, { kind: "icon", path, icon: args.icon });
     return await visible(ctx, args.workspaceId, clearance);
   },
 });

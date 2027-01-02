@@ -12,7 +12,7 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../../_generated/server";
 import { addForwarding, cleanMoves, forwardPath } from "../../../../mcp/src/forwarding.js";
-import { markChanged } from "./state";
+import { markLedgerChanged } from "./state";
 
 export type ForwardingKind = "note" | "folder";
 export interface ForwardingEntry {
@@ -106,5 +106,5 @@ export async function recordForwardingMoves(
   if (cleaned.length === 0) return;
   const rows = await ledgerRows(ctx.db, workspaceId);
   const next = addForwarding(ledgerOf(rows), cleaned, { now }).entries as ForwardingEntry[];
-  if (await writeLedger(ctx, workspaceId, rows, next)) await markChanged(ctx, workspaceId, "forwarding");
+  if (await writeLedger(ctx, workspaceId, rows, next)) await markLedgerChanged(ctx, workspaceId);
 }

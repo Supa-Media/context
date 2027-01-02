@@ -9,6 +9,8 @@ import type * as Real from "../../functions/lib/workspaceObjects/door";
 // @ts-expect-error `?real` names the same module, past the stand-in.
 import * as past from "../../functions/lib/workspaceObjects/door.ts?real";
 
+import { looksStandIn } from "./looksObject.helpers";
+
 const real = past as typeof Real;
 const MINTS = new Set(["objectMint", "textsMint", "boundMint"]);
 
@@ -34,5 +36,6 @@ export const objectsStandIn = (env?: Record<string, string | undefined>): boolea
 export const consoleWorkspaceClient: typeof Real.consoleWorkspaceClient = (ctx, workspaceId, options = {}) => {
   if (MINTS.has(options.caller ?? "") && objectsStandIn(options.env)) return keepsAll as unknown as Real.WorkspaceObjectClient;
   if (ASKS.has(options.caller ?? "") && objectsStandIn(options.env)) return saysWho as unknown as Real.WorkspaceObjectClient;
+  if (options.caller === "looks" && objectsStandIn(options.env)) return looksStandIn(workspaceId) as unknown as Real.WorkspaceObjectClient;
   return real.consoleWorkspaceClient(ctx, workspaceId, options);
 };

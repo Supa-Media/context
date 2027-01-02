@@ -7,9 +7,9 @@
  *    customer's and are not touched.
  *  - **Storage moved to another bucket**: the icons and the ledger are the
  *    workspace's own decisions, not a description of the old bucket, so they
- *    stay, and are written to the new bucket's files once its own have been
- *    imported and merged in. The emoji rows name pictures in the old bucket,
- *    so they go, and the import reads the new bucket's.
+ *    stay, and are written to the new bucket's files. The emoji names stay
+ *    too, with the pictures the move copies. Only rows not yet carried to the
+ *    workspace's object (`looks.ts`) go, and the import reads the new bucket's.
  */
 
 import { internal } from "../../../_generated/api";
@@ -52,15 +52,12 @@ export async function purgeSmallDataBatch(ctx: MutationCtx, workspaceId: Id<"wor
 
 /** The workspace now names another bucket: import that one's files, then write the merged rows to it. */
 export async function resetSmallDataForStorage(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
-  while (await deleteEmoji(ctx, workspaceId)) {
+  const state = await smallDataStateOf(ctx.db, workspaceId);
+  // Rows still to be carried name pictures in the old bucket; once carried, the object's names stay with the workspace.
+  while (state?.looksCarriedAt === undefined && (await deleteEmoji(ctx, workspaceId))) {
     // A batch at a time; a workspace past a few thousand emoji has none to spare.
   }
-  const state = await smallDataStateOf(ctx.db, workspaceId);
   if (state === null) return;
-  const anyIcon = await ctx.db
-    .query("folderIcons")
-    .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId))
-    .first();
   const anyEntry = await ctx.db
     .query("forwardingEntries")
     .withIndex("by_workspace_seq", (q) => q.eq("workspaceId", workspaceId))
@@ -70,7 +67,7 @@ export async function resetSmallDataForStorage(ctx: MutationCtx, workspaceId: Id
     syncAt: undefined,
     // Owed to the new bucket, written once its own files are merged in.
     ...(anyEntry === null ? {} : { forwardingVersion: state.forwardingVersion + 1 }),
-    ...(anyIcon === null ? {} : { iconsVersion: state.iconsVersion + 1 }),
+    ...(state.looksCarriedAt === undefined ? {} : { iconsVersion: state.iconsVersion + 1 }),
   });
   await requestSmallDataSync(ctx, workspaceId);
 }

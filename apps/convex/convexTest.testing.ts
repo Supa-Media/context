@@ -14,6 +14,8 @@ const opened = new Set<Running>();
 export const convexTest = ((...args: Parameters<typeof open>) => {
   const t = open(...args);
   opened.add(t);
+  // Its workspaces' ids are the last backend's over again (`__tests__/standIn/looksObject.helpers.ts`).
+  delete (globalThis as { __looksObjects?: unknown }).__looksObjects;
   return t;
 }) as typeof open;
 

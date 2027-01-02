@@ -1,9 +1,9 @@
 /**
  * Folder and note icons from the console: which ones a caller sees, and
- * whether they may set one. The icons are rows in Convex (`folderIcons`,
- * `lib/smallData/icons.ts`) since 2026-10-14; this decides over those rows,
- * the tree's rows (`servedNodesStore`) and the rules mirror, and reads no
- * bucket. Storage of the file the rows are exported to is `@context/shared`'s
+ * whether they may set one. The icons are the workspace object's
+ * (`lib/smallData/looks.ts`); this decides over them, the tree's rows
+ * (`servedNodesStore`) and the rules mirror, and reads no bucket. Storage of
+ * the file they are exported to is `@context/shared`'s
  * `folderIcons.cjs`.
  *
  * ## The privacy rule

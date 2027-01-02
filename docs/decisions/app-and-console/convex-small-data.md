@@ -2,6 +2,10 @@
 
 ### Folder icons, a workspace's emoji names and the forwarding ledger live in Convex, and the bucket keeps the files
 
+*Since 2027-01-02 the icons and emoji names are the workspace object's
+([looks-in-objects](./looks-in-objects.md)). What is said of them below is how
+they were held before; the forwarding ledger is still here.*
+
 *Decided by the owner, 2026-10-14*: only opening or editing a note reads the
 bucket, with no fallbacks. Three small records were still read from it on
 request paths that do neither: `.context/folder-icons.json` on every listing

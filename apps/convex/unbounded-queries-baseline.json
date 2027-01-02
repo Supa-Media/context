@@ -75,7 +75,6 @@
     "apps/convex/functions/shareCard.ts": 1,
     "apps/convex/functions/sheetSources.ts": 2,
     "apps/convex/functions/signInAlerts.ts": 2,
-    "apps/convex/functions/smallData.ts": 1,
     "apps/convex/functions/staffDeletion.ts": 4,
     "apps/convex/functions/staffSecondFactor.ts": 3,
     "apps/convex/functions/texChatHomeCensus.ts": 1,

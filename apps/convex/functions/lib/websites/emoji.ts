@@ -14,6 +14,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { publishedEmojiNames } from "@context/shared";
 import { PUBLICATION_CLEARANCE } from "./publication";
+import { looksOf } from "../smallData/looks";
 
 /** How many different emoji one answer carries. */
 export const MAX_PUBLISHED_EMOJI = 48;
@@ -40,10 +41,9 @@ export async function readPublishedEmoji(
 ): Promise<Record<string, string>> {
   const names = [...new Set(markdowns.flatMap(publishedEmojiNames))].slice(0, MAX_PUBLISHED_EMOJI);
   if (names.length === 0) return {};
-  // Which of these the workspace has, and where each picture is, from Convex: the image store is never listed.
-  const held = new Map(
-    (await ctx.runQuery(internal.functions.smallData.emojiList, { workspaceId })).map(({ name, leaf }) => [name, leaf]),
-  );
+  // Which of these the workspace has, and where each picture is, from its object: the image store is never listed.
+  // One that doesn't answer leaves the names as text, and the page still opens.
+  const held = new Map(Object.entries((await looksOf(ctx, workspaceId).catch(() => null))?.emoji ?? {}));
   const pictures = await Promise.all(
     names.map((name) => {
       const leaf = held.get(name);

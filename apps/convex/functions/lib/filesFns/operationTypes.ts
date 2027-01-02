@@ -58,7 +58,7 @@ export type FileOperation =
   | { kind: "visiblePaths"; paths: string[] }
   /** Write `privacy.md` from the rules held as the authority (`nodesPrivacy.ts`). */
   /** Import the icons, emoji and forwarding files once, then write them from Convex (`lib/smallData/sync.ts`). */
-  | { kind: "nodesSmallData" }
+  | { kind: "nodesSmallData"; iconsOnly?: boolean }
   /** A folder List's notes from the object's facts. See `folderNotes.ts`. */
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
@@ -106,7 +106,7 @@ export type FileOperation =
   | { kind: "addBuiltInFolder"; role: string }
   /** An emoji's picture, by the leaf Convex holds for its name (`functions/emoji.ts`). */
   | { kind: "emojiRead"; name: string; leaf: string }
-  | { kind: "emojiStore"; name: string; bytes: ArrayBuffer; previous: string | null }
+  | { kind: "emojiStore"; name: string; bytes: ArrayBuffer }
   | { kind: "emojiRemove"; name: string; leaf: string }
   | { kind: "emojiRename"; from: string; to: string; leaf: string }
   | { kind: "pluginInventory" }

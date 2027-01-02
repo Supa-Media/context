@@ -2,9 +2,9 @@
  * A workspace's own emoji's pictures, in its bucket.
  *
  * Each one is a single object in the opaque image store, `emoji-<name>.<ext>`.
- * Since 2026-10-14 their names, and the leaf each is under, are held in
- * Convex (`customEmoji`, `functions/emoji.ts`), which every list and every
- * "does this emoji exist" reads; the image store is listed only to import a
+ * Their names, and the leaf each is under, are held by the workspace's object
+ * (`lib/smallData/looks.ts`), which every list and every "does this emoji
+ * exist" asks; the image store is listed only to import a
  * workspace (`listCustomEmoji`, `lib/smallData/sync.ts`). Everything here goes
  * through `writeImage` and `readImage`, so the store's own leaf rule, type
  * allow-list and size cap still decide what may land.
@@ -67,7 +67,7 @@ function assertName(name: string): void {
 }
 
 /**
- * The leaf Convex holds for `name`, checked: an emoji's own leaf and nothing
+ * The leaf the workspace holds for `name`, checked: an emoji's own leaf and nothing
  * else in the image store, whatever a row says.
  */
 function leafOf(name: string, leaf: string): string {
@@ -79,14 +79,13 @@ function leafOf(name: string, leaf: string): string {
  * Store an emoji. The bytes decide the type, never the caller.
  *
  * Whether the name is free, or is being replaced, is the caller's to decide
- * from the names Convex holds (`functions/emoji.ts`); `previous` is the leaf
- * the name was stored under, removed afterwards when the new picture is of
- * another type, so a name never ends up meaning two pictures. Written before
- * anything is removed: a failure part-way leaves the old picture, not none.
+ * from the names the workspace holds (`functions/emoji.ts`). A picture of
+ * another type lands beside the old one, which the caller removes once the
+ * name points at the new: a failure part-way leaves the old emoji, not none.
  */
 export async function storeCustomEmoji(
   store: FileStore,
-  options: { name: string; bytes: Uint8Array; previous: string | null },
+  options: { name: string; bytes: Uint8Array },
 ): Promise<CustomEmoji> {
   assertName(options.name);
   if (options.bytes.byteLength > CUSTOM_EMOJI_MAX_BYTES) {
@@ -97,13 +96,11 @@ export async function storeCustomEmoji(
   if (type === null || leaf === null) {
     throw new FileOpError("PATH_INVALID", "An emoji must be a PNG, JPEG, GIF or WebP image.");
   }
-  const previous = options.previous === null ? null : leafOf(options.name, options.previous);
   await writeImage(store, { leaf, bytes: options.bytes, contentType: type.contentType });
-  if (previous !== null && previous !== leaf) await store.delete(IMAGE_PREFIX + previous);
   return { name: options.name, leaf };
 }
 
-/** An emoji's bytes and type, by the leaf Convex holds for its name. Missing is `FILE_NOT_FOUND`. */
+/** An emoji's bytes and type, by the leaf the workspace holds for its name. Missing is `FILE_NOT_FOUND`. */
 export async function readCustomEmoji(
   store: FileStore,
   options: { name: string; leaf: string },
@@ -121,8 +118,9 @@ export async function removeCustomEmoji(store: FileStore, options: { name: strin
 }
 
 /**
- * Rename an emoji: a copy under the new name, then the old one removed.
- * Whether the new name is free is the caller's to decide from Convex. Notes
+ * Rename an emoji: a copy under the new name. The caller removes the old one
+ * once no name points at it (`functions/emoji.ts`).
+ * Whether the new name is free is the caller's to decide. Notes
  * keep the old `:name:`, which then shows as text.
  */
 export async function renameCustomEmoji(
@@ -133,7 +131,5 @@ export async function renameCustomEmoji(
   assertName(options.to);
   if (options.from === options.to) throw new FileOpError("DESTINATION_EXISTS", `That is already its name.`);
   const read = await readCustomEmoji(store, { name: options.from, leaf: options.leaf });
-  const stored = await storeCustomEmoji(store, { name: options.to, bytes: new Uint8Array(read.bytes), previous: null });
-  await store.delete(IMAGE_PREFIX + options.leaf);
-  return stored;
+  return await storeCustomEmoji(store, { name: options.to, bytes: new Uint8Array(read.bytes) });
 }
