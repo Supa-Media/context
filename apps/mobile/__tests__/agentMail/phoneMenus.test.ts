@@ -24,12 +24,12 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import type { FakeMail } from "../../features/console/mail/app/fake/api";
-import { chatOf, ME } from "../../features/console/mail/app/fake/people";
-import { peopleMail } from "../../features/console/mail/app/fake/pinned";
-import { NOT_MUTED } from "../../features/console/mail/app/data/quiet";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import type { FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { chatOf, ME } from "../../../../packages/mail/screens/app/fake/people";
+import { peopleMail } from "../../../../packages/mail/screens/app/fake/pinned";
+import { NOT_MUTED } from "../../../../packages/mail/screens/app/data/quiet";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { LONG_PRESS_MS } from "../../features/console/files/rowInteractionContract";
 import { PhoneShellProvider, type PhoneShellApi } from "../../features/console/phoneShell/PhoneShellContext";
 import { ThemeProvider } from "../../features/design/theme";

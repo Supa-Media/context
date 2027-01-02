@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "@jest/globals";
+import { appScreensHere } from "./appScreens";
 
 const FEATURES = join(__dirname, "../features");
 
@@ -112,7 +113,7 @@ describe("a page outside Settings is drawn from the settings rows", () => {
         const at = dir === "" ? entry.name : `${dir}/${entry.name}`;
         return entry.isDirectory() ? all(at) : /\.tsx$/.test(entry.name) ? [at] : [];
       });
-    expect(all("").filter((file) => /<Dot\b/.test(readFileSync(join(FEATURES, file), "utf8"))).sort()).toEqual(marks);
+    expect(["", ...appScreensHere.map((folder) => `../${folder}`)].flatMap(all).filter((file) => /<Dot\b/.test(readFileSync(join(FEATURES, file), "utf8"))).sort()).toEqual(marks);
   });
 
   /*

@@ -2,11 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { BotSign } from "@context/shared/src/botSign.cjs";
-import { botsIn, botStateOf, learnBot, signAt, statusWords, triesAgain, troubleOf, troubleWords } from "../../features/console/mail/app/data/botState";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import type { MailParty } from "../../features/console/mail/app/data/types";
-import { frameOf } from "../../features/console/mail/app/live/liveSocket";
-import { Wire } from "../../features/console/mail/app/live/wire";
+import { botsIn, botStateOf, learnBot, signAt, statusWords, triesAgain, troubleOf, troubleWords } from "../../../../packages/mail/screens/app/data/botState";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import type { MailParty } from "../../../../packages/mail/screens/app/data/types";
+import { frameOf } from "../../../../packages/mail/screens/app/live/liveSocket";
+import { Wire } from "../../../../packages/mail/screens/app/live/wire";
 
 const NOW = new Date(2026, 11, 24, 13, 10).getTime();
 const HOUR = 60 * 60_000;

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
-import { OfficePane } from "../console/organization/office/OfficePane";
-import { easternClock, OfficeView } from "../console/organization/office/OfficeView";
-import type { OrgReplay, ReplayEvent } from "../console/organization/office/officeReplay";
-import type { OrgLiveIO } from "../console/organization/office/useOrgLiveIO";
-import type { OfficeSelection, OrgLiveSnapshot, OrgLiveStatus } from "../console/organization/office/officeModel";
+import { OfficePane } from "../../../../packages/organization/screens/office/OfficePane";
+import { easternClock, OfficeView } from "../../../../packages/organization/screens/office/OfficeView";
+import type { OrgReplay, ReplayEvent } from "../../../../packages/organization/screens/office/officeReplay";
+import type { OrgLiveIO } from "../../../../packages/organization/screens/office/useOrgLiveIO";
+import type { OfficeSelection, OrgLiveSnapshot, OrgLiveStatus } from "../../../../packages/organization/screens/office/officeModel";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
 import { space } from "../design/tokens";

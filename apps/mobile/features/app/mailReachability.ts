@@ -24,7 +24,7 @@ export const MAIL_REACHABILITY: readonly RouteReachability[] = [
         },
         navigation: [
           {
-            file: "features/console/mail/page/MailRouteContext.tsx",
+            file: "../../packages/mail/screens/page/MailRouteContext.tsx",
             contains: [
               'router[how](mailHref(slug, to))',
             ],
@@ -45,7 +45,7 @@ export const MAIL_REACHABILITY: readonly RouteReachability[] = [
         },
         navigation: [
           {
-            file: "features/console/mail/page/MailRouteContext.tsx",
+            file: "../../packages/mail/screens/page/MailRouteContext.tsx",
             contains: [
               'router[how](mailHref(slug, to))',
             ],
@@ -62,7 +62,7 @@ export const MAIL_REACHABILITY: readonly RouteReachability[] = [
     reachable: false,
     reason:
       "Agent Mail with a chat, a thread or a page open. The page writes this address itself as things are opened in it " +
-      "(`mail/app/data/useMailAddress.ts`), so its way in is the page above.",
+      "(`packages/mail/screens/app/data/useMailAddress.ts`), so its way in is the page above.",
     marker: "Written by the page as things are opened",
   },
   {

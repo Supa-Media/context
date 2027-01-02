@@ -15,7 +15,7 @@ import {
   withNewProjectComment,
   withProjectEvent,
 } from "../features/console/files/folderPage/panel/commentThreads";
-import { personName } from "../features/console/mail/page/commentInbox";
+import { personName } from "../../../packages/mail/screens/page/commentInbox";
 import { askLine } from "../features/console/files/comments/askState";
 
 // Fake names only (an e2eFixtureNames check refuses real people): Ada, Bo, Lint Bot, Mail Bot.

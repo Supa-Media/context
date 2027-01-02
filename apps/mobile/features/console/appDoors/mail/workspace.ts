@@ -1,1 +1,1 @@
-export { useMailAt, useMailRouter } from "../../mail/page/useMailAt";
+export { useMailAt, useMailRouter } from "../../../../../../packages/mail/screens/page/useMailAt";

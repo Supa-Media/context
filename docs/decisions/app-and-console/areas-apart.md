@@ -7,8 +7,8 @@ Organization is to follow. Their screens and the bots' shared one folder,
 | Folder in `folderPage` | Holds |
 |---|---|
 | `areas/` | Goals, metrics, routines, an area's projects and mail, the list and the chart |
-| `../../organization/folder/` | Who holds an area, who acts for them, how to reach them, what they may decide. `console/organization/app` and `console/organization/page` are Organization's too |
-| `bots/` | Bots' cards, health, runs, logins and spend, the bots page. `console/mail/app` and `botChat` are Bots' too |
+| `packages/organization/screens/` | Who holds an area, who acts for them, how to reach them, what they may decide. What it takes from the console is in `console/appHosts/organization/` |
+| `bots/` | Bots' cards, health, runs, logins and spend, the bots page. `packages/mail/screens/` and `botChat` are Bots' too |
 
 - **Bots stay in Context.** So Areas and Organization may use them, and Bots
   may need neither. Areas and Organization may not need each other. With

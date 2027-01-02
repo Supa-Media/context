@@ -1,5 +1,5 @@
 /**
- * The chats a person pinned, and whose chats are "Your people" (`mail/app/data/pins.ts`, `data/names.ts`,
+ * The chats a person pinned, and whose chats are "Your people" (`packages/mail/screens/app/data/pins.ts`, `data/names.ts`,
  * `MailStore.pin`), over made-up mail and the gateway's own answers.
  *
  * Sabotage, each confirmed to fail a case here:
@@ -14,17 +14,17 @@
  */
 
 import { afterEach, expect, jest, test } from "@jest/globals";
-import { isYours, yourPeople } from "../../features/console/mail/app/data/names";
-import { NOT_PINNED, pinsWith, sectionNamed, sectionsOf, unpinned } from "../../features/console/mail/app/data/pins";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import type { ChatRow } from "../../features/console/mail/app/data/types";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { fakeSaved } from "../../features/console/mail/app/fake/ports";
-import { ME, chatOf } from "../../features/console/mail/app/fake/people";
-import { liveApi } from "../../features/console/mail/app/live/liveApi";
-import { frameOf } from "../../features/console/mail/app/live/liveSocket";
-import { newChatWith, Wire } from "../../features/console/mail/app/live/wire";
+import { isYours, yourPeople } from "../../../../packages/mail/screens/app/data/names";
+import { NOT_PINNED, pinsWith, sectionNamed, sectionsOf, unpinned } from "../../../../packages/mail/screens/app/data/pins";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import type { ChatRow } from "../../../../packages/mail/screens/app/data/types";
+import { fakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
+import { fakeSaved } from "../../../../packages/mail/screens/app/fake/ports";
+import { ME, chatOf } from "../../../../packages/mail/screens/app/fake/people";
+import { liveApi } from "../../../../packages/mail/screens/app/live/liveApi";
+import { frameOf } from "../../../../packages/mail/screens/app/live/liveSocket";
+import { newChatWith, Wire } from "../../../../packages/mail/screens/app/live/wire";
 
 const settle = async () => {
   for (let i = 0; i < 30; i += 1) await Promise.resolve();

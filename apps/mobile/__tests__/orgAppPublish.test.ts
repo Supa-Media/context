@@ -7,11 +7,11 @@
  */
 import { describe, expect, test } from "@jest/globals";
 import { noteProperties } from "../../mcp/src/lists.js";
-import { forgetOrgDrafts, orgDraft, setOrgDraft } from "../features/console/organization/app/draft";
-import { applyEdits, lostEdits, newSeatId, problemWith, type OrgEdit } from "../features/console/organization/app/edits";
-import { areaIn, buildModel, seatIn, type OrgModel } from "../features/console/organization/app/model";
-import { planProblem, publishPlan } from "../features/console/organization/app/publishPlan";
-import { CHANGED, runSteps, type NoteIO } from "../features/console/organization/app/usePublish";
+import { forgetOrgDrafts, orgDraft, setOrgDraft } from "../../../packages/organization/screens/app/draft";
+import { applyEdits, lostEdits, newSeatId, problemWith, type OrgEdit } from "../../../packages/organization/screens/app/edits";
+import { areaIn, buildModel, seatIn, type OrgModel } from "../../../packages/organization/screens/app/model";
+import { planProblem, publishPlan } from "../../../packages/organization/screens/app/publishPlan";
+import { CHANGED, runSteps, type NoteIO } from "../../../packages/organization/screens/app/usePublish";
 import { metricOf } from "../features/console/files/data/metrics";
 import type { ListNote } from "../features/console/files/listBlock/model";
 

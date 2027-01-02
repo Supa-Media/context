@@ -1,5 +1,5 @@
-// The Organization screens are in one folder and the Mail screens in another. The rest of the app reaches them only
-// through doors, `features/console/appDoors/<app>/*.ts`, so that one day a build can leave an app out by swapping its
+// The Organization screens are in a package of their own and the Mail screens in another. The rest of the app reaches
+// them only through doors, `features/console/appDoors/<app>/*.ts`, so that one day a build can leave an app out by swapping its
 // doors. Run by SDK_CHECK on every pull request. Fixtures (`features/e2e/`) and tests draw the insides, so they may
 // reach in.
 import { test } from "node:test";
@@ -14,22 +14,24 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "apps/mobile/";
 const CONSOLE = `${APP}features/console/`;
 const DOORS = `${CONSOLE}appDoors/`;
-const HOMES = { organization: `${CONSOLE}organization/`, mail: `${CONSOLE}mail/` };
+const HOMES = { organization: "packages/organization/screens/", mail: "packages/mail/screens/" };
+/** What the console hands each, which its screens import as `@context/<app>/host/<name>`. */
+const HOSTS = `${CONSOLE}appHosts/`;
 // Old folders, gone once an app has its own.
 const WAS = {
-  organization: ["orgApp", "orgPage", "office", "settings/organization", "files/folderPage/organization"],
-  mail: ["agentMail", "mailPage"],
+  organization: ["orgApp", "orgPage", "office", "settings/organization", "files/folderPage/organization", "organization"],
+  mail: ["agentMail", "mailPage", "mail"],
 };
-// What the app's first screens load of each before anybody opens it, and how many imports each takes from the rest of
-// the app, `features/design` aside. Both only go down: measured on the day of the move.
+// What the app's first screens load of each before anybody opens it, and how many of the console's files each is handed,
+// `features/design` aside. Both only go down: measured on the day of the move.
 const LOADED_AT_START = { organization: 15, mail: 26 };
-const TAKEN = { organization: 185, mail: 269 };
+const TAKEN = { organization: 77, mail: 133 };
 
-const files = new Map(execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", `${APP}features`, `${APP}app`], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
+const files = new Map(execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", `${APP}features`, `${APP}app`, ...Object.values(HOMES)], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
   .split("\0").filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.d\.ts$/.test(file) && existsSync(join(ROOT, file)))
   .map((file) => [file, readFileSync(join(ROOT, file), "utf8")]));
 
-const at = (from, spec) => (spec.startsWith("@/") ? APP + spec.slice(2) : spec.startsWith(".") ? posix.join(posix.dirname(from), spec) : null);
+const at = (from, spec) => (spec.startsWith("@context/") ? spec.replace(/^@context\/(organization|mail)\/host\//, `${HOSTS}$1/`).replace(/^@context\/(organization|mail)\//, "packages/$1/") : spec.startsWith("@/") ? APP + spec.slice(2) : spec.startsWith(".") ? posix.join(posix.dirname(from), spec) : null);
 const fileOf = (path) => ["", ".ts", ".tsx", ".web.ts", ".web.tsx", "/index.ts", "/index.tsx"].map((end) => path + end).find((file) => files.has(file));
 
 const typesOnly = (clause) => clause?.isTypeOnly === true || (clause !== undefined && !clause.name && clause.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((each) => each.isTypeOnly));
@@ -60,7 +62,7 @@ const imports = new Map([...files].map(([file, source]) => [file, importsOf(file
 const inside = (home, path) => `${path}/`.startsWith(home);
 
 const reachingIn = (app) => [...imports].filter(([file]) => !inside(HOMES[app], file) && !file.startsWith(`${DOORS}${app}/`) && !file.startsWith(`${APP}features/e2e/`))
-  .flatMap(([file, all]) => all.filter(({ path }) => inside(HOMES[app], path)).map(({ path }) => `${file.slice(APP.length)} takes ${path.slice(CONSOLE.length)}`));
+  .flatMap(([file, all]) => all.filter(({ path }) => inside(HOMES[app], path)).map(({ path }) => `${file} takes ${path}`));
 
 const loadedAtStart = (() => {
   const seen = new Set([...files.keys()].filter((file) => file.startsWith(`${APP}app/`) && !/fixture|e2e/i.test(file)));
@@ -96,9 +98,12 @@ for (const app of Object.keys(HOMES)) {
     assert.ok(now <= LOADED_AT_START[app], `${now} files load with the app's first screens, ${LOADED_AT_START[app]} at most: give what is opened later a door of its own and keep its \`import()\``);
   });
 
+  test(`${app}: what the console hands its open pages waits for one to open`, () => {
+    assert.deepEqual([...loadedAtStart].filter((file) => file.startsWith(`${HOSTS}${app}/`)), [`${HOSTS}${app}/start.ts`], "a name the first screens need goes in start.ts");
+  });
+
   test(`${app}: it takes no more from the rest of the app than it did`, () => {
-    const now = [...imports].filter(([file]) => file.startsWith(HOMES[app]))
-      .flatMap(([, all]) => all).filter(({ path }) => !inside(HOMES[app], path) && !path.startsWith(`${APP}features/design`)).length;
-    assert.ok(now <= TAKEN[app], `${now} imports, ${TAKEN[app]} at most`);
+    const now = new Set([...imports].filter(([file]) => file.startsWith(`${HOSTS}${app}/`)).flatMap(([, all]) => all).map(({ path }) => path).filter((path) => !path.startsWith(`${APP}features/design`))).size;
+    assert.ok(now <= TAKEN[app], `${now} files, ${TAKEN[app]} at most`);
   });
 }

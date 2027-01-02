@@ -8,9 +8,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { ENFORCED_POLICY, SECURITY_HEADERS, withSecurityHeaders } from "./securityHeaders";
 import { reportOnlyPolicyFor } from "./cspReport";
+
+const { APP_SCREENS } = createRequire(import.meta.url)("../../../scripts/app-screens.cjs") as { APP_SCREENS: readonly string[] };
 
 const BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
@@ -97,7 +100,7 @@ function sources(dir: string, out: string[] = []): string[] {
 
 describe("the enforced policy", () => {
   const repo = join(__dirname, "..", "..", "..");
-  const app = [join(repo, "apps", "mobile", "app"), join(repo, "apps", "mobile", "features"), join(repo, "apps", "mobile", "components"), join(repo, "apps", "mobile", "public")]
+  const app = [join(repo, "apps", "mobile", "app"), join(repo, "apps", "mobile", "features"), join(repo, "apps", "mobile", "components"), join(repo, "apps", "mobile", "public"), ...APP_SCREENS.map((folder) => join(repo, folder))]
     .flatMap((dir) => {
       try {
         return sources(dir);

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "@jest/globals";
-import { conversationShown, emptyFilterWords, isMine, lineShown } from "../features/console/mail/page/askFilters";
-import { setPositionNames } from "../features/console/mail/page/positionNames";
+import { conversationShown, emptyFilterWords, isMine, lineShown } from "../../../packages/mail/screens/page/askFilters";
+import { setPositionNames } from "../../../packages/mail/screens/page/positionNames";
 
 // The chart: the reader @ada holds pos-1, Muse holds pos-2, pos-3 is vacant.
 beforeEach(() =>

@@ -1,4 +1,9 @@
+const { readdirSync } = require("node:fs");
 const path = require("node:path");
+
+const hosts = path.join(__dirname, "features", "console", "appHosts");
+/** An app too big for the SDK's contract alone names the rest of what it needs in `packages/<app>/host`, and a file here supplies each. */
+const appHosts = readdirSync(hosts);
 
 /*
   ── WHAT THE HOST SUPPLIES TO AN APP'S SCREENS ──
@@ -14,6 +19,7 @@ const HOST_MODULES = {
   "@context/sdk/folder": path.join(__dirname, "features", "sdk", "folder.ts"),
   "@context/sdk/folder/parts": path.join(__dirname, "features", "sdk", "folderParts.ts"),
   "@context/sdk/screens": path.join(__dirname, "features", "sdk", "screens.ts"),
+  ...Object.fromEntries(appHosts.flatMap((app) => readdirSync(path.join(hosts, app)).filter((file) => file.endsWith(".ts")).map((file) => [`@context/${app}/host/${file.slice(0, -3)}`, path.join(hosts, app, file)]))),
 };
 
 module.exports = { HOST_MODULES };

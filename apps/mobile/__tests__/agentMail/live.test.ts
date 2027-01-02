@@ -4,19 +4,19 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { GrantRefresh } from "../../features/agent/consoleGrantCache";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import type { MailFrame } from "../../features/console/mail/app/data/types";
-import { filesIn, seatNoteOf, statusOf } from "../../features/console/mail/app/live/botFiles";
-import { liveApi, STALLED_MS } from "../../features/console/mail/app/live/liveApi";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import type { MailFrame } from "../../../../packages/mail/screens/app/data/types";
+import { filesIn, seatNoteOf, statusOf } from "../../../../packages/mail/screens/app/live/botFiles";
+import { liveApi, STALLED_MS } from "../../../../packages/mail/screens/app/live/liveApi";
 import type { ListNote } from "../../features/console/files/listBlock/model";
-import { headingOf, workspaceOf } from "../../features/console/mail/app/live/pageLink";
-import { frameOf, liveMail, SPREAD_MS } from "../../features/console/mail/app/live/liveSocket";
-import { savedFor } from "../../features/console/mail/app/live/savedPort";
+import { headingOf, workspaceOf } from "../../../../packages/mail/screens/app/live/pageLink";
+import { frameOf, liveMail, SPREAD_MS } from "../../../../packages/mail/screens/app/live/liveSocket";
+import { savedFor } from "../../../../packages/mail/screens/app/live/savedPort";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
-import type { MailParty } from "../../features/console/mail/app/data/types";
-import { lookedWords } from "../../features/console/mail/app/data/looked";
-import { newChatWith, timeOf, Wire } from "../../features/console/mail/app/live/wire";
+import type { MailParty } from "../../../../packages/mail/screens/app/data/types";
+import { lookedWords } from "../../../../packages/mail/screens/app/data/looked";
+import { newChatWith, timeOf, Wire } from "../../../../packages/mail/screens/app/live/wire";
 
 const AT = Date.UTC(2026, 5, 16, 15, 52);
 const ada = { id: "ada", name: "Ada", seat: "", kind: "person" };

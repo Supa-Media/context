@@ -1,4 +1,4 @@
-export { OrgViews } from "../../organization/page/OrgSlot";
-export { useOrgAppSlot } from "../../organization/app/OrgAppSlot";
-export { OrganizationFolder } from "../../organization/settings/OrganizationFolderEntry";
-export { organizationVisible } from "../../organization/settings/visibility";
+export { OrgViews } from "../../../../../../packages/organization/screens/page/OrgSlot";
+export { useOrgAppSlot } from "../../../../../../packages/organization/screens/app/OrgAppSlot";
+export { OrganizationFolder } from "../../../../../../packages/organization/screens/settings/OrganizationFolderEntry";
+export { organizationVisible } from "../../../../../../packages/organization/screens/settings/visibility";

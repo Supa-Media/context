@@ -3,9 +3,9 @@
 *Asked for by Seyi, 2026-12-24*, over a picture of Agent Mail's details of a bot: "can we use the same bot panel as the
 /mail page?"
 
-**What it is.** `mail/app/parts/BotDetails.tsx` draws a bot's panel beside its chat in Agent Mail, from the Bots page,
+**What it is.** `packages/mail/screens/app/parts/BotDetails.tsx` draws a bot's panel beside its chat in Agent Mail, from the Bots page,
 on the bot's own page and in the office: its face and position, how it is doing (Now), and three views shared across layouts. Each
-place says what it knows as a `BotView` (`mail/app/ports.ts`); none draws a panel of its own.
+place says what it knows as a `BotView` (`packages/mail/screens/app/ports.ts`); none draws a panel of its own.
 
 - **Overview** shows available spend, up to three recent items and the files for the bot and its position.
   The computer status route reports placeholder zeros. For dedicated Flash the panel shows the daily cap and directs

@@ -22,14 +22,14 @@ const mockAsked: unknown[] = [];
 const mockOlder: unknown[] = [];
 jest.mock("../../features/flags/useFlag", () => ({ useFlagOnceKnown: () => mockFlagged }));
 jest.mock("../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "t" }) }));
-jest.mock("../../features/console/mail/app/AgentMailPage", () => ({ AGENT_MAIL_APP_FLAG: "mail.agent-mail-app" }));
-jest.mock("../../features/console/mail/page/useConversations", () => ({
+jest.mock("../../../../packages/mail/screens/app/AgentMailPage", () => ({ AGENT_MAIL_APP_FLAG: "mail.agent-mail-app" }));
+jest.mock("../../../../packages/mail/screens/page/useConversations", () => ({
   useConversations: (route: unknown) => {
     if (route !== undefined) mockOlder.push(route);
     return { fresh: route === undefined ? 0 : 7 };
   },
 }));
-jest.mock("../../features/console/mail/page/useMailNotes", () => ({
+jest.mock("../../../../packages/mail/screens/page/useMailNotes", () => ({
   mailNotesUrl: () => "https://gateway.test/files/mail",
   askMailGatewayFor: async ({ body }: { body: unknown }) => {
     mockAsked.push(body);
@@ -37,9 +37,9 @@ jest.mock("../../features/console/mail/page/useMailNotes", () => ({
   },
 }));
 
-import type { MailRoute } from "../../features/console/mail/page/MailRouteContext";
-import { askUnread, forgetAllUnread, forgetUnread, unreadIn, unreadOf, UNREAD_FIRST_MS, UNREAD_REFRESH_MS, UNREAD_TICK_MS } from "../../features/console/mail/page/unreadMail";
-import { useNewMail } from "../../features/console/mail/page/useNewMail";
+import type { MailRoute } from "../../../../packages/mail/screens/page/MailRouteContext";
+import { askUnread, forgetAllUnread, forgetUnread, unreadIn, unreadOf, UNREAD_FIRST_MS, UNREAD_REFRESH_MS, UNREAD_TICK_MS } from "../../../../packages/mail/screens/page/unreadMail";
+import { useNewMail } from "../../../../packages/mail/screens/page/useNewMail";
 
 const chats = (...counts: number[]) => ({ status: 200, body: { chats: counts.map((n) => ({ chat: `c${n}`, unread: n > 0, unread_count: n })), first: false, next: null } });
 const route = { open: false, workspaceId: "w1" } as unknown as MailRoute;

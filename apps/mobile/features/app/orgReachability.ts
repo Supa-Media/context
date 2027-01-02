@@ -8,7 +8,7 @@ import type { RouteReachability } from "./reachability";
 
 const POINTER = ["medium", "wide"] as const;
 const PHONE = ["compact"] as const;
-const OPENS = [{ file: "features/console/organization/page/OrgRouteContext.tsx", contains: ["router[how](orgHref(slug, to))"] }];
+const OPENS = [{ file: "../../packages/organization/screens/page/OrgRouteContext.tsx", contains: ["router[how](orgHref(slug, to))"] }];
 
 export const ORG_REACHABILITY: readonly RouteReachability[] = [
   {

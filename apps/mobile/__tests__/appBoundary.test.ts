@@ -7,7 +7,7 @@
  * from `bundledApps.ts`, or `./lifecycle` imported in `indexedLifecycles.ts`.
  */
 import { expect, jest, test } from "@jest/globals";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { appScreens } from "./appScreens";
 
@@ -32,17 +32,81 @@ test("only the wiring names the Projects package", () => {
   expect(naming.sort()).toEqual(wiring);
 });
 
-test("an app's screens import only the SDK, shared helpers, their own package and React", () => {
+/** Libraries that draw and nothing else, which an app names as it names React Native. */
+const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-reanimated", "react-native-safe-area-context", "react-native-svg"];
+/** What an app still takes from a library of the console's. Each goes behind `packages/<app>/host`, and this list only gets shorter. */
+const STILL_TAKES: readonly string[] = [
+  "packages/mail/screens/app/live/LivePage.tsx imports expo-router",
+  "packages/mail/screens/app/live/useLivePorts.tsx imports expo-router",
+  "packages/mail/screens/app/parts/PictureShrinker.tsx imports expo-file-system",
+  "packages/mail/screens/app/parts/PictureShrinker.tsx imports react-native-webview",
+  "packages/mail/screens/app/parts/pageComment.web.ts imports @codemirror/view",
+  "packages/mail/screens/app/parts/pickFiles.ts imports expo-document-picker",
+  "packages/mail/screens/app/parts/pickFiles.ts imports expo-image-picker",
+  "packages/mail/screens/app/parts/pictureOut.ts imports expo-file-system",
+  "packages/mail/screens/app/parts/pictureOut.ts imports expo-sharing",
+  "packages/mail/screens/page/MailThread.tsx imports convex/values",
+  "packages/mail/screens/page/useMailIO.ts imports convex/react",
+];
+/** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
+const STILL_BORROWS: readonly string[] = [
+  "mail/host/approvals.d.ts",
+  "mail/host/botCards.d.ts",
+  "mail/host/bots.d.ts",
+  "mail/host/comments.d.ts",
+  "mail/host/draw.d.ts",
+  "mail/host/editor.d.ts",
+  "mail/host/faces.d.ts",
+  "mail/host/files.d.ts",
+  "mail/host/notes.d.ts",
+  "mail/host/offline.d.ts",
+  "mail/host/people.d.ts",
+  "mail/host/places.d.ts",
+  "mail/host/shell.d.ts",
+  "mail/host/start.d.ts",
+  "mail/host/tex.d.ts",
+  "mail/host/texChat.d.ts",
+  "mail/host/voice.d.ts",
+  "organization/host/areas.d.ts",
+  "organization/host/bots.d.ts",
+  "organization/host/data.d.ts",
+  "organization/host/draw.d.ts",
+  "organization/host/faces.d.ts",
+  "organization/host/folder.d.ts",
+  "organization/host/notes.d.ts",
+  "organization/host/page.d.ts",
+  "organization/host/places.d.ts",
+  "organization/host/shell.d.ts",
+  "organization/host/start.d.ts",
+];
+
+test("an app's screens import only the SDK, shared helpers, their own package, React and what draws", () => {
   expect(appScreens).toContain(screens);
   expect(filesOf(screens).length).toBeGreaterThan(20);
-  const outside = appScreens.flatMap((folder) =>
-    filesOf(folder).flatMap((file) =>
-      imports(folder, file)
-        .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/((src|rules)\/)?\w+(\.js)?$|(logic\/|app\/)?\w+$)/.test(name))
-        .map((name) => `${relative(join(__dirname, "../../.."), folder)}/${file} imports ${name}`),
-    ),
-  );
-  expect(outside).toEqual([]);
+  const outside = appScreens.flatMap((folder) => {
+    const own = folder.split(/[\\/]/).at(-2)!;
+    const allowed = (name: string) =>
+      /^(@context\/(sdk|shared)(\/|$)|react(-native)?$)/.test(name) || DRAWING.includes(name) || name.startsWith(`@context/${own}/host/`) ||
+      // A path of its own: in `screens`, or beside it in the package.
+      /^(\.\.\/)?[\w-]+(\.\w+)*(\/[\w.-]+)*$/.test(name) && !/^(convex|expo|react)/.test(name);
+    return filesOf(folder).filter((file) => !/__tests__/.test(file)).flatMap((file) =>
+      imports(folder, file).filter((name) => /^[@\w./-]+$/.test(name) && !allowed(name)).map((name) => `packages/${own}/screens/${file} imports ${name}`),
+    );
+  });
+  expect([...new Set(outside)].sort()).toEqual(STILL_TAKES);
+});
+
+test("what an app asks the console for is written in the app's own package", () => {
+  const packages = join(__dirname, "../../../packages");
+  const groups = readdirSync(packages).flatMap((app) => (existsSync(join(packages, app, "host")) ? readdirSync(join(packages, app, "host")).map((file) => `${app}/host/${file}`) : []));
+  const contracts = groups.filter((file) => file.endsWith(".d.ts"));
+  expect(contracts.filter((file) => /"@\/features/.test(readFileSync(join(packages, file), "utf8")))).toEqual(STILL_BORROWS);
+  // Each is supplied by a file of the console's, and throws where nobody supplies it.
+  for (const file of contracts) {
+    const [app, , name] = file.replace(".d.ts", "").split("/");
+    expect(existsSync(join(features, `console/appHosts/${app}/${name}.ts`))).toBe(true);
+    expect(groups).toContain(`${app}/host/${name}.js`);
+  }
 });
 
 test("what the console reads of its apps when it opens loads no screen", () => {

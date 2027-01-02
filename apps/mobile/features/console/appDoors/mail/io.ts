@@ -1,1 +1,1 @@
-export { askMailGateway, askMailGatewayFor, mailNotesUrl } from "../../mail/page/useMailNotes";
+export { askMailGateway, askMailGatewayFor, mailNotesUrl } from "../../../../../../packages/mail/screens/page/useMailNotes";

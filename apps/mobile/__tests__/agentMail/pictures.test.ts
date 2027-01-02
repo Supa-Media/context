@@ -25,17 +25,17 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { splitAttached } from "@context/shared/src/noteFiles.cjs";
-import { Upload, type FilesPort } from "../../features/console/mail/app/data/attachments";
-import type { MessageRow } from "../../features/console/mail/app/data/types";
-import { useEscape } from "../../features/console/mail/app/data/useEscape";
-import { AttachedFiles } from "../../features/console/mail/app/parts/AttachedFiles";
-import { FilesContext, NoteContext } from "../../features/console/mail/app/parts/filesPort";
-import { ThreadPictures } from "../../features/console/mail/app/parts/PictureShow";
-import { Shelf } from "../../features/console/mail/app/parts/Shelf";
-import { FITTED, fitted, held, on, pressScale, zoomed } from "../../features/console/mail/app/parts/zoom";
+import { Upload, type FilesPort } from "../../../../packages/mail/screens/app/data/attachments";
+import type { MessageRow } from "../../../../packages/mail/screens/app/data/types";
+import { useEscape } from "../../../../packages/mail/screens/app/data/useEscape";
+import { AttachedFiles } from "../../../../packages/mail/screens/app/parts/AttachedFiles";
+import { FilesContext, NoteContext } from "../../../../packages/mail/screens/app/parts/filesPort";
+import { ThreadPictures } from "../../../../packages/mail/screens/app/parts/PictureShow";
+import { Shelf } from "../../../../packages/mail/screens/app/parts/Shelf";
+import { FITTED, fitted, held, on, pressScale, zoomed } from "../../../../packages/mail/screens/app/parts/zoom";
 import { ThemeProvider } from "../../features/design/theme";
 
-jest.mock("../../features/console/mail/app/parts/pictureOut", () => jest.requireActual("../../features/console/mail/app/parts/pictureOut.web"));
+jest.mock("../../../../packages/mail/screens/app/parts/pictureOut", () => jest.requireActual("../../../../packages/mail/screens/app/parts/pictureOut.web"));
 
 let root: Root;
 let host: HTMLElement;

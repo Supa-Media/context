@@ -34,11 +34,11 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => ({ accessToken: "fake-token" }),
 }));
 
-import { MailPage } from "../features/console/mail/page/MailPage";
-import type { MailRoute } from "../features/console/mail/page/MailRouteContext";
-import { areaFacets, botFacets, botsIn, combinedConversation, facetAge, inFacet, openArea } from "../features/console/mail/page/facets";
-import { conversationsOf, type MailNoteRow } from "../features/console/mail/page/model";
-import { forgetMail } from "../features/console/mail/page/useMailNotes";
+import { MailPage } from "../../../packages/mail/screens/page/MailPage";
+import type { MailRoute } from "../../../packages/mail/screens/page/MailRouteContext";
+import { areaFacets, botFacets, botsIn, combinedConversation, facetAge, inFacet, openArea } from "../../../packages/mail/screens/page/facets";
+import { conversationsOf, type MailNoteRow } from "../../../packages/mail/screens/page/model";
+import { forgetMail } from "../../../packages/mail/screens/page/useMailNotes";
 import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
 
 const NOW = Date.parse("2026-11-30T04:00:00.000Z");

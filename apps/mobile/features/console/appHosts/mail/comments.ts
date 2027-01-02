@@ -1,0 +1,10 @@
+export { askLine, mayResolve } from "../../files/comments/askState";
+export { follow } from "../../files/comments/commentsRoute";
+export type { CommentsAsk } from "../../files/comments/commentsRoute";
+export { startComment } from "../../files/comments/extension";
+export { delegateLabel } from "../../files/comments/mentions";
+export type { MentionRow } from "../../files/comments/mentions";
+export { commenterFor } from "../../files/comments/model";
+export { useCommentsAsk } from "../../files/comments/useCommentsAsk";
+export { useNoteComments } from "../../files/comments/useNoteComments";
+export { commentFromQuery, wantThreadIn } from "../../files/comments/wantedThread";

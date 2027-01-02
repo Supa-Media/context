@@ -3,10 +3,10 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OrgPersonPanel } from "../features/console/organization/page/OrgPersonPanel";
-import { OrgSidePanelView } from "../features/console/organization/page/OrgSidePanel";
-import { usePanelOpener } from "../features/console/organization/page/usePanelOpener";
-import type { KnownHolder } from "../features/console/organization/page/orgPanelFacts";
+import { OrgPersonPanel } from "../../../packages/organization/screens/page/OrgPersonPanel";
+import { OrgSidePanelView } from "../../../packages/organization/screens/page/OrgSidePanel";
+import { usePanelOpener } from "../../../packages/organization/screens/page/usePanelOpener";
+import type { KnownHolder } from "../../../packages/organization/screens/page/orgPanelFacts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

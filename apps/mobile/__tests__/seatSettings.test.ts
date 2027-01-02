@@ -3,7 +3,7 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { SeatSettingsPanel } from "../features/console/organization/settings/SeatSettingsPanel";
+import { SeatSettingsPanel } from "../../../packages/organization/screens/settings/SeatSettingsPanel";
 import {
   assistantLinks,
   heldBack,
@@ -18,7 +18,7 @@ import {
   type PowerLink,
   type SeatChart,
   type SeatPosition,
-} from "../features/console/organization/settings/seatSettings";
+} from "../../../packages/organization/screens/settings/seatSettings";
 
 jest.mock("../features/agent/useConsoleGrant", () => {
   const mint = async () => ({ accessToken: "token" });

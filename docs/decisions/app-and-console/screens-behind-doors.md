@@ -1,9 +1,9 @@
 # Doors to the Organization and Mail screens
 
-Under `apps/mobile/features/console/`, Organization keeps its screens in
-`organization/` and Mail keeps its screens in `mail/`. The rest of the app
-imports through `appDoors/organization/` or `appDoors/mail/`. Tests and
-`features/e2e/` fixtures can still import the screens directly.
+Organization's screens are in `packages/organization/screens/` and Mail's in
+`packages/mail/screens/`. The rest of the app imports them through
+`apps/mobile/features/console/appDoors/organization/` or `appDoors/mail/`.
+Tests and `features/e2e/` fixtures can still import the screens directly.
 
 A door is a file that only re-exports named values and types from its own
 app. This gives a build one place to change what an app offers. Keep each
@@ -15,14 +15,35 @@ splitting on, the full views load with the workspace views. Putting them
 beside the route helpers would load those screens at startup just to read
 a URL.
 
-Both apps still rely on the rest of the console. `scripts/sdkScreenDoors.test.mjs`
-sets these limits, excluding `features/design/` from the import counts.
+## What each app asks the console for
 
-| App | Files loaded at startup | Imports from the rest of the app |
+These screens import shared controls from `@context/sdk/screens`, as every
+app's do ([app screens](./app-screens.md)), and everything else through
+`@context/<app>/host/<name>`. The package holds what it expects,
+`packages/<app>/host/<name>.d.ts`, and the console supplies the code in
+`features/console/appHosts/<app>/<name>.ts`. `apps/mobile/sdkHost.js` finds
+those files, so a new one needs no list. Where nobody supplies one, the
+package's own file throws.
+
+`start` holds everything the first screens need, and is the only one loaded
+before a page opens. A value read at startup must not share a file with one
+that isn't, or startup loads both. The big views load through the console's
+own `loadWorkspaceViews`: a second `import()` of them puts them all in the
+first load.
+
+Most of the `.d.ts` files still point at the console's own types.
+`STILL_BORROWS` and `STILL_TAKES` in `apps/mobile/__tests__/appBoundary.test.ts`
+list what is left, and only get shorter. When both are empty, the packages
+stand alone.
+
+`scripts/sdkScreenDoors.test.mjs` sets these limits, excluding
+`features/design/`.
+
+| App | Files loaded at startup | Console files it is handed |
 |---|---:|---:|
-| Organization | 15 | 185 |
-| Mail | 26 | 269 |
+| Organization | 15 | 77 |
+| Mail | 26 | 133 |
 
-The [folder crossing check](./areas-apart.md) counts an app's doors as the
-app's own, so Organization using Mail's `useEscape` through
+The [folder crossing check](./areas-apart.md) counts an app's doors and
+its `appHosts` files as the app's own, so Organization using Mail's `useEscape` through
 `appDoors/mail/escape.ts` is still a listed crossing.

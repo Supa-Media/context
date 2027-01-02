@@ -56,13 +56,13 @@ jest.mock("../features/console/files/useWriteNote", () => ({
 }));
 
 import { parseMail } from "@context/shared/src/mail.cjs";
-import { conversationsOf, type MailNoteRow } from "../features/console/mail/page/model";
-import { gatherMailboxes, mailboxesOf } from "../features/console/mail/page/mailboxes";
-import { stateWords, threadStates, threadsOf } from "../features/console/mail/page/threads";
-import { mailQueryOf, mailQueryTitle, mailboxNames, suggestedMailboxes } from "../features/console/mail/page/mailQuery";
-import { MailPage } from "../features/console/mail/page/MailPage";
-import type { MailRoute } from "../features/console/mail/page/MailRouteContext";
-import { forgetMail, mailHitsAnswer, mailNotesAnswer } from "../features/console/mail/page/useMailNotes";
+import { conversationsOf, type MailNoteRow } from "../../../packages/mail/screens/page/model";
+import { gatherMailboxes, mailboxesOf } from "../../../packages/mail/screens/page/mailboxes";
+import { stateWords, threadStates, threadsOf } from "../../../packages/mail/screens/page/threads";
+import { mailQueryOf, mailQueryTitle, mailboxNames, suggestedMailboxes } from "../../../packages/mail/screens/page/mailQuery";
+import { MailPage } from "../../../packages/mail/screens/page/MailPage";
+import type { MailRoute } from "../../../packages/mail/screens/page/MailRouteContext";
+import { forgetMail, mailHitsAnswer, mailNotesAnswer } from "../../../packages/mail/screens/page/useMailNotes";
 import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
 
 const ROWS: MailNoteRow[] = [

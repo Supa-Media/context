@@ -4,7 +4,7 @@
 
 /**
  * Archive and Remind me later on every open topic, whoever it waits on (Dev2, 2026-12-30), for the reader alone
- * (`mail/app/data/aside.ts`, `asides.ts`).
+ * (`packages/mail/screens/app/data/aside.ts`, `asides.ts`).
  *
  * Sabotage, each confirmed to fail a case here:
  *  1. `onArchive` drawn only where the reader may end it → "every open topic";
@@ -30,17 +30,17 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailStore } from "../../features/console/mail/app/data/store";
-import { useAskActs, type AskActs } from "../../features/console/mail/app/parts/useAskActs";
-import { firstBack } from "../../features/console/mail/app/data/later";
-import { threadLine } from "../../features/console/mail/app/data/words";
-import { Wire } from "../../features/console/mail/app/live/wire";
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_NOW, FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { ME, PEOPLE } from "../../features/console/mail/app/fake/people";
-import { ANSWER_THREADS } from "../../features/console/mail/app/fake/answers";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import { useAskActs, type AskActs } from "../../../../packages/mail/screens/app/parts/useAskActs";
+import { firstBack } from "../../../../packages/mail/screens/app/data/later";
+import { threadLine } from "../../../../packages/mail/screens/app/data/words";
+import { Wire } from "../../../../packages/mail/screens/app/live/wire";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_NOW, FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
+import { ME, PEOPLE } from "../../../../packages/mail/screens/app/fake/people";
+import { ANSWER_THREADS } from "../../../../packages/mail/screens/app/fake/answers";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
 const CHAT = FAKE_THREADS.find((each) => each.topic.startsWith("Which timber"))!.chat;

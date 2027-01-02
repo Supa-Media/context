@@ -54,7 +54,7 @@ test("metrics, sources, routines and charts ask for a cloud workspace and never 
 const ASKS = /\buse(?:TaskHost|ProjectCommentsHost|ProjectLifecycleHost|LeadChartRead|SeatIO|BotRunIO|BotDirectory|NoteSubscription|FolderLists|OrgLiveIO)\(([^\n]*)/g;
 test("a pane gives the cloud's hooks the cloud's id, not the open workspace's own", () => {
   const seen: string[] = [];
-  for (const file of ["panes/BrowsePane.tsx", "panes/browsePane/BrowseDocument.tsx", "panes/browsePane/useFolderListing.ts", "layout/NoteActionsSheet.tsx", "mail/app/live/LivePage.tsx"]) {
+  for (const file of ["panes/BrowsePane.tsx", "panes/browsePane/BrowseDocument.tsx", "panes/browsePane/useFolderListing.ts", "layout/NoteActionsSheet.tsx", "../../../../packages/mail/screens/app/live/LivePage.tsx"]) {
     for (const [, args] of readFileSync(join(__dirname, "../features/console", file), "utf8").matchAll(ASKS)) {
       seen.push(file);
       expect(`${file}: ${args!}`).not.toMatch(/(?:current|here)\?\.id\b|data\.selectedContextId/);

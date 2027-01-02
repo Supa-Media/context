@@ -23,16 +23,16 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { takeFiles } from "../../features/console/mail/app/data/attachments";
-import { composed, quotable, quoteParts, tooLong } from "../../features/console/mail/app/data/compose";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { fakeFiles, FAKE_PICTURE } from "../../features/console/mail/app/fake/files";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
-import { liveFiles } from "../../features/console/mail/app/live/liveFiles";
-import { selectedWords } from "../../features/console/mail/app/parts/QuoteLayer";
-import { pastedFiles } from "../../features/console/mail/app/parts/useTakesFiles";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { takeFiles } from "../../../../packages/mail/screens/app/data/attachments";
+import { composed, quotable, quoteParts, tooLong } from "../../../../packages/mail/screens/app/data/compose";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { fakeFiles, FAKE_PICTURE } from "../../../../packages/mail/screens/app/fake/files";
+import { FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
+import { liveFiles } from "../../../../packages/mail/screens/app/live/liveFiles";
+import { selectedWords } from "../../../../packages/mail/screens/app/parts/QuoteLayer";
+import { pastedFiles } from "../../../../packages/mail/screens/app/parts/useTakesFiles";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

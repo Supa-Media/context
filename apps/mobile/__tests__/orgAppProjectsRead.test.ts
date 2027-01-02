@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AGAIN_AFTER, useOrgProjects } from "../features/console/organization/app/useOrgProjects";
+import { AGAIN_AFTER, useOrgProjects } from "../../../packages/organization/screens/app/useOrgProjects";
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

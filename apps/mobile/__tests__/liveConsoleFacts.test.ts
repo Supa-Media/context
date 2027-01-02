@@ -19,6 +19,7 @@ import { SettingsPane } from "../features/console/panes/SettingsPane";
 import type { ConsoleData } from "../features/console/types";
 import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 import { useLiveConsoleData } from "../features/console/useLiveConsoleData";
+import { appScreens } from "./appScreens";
 
 /**
  * Nothing invented may reach a signed-in person as a fact about their bucket.
@@ -326,7 +327,7 @@ describe("invented values are structurally out of reach of the live console", ()
   }
 
   test("no module outside the demo path imports a DEMO_ value", () => {
-    const offenders = sourceFiles(CONSOLE)
+    const offenders = [CONSOLE, ...appScreens].flatMap(sourceFiles)
       .map((file) => ({ file, rel: relative(CONSOLE, file).split("\\").join("/") }))
       .filter(({ rel }) => !DEMO_PATH.includes(rel))
       .filter(({ file }) => importedNames(readFileSync(file, "utf8")).some((n) => n.startsWith("DEMO_")));

@@ -215,6 +215,9 @@ importers:
       '@context/drawings':
         specifier: workspace:*
         version: link:../../packages/drawings
+      '@context/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@context/meetings':
         specifier: workspace:*
         version: link:../../packages/meetings
@@ -227,6 +230,9 @@ importers:
       '@context/offline-store':
         specifier: workspace:*
         version: link:../../packages/offline-store
+      '@context/organization':
+        specifier: workspace:*
+        version: link:../../packages/organization
       '@context/projects':
         specifier: workspace:*
         version: link:../../packages/projects
@@ -743,6 +749,21 @@ importers:
 
   packages/encryption-decryptor: {}
 
+  packages/mail:
+    dependencies:
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+      react-native:
+        specifier: 0.81.5
+        version: 0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0)
+
   packages/meetings:
     dependencies:
       '@context/recordings':
@@ -786,6 +807,21 @@ importers:
         version: 5.9.3
 
   packages/offline-store: {}
+
+  packages/organization:
+    dependencies:
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+      react-native:
+        specifier: 0.81.5
+        version: 0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0)
 
   packages/projects:
     dependencies:
@@ -18910,6 +18946,7 @@ snapshots:
       acorn: 8.18.0
       commander: 2.20.3
       source-map-support: 0.5.21
+    optional: true
 
   terser@5.51.2:
     dependencies:
@@ -18917,7 +18954,6 @@ snapshots:
       acorn: 8.18.0
       commander: 2.20.3
       source-map-support: 0.5.21
-    optional: true
 
   test-exclude@6.0.0:
     dependencies:

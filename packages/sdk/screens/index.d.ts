@@ -26,14 +26,16 @@ export type Colors = Readonly<Record<
   | "text" | "text2" | "muted" | "chromeMuted" | "noteLink" | "ink"
   | "line" | "lineStrong" | "chipFill" | "rowSelected" | "pickWash" | "pickInk"
   | "surface2" | "surface3" | "cardSurface" | "menuSurface" | "chrome" | "chromeSurface" | "noteSheet"
+  | "ground" | "surface" | "controlLine" | "frameMuted" | "hereWash" | "tapeWash" | "accentDim" | "okBorder" | "warnBorder"
+  | "primaryFill" | "primaryLabel" | "markWash" | "commentWash"
   | "accent" | "accentText" | "ok" | "okText" | "warn" | "warnText" | "crit" | "critText" | "statusWarn",
   string
 >>;
 
 export const space: Readonly<Record<"x1" | "x2" | "x3" | "x4" | "x5" | "x6" | "x7" | "x8", number>>;
-export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "floating" | "popup" | "pill", number>>;
+export const radii: Readonly<Record<"xs" | "sm" | "md" | "lg" | "xl" | "card" | "tile" | "control" | "floating" | "popup" | "pill", number>>;
 /** The interface's face, and the one for a page's own words. `undefined` on a phone, which has its system face for both. */
-export const fonts: Readonly<Record<"body" | "reading", string | undefined>>;
+export const fonts: Readonly<Record<"body" | "mono" | "reading", string | undefined>>;
 /** Font sizes on a pointer. */
 export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title" | "noteTitle", number>>;
 /** The same under a finger. */
@@ -41,7 +43,7 @@ export const touchType: typeof pointerType;
 /** The size of a value in a dense table. */
 export const areasType: Readonly<Record<"value", number>>;
 export const layout: Readonly<Record<
-  | "minTouchTarget" | "phoneRowSub" | "phoneRowMeta" | "phoneTopBar"
+  | "minTouchTarget" | "asideWidth" | "narrowBreakpoint" | "explorerSeamOverhang" | "seamWidth" | "phoneTabBar" | "phoneRowSub" | "phoneRowMeta" | "phoneTopBar"
   // A page that stands where a note would: its bar, its column, and the air either side.
   | "noteBarHeight" | "noteColumn" | "notePadX" | "readingMargin",
   number
@@ -49,9 +51,10 @@ export const layout: Readonly<Record<
 
 export function useColors(): Colors;
 /** Styles built from the colours in force. Pass one module-level function, since the result is kept per function. */
-export function useThemedStyles<T>(factory: (colors: Colors) => T): T;
+export function useThemedStyles<T>(factory: (colors: Colors, shadows: Shadows) => T): T;
 /** What lies over the page, and nothing else, casts one. */
-export function useShadows(): Readonly<Record<"floating" | "glassKey", string>>;
+export type Shadows = Readonly<Record<"floating" | "glassKey" | "popup" | "bubble", string>>;
+export function useShadows(): Shadows;
 /** What a `TextInput` of an app's own adds last to its style, given its size: a phone's browser zooms the page for a field under 16. */
 export function useFieldFont(size?: number): { fontSize: number } | undefined;
 /** A browser's own tooltip. A phone has none, so say the same in the accessible name. */
@@ -61,7 +64,7 @@ export function useHoverTitle(ref: RefObject<View | null>, title: string | null)
 
 export type TextVariant =
   | "body" | "meta" | "rowSub" | "mono" | "tree" | "treeTouch" | "treeMeta" | "rowTitle" | "railHead" | "eyebrow"
-  | "paneTitle" | "paneSub" | "foot" | "pageTitle" | "statValue" | "pill" | "error";
+  | "paneTitle" | "paneSub" | "foot" | "pageTitle" | "statValue" | "pill" | "error" | "hint" | "listGroup" | "mini" | "sectionHead" | "treeMetaMono";
 export function Text(props: TextProps & { variant?: TextVariant }): ReactElement;
 export function PageTitle(props: {
   children: ReactNode;
@@ -92,8 +95,10 @@ export function Glass(props: { radius: number; /** One of `useShadows`. */ shado
 
 /** The icons an app may use. The host has more; add one here when a screen needs it. */
 export type IconName =
-  | "arrowUp" | "bell" | "bulletList" | "check" | "checkCircle" | "chevronDown" | "chevronLeft" | "chevronRight" | "chevronUp" | "close"
-  | "copy" | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "pause" | "person" | "play" | "plus" | "search" | "touch" | "trash";
+  | "archive" | "arrowUp" | "attach" | "bell" | "bellOff" | "bulletList" | "check" | "checkCircle" | "chevronDown" | "chevronLeft"
+  | "chevronRight" | "chevronUp" | "clock" | "close" | "compose" | "copy" | "expand" | "file" | "folder" | "gear" | "info" | "laptop"
+  | "mail" | "mic" | "minus" | "more" | "pause" | "people" | "person" | "pin" | "play" | "plus" | "reply" | "robot" | "search" | "share"
+  | "table" | "tag" | "touch" | "trash" | "undo";
 export function Icon(props: { name: IconName; size?: number; color?: string; bold?: boolean; style?: ViewStyle }): ReactElement;
 export function ProgressRing(props: { fraction: number; seed: string; label: string; detail: string; testID?: string }): ReactElement;
 export function FocusRing(props: { visible: boolean; radius: number; inside?: boolean }): ReactElement | null;
@@ -110,7 +115,7 @@ export function PickedName(props: {
 // ---- Waiting, and nothing to show ----
 
 /** The # writing itself, small: a button's `leading` while what it does is being done. Its words say what that is. */
-export function Busy(props: { size?: number; testID?: string }): ReactElement;
+export function Busy(props: { size?: number; color?: string; testID?: string }): ReactElement;
 export function Loading(props: {
   words: string;
   place?: "pane" | "line";
@@ -151,6 +156,8 @@ export function Button(props: {
   leading?: ReactNode;
   style?: ViewStyle;
   accessibilityLabel?: string;
+  /** What an `icon` one says on hover, where its label also names a subject. */
+  tip?: string;
   hasPopup?: "menu" | "dialog";
   expanded?: boolean;
   testID?: string;
@@ -160,6 +167,8 @@ export function BackButton(props: {
   onPress: (event: GestureResponderEvent) => void;
   touch?: boolean;
   disabled?: boolean;
+  /** The arrow alone, with no words beside it. */
+  bare?: boolean;
   alone?: boolean;
   label?: string;
   testID?: string;
@@ -199,6 +208,12 @@ export function PressRow(props: {
   ariaExpanded?: boolean;
   ariaHasPopup?: "menu";
   ariaCurrent?: boolean;
+  ariaChecked?: boolean;
+  /** What a long press does, where a finger has no pointer to hover with. */
+  onLongPress?: () => void;
+  delayLongPress?: number;
+  /** Before `onPress`, when a press looks likely: what it will need can start on its way. */
+  onIntent?: () => void;
   disabled?: boolean;
 }): ReactElement;
 /** One of a few choices, marked when it is on. */
@@ -239,6 +254,8 @@ export function ViewSwitch<Value extends string>(props: {
   /** Each word's test id; `${testID}-${value}` otherwise. */
   optionTestID?: (value: Value) => string | undefined;
   minOptionHeight?: number;
+  /** The size of the words, where a bar sets its own. */
+  labelSize?: number;
 }): ReactElement;
 /** One thing, on or off, changed in place. The words beside it say what it is. */
 export function Switch(props: {
@@ -281,6 +298,8 @@ export interface MenuItem<Id extends string = string> {
   leading?: ReactNode;
   /** A line over it, before what is not like the rest. */
   separatorBefore?: boolean;
+  /** What this row opens beside itself. */
+  items?: MenuItem<Id>[];
   testID?: string;
 }
 /** The three dots at a page's top right, or beside a row, holding what is not needed at a glance. */
@@ -337,6 +356,8 @@ export function Dialog(props: {
   dismissable?: boolean;
   /** About something that cannot be undone. */
   alert?: boolean;
+  /** The phone's card or the computer's. It follows the window when left out. */
+  sheet?: boolean;
   width?: number;
   titleTestID?: string;
   testID?: string;

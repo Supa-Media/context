@@ -7,8 +7,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { signsAsItself } from "../features/console/mail/page/MailMessage";
-import { readerOf } from "../features/console/mail/page/receipts";
+import { signsAsItself } from "../../../packages/mail/screens/page/MailMessage";
+import { readerOf } from "../../../packages/mail/screens/page/receipts";
 
 describe("a bot's own signature", () => {
   test("is said once, by the sender's name", () => {

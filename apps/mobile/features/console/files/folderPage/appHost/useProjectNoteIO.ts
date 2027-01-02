@@ -1,4 +1,4 @@
-/** A project's front note read and saved for its comments: the same reads and saves the Mail page makes (`mail/page/useMailIO.ts`). */
+/** A project's front note read and saved for its comments: the same reads and saves the Mail page makes (`packages/mail/screens/page/useMailIO.ts`). */
 
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo } from "react";

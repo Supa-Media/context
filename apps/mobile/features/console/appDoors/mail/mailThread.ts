@@ -1,2 +1,2 @@
-export type { MailNoteIO } from "../../mail/page/MailThread";
-export { withMail } from "../../mail/page/MailThread";
+export type { MailNoteIO } from "../../../../../../packages/mail/screens/page/MailThread";
+export { withMail } from "../../../../../../packages/mail/screens/page/MailThread";

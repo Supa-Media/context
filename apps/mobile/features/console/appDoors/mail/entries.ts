@@ -1,2 +1,2 @@
-export { useMailSlot } from "../../mail/page/MailSlot";
-export { useMailFillsWindow } from "../../mail/app/fillsWindow";
+export { useMailSlot } from "../../../../../../packages/mail/screens/page/MailSlot";
+export { useMailFillsWindow } from "../../../../../../packages/mail/screens/app/fillsWindow";

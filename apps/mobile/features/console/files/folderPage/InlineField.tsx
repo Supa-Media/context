@@ -61,7 +61,7 @@ export function InlineField({
 }
 
 /** The field's own look, for one drawn another way beside it. */
-export const makeInlineStyles = (colors: Colors) =>
+export const makeInlineStyles = (colors: Pick<Colors, "accent" | "surface" | "text">) =>
   StyleSheet.create({
     input: {
       fontFamily: fonts.body,

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
-import { MAIL_HOME } from "../console/mail/page/mailAddress";
+import { MAIL_HOME } from "../../../../packages/mail/screens/page/mailAddress";
 import { forgetPageReturn, pageReturnFor } from "../console/pageReturnMemory";
 import { densityFor } from "../app/frame";
 import { forgetPageScrolls } from "../console/panes/browsePane/pageScroll";

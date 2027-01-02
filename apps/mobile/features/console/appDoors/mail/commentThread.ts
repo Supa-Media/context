@@ -1,1 +1,1 @@
-export { withThreadEvent } from "../../mail/page/commentThread";
+export { withThreadEvent } from "../../../../../../packages/mail/screens/page/commentThread";

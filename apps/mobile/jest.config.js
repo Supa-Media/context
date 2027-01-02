@@ -35,8 +35,10 @@ module.exports = {
   roots: [
     "<rootDir>",
     "<rootDir>/../../packages/areas",
+    "<rootDir>/../../packages/mail",
     "<rootDir>/../../packages/meetings",
     "<rootDir>/../../packages/metrics",
+    "<rootDir>/../../packages/organization",
     "<rootDir>/../../packages/projects",
     "<rootDir>/../../packages/sdk",
     "<rootDir>/../../packages/shared",

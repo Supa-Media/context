@@ -1,5 +1,5 @@
 /**
- * The words of a row in a bot's panel, at the size its other rows are drawn in (`mail/app/parts/look.ts`): the
+ * The words of a row in a bot's panel, at the size its other rows are drawn in (`packages/mail/screens/app/parts/look.ts`): the
  * tree's on a computer, a phone's own under a finger. One place, so no part of the panel falls back to small text.
  */
 

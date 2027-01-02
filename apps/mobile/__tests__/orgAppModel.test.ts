@@ -6,11 +6,11 @@
  * parent's folder move before its child's, and the publish tests fail.
  */
 import { describe, expect, test } from "@jest/globals";
-import { applyEdits, newSeatId, problemWith, shifted, type OrgEdit } from "../features/console/organization/app/edits";
-import { areaIn, areasInside, areasRunBy, isBusy, loads, reports, seatIn, topSeat, under, usualLoad } from "../features/console/organization/app/model";
-import { orgAddressFrom, orgHref, orgSlugFrom, ORG_HOME } from "../features/console/organization/app/orgAddress";
-import { publishPlan } from "../features/console/organization/app/publishPlan";
-import { along, numberWords, shortName, standingOf, waitedWords } from "../features/console/organization/app/readingWords";
+import { applyEdits, newSeatId, problemWith, shifted, type OrgEdit } from "../../../packages/organization/screens/app/edits";
+import { areaIn, areasInside, areasRunBy, isBusy, loads, reports, seatIn, topSeat, under, usualLoad } from "../../../packages/organization/screens/app/model";
+import { orgAddressFrom, orgHref, orgSlugFrom, ORG_HOME } from "../../../packages/organization/screens/app/orgAddress";
+import { publishPlan } from "../../../packages/organization/screens/app/publishPlan";
+import { along, numberWords, shortName, standingOf, waitedWords } from "../../../packages/organization/screens/app/readingWords";
 import { COMPANY, COMPANY_LIVE, companyReading } from "../features/e2e/orgAppCompany";
 
 const after = (...edits: OrgEdit[]) => applyEdits(COMPANY, edits);

@@ -236,7 +236,7 @@ owes or handles an obligation clears it, and the one above that a person closed 
   asks of the same person or position in it; asked again, or opened again, it is back (`mailRows/asks.js` `settledIn`).
 - **A close is offered only where one would be taken.** `may_close` on a thread follows the right to edit its note, by the
   check the act itself uses (`asks/mayEdit.js`), and is false once the thread is closed.
-- **On the page** each row has Answer and Close (`mail/app/parts/AskRow.tsx`): a close asks for its reason under the row
+- **On the page** each row has Answer and Close (`packages/mail/screens/app/parts/AskRow.tsx`): a close asks for its reason under the row
   and says who reads it. A review and a pinned step have neither.
 - **One act** (`asks/closeAsks.js`) serves the page, a bot's tool and standing rules, for one ask or fifty. It writes the
   line first, through the tools a bot uses, and the receipt second, so a note that can't be written closes nothing.

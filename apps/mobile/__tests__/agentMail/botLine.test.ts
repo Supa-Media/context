@@ -12,10 +12,10 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail } from "../../features/console/mail/app/fake/api";
-import { fakeBots, learnFakeBots } from "../../features/console/mail/app/fake/bots";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { fakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { fakeBots, learnFakeBots } from "../../../../packages/mail/screens/app/fake/bots";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

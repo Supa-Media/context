@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { askMailGatewayFor } from "../features/console/mail/page/useMailNotes";
+import { askMailGatewayFor } from "../../../packages/mail/screens/page/useMailNotes";
 import { appStamp } from "../features/updates/appVersion";
 
 // SUPA-490: a repeated send could not be tied to an old or a new build, so a send names its build.
 let mockStamp: string | null = null;
 jest.mock("../features/updates/sendStamp", () => ({ sendStamp: () => mockStamp }));
-jest.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+jest.mock("react-native", () => {
+  const real = jest.requireActual<typeof import("react-native")>("react-native");
+  return { ...real, Platform: { ...real.Platform, OS: "ios" } };
+});
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "1.4.0", nativeBuildVersion: "52" }));
 jest.mock("expo-updates", () => ({ isEmbeddedLaunch: false, updateId: "1A2B3C4D-0000-4000-8000-000000000000" }));
 

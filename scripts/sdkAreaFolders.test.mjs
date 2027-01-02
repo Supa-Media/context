@@ -19,10 +19,11 @@ import ts from "typescript";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LIST = "scripts/area-folder-crossings.json";
 const FEATURES = "apps/mobile/features/";
+// Organization's and Mail's screens are packages of their own: what they take from the console is in their `appHosts` folder.
 const OWNERS = {
   areas: ["console/files/folderPage/areas/"],
-  organization: ["console/organization/folder/", "console/organization/app/", "console/organization/page/", "console/appDoors/organization/"],
-  bots: ["console/files/folderPage/bots/", "console/mail/app/", "console/appDoors/mail/", "botChat/"],
+  organization: ["console/appHosts/organization/", "console/appDoors/organization/"],
+  bots: ["console/files/folderPage/bots/", "console/appHosts/mail/", "console/appDoors/mail/", "botChat/"],
 };
 
 const ownerOf = file => Object.keys(OWNERS).find(owner => OWNERS[owner].some(folder => file.startsWith(folder)));

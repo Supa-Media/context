@@ -7,8 +7,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { INBOX_TABS } from "../features/console/mail/page/commentInbox";
-import { owedCount, owedFrom, owedGroups, owedHandledLine, owedStatus, owedTitle, owedWhere, spanLabel, type OwedItem } from "../features/console/mail/page/owedInbox";
+import { INBOX_TABS } from "../../../packages/mail/screens/page/commentInbox";
+import { owedCount, owedFrom, owedGroups, owedHandledLine, owedStatus, owedTitle, owedWhere, spanLabel, type OwedItem } from "../../../packages/mail/screens/page/owedInbox";
 import { owedInboxAsk } from "../features/e2e/owedInboxFixture";
 
 const NOW = Date.UTC(2026, 11, 16, 15, 0, 0);

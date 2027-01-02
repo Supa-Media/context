@@ -1,5 +1,5 @@
 /**
- * What Agent Mail reads before it is pressed and holds while it is closed (`mail/app/data/ahead.ts`, `store.ts`,
+ * What Agent Mail reads before it is pressed and holds while it is closed (`packages/mail/screens/app/data/ahead.ts`, `store.ts`,
  * `offline/savedMail.ts`), over made-up mail.
  *
  * Sabotage, each confirmed to fail a case here:
@@ -10,14 +10,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { AHEAD_AT_ONCE, AHEAD_ROWS, AHEAD_THREADS } from "../../features/console/mail/app/data/ahead";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import type { MailState } from "../../features/console/mail/app/data/held";
-import type { SavedMail } from "../../features/console/mail/app/data/types";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS, manyThreads } from "../../features/console/mail/app/fake/mail";
-import { fakeSaved } from "../../features/console/mail/app/fake/ports";
-import { ME } from "../../features/console/mail/app/fake/people";
+import { AHEAD_AT_ONCE, AHEAD_ROWS, AHEAD_THREADS } from "../../../../packages/mail/screens/app/data/ahead";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import type { MailState } from "../../../../packages/mail/screens/app/data/held";
+import type { SavedMail } from "../../../../packages/mail/screens/app/data/types";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_THREADS, manyThreads } from "../../../../packages/mail/screens/app/fake/mail";
+import { fakeSaved } from "../../../../packages/mail/screens/app/fake/ports";
+import { ME } from "../../../../packages/mail/screens/app/fake/people";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailOf, savedMailCopy } from "../../features/offline/savedMail";
 
