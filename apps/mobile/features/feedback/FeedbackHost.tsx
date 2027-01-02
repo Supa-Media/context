@@ -16,8 +16,8 @@ import { useSendTimings } from "../observability/timing/useSendTimings";
  * It also sends what is waiting on this device: once when the app opens, and
  * again whenever the device comes back online — and keeps the Privacy &
  * feedback switches following the account, and the app's own vitals
- * (start time, load time, clean sessions) reaching the control plane and its
- * load times the gateway. A new
+ * (start time, load time, clean sessions) and its load times reaching the
+ * gateway. A new
  * account's first touch is sent by the layout itself, above its gates.
  *
  * It no longer opens the "Context is in early beta" dialog on a first visit

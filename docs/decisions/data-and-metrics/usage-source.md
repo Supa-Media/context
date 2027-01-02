@@ -248,7 +248,9 @@ them out of Sentry.*
   error over all sessions.
 - **Only with Crash reports on, and only signed in.** Off, the app notes
   nothing; signed out, nothing is sent. The app notes one of each kind per
-  launch and the reader keeps one. There is no limit per person any more:
+  launch and the reader keeps one. A launch that never gets a gateway grant
+  is not counted at all, neither as a session nor as an error, so a launch
+  too broken for that reads as no launch. There is no limit per person now:
   the gateway could only hold one by keeping who sent what.
 
 ## Bug reports in the same source
