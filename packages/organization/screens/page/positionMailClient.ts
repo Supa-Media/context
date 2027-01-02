@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { SeatMailSent } from "@context/organization/host/bots";
-import { type ConsoleContext, type Id, MCP_ENDPOINT, postDataSync, useConsoleGrant } from "@context/organization/host/start";
+import { type ConsoleContext, MCP_ENDPOINT, postDataSync, useConsoleGrant } from "@context/organization/host/start";
 
 /** The gateway's route for it (`apps/mcp/src/http/positionMailRoute.js`). */
 export const POSITION_MAIL_PATH = "/files/position-mail";
@@ -28,7 +28,7 @@ export function usePositionMail(context: Pick<ConsoleContext, "id" | "slug">) {
     (to: string, text: string) =>
       sendPositionMail({
         url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(context.slug)}${POSITION_MAIL_PATH}`,
-        token: async (refresh) => (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,
+        token: async (refresh) => (await mint({ workspaceId: context.id }, refresh)).accessToken,
         workspaceId: context.id,
         to,
         text,

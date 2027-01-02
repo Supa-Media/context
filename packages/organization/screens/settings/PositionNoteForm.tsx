@@ -1,5 +1,5 @@
 import { ChoiceGroup, toFileError } from "@context/organization/host/settings";
-import { type Id, useReadNote, useWriteNote } from "@context/organization/host/start";
+import { useReadNote, useWriteNote } from "@context/organization/host/start";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Button, space, Text, TextField } from "@context/sdk/screens";
@@ -16,7 +16,7 @@ export function PositionNoteForm({
   onCancel,
   onReload,
 }: {
-  workspaceId: Id<"workspaces">;
+  workspaceId: string;
   position: EditablePositionNote | null;
   positions: PositionNote[];
   onSave: (changed: boolean) => void;

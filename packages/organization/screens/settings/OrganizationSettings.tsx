@@ -1,5 +1,5 @@
 import { ButtonGroupContext } from "@context/organization/host/settings";
-import { type ConsoleContext, errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { type ConsoleContext, errorWords, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import { Button, space, Text, TextField } from "@context/sdk/screens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -25,7 +25,7 @@ const emptyChart: Chart = {
   authorizedHumans: {},
 };
 
-export function OrganizationSettings({ context }: { context: ConsoleContext }) {
+export function OrganizationSettings({ context }: { context: ConsoleContext & { displayName?: string; status?: string } }) {
   return <WorkspaceOrganizationSettings key={JSON.stringify([context.id, context.slug])} context={context} />;
 }
 
@@ -59,7 +59,7 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
             workspaceId: context.id,
             request,
             token: async (refresh) =>
-              (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,
+              (await mint({ workspaceId: context.id }, refresh)).accessToken,
           });
         const acceptChart = (body: unknown) => {
           const next = body as AuthorityState;

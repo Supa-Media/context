@@ -1,4 +1,4 @@
-import { errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { errorWords, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requestAuthority, type Position } from "../settings/projectAuthority";
 
@@ -50,7 +50,7 @@ export function useOrgChart(workspaceId: string, slug: string | undefined): { st
       url,
       workspaceId,
       request: { action: "chart" },
-      token: async (refresh) => (await mint({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
+      token: async (refresh) => (await mint({ workspaceId }, refresh)).accessToken,
     })
       .then((body) => {
         if (ask !== live.current) return;

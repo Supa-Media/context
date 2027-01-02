@@ -67,7 +67,6 @@ const STILL_BORROWS: readonly string[] = [
   "mail/host/tex.d.ts",
   "mail/host/texChat.d.ts",
   "mail/host/voice.d.ts",
-  "organization/host/start.d.ts",
 ];
 
 test("an app's screens import only the SDK, shared helpers, their own package, React and what draws", () => {
