@@ -18,6 +18,7 @@
 
 import { ACCESS_HOMES } from "./access.js";
 import { TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
+import { choiceTopics } from "./personChoices.js";
 import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, SCHEDULED_CLIENTS, withoutHashes } from "./personRows.js";
 
 /** As `MAX_GRANTS_RETURNED` and the session's workspace cap in the control plane. */
@@ -28,7 +29,7 @@ const refused = (code) => Object.assign(new Error(code), { code });
 
 /**
  * @param {{person: ReturnType<import("./personRows.js").personRows>}} store
- * @param {{mirror?: (personalWorkspaceId: string, change: object) => Promise<void>, now?: () => number}} deps
+ * @param {{mirror?: (personalWorkspaceId: string, change: object) => Promise<void>, choiceKept?: () => void, now?: () => number}} deps
  */
 export function personAccessTopics(store, deps = {}) {
   const person = store.person;
@@ -56,7 +57,19 @@ export function personAccessTopics(store, deps = {}) {
     console.log(line);
   };
 
+  /** Their own small choices, and the writes to them: a change is sent to every device they have open. */
+  const choices = choiceTopics(person.choices, {
+    served: decides,
+    allowed: (reader) => {
+      if (!decides()) throw refused("not_served");
+      if (!mine(reader)) throw refused("forbidden");
+    },
+    changed: () => deps.choiceKept?.(),
+    now,
+  });
+
   const topics = {
+    choices: choices.topic,
     reach: {
       served: decides,
       // Workspaces only: a group chat's key and the pinned workspace a texting session adds are not the app's.
@@ -154,6 +167,7 @@ export function personAccessTopics(store, deps = {}) {
   };
 
   const ops = {
+    ...choices.ops,
     async mark_shared_seen(reader) {
       if (!decides()) throw refused("not_served");
       if (!mine(reader)) throw refused("forbidden");

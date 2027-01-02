@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
+import { useAccountChoice } from "../../access/useAccountChoice";
 import { HOME_SITE_HANDLE } from "../../home/homeSnapshot";
 import {
   deviceStorage,
@@ -31,9 +32,9 @@ export function useWhatsNew(): {
   const [state, setState] = useState<WhatsNewState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const revision = useQuery(api.functions.websites.siteRevision, { handle: HOME_SITE_HANDLE });
-  const seenWeek = useQuery(api.functions.devlog.devlogSeenWeek, {});
+  const { value: seen, run } = useAccountChoice<{ week: number }>("devlog", true);
+  const seenWeek = seen === undefined ? undefined : (seen?.week ?? null);
   const snapshot = useAction(api.functions.websites.siteSnapshot);
-  const mark = useMutation(api.functions.devlog.markDevlogSeen);
   const answered = useRef(false);
 
   const fallBack = useCallback(() => {
@@ -78,10 +79,10 @@ export function useWhatsNew(): {
   const week = shownWeek(state);
   const markSeen = useCallback(() => {
     if (week === null) return;
-    void mark({ week: week.number }).catch(() => {
+    void run("set_choice", { name: "devlog", value: { week: week.number } }).catch(() => {
       // Offline: the dot comes back until the next open that reaches us.
     });
-  }, [mark, week]);
+  }, [run, week]);
 
   const retry = useCallback(() => {
     answered.current = false;

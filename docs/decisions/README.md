@@ -53,6 +53,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
 - [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md); [on a server with no screen](./app-and-console/server-hosting.md)
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
+- [A person's small choices live in their own object](./storage-and-credentials/person-choices.md) (2027-01-02)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A question about one level reads one level](./storage-and-credentials/one-level-listings.md) (2026-12-24)

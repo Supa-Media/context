@@ -1,8 +1,7 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@context/convex/_generated/api";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useAccountChoice } from "../access/useAccountChoice";
 import { observedUserId, onObservedUserChange } from "../observability/client";
-import { startAppearanceSync, syncAppearanceWithAccount } from "./appearance";
+import { startAppearanceSync, syncAppearanceWithAccount, type AccountAppearance, type Appearance } from "./appearance";
 
 /**
  * Keeps the Light / Dark choice following the account while someone is
@@ -15,16 +14,16 @@ import { startAppearanceSync, syncAppearanceWithAccount } from "./appearance";
  */
 export function useAccountAppearanceSync(): void {
   const me = useSyncExternalStore(onObservedUserChange, observedUserId, observedUserId);
-  const remote = useQuery(api.functions.appearance.myAppearance, me === null ? "skip" : {});
-  const save = useMutation(api.functions.appearance.setMyAppearance);
+  const { value: remote, run } = useAccountChoice<AccountAppearance>("appearance", me !== null);
+  const save = useCallback(async (appearance: Appearance) => (await run("set_choice", { name: "appearance", value: { appearance } })) as number, [run]);
 
   useEffect(() => {
     if (me === null) return;
-    return startAppearanceSync(me, (appearance) => save({ appearance }));
+    return startAppearanceSync(me, save);
   }, [me, save]);
 
   useEffect(() => {
     if (me === null || remote === undefined) return;
-    void syncAppearanceWithAccount(remote, me, (appearance) => save({ appearance }));
+    void syncAppearanceWithAccount(remote, me, save);
   }, [me, remote, save]);
 }
