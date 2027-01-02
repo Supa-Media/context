@@ -24,9 +24,15 @@ export const TICKET_MAX_LENGTH = 2_048;
 const LONGEST_LIFE_S = 600;
 /** How far ahead of the gateway's clock the control plane's may be. */
 const CLOCK_SKEW_S = 60;
-/** How long the published keys are kept. A ticket they do not hold for asks again, at most once a minute. */
-const KEYS_KEPT_MS = 600_000;
+/**
+ * How long the published keys are kept, in the data center and then in an isolate: a key withdrawn is refused within the
+ * two together, ten minutes. A ticket the kept keys do not hold for has the control plane itself asked, past the data
+ * center's copy, at most once a minute.
+ */
+const KEYS_KEPT_MS = 300_000;
 const KEYS_AGAIN_MS = 60_000;
+/** As long as any other question to the control plane may take (`controlPlane/client.js`). */
+const KEYS_TIMEOUT_MS = 8_000;
 
 const CHAT = /^chat:[A-Za-z0-9_-]{1,64}$/;
 const WORKSPACE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -57,20 +63,36 @@ export async function signTicket({ privateKey, workspaceId, owners, now, ttlMs }
   return `${said}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
-/** Each control plane's published keys, by its address: `{at, keys}`. */
+/** Each control plane's published keys, by its address: `{keys, at, askedAt}`, `askedAt` when it was last asked itself. */
 const held = new Map();
 
-async function publishedKeys(base, { fresh = false, now, fetchImpl }) {
-  const kept = held.get(base);
-  if (kept && now - kept.at < (fresh ? KEYS_AGAIN_MS : KEYS_KEPT_MS)) return kept.keys;
-  // Kept in the data center too, or every new isolate would ask the control plane again.
-  const response = await fetchImpl(`${base}${KEYS_PATH}`, { redirect: "manual", ...(fresh ? {} : { cf: { cacheTtl: KEYS_KEPT_MS / 1000, cacheEverything: true } }) });
+async function readKeys(base, { itself, fetchImpl }) {
+  const response = await fetchImpl(`${base}${KEYS_PATH}`, {
+    // Whoever answers here decides who is trusted: never an address this one sends on to.
+    redirect: "manual",
+    signal: AbortSignal.timeout(KEYS_TIMEOUT_MS),
+    // Kept in the data center too, or every new isolate would ask the control plane. Only an answer is kept, never a failure.
+    ...(itself ? {} : { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": KEYS_KEPT_MS / 1000, "300-599": -1 } } }),
+  });
   const body = response.ok ? await response.json() : null;
-  if (!Array.isArray(body?.keys) || body.keys.length === 0) throw new Error("the control plane's keys could not be read");
-  const keys = await Promise.all(
-    body.keys.filter((jwk) => jwk?.kty === "RSA").map(({ n, e }) => crypto.subtle.importKey("jwk", { kty: "RSA", n, e, alg: "RS256", ext: true }, RS256, false, ["verify"])),
-  );
-  held.set(base, { at: now, keys });
+  const published = Array.isArray(body?.keys) ? body.keys.filter((jwk) => jwk?.kty === "RSA") : [];
+  if (published.length === 0) throw new Error(`the control plane's keys could not be read (${response.status})`);
+  return await Promise.all(published.map(({ n, e }) => crypto.subtle.importKey("jwk", { kty: "RSA", n, e, alg: "RS256", ext: true }, RS256, false, ["verify"])));
+}
+
+/**
+ * The keys read now and kept. Each call makes its own read and only the keys are shared: a read belongs to the request
+ * that began it, and one whose caller left never ends, so a call waiting on it would wait for good.
+ */
+async function keysFrom(base, { itself, now, fetchImpl }) {
+  let keys;
+  try {
+    keys = await readKeys(base, { itself, fetchImpl });
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "control_plane_failed", route: KEYS_PATH, reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
+    throw error;
+  }
+  held.set(base, { keys, at: now, askedAt: itself ? now : held.get(base)?.askedAt ?? -Infinity });
   return keys;
 }
 
@@ -106,11 +128,13 @@ export async function openSignedTicket(ticket, { base, now = Date.now(), fetchIm
     for (const key of keys) if (await crypto.subtle.verify(RS256, key, signature, said)) return true;
     return false;
   };
-  // A key changed since the last look is read again, once.
-  const keys = await publishedKeys(base, { now, fetchImpl });
-  if (!(await holds(keys))) {
-    const again = await publishedKeys(base, { fresh: true, now, fetchImpl });
-    if (again === keys || !(await holds(again))) return null;
-  }
-  return { workspaceId: claims.workspaceId, owners: claims.owners };
+  const kept = held.get(base);
+  const keys = kept !== undefined && now - kept.at < KEYS_KEPT_MS ? kept.keys : await keysFrom(base, { itself: false, now, fetchImpl });
+  const opened = { workspaceId: claims.workspaceId, owners: claims.owners };
+  if (await holds(keys)) return opened;
+  // The key may have changed since those were published. Another call may have found the new one while this one looked.
+  const since = held.get(base);
+  if (since !== undefined && since.keys !== keys && (await holds(since.keys))) return opened;
+  if (now - (since?.askedAt ?? -Infinity) < KEYS_AGAIN_MS) return null;
+  return (await holds(await keysFrom(base, { itself: true, now, fetchImpl }))) ? opened : null;
 }

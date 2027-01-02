@@ -8,6 +8,8 @@ import { createSign, generateKeyPairSync } from "node:crypto";
 
 import { createControlPlane } from "../src/controlPlane.js";
 import { forgetPublishedKeys, signTicket } from "../src/texStore/signedTicket.js";
+import { handleSearchStoreWipe, handleTextsErase } from "../src/searchStoreDoor.js";
+import { handleThreadsBackfill } from "../src/http/threadsBackfillDoor.js";
 import { handleTexStoreDoor } from "../src/texStore/door.js";
 import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
 
@@ -21,12 +23,18 @@ const OURS = pair();
 const THEIRS = pair();
 const MINUTE = 60_000;
 
-/** A control plane publishing `keys()`; `asked` is every address it was asked at. */
-function world(keys = () => [OURS.jwk]) {
+/**
+ * A control plane publishing `keys()`, behind a data center that answers `near()` instead where the read may use its
+ * copy. `asked` is every read: the address, and which of the two it went to.
+ */
+function world(keys = () => [OURS.jwk], near = keys) {
   const asked = [];
-  const fetchImpl = async (url) => {
-    asked.push(new URL(url).pathname);
-    const published = keys();
+  const fetchImpl = async (url, init) => {
+    assert.equal(init.redirect, "manual", "the keys are never read from where this address sends on to");
+    assert.ok(init.signal instanceof AbortSignal, "a read is given up");
+    if (init.cf !== undefined) assert.deepEqual(init.cf, { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "300-599": -1 } });
+    asked.push(`${url.replace(BASE, "")} ${init.cf === undefined ? "itself" : "near"}`);
+    const published = (init.cf === undefined ? keys : near)();
     return published === null ? new Response("no", { status: 500 }) : Response.json({ keys: published });
   };
   const env = { CONTROL_PLANE_URL: BASE, GATEWAY_SECRET: SECRET };
@@ -40,6 +48,15 @@ function forged(claims, { header = { alg: "RS256" }, key = OURS.pem } = {}) {
   return `${said}.${createSign("RSA-SHA256").update(said).sign(key, "base64url")}`;
 }
 const seconds = () => Math.floor(Date.now() / 1000);
+async function later(ms, run) {
+  const realNow = Date.now;
+  Date.now = () => realNow() + ms;
+  try {
+    return await run();
+  } finally {
+    Date.now = realNow;
+  }
+}
 const good = () => ({ iss: "context-control-plane", aud: "context-workspace-objects", workspaceId: "ws1", owners: ["person:ws1"], iat: seconds(), exp: seconds() + 300 });
 
 beforeEach(forgetPublishedKeys);
@@ -48,7 +65,7 @@ test("a signed ticket opens its workspace, and only the published keys are read,
   const { asked, controlPlane } = world();
   assert.deepEqual(await controlPlane.openTexStoreTicket(await ticketFor()), { workspaceId: "ws1", owners: ["person:ws1"] });
   assert.deepEqual(await controlPlane.openTexStoreTicket(await ticketFor({ workspaceId: "ws2", owners: ["person:ws2", "chat:c1"] })), { workspaceId: "ws2", owners: ["person:ws2", "chat:c1"] });
-  assert.deepEqual(asked, ["/.well-known/jwks.json"]);
+  assert.deepEqual(asked, ["/.well-known/jwks.json near"]);
 });
 
 test("a key with its line breaks turned into spaces signs the same", async () => {
@@ -67,6 +84,12 @@ for (const [what, ticket] of [
   ["issued by somebody else", () => forged({ ...good(), iss: BASE })],
   ["meant for something else", () => forged({ ...good(), aud: "convex" })],
   ["over", () => forged({ ...good(), iat: seconds() - 400, exp: seconds() - 1 })],
+  ["made to live eleven minutes", () => forged({ ...good(), exp: seconds() + 660 })],
+  ["without a start, made to live a year", () => forged({ ...good(), iat: undefined, exp: seconds() + 31_536_000 })],
+  ["from a minute and a half ahead", () => forged({ ...good(), iat: seconds() + 90, exp: seconds() + 300 })],
+  ["with a part added", () => `${forged(good())}.x`],
+  ["naming a workspace that is no id", () => forged({ ...good(), workspaceId: "ws/1", owners: ["person:ws/1"] })],
+  ["naming a chat that is no id", () => forged({ ...good(), owners: ["person:ws1", "chat:../x"] })],
   ["made to live a day", () => forged({ ...good(), exp: seconds() + 86_400 })],
   ["from the future", () => forged({ ...good(), iat: seconds() + 300, exp: seconds() + 600 })],
   ["without an end", () => forged({ ...good(), exp: undefined })],
@@ -87,38 +110,119 @@ test("the signer refuses another person's object, or a workspace it would not re
   for (const over of [{ owners: ["person:ws2"] }, { owners: [] }, { workspaceId: "ws/1", owners: ["person:ws/1"] }]) await assert.rejects(ticketFor(over), /only this workspace's own/);
 });
 
-test("a key changed since the last look is read again, and asking again is held to once a minute", async () => {
+test("a new key is found past the data center's copy of the old one, by a new isolate and a warm one", async () => {
+  const fresh = world(() => [OURS.jwk], () => [THEIRS.jwk]);
+  assert.notEqual(await fresh.controlPlane.openTexStoreTicket(await ticketFor()), null);
+  assert.deepEqual(fresh.asked.map((one) => one.split(" ")[1]), ["near", "itself"]);
+
+  forgetPublishedKeys();
   let keys = [THEIRS.jwk];
-  const { asked, controlPlane } = world(() => keys);
-  assert.notEqual(await controlPlane.openTexStoreTicket(forged(good(), { key: THEIRS.pem })), null);
+  const warm = world(() => keys);
+  assert.notEqual(await warm.controlPlane.openTexStoreTicket(forged(good(), { key: THEIRS.pem })), null);
   keys = [OURS.jwk];
-  assert.equal(await controlPlane.openTexStoreTicket(await ticketFor()), null, "inside the minute the kept keys stand");
-  assert.equal(asked.length, 1);
-  const realNow = Date.now;
-  Date.now = () => realNow() + 2 * MINUTE;
-  try {
-    assert.notEqual(await controlPlane.openTexStoreTicket(await ticketFor()), null);
-    assert.equal(asked.length, 2);
-  } finally {
-    Date.now = realNow;
-  }
+  assert.notEqual(await warm.controlPlane.openTexStoreTicket(await ticketFor()), null);
 });
 
-test("at the doors: the ticket alone, or the secret alone, opens nothing, and keys that cannot be read are a call to try again", async () => {
-  const ticket = await ticketFor();
-  const call = encodeURIComponent(JSON.stringify({ op: "ws.state" }));
-  const ask = (door, { secret = SECRET, given = ticket, owner = "person:ws1", controlPlane, env }) =>
-    door(new Request("https://gateway.test/internal", { method: "POST", headers: { Authorization: `Bearer ${secret}`, "x-workspace-ticket": given, "x-tex-ticket": given, "x-tex-owner": owner, "x-tex-call": call }, body: "{}" }), env, { controlPlane });
-  for (const door of [handleWorkspaceStoreDoor, handleTexStoreDoor]) {
-    const open = world();
-    // No object is bound here, so a call both proofs let through is told that, and nothing earlier.
-    assert.equal((await (await ask(door, open)).json()).error, door === handleTexStoreDoor ? "tex_store_unavailable" : "workspace_store_unavailable");
-    assert.equal((await ask(door, { ...open, secret: "x".repeat(40) })).status, 401);
-    assert.equal((await ask(door, { ...open, given: forged(good(), { key: THEIRS.pem }) })).status, 403);
-    assert.equal((await ask(door, { ...open, given: `${"a".repeat(2_100)}.b.c` })).status, 400);
-    forgetPublishedKeys();
-    assert.equal((await ask(door, world(() => null))).status, 503);
-    forgetPublishedKeys();
-  }
-  assert.equal((await ask(handleTexStoreDoor, { ...world(), owner: "person:ws2" })).status, 403);
+test("tickets no key holds for ask the control plane itself once a minute, however many come", async () => {
+  const { asked, controlPlane } = world();
+  const wrong = forged(good(), { key: THEIRS.pem });
+  for (let n = 0; n < 5; n += 1) assert.equal(await controlPlane.openTexStoreTicket(wrong), null);
+  assert.equal(asked.length, 2);
+  await later(61_000, () => controlPlane.openTexStoreTicket(forged(good(), { key: THEIRS.pem })));
+  assert.equal(asked.length, 3);
 });
+
+test("a key no longer published is refused once the kept copy is old", async () => {
+  let keys = [THEIRS.jwk];
+  const { controlPlane } = world(() => keys);
+  assert.notEqual(await controlPlane.openTexStoreTicket(forged(good(), { key: THEIRS.pem })), null);
+  keys = [OURS.jwk];
+  await later(301_000, async () => assert.equal(await controlPlane.openTexStoreTicket(forged(good(), { key: THEIRS.pem })), null));
+});
+
+test("a call is never left waiting on a read another call began, and each control plane has its own keys", async () => {
+  const ticket = await ticketFor();
+  let reads = 0;
+  const env = { CONTROL_PLANE_URL: BASE, GATEWAY_SECRET: SECRET };
+  // The first caller leaves, and its read never ends.
+  const controlPlane = createControlPlane(env, { fetchImpl: () => ((reads += 1) === 1 ? new Promise(() => {}) : Promise.resolve(Response.json({ keys: [OURS.jwk] }))) });
+  void controlPlane.openTexStoreTicket(ticket);
+  assert.notEqual(await controlPlane.openTexStoreTicket(ticket), null);
+  const other = createControlPlane({ CONTROL_PLANE_URL: "https://other.test.invalid", GATEWAY_SECRET: SECRET }, { fetchImpl: async () => Response.json({ keys: [THEIRS.jwk] }) });
+  assert.equal(await other.openTexStoreTicket(ticket), null);
+});
+
+test("while a key is changing, a call looking at the old keys as another finds the new one still opens", async () => {
+  const { controlPlane } = world(() => [OURS.jwk], () => [THEIRS.jwk]);
+  const ticket = await ticketFor();
+  const verify = crypto.subtle.verify.bind(crypto.subtle);
+  let calls = 0;
+  let other;
+  // The first look at the old keys ends only once a second call has read the new ones.
+  crypto.subtle.verify = async (...args) => {
+    const first = (calls += 1) === 1;
+    const held = await verify(...args);
+    if (first) assert.notEqual(await (other = controlPlane.openTexStoreTicket(ticket)), null);
+    return held;
+  };
+  try {
+    assert.notEqual(await controlPlane.openTexStoreTicket(ticket), null);
+  } finally {
+    delete crypto.subtle.verify;
+  }
+  assert.ok(other);
+});
+
+test("a key of another kind published beside ours is passed over", async () => {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  assert.notEqual(await world(() => [publicKey.export({ format: "jwk" }), OURS.jwk]).controlPlane.openTexStoreTicket(await ticketFor()), null);
+});
+
+for (const [what, answer] of [
+  ["a failure", () => Response.json({ keys: [OURS.jwk] }, { status: 500 })],
+  ["an address sent on to", () => new Response(null, { status: 302, headers: { location: "https://elsewhere.test.invalid" } })],
+  ["no keys", () => Response.json({ keys: [] })],
+  ["keys of another kind", () => Response.json({ keys: [{ kty: "EC" }] })],
+  ["something else", () => new Response("<html>")],
+]) {
+  test(`keys answered with ${what} are not read, and the next call asks again`, async () => {
+    let broken = true;
+    const env = { CONTROL_PLANE_URL: BASE, GATEWAY_SECRET: SECRET };
+    const controlPlane = createControlPlane(env, { fetchImpl: async () => (broken ? answer() : Response.json({ keys: [OURS.jwk] })) });
+    await assert.rejects(controlPlane.openTexStoreTicket(await ticketFor()));
+    broken = false;
+    assert.notEqual(await controlPlane.openTexStoreTicket(await ticketFor()), null);
+  });
+}
+
+/** Each door, and what it answers a call both proofs let through: no object is bound here, so that and nothing earlier. */
+const DOORS = {
+  workspace: [handleWorkspaceStoreDoor, { error: "workspace_store_unavailable" }],
+  tex: [handleTexStoreDoor, { error: "tex_store_unavailable" }],
+  "threads backfill": [handleThreadsBackfill, { error: "tex_store_unavailable" }],
+  "search wipe": [handleSearchStoreWipe, { ok: false, empty: false }],
+  "texts erase": [handleTextsErase, null],
+};
+for (const [name, [door, through]] of Object.entries(DOORS)) {
+  test(`at the ${name} door: neither proof alone opens anything, and keys that cannot be read are a call to try again`, async () => {
+    const ask = ({ secret = SECRET, given, owner = "person:ws1", controlPlane, env }) =>
+      door(new Request("https://gateway.test/internal", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "x-workspace-ticket": given, "x-tex-ticket": given, "x-search-ticket": given, "x-tex-owner": owner, "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.state" })) },
+        body: JSON.stringify({ owner }),
+      }), env, { controlPlane });
+    const given = await ticketFor();
+    const open = { ...world(), given };
+    const answer = await ask(open);
+    assert.equal(answer.status, 503);
+    if (through !== null) assert.deepEqual(await answer.json(), through);
+    assert.notEqual((await (await ask(open)).json()).error, "control_plane_unavailable");
+    assert.equal((await ask({ ...open, secret: "x".repeat(40) })).status, 401);
+    assert.equal((await ask({ ...open, given: forged(good(), { key: THEIRS.pem }) })).status, 403);
+    assert.equal((await ask({ ...open, given: `${"a".repeat(2_100)}.b.c` })).status, 400);
+    if (name !== "workspace") assert.equal((await ask({ ...open, owner: "person:ws2", given: forged({ ...good(), owners: ["chat:c1"] }) })).status, 403);
+    forgetPublishedKeys();
+    const down = await ask({ ...world(() => null), given });
+    assert.deepEqual([down.status, (await down.json()).error], [503, "control_plane_unavailable"]);
+  });
+}
