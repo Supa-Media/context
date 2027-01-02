@@ -13,5 +13,10 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-02T05:31:15.339Z"
+  },
+  "plain-doors": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:41:19.818Z"
   }
 }
