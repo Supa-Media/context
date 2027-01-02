@@ -123,7 +123,10 @@ export function workspaceLooks(sql) {
       if (!Object.hasOwn(ICONS, fields.kind)) throw new WorkspaceRowRefused("not a change to looks");
       const next = ICONS[fields.kind](fields, now.icons);
       if (next === null) return { carried: true, changed: false, owed: now.filed < now.version };
-      keep({ ...now, version: now.version + 1, icons: cleanIcons(next) });
+      const icons = cleanIcons(next);
+      // The engine drops what it can't keep: an icon past the most a file holds, or one that isn't one. Said, never silent.
+      if (fields.kind === "icon" && Object.keys(icons).length < Object.keys(next).length) throw new WorkspaceRowRefused("that icon can't be kept");
+      keep({ ...now, version: now.version + 1, icons });
       return { carried: true, changed: true, owed: true };
     },
 

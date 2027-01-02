@@ -121,6 +121,15 @@ test("a malformed change is refused and changes nothing", async () => {
   assert.deepEqual((await client.looks.get()).icons, { a: "🚀" });
 });
 
+test("an icon past the most a workspace keeps is refused, and none held is dropped for it", async () => {
+  const { client } = await world();
+  const icons = Object.fromEntries(Array.from({ length: 2000 }, (_, at) => [`p${String(at).padStart(4, "0")}`, "🚀"]));
+  await client.looks.carry({ icons, emoji: {} });
+  for (const path of ["a", "zz"]) await assert.rejects(client.looks.change({ kind: "icon", path, icon: "🌲" }));
+  assert.equal((await client.looks.change({ kind: "icon", path: "p0000", icon: "🌲" })).changed, true);
+  assert.equal(Object.keys((await client.looks.get()).icons).length, 2000);
+});
+
 test("a move in the gateway carries icons in the object, writes the file behind, and tells the control plane nothing", async () => {
   const { env, client } = await world();
   await client.looks.carry({ icons: { a: "🚀" }, emoji: {} });
@@ -134,9 +143,10 @@ test("a move in the gateway carries icons in the object, writes the file behind,
   assert.equal(filed, version);
 });
 
-test("until the rows are carried, or with no object to ask, the control plane carries the icons", async () => {
+test("until the rows are carried, or with no object that answers, the control plane carries the icons", async () => {
   const { env } = await world();
-  for (const where of [env, {}, undefined]) {
+  const failing = { WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error("overloaded"); } }) } };
+  for (const where of [env, {}, undefined, failing]) {
     const { store, told } = hooked(where);
     await remapIcons(store, [{ from: "a", to: "b" }]);
     assert.deepEqual(told, [{ icons: [{ from: "a", to: "b" }] }]);

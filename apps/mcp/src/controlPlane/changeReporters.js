@@ -107,7 +107,8 @@ export function attachSmallData(store, workspaceId, controlPlane, readLedger, en
     value: {
       remap: async (moves) => {
         const client = workspaceClient(env, workspaceId);
-        const answer = client === null ? null : await client.looks.change({ kind: "moved", moves });
+        // An object that fails the call leaves it to the control plane too; the same move twice moves nothing the second time.
+        const answer = client === null ? null : await client.looks.change({ kind: "moved", moves }).catch(() => null);
         if (answer?.carried !== true) return await controlPlane.recordMoved(workspaceId, { icons: moves });
         if (answer.owed === true) behind(store, () => fileIcons(client, store));
         return true;
