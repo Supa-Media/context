@@ -9,7 +9,7 @@
  * nowhere else. Only a PDF: every other kind stays a download for members.
  */
 
-import { parseLinks } from "./links";
+import { parseLinks } from "./links.ts";
 import { MAX_NOTE_PDF_BYTES } from "./noteFiles.cjs";
 
 /** The one shape a stored PDF's name has. */

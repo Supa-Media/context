@@ -3,10 +3,10 @@
  * out from an id; any other https embed is drawn inside a frame of ours (`./embed.ts`).
  */
 
-import { boxedEmbed, embedAddress, quotedEmbed, siteEmbed, siteEmbedHtml, siteEmbedLink, embedHost, type SiteEmbed } from "./embed";
-import { decodeEntities } from "./entities";
-import { instagramPost, instagramPostHtml, instagramPostLink, instagramQuoted, type InstagramPost } from "./instagram";
-import { spotifyPlayer, spotifyPlayerHtml, spotifyPlayerLink, type SpotifyPlayer } from "./spotify";
+import { boxedEmbed, embedAddress, quotedEmbed, siteEmbed, siteEmbedHtml, siteEmbedLink, embedHost, type SiteEmbed } from "./embed.ts";
+import { decodeEntities } from "./entities.ts";
+import { instagramPost, instagramPostHtml, instagramPostLink, instagramQuoted, type InstagramPost } from "./instagram.ts";
+import { spotifyPlayer, spotifyPlayerHtml, spotifyPlayerLink, type SpotifyPlayer } from "./spotify.ts";
 
 export type SitePlayer = ({ service: "spotify" } & SpotifyPlayer) | ({ service: "instagram" } & InstagramPost) | ({ service: "embed" } & SiteEmbed);
 

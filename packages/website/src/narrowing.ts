@@ -15,7 +15,7 @@
  * release's copies are deleted at once rather than a generation later.
  */
 
-import type { WebsiteRouteStatus } from "@context/shared";
+import type { WebsiteRouteStatus } from "../../shared/src/websiteContract";
 
 /** The fields of an index row the rule reads; stored rows carry more. */
 export type IndexedRouteRow = Pick<

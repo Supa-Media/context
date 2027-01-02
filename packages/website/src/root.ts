@@ -13,7 +13,7 @@
  * every page as private and empty the site.
  */
 
-import { DEFAULT_WEBSITE_ROOT } from "@context/shared";
+import { DEFAULT_WEBSITE_ROOT } from "../../shared/src/websiteRoutes.ts";
 
 /** Whether `path` is written under the website's default name. */
 export function namesWebsite(path: string): boolean {

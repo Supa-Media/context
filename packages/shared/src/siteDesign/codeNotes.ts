@@ -26,8 +26,8 @@ export {
   websiteCodeName,
   type WebsiteCodeLanguage,
   type WebsiteCodeRole,
-} from "../websiteRoutes";
-import type { WebsiteCodeLanguage } from "../websiteRoutes";
+} from "../websiteRoutes.ts";
+import type { WebsiteCodeLanguage } from "../websiteRoutes.ts";
 
 const LANGUAGE_WORDS: Record<WebsiteCodeLanguage, ReadonlySet<string>> = {
   html: new Set(["html"]),

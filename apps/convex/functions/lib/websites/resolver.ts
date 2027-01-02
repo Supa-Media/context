@@ -29,14 +29,14 @@ import {
   rewriteWebsiteLinks,
   websiteReferencedSharePaths,
   type WebsiteLinkOptions,
-} from "./links";
+} from "../../../../../packages/website/src/links";
 import { renderPublicWebsiteLists } from "./lists";
 import { probeWebsitePage } from "./probe";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { readPublishedEmoji } from "./emoji";
 import { pagePictures, picturesThatFit } from "./images";
 import { readableSharePaths } from "./shareReadability";
-import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
+import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "../../../../../packages/website/src/folders";
 import { pageDesign } from "./bakedDesign";
 import { siteDesignsAllowed, type DesignNote } from "./design";
 import { siteLinkCatalog, type WebsiteLinkCatalog } from "./linkCatalog";

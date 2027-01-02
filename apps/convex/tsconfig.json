@@ -10,6 +10,7 @@
     "resolveJsonModule": true,
     "types": ["node", "vite/client"],
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "incremental": true,
     "tsBuildInfoFile": ".tsbuildinfo",
     "paths": {

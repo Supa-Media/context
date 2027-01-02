@@ -23,7 +23,7 @@
  *   the app reads.
  */
 
-import { cssString, tokenizeCss, type CssToken } from "./cssTokens";
+import { cssString, tokenizeCss, type CssToken } from "./cssTokens.ts";
 
 export const SITE_ID_PREFIX = "site-";
 const MAX_CSS = 200_000;

@@ -46,7 +46,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { siteLinkCatalog } from "./linkCatalog";
 import { MAX_PAGE_IMAGES, MAX_PAGE_IMAGES_TOTAL, MAX_PUBLISHED_IMAGE_BYTES } from "./images";
-import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "./links";
+import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "../../../../../packages/website/src/links";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { scanWebsiteRoutes } from "./routes";
 import { homeSiteHandle } from "./snapshot";

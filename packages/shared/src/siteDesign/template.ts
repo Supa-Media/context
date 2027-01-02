@@ -14,8 +14,8 @@
  * marker that ended up inside an attribute is removed, never filled.
  */
 
-import { escapeHtml } from "./entities";
-import { sanitizeSiteHtml, type SiteHtmlOptions } from "./html";
+import { escapeHtml } from "./entities.ts";
+import { sanitizeSiteHtml, type SiteHtmlOptions } from "./html.ts";
 
 /** The class on the element a designed page is drawn in; every rule is scoped to it. */
 export const SITE_SCOPE_CLASS = "ctx-site";

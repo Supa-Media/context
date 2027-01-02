@@ -12,7 +12,7 @@
  * what tells its owner (`lib/websites/siteCheck.ts`).
  */
 
-import { PUBLISHED_IMAGE_LEAF } from "./publishedImages";
+import { PUBLISHED_IMAGE_LEAF } from "./publishedImages.ts";
 
 export interface WebsitePreviewImage {
   /** What the line says, unquoted. */

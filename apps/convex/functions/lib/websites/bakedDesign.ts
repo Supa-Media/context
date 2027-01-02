@@ -18,7 +18,7 @@
  * It is drawn only while it is still what the index publishes: every code note
  * the page would be drawn with is live in the route index under this release,
  * and the variant was made from exactly those notes. A narrowing drops a code
- * note's row (`narrowing.ts`) and a withheld note takes the design out of every
+ * note's row (`packages/website/src/narrowing.ts`) and a withheld note takes the design out of every
  * kept release (`deleteWebsiteReleasePages`), so a restriction never waits for
  * this; while one is pending the resolver rebuilds the look from the live
  * notes instead (`readWebsiteDesign`).

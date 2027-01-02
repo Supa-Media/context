@@ -99,8 +99,8 @@
  * them. Pure and dependency-free, like the rest of this package.
  */
 
-import { ACTOR, AGENT_NAME, MAX_CAST_TEXT, actor, clip, indentedBody } from "./castNames";
-import { parseTerminalStep, terminalLine, terminalsOf, withTerminal, type CastTerminal, type CastTerminalStep } from "./castTerminal";
+import { ACTOR, AGENT_NAME, MAX_CAST_TEXT, actor, clip, indentedBody } from "./castNames.ts";
+import { parseTerminalStep, terminalLine, terminalsOf, withTerminal, type CastTerminal, type CastTerminalStep } from "./castTerminal.ts";
 
 export { MAX_CAST_TEXT };
 export type { CastTerminal, CastTerminalStep };

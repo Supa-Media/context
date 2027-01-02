@@ -1,6 +1,6 @@
 /**
  * Reads under the website's default name, judged where the folder is now
- * (`./siteRoot.ts`). Asked first by the credential barrier, for the reads the site makes
+ * (`packages/website/src/root.ts`). Asked first by the credential barrier, for the reads the site makes
  * by name — `read`, `readMany`, a `manifest` of a folder, and the copy Publish
  * keeps of each page (`writeWebsiteRelease`) — and only
  * when a path names `website/` and the folder doing the website's job sits
@@ -15,7 +15,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { FileOperation, OperationResult } from "../filesFns/operationTypes";
 import { siteRootFor } from "./siteNotes";
-import { namesWebsite, realSitePath, siteNameOf } from "./siteRoot";
+import { namesWebsite, realSitePath, siteNameOf } from "../../../../../packages/website/src/root";
 
 type LensArgs<Operation> = { workspaceId: Id<"workspaces">; operation: Operation };
 

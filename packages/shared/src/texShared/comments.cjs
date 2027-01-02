@@ -562,8 +562,11 @@ function describeComments(text) {
   return `${open.length} open${open.length ? ` (${listed}${open.length > 5 ? ", …" : ""})` : ""}, ${resolved} resolved`;
 }
 
+// Every name below is written short, so Node's own loader can see it as a named import (a value in place stops it).
+const COMMENTS_INFO = "comments";
+
 module.exports = {
-  COMMENTS_INFO: "comments",
+  COMMENTS_INFO,
   MARKER_RE,
   openMarker,
   closeMarker,

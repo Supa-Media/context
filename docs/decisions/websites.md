@@ -248,7 +248,7 @@ though a readable public release exists.
 _Decided by the owner, 2026-09-26._
 
 A rebuild that meets a broken page publishes nothing new. It still applies
-the narrowing half of what it read (`lib/websites/narrowing.ts`): a live row
+the narrowing half of what it read (`packages/website/src/narrowing.ts`): a live row
 whose page was deleted, moved, drafted, made members-only, encrypted or held
 back by `privacy.md` is dropped, and a page that is encrypted or held back
 loses its copies from every kept release (see the next section). New pages and other
@@ -551,7 +551,7 @@ title and description, and on the homepage it opens as that folder in the
 sidebar, with its notes inside. Every site gets this, not only the homepage.
 
 A referenced note is an ordinary route row keyed by its real path
-(`lib/websites/folders.ts`), so everything already true of a page is true of
+(`packages/website/src/folders.ts`), so everything already true of a page is true of
 it: it is listed and read at `team` scope with no granted names, re-read at
 that clearance on every visit, served from the release when edited, dropped
 the moment it restricts, and edits wait for Publish. Where the route compiler

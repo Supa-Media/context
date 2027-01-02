@@ -26,7 +26,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
-import { realSitePath, siteNameOf } from "../functions/lib/websites/siteRoot";
+import { realSitePath, siteNameOf } from "../../../packages/website/src/root";
 import { asUser, copyTree } from "./fixtures.helpers";
 import { fixture, type Fixture } from "./website.helpers";
 import { nodeAt as treeNodeAt } from "./standIn/paths.helpers";

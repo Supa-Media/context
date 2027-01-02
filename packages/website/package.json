@@ -1,0 +1,10 @@
+{
+  "name": "@context/website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A workspace's website: which notes are its pages, what leaves it at once, and where its links go",
+  "type": "module",
+  "exports": {
+    "./src/*": "./src/*"
+  }
+}
