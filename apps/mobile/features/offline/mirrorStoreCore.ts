@@ -146,8 +146,8 @@ export interface MirrorStore {
    * `{ listedComplete: 0 | 1 | null, notes: [row, fact | null][] }`. Read through `mirrorNotes.ts`.
    */
   readNotes?(scope: CacheScope, workspaceId: string, ask: NotesAsk): Promise<string | null>;
-  /** The notes that carry every word, as JSON. Read through `mirrorSearchAsked.ts`. A rejection is "ask the slow way". */
-  searchNotes?(scope: CacheScope, workspaceId: string, words: readonly (readonly [string, string])[]): Promise<string | null>;
+  /** The notes that carry every word, among the next `limit` past `after`, as JSON. Read through `mirrorSearchAsked.ts`. A rejection is "ask the slow way". */
+  searchNotes?(scope: CacheScope, workspaceId: string, words: readonly (readonly [string, string])[], after: string, limit: number): Promise<string | null>;
   /** Keep what was read out of notes. The store drops it with the words it was read from. */
   writeFacts?(epoch: number, scope: CacheScope, workspaceId: string, facts: readonly NoteFact[]): Promise<boolean>;
   /**
@@ -340,7 +340,7 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
       readNames: (scope: CacheScope, id: string) => direct(id, () => raw.readNames!(scope, id)),
     }),
     ...(raw.searchNotes === undefined ? {} : {
-      searchNotes: (scope: CacheScope, id: string, words: readonly (readonly [string, string])[]) => direct(id, () => raw.searchNotes!(scope, id, words)),
+      searchNotes: (scope: CacheScope, id: string, words: readonly (readonly [string, string])[], after: string, limit: number) => direct(id, () => raw.searchNotes!(scope, id, words, after, limit)),
     }),
     ...(raw.readNotes === undefined || raw.writeFacts === undefined ? {} : {
       readNotes: (scope: CacheScope, id: string, ask: NotesAsk) => direct(id, () => raw.readNotes!(scope, id, ask)),

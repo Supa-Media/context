@@ -93,6 +93,8 @@ export interface BlendedDeviceSearch {
   search: (
     context: { workspaceId: string; role: string },
     query: string,
+    /** Asked while it looks: a large copy takes a while, and the answer may not be wanted by then. */
+    stale?: () => boolean,
   ) => Promise<DeviceSearchAnswer | null>;
 }
 
@@ -268,7 +270,7 @@ export function useBlendedSearch(options: {
         inScope.map(async (context) => {
           let found: DeviceSearchAnswer | null;
           try {
-            found = await local.search(context, trimmed);
+            found = await local.search(context, trimmed, () => asked.current !== question || (reason === "early" && serverAnswered));
           } catch {
             found = null;
           }

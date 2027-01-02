@@ -271,17 +271,17 @@ export async function searchMirror(
   scope: CacheScope,
   workspaceId: string,
   query: string,
-  options: { limit?: number } = {},
+  options: { limit?: number; stale?: () => boolean } = {},
 ): Promise<DeviceSearchAnswer> {
   const limit = options.limit ?? DEFAULT_LIMIT;
   const terms = queryTerms(query);
   const epoch = currentEpoch();
   const startedAt = generation;
-  const asked = await searchAsked(store, scope, workspaceId, terms, limit).catch(() => undefined);
-  if (asked !== undefined) {
-    // A sign-out or a forget while this was reading answers nothing.
-    return epoch === currentEpoch() && generation === startedAt ? asked : NOTHING;
-  }
+  // A sign-out or a forget while this was reading answers nothing. Nor does a question nobody is asking now.
+  const over = () => epoch !== currentEpoch() || generation !== startedAt || options.stale?.() === true;
+  const asked = await searchAsked(store, scope, workspaceId, terms, limit, over).catch(() => undefined);
+  if (over()) return NOTHING;
+  if (asked !== undefined) return asked;
   let corpus: Corpus | null;
   letGoLater();
   try {

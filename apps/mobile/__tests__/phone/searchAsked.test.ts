@@ -4,8 +4,8 @@ import { openSqlNotes } from "@context/offline-store";
 import { currentEpoch, endSession } from "../../features/offline/epoch";
 import { memoryStore } from "../../features/offline/memory";
 import { NOTHING_NEEDED, putMirroredNotes } from "../../features/offline/mirror";
-import { searchMirror } from "../../features/offline/mirrorSearch";
-import { RANKED_NOTES } from "../../features/offline/mirrorSearchAsked";
+import { queryTerms, searchMirror } from "../../features/offline/mirrorSearch";
+import { LOOKED_AT_ONCE, patternsOf, RANKED_NOTES } from "../../features/offline/mirrorSearchAsked";
 import { layeredStore } from "../../features/offline/mirrorStoreLayered";
 import { guardMirror, kvMirrorStore, memoryMirrorStore, type MirrorStore } from "../../features/offline/mirrorStoreCore";
 import { testDb } from "./sqliteDb";
@@ -29,7 +29,7 @@ beforeEach(async () => {
 });
 
 test("answers as reading every note does, for any words, accents, scripts and punctuation", async () => {
-  const words = ["Café", "cafe", "budget", "BUDGET", "Dvořák", "naïve", "path", "etag", "text", "note", "ÉTÉ", "été", "Привет", "ПРИВЕТ", "한국어", "が", "かき", "İstanbul", "100%", "a_b", "[x]", "\"quoted\"", "—", "x\ny", "𝒜b", "Ångström", "Ελλάδα"];
+  const words = ["Café", "cafe", "budget", "BUDGET", "Dvořák", "naïve", "path", "etag", "text", "note", "ÉTÉ", "été", "Привет", "ПРИВЕТ", "한국어", "が", "かき", "İstanbul", "100%", "a_b", "[x]", "\"quoted\"", "—", "x\ny", "𝒜b", "Ångström", "Ελλάδα", "أحمد", "احمد", "ＡＢＣ", "Ⅳ"];
   let seed = 7;
   const pick = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
   const some = (n: number) => Array.from({ length: n }, () => words[pick(words.length)]).join([" ", "\n", ""][pick(3)]);
@@ -49,6 +49,25 @@ test("answers as reading every note does, for any words, accents, scripts and pu
   expect(read).not.toHaveBeenCalled();
 });
 
+test("every letter is found as it is written", () => {
+  const { DatabaseSync } = require("node:sqlite") as { DatabaseSync: new (path: string) => { prepare(sql: string): { get(...args: string[]): { found: number } } } };
+  const ask = new DatabaseSync(":memory:").prepare("SELECT ? GLOB ? AS found");
+  const missed: string[] = [];
+  for (let code = 0xa0; code < 0xffff; code += 1) {
+    const letter = String.fromCharCode(code);
+    if ((code >= 0xd800 && code < 0xe000) || !/[\p{L}\p{N}]/u.test(letter)) continue;
+    const [term] = queryTerms(letter);
+    // A few compatibility ideographs fold to half of a longer character, which is no letter.
+    if (term !== undefined && !/[\ud800-\udfff]/.test(term) && ask.get(letter, patternsOf(term)[1]).found !== 1) missed.push(code.toString(16));
+  }
+  expect(missed).toEqual([]);
+});
+
+test("a Greek word is found in capitals, whose last letter folds to its final form", async () => {
+  await put([{ path: "a.md", text: "ΟΔΟΣ ΑΘΗΝΑΣ" }, { path: "ΠΟΛΕΜΟΣ.md", text: "x" }]);
+  for (const query of ["ΟΔΟΣ", "οδός", "πολεμος"]) expect((await search(query)).matchCount).toBe(1);
+});
+
 test("a common word reads only the best of its notes, and the one named for it is first", async () => {
   await put([{ path: "old/budget.md", text: "# Budget" }, ...Array.from({ length: RANKED_NOTES + 60 }, (_, n) => ({ path: `n/${n}.md`, text: "the budget again" }))]);
   const bodies = jest.spyOn(phone, "readBody");
@@ -58,12 +77,46 @@ test("a common word reads only the best of its notes, and the one named for it i
   expect(bodies).toHaveBeenCalledTimes(RANKED_NOTES);
 });
 
+test("a title found only inside the note, whole or in part, is read before the newest", async () => {
+  await put([
+    { path: "n1.md", text: "# Budget" }, { path: "n2.md", text: "# Budget 2027\nfor review" },
+    ...Array.from({ length: RANKED_NOTES + 60 }, (_, n) => ({ path: `z/${n}.md`, text: "a budget review" })),
+  ]);
+  expect((await search("budget")).hits[0]!.path).toBe("n1.md");
+  expect((await search("budget review")).hits[0]!.path).toBe("n2.md");
+});
+
+test("a large copy is looked through in parts, and a question nobody is asking any more stops", async () => {
+  await put(Array.from({ length: LOOKED_AT_ONCE * 2 + 5 }, (_, n) => ({ path: `n/${n}.md`, text: "— plan" })));
+  const looks = jest.spyOn(phone as Required<MirrorStore>, "searchNotes");
+  expect(await search("plan")).toMatchObject({ matchCount: LOOKED_AT_ONCE * 2 + 5, searched: LOOKED_AT_ONCE * 2 + 5 });
+  expect(looks).toHaveBeenCalledTimes(3);
+  looks.mockClear();
+  await searchMirror(phone, "private", WS, "plan", { stale: () => true });
+  expect(looks).toHaveBeenCalledTimes(1);
+});
+
 describe("whose notes", () => {
   test("a team search is answered from the team's copy only", async () => {
     await put([{ path: "a.md", text: "secret plan" }]);
     await put([{ path: "b.md", text: "shared plan" }], "team");
     expect((await search("plan", phone, "team")).hits.map((hit) => hit.path)).toEqual(["b.md"]);
     expect(await search("secret", phone, "team")).toMatchObject({ hits: [], matchCount: 0, mirrored: true });
+  });
+
+  test("words at another version than the row's are not counted", async () => {
+    await put([{ path: "a.md", text: "plain" }]);
+    await phone.writeBody(currentEpoch(), "private", WS, "current", "a.md", JSON.stringify({ path: "a.md", etag: "later", text: "fresh secret" }));
+    expect(await search("secret")).toMatchObject({ hits: [], matchCount: 0 });
+  });
+
+  test("a sign-out during a look that then fails does not go on to the slow way", async () => {
+    await put([{ path: "a.md", text: "secret plan" }]);
+    jest.spyOn(phone as Required<MirrorStore>, "searchNotes").mockImplementation(async () => {
+      endSession();
+      throw new Error("busy");
+    });
+    expect(await search("plan")).toMatchObject({ hits: [], mirrored: false });
   });
 
   test("a sign-out while it was looking answers nothing", async () => {

@@ -57,8 +57,8 @@ export function usePaletteSearch({
     () =>
       wholeDeviceSearch === null || scope === null
         ? wholeDeviceSearch
-        : async (query: string) => {
-            const answer = await wholeDeviceSearch(query);
+        : async (query: string, stale?: () => boolean) => {
+            const answer = await wholeDeviceSearch(query, stale);
             return answer === null
               ? null
               : { ...answer, hits: answer.hits.filter((hit) => hit.path.startsWith(scopePrefix(scope))) };

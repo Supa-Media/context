@@ -162,8 +162,8 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       const [list] = await one(statement, params);
       return list?.found ?? null;
     },
-    async searchNotes(scope, ws, words) {
-      const [list] = await one(sql.searchNotes, [JSON.stringify(words), scope, ws, scope, ws]);
+    async searchNotes(scope, ws, words, after, limit) {
+      const [list] = await one(sql.searchNotes, [JSON.stringify(words), scope, ws, after, limit, scope, ws]);
       return list?.answer ?? null;
     },
     async writeFacts(scope, ws, facts) {
