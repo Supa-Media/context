@@ -161,6 +161,8 @@ function normalizeWorkspaceSlug(raw) {
   return lower;
 }
 
+const PLAIN_ASCII = /^[\x20-\x7e]*$/;
+
 /**
  * Normalize a single note/folder URL segment to URL-safe lowercase ASCII
  * (`a-z`, `0-9`, `-`, `_`, `.`) with zero percent-encoding.
@@ -181,9 +183,9 @@ function normalizeUrlSegment(raw) {
   if (value === "" || value === "." || value === "..") return null;
 
   // Strip diacritics and lowercase to ASCII URL-safe characters: a-z, 0-9, -, _, .
-  const ascii = value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+  // Plain ASCII has none to strip, and on an iPhone each `normalize` is a call to the system.
+  const plain = PLAIN_ASCII.test(value) ? value : value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  const ascii = plain
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, "-")
     .replace(/-+/g, "-")
@@ -308,6 +310,31 @@ function trimSlashes(path) {
 }
 
 /**
+ * The clean name of each item in one folder, folders first: the rules
+ * `buildCleanPathIndex` explains. An item with no clean form is left out.
+ */
+function rankCleanChildren(parent, children) {
+  const ranked = children
+    .map((child) => ({ ...child, base: normalizeUrlSegment(child.name), clean: null }))
+    .filter((child) => child.base !== null)
+    .sort((a, b) => {
+      if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
+      const aLossless = a.base === a.name;
+      const bLossless = b.base === b.name;
+      if (aLossless !== bLossless) return aLossless ? -1 : 1;
+      return compareCodepoints(a.name, b.name);
+    });
+  const claimed = new Set(parent === "" ? RESERVED_CONSOLE_ROOT_SEGMENTS : []);
+  for (const child of ranked) {
+    let clean = child.base;
+    for (let n = 2; claimed.has(clean); n += 1) clean = suffixed(child.base, n, child.isFolder);
+    claimed.add(clean);
+    child.clean = clean;
+  }
+  return ranked;
+}
+
+/**
  * Build the two-way map between a workspace's stored note and folder paths and
  * their clean URL paths (SUPA-233).
  *
@@ -366,23 +393,7 @@ function buildCleanPathIndex(entries) {
   while (queue.length > 0) {
     const parent = queue.shift();
     const parentClean = cleanFolder.get(parent);
-    const ranked = (childrenOf.get(parent) ?? [])
-      .map((child) => ({ ...child, base: normalizeUrlSegment(child.name), clean: null }))
-      .filter((child) => child.base !== null)
-      .sort((a, b) => {
-        if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
-        const aLossless = a.base === a.name;
-        const bLossless = b.base === b.name;
-        if (aLossless !== bLossless) return aLossless ? -1 : 1;
-        return compareCodepoints(a.name, b.name);
-      });
-    const claimed = new Set(parent === "" ? RESERVED_CONSOLE_ROOT_SEGMENTS : []);
-    for (const child of ranked) {
-      let clean = child.base;
-      for (let n = 2; claimed.has(clean); n += 1) clean = suffixed(child.base, n, child.isFolder);
-      claimed.add(clean);
-      child.clean = clean;
-    }
+    const ranked = rankCleanChildren(parent, childrenOf.get(parent) ?? []);
     for (const child of ranked) {
       const full = parentClean === "" ? child.clean : `${parentClean}/${child.clean}`;
       toClean.set(child.path, full);
@@ -476,6 +487,7 @@ module.exports = {
   isLosslessNotePath,
   isUrlSafeStoredPath,
   buildCleanPathIndex,
+  rankCleanChildren,
   cleanNotePathFor,
   resolveCleanNotePath,
   consolePathWithoutIndex,

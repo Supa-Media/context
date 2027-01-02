@@ -30,16 +30,26 @@ export declare function cleanConsoleUrl(
 export declare function hasPercentEncoding(value: string): boolean;
 
 export declare const RESERVED_CONSOLE_ROOT_SEGMENTS: ReadonlySet<string>;
+/** Asked one path at a time, so an index may work out only the folders it is asked about. */
+type CleanPathLookup = Pick<ReadonlyMap<string, string>, "get" | "has">;
 export interface CleanPathIndex {
-  toClean: ReadonlyMap<string, string>;
-  toStored: ReadonlyMap<string, string>;
+  toClean: CleanPathLookup;
+  toStored: CleanPathLookup;
 }
+export interface CleanChild {
+  name: string;
+  isFolder: boolean;
+}
+export declare function rankCleanChildren<Child extends CleanChild>(
+  parent: string,
+  children: readonly Child[],
+): (Child & { base: string; clean: string })[];
 export type CleanPathEntry = string | { path: string; kind: string };
 export declare function isLosslessNotePath(storedPath: string): boolean;
 export declare function isUrlSafeStoredPath(storedPath: string): boolean;
 export declare function buildCleanPathIndex(
   entries: Iterable<CleanPathEntry> | null | undefined,
-): CleanPathIndex;
+): { toClean: ReadonlyMap<string, string>; toStored: ReadonlyMap<string, string> };
 export declare function cleanNotePathFor(
   index: CleanPathIndex | null | undefined,
   storedPath: string,

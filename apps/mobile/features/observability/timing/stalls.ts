@@ -1,5 +1,5 @@
 /** Only these labels may reach the timing queue. */
-export const STALL_PARTS = ["list-read", "list-write", "titles-read", "titles-write", "tree", "search", "note-write"] as const;
+export const STALL_PARTS = ["list-read", "list-write", "titles-read", "titles-write", "tree", "addresses", "links", "home", "adopt", "search", "note-write"] as const;
 type Part = (typeof STALL_PARTS)[number];
 export const STALL_MS = 250;
 const MIN_WORK_MS = 50;

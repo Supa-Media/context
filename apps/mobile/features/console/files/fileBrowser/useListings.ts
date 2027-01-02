@@ -23,6 +23,7 @@ import type { MirroredTree } from "../../../offline/mirror";
 import type { FolderListing } from "../types";
 import { cloudWorkspace, type FileBrowserOptions, type Listings } from "./types";
 import { couldNotFinish, retryUnfinishedRead } from "./retryRead";
+import { during } from "../../../observability/timing/stalls";
 import { adoptMirroredTree, stampLiveFolders, wantsLiveListing } from "./liveListing";
 import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -307,7 +308,7 @@ export function useListings(deps: ListingsDeps) {
       const listedAt = listedAtRef.current;
       setListings((current) => {
         if (!isCurrent()) return current;
-        const next = adoptMirroredTree(current, tree, listedAt, options.fromDevice);
+        const next = during("adopt", () => adoptMirroredTree(current, tree, listedAt, options.fromDevice));
         stampLiveFolders(next, tree, listedAt);
         return next;
       });
