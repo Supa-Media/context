@@ -30,6 +30,10 @@ jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
 jest.mock("../features/studio/CastStudio", () => ({ CastStudio: function CastStudio() {} }));
 jest.mock("../features/workspace/CreateWorkspaceScreen", () => ({ CreateWorkspaceScreen: function CreateWorkspaceScreen() {} }));
+jest.mock("../features/onboarding/WelcomeScreen", () => ({ WelcomeScreen: function WelcomeScreen() {} }));
+jest.mock("../features/vault/VaultLinkScreen", () => ({ VaultLinkScreen: function VaultLinkScreen() {} }));
+jest.mock("../features/consent/ConsentScreen", () => ({ ConsentScreen: function ConsentScreen() {} }));
+jest.mock("../features/console/google/GoogleCallbackScreen", () => ({ GoogleCallbackScreen: function GoogleCallbackScreen() {} }));
 
 jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
 jest.mock("../features/console/home/PhoneHome", () => ({ PhoneHome: function PhoneHome() {} }));
@@ -73,6 +77,14 @@ import * as CastStudioEntry from "../features/studio/CastStudioEntry";
 import * as CastStudioModule from "../features/studio/CastStudio";
 import * as CreateWorkspaceEntry from "../features/workspace/CreateWorkspaceEntry";
 import * as CreateWorkspaceModule from "../features/workspace/CreateWorkspaceScreen";
+import * as WelcomeEntry from "../features/onboarding/WelcomeEntry";
+import * as WelcomeScreenModule from "../features/onboarding/WelcomeScreen";
+import * as VaultLinkEntry from "../features/vault/VaultLinkEntry";
+import * as VaultLinkScreenModule from "../features/vault/VaultLinkScreen";
+import * as ConsentEntry from "../features/consent/ConsentEntry";
+import * as ConsentScreenModule from "../features/consent/ConsentScreen";
+import * as GoogleCallbackEntry from "../features/console/google/GoogleCallbackEntry";
+import * as GoogleCallbackScreenModule from "../features/console/google/GoogleCallbackScreen";
 
 import * as AddEmojiDialogEntry from "../features/console/emoji/AddEmojiDialogEntry";
 import * as AddEmojiDialogModule from "../features/console/emoji/AddEmojiDialog";
@@ -149,6 +161,22 @@ describe("code split entries with the flag off", () => {
 
   it("hands the new workspace route the same pages as before", () => {
     expect(CreateWorkspaceEntry.CreateWorkspaceScreen).toBe(CreateWorkspaceModule.CreateWorkspaceScreen);
+  });
+
+  it("hands the first run the same page as before", () => {
+    expect(WelcomeEntry.WelcomeScreen).toBe(WelcomeScreenModule.WelcomeScreen);
+  });
+
+  it("hands a vault link the same page as before", () => {
+    expect(VaultLinkEntry.VaultLinkScreen).toBe(VaultLinkScreenModule.VaultLinkScreen);
+  });
+
+  it("hands the consent route the same page as before", () => {
+    expect(ConsentEntry.ConsentScreen).toBe(ConsentScreenModule.ConsentScreen);
+  });
+
+  it("hands Google's way back the same page as before", () => {
+    expect(GoogleCallbackEntry.GoogleCallbackScreen).toBe(GoogleCallbackScreenModule.GoogleCallbackScreen);
   });
 
   it("hands a demo note's play button the same studio as before", () => {

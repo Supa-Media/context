@@ -1,4 +1,4 @@
-import { GoogleCallbackScreen } from "../../features/console/google/GoogleCallbackScreen";
+import { GoogleCallbackScreen } from "../../features/console/google/GoogleCallbackEntry";
 
 /**
  * `/connect/google?code=...&state=...` — the URL Google redirects back to.
