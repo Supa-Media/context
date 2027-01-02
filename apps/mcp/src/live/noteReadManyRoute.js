@@ -27,7 +27,7 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReadOutcome, objectReadView, readOneInObject } from "./noteReadRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
-import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+import { leasedTurns } from "../http/turns.js";
 import { readStoredNote, storedView } from "./storedNoteRead.js";
 import { READ_MANY_IN_OBJECT } from "../workspaceStore/collabRead.js";
 
@@ -48,11 +48,11 @@ const FIELDS = new Set(["paths", "plain"]);
  * of long notes at once went past the isolate's 128 MB (2026-12-05, `projects/context-mcp-memory`).
  */
 export const READ_MANY_BYTES = 2 * 1024 * 1024;
-/** Batches one isolate builds at once, across every grant; the rest wait their turn (`http/inFlight.js`). */
+/** Batches one isolate builds at once, across every grant; the rest wait their turn (`http/turns.js`). */
 export const READ_MANY_IN_FLIGHT = 2;
 /** Longest a batch waits for its turn before it is told to try again (429, which the app retries). */
 const READ_MANY_WAIT_MS = 20_000;
-const building = inFlightGate(READ_MANY_IN_FLIGHT, READ_MANY_WAIT_MS);
+const building = leasedTurns({ limit: READ_MANY_IN_FLIGHT, waitMs: READ_MANY_WAIT_MS });
 /** Batches one grant may ask a minute, in one isolate: a first offline copy of 6,000 notes a minute is well inside it. */
 export const READ_MANY_PER_MINUTE = 120;
 const MINUTE_MS = 60_000;
@@ -123,12 +123,7 @@ export async function handleNoteReadMany(request, store, session) {
   if (paths === null) return json({ error: "invalid_path" }, 400);
   if (!takeBatch(session.grantId)) return json({ error: "rate_limited" }, 429);
 
-  try {
-    return await building.run(() => readBatch(store, session, paths, plain));
-  } catch (error) {
-    if (error instanceof InFlightBusy) return json({ error: "rate_limited" }, 429);
-    throw error;
-  }
+  return (await building.run(() => readBatch(store, session, paths, plain))) ?? json({ error: "rate_limited" }, 429);
 }
 
 /** Batches building now and waiting, in this isolate (tests). */
