@@ -19,6 +19,7 @@ const AT = Date.parse("2027-01-02T08:00:00.000Z");
 const LINES = [{ at: new Date(AT).toISOString(), kind: "added", paths: ["1-projects/a.md"], n: 1, by: "@ann", via: null, note: null }];
 let mockNews: unknown;
 let mockPending = false;
+let mockMine = "mine";
 const mockRun = jest.fn(async (_op: string, _args?: unknown): Promise<unknown> => ({ seenAt: AT }));
 const mockList = jest.fn(async (): Promise<unknown[]> => LINES);
 jest.mock("convex/react", () => ({
@@ -32,7 +33,7 @@ jest.mock("../features/access/useObjectAccess", () => ({
 let view: ActivityView;
 let dots: boolean[];
 function Probe({ tick }: { tick: number }) {
-  const marks = useActivitySeen("mine");
+  const marks = useActivitySeen(mockMine);
   view = useActivity("ws_a" as Id<"workspaces">, "@me", marks);
   const rows = ["ws_a", "ws_b"].map((workspaceId) => ({ workspaceId, slug: workspaceId, displayName: workspaceId, kind: "shared", role: "member" }));
   dots = consoleContextsFrom(rows as never, {}, marks).map((context) => context.hasNewActivity === true);
@@ -46,6 +47,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockNews = undefined;
   mockPending = false;
+  mockMine = "mine";
   root = createRoot(document.createElement("div"));
 });
 afterEach(async () => {
@@ -155,4 +157,28 @@ test("an older press that fails late does not replace a newer one", async () => 
   await draw();
   expect(mockRun).toHaveBeenLastCalledWith("mark_activity_seen", { workspaceId: "ws_a", agoMs: 10_000 });
   clock.mockRestore();
+});
+
+test("another device's later mark wins over this one's press", async () => {
+  mockNews = news([AT + 5, AT - 50]);
+  await draw();
+  await act(async () => view.markSeen());
+  expect(dots[0]).toBe(true);
+  mockNews = news([AT + 5, AT + 6]);
+  await draw();
+  expect(dots[0]).toBe(false);
+});
+
+test("the next account starts with none of the last one's presses, answered or on their way", async () => {
+  mockNews = news([AT, AT - 50], [AT, AT - 50]);
+  await draw();
+  await act(async () => view.markSeen());
+  let answer = () => {};
+  mockRun.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve({ seenAt: AT }); }));
+  await act(async () => view.markSeen());
+  mockMine = "theirs";
+  await draw();
+  expect(dots).toEqual([true, true]);
+  await act(async () => answer());
+  expect(dots).toEqual([true, true]);
 });

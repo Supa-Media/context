@@ -7,6 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { activityLatest } from "../src/workspaceStore/activityNews.js";
+import { serveMembersCall } from "../src/workspaceStore/serveMembers.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 function object() {
@@ -19,6 +21,17 @@ function object() {
   const live = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
   return { live, store: live.ready() };
 }
+
+test("the object keeps when a member caught up, and forgets it as they leave", async () => {
+  const { store } = object();
+  store.rows.setHome("object");
+  store.members.put("members", [{ userId: "u1", personalWorkspaceId: "p1", role: "member", groups: [], at: 1 }]);
+  store.members.setHome("object");
+  assert.deepEqual(activityLatest(store, { userId: "u1" }, 50), { served: true, at: null, seenAt: 50 });
+  await serveMembersCall(store, "ws.members.remove", { workspaceId: "ws_1", userIds: ["u1"], at: 60 });
+  assert.equal(store.members.member("u1"), null);
+  assert.equal(store.activityMarks.get("u1"), null);
+});
 
 test("a member's change asks every open app's socket again", () => {
   const { live, store } = object();

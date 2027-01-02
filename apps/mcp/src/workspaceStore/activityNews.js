@@ -40,7 +40,9 @@ export function activityMarks(sql) {
     sql.exec("INSERT INTO ws_activity_seen (user_id, at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET at = MAX(at, excluded.at)", userId, at);
     return get(userId);
   };
-  return { get, set };
+  /** They left: if they come back, what happened meanwhile is not news to them. */
+  const drop = (userId) => void sql.exec("DELETE FROM ws_activity_seen WHERE user_id = ?", userId);
+  return { get, set, drop };
 }
 
 const decides = ({ rows, members, activityMarks: marks }) =>

@@ -1,6 +1,6 @@
 /**
- * When a member last looked at a context's activity, as app builds from before 2027-01-02 keep it. The app keeps it in
- * the person's own object now (`apps/mcp/src/workspaceStore/personTopics.js` `activity_seen`, SUPA-93); this goes once
+ * When a member last looked at a context's activity, as app builds from before 2027-01-02 keep it. Each
+ * workspace's own object keeps it now (`apps/mcp/src/workspaceStore/activityNews.js`, SUPA-93); this goes once
  * nothing calls it.
  */
 
