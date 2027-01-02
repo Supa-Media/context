@@ -1,7 +1,5 @@
 /** The workspace behind a Mail page and the addresses it can open. */
-import type { ComponentProps } from "react";
 import type { HookRow } from "./bots";
-import type { ConflictResolver } from "./editor";
 import type { FolderListSource, NoteEditorProps } from "./notes";
 import type { CleanPathIndex } from "./start";
 
@@ -22,7 +20,8 @@ interface PageFiles {
   closeBeside?(path: string): void;
   unreadable?: string | null;
   notFound?: string | null;
-  conflict: ComponentProps<typeof ConflictResolver>["review"] | null;
+  // Only the host resolver opens this review.
+  conflict: object | null;
   resolveWith(text: string): void;
   editor: NoteEditorProps["state"];
   say?: NoteEditorProps["say"];

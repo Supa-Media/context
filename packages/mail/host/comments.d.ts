@@ -28,7 +28,7 @@ export interface MentionRow {
 
 type Data = NonNullable<ReturnType<typeof useOptionalConsoleData>>;
 interface NoteComments {
-  useNoteComments(data: Data | null, workspace: Data["contexts"][number] | undefined, source: FolderListSource | undefined): NoteEditorProps["texInNote"];
+  useNoteComments(data: Data | null, workspace: Data["contexts"][number] | null | undefined, source: FolderListSource | undefined): NoteEditorProps["texInNote"];
 }
 export const useNoteComments: NoteComments["useNoteComments"];
 export function commenterFor(name: string | null | undefined, visitor: boolean): string | null;
