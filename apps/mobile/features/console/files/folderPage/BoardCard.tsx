@@ -106,6 +106,7 @@ export function BoardCard({
   return (
     <View ref={ref as never} style={lifted && styles.lifted} testID="folder-card-drag">
       <Pressable
+        ref={waiting?.origin}
         onPress={() => actions.onOpen(item)}
         onPressIn={item.kind === "note" && intent !== undefined ? hoverIntent.pressIn : undefined}
         onHoverIn={() => {

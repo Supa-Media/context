@@ -166,7 +166,7 @@ test("at 390 the sign sits below the whole name, status and face line", async ()
       trail: createElement("div", null, status, createElement(OwnerFace, { face: { kind: "person", name: "Lin" } })),
     });
     await act(async () => root.render(withWaitingRows({ source, workspaceId, people: [] }, undefined, row)));
-    const drawn = container.querySelector<HTMLElement>('[data-testid="folder-row"]')!;
+    const drawn = container.querySelector<HTMLElement>('[data-testid="folder-row"]')!.parentElement!;
     expect(drawn.textContent).toContain("You picked In progress");
     const choose = drawn.querySelector('[aria-label="Choose: ' + title + '"]');
     expect(choose).not.toBeNull();

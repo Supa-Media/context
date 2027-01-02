@@ -45,9 +45,8 @@
     "at": "2027-01-01T23:46:07.235Z"
   },
   "finish": {
-    "state": "open",
+    "state": "done",
     "tries": 1,
-    "failed": "node phone/types.mjs",
-    "at": "2027-01-02T00:17:55.349Z"
+    "at": "2027-01-02T00:18:53.895Z"
   }
 }

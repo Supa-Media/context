@@ -100,7 +100,7 @@ test("a row and a card follow one shared read and hear edits made on another lis
   expect(document.body.textContent).not.toContain("Waiting to sync");
   await act(async () => { expect(await source.setProperty!(path, "status", "Done")).toBeNull(); });
   expect(seen.at(-1)).toMatchObject([{ value: "Done" }]);
-  expect(byId("folder-row")?.textContent).toContain("Waiting to sync");
+  expect(byId("folder-row")?.parentElement?.textContent).toContain("Waiting to sync");
   expect(byId("folder-card")?.textContent).toContain("Waiting to sync");
 });
 
@@ -222,7 +222,7 @@ test("opening a rename leaves the refused field on the renamed row until Dismiss
     <SyncSheet sync={{ reachability: "online", durable: true, counts }} pending={pending}
       save={null} onOpen={open} onDismiss={() => {}} />
   </WaitingRows>);
-  expect(byId("folder-row")?.textContent).toContain("Dismiss");
+  expect(byId("folder-row")?.parentElement?.textContent).toContain("Dismiss");
   await act(async () => byId("sync-op-move")!.querySelector<HTMLElement>('[role="button"]')!.click());
   expect(open).toHaveBeenCalledWith(to);
   expect(await store.list()).toEqual([refused]);

@@ -158,16 +158,12 @@ export function FolderRow({
   // A projects List on a pointer is drawn at the Areas list's measure: 40 high, its 13 semibold name (the owner, 2026-11-24).
   const roomy = extra !== undefined && !card;
   const extraShown = useRowTrailShows(extra);
-  // The sign starts after the leading icons and can use the space under
-  // the status, owner and arrow. Keep the ordinary line intact above it.
-  const withSign = (line: ReactNode) => waiting === null ? line : (
-    <View style={styles.waitingBody}>
-      <View style={[styles.waitingLine, home !== null ? styles.homeGap : roomy && styles.roomyGap]}>
-        {line}
-      </View>
-      {waiting.sign}
-    </View>
-  );
+  // Mirror the name's leading slots. The sign is a sibling of the link so
+  // that missing its action can't open a note or toggle a selection.
+  const gap = home !== null ? space.x3 : roomy ? 8 : 6;
+  const inset = depth > 0 ? depth * NEST_INDENT : card ? space.x4 : 0;
+  const chevron = lead === null ? 0 : (lead === undefined ? 18 : 28) + gap;
+  const beforeName = card || picked !== undefined || glyph === null ? 0 : 16 + gap;
   /*
     THE SAME HOOK THE TREE'S ROWS USE, AND FOR THE SAME REASON.
 
@@ -223,7 +219,7 @@ export function FolderRow({
       style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, waiting !== null && styles.rowWaiting, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
-      hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
+      hitSlop={{ top: ROW_SLOP, bottom: waiting === null ? ROW_SLOP : 0 }}
       accessibilityLabel={
         withSyncMark(spoken !== undefined ? spoken : row.kind === "folder" ? `${label}, folder` : label, waiting?.sync ?? sync) +
         (home === null ? "" : homeDetail(home)) +
@@ -316,7 +312,6 @@ export function FolderRow({
           ) : null}
         </View>
       )}
-      {withSign(<>
       {home === null ? (
         titleAfter === undefined && !crossed ? (
           <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
@@ -428,8 +423,15 @@ export function FolderRow({
       {card && (home === null || row.kind === "folder") ? (
         <Icon name="chevronRight" size={home === null ? 14 : 16} />
       ) : null}
-      </>)}
     </PressRow>
+    {waiting === null ? null : (
+      <View ref={waiting.origin} style={[styles.waitingSign, {
+        paddingLeft: inset + chevron + beforeName,
+        paddingRight: card ? space.x4 : roomy && lead !== undefined ? 0 : space.x3,
+      }]}>
+        {waiting.sign}
+      </View>
+    )}
     {opening ? <RowOpeningBar /> : null}
     </View>
   );
@@ -537,7 +539,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   // React Native Web keeps the earlier fixed height when the override is undefined.
-  rowWaiting: { height: "auto", paddingVertical: space.x2 },
+  rowWaiting: { height: "auto", minHeight: 0, paddingTop: space.x2, paddingBottom: 0 },
   /**
    * Under a drag that would land here. `FileTree`'s own wash, to the pixel.
    *
@@ -568,10 +570,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     draws them, from the Home artboards the owner approved on 2026-09-30.
   */
   rowHome: { height: undefined, minHeight: 52, gap: space.x3, paddingVertical: space.x2 },
-  waitingBody: { flex: 1, minWidth: 0 },
-  waitingLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  homeGap: { gap: space.x3 },
-  roomyGap: { gap: 8 },
+  waitingSign: { paddingBottom: space.x3 },
   homeText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeTop: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   homeName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },

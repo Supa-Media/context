@@ -2,7 +2,7 @@ import { ConflictDialog } from "../../offline/changes/ConflictDialog";
 import { sheetQuestion } from "../../offline/changes/WaitingRow";
 import { useWaitingAnswer } from "../../offline/changes/useWaitingChanges";
 import type { PropertyChange } from "../../offline/changes/propertyChanges";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, PressRow } from "../../design/components/Button";
@@ -75,8 +75,7 @@ export function SyncPill({
       /*
         Its own floating capsule, the same surface and shadow as the account
         mark and the trailing group it sits between — chrome lying on the note,
-        not a tinted wash lying on body text. The tone is in the dot and the
-        words; a warn-washed pill over a paragraph is legible on neither
+        not a tinted wash lying on body text. Only the icon carries the tone; a warn-washed pill over a paragraph is legible on neither
         palette.
       */
       style={styles.pill}
@@ -87,7 +86,7 @@ export function SyncPill({
       <Text
         variant="pill"
         numberOfLines={1}
-        style={[styles.pillText, pill.tone === "crit" ? styles.critText : styles.warnText]}
+        style={styles.pillText}
       >
         {pill.text}
       </Text>
@@ -120,11 +119,16 @@ export function SyncSheet({
   const insets = useSafeAreaInsets();
   const answer = useWaitingAnswer(pending.workspaceId);
   const [question, choose] = useState<ReturnType<typeof sheetQuestion> & { path: string } | null>(null);
+  const notes = useRef(new Map<string, View>());
+  const sheet = useRef<View>(null);
+  const returnTo = useRef<(string | null)[]>([]);
   function select(path: string) {
     const change = pending.fieldFor?.(path);
     if (change?.refused !== undefined) {
+      focusAfter(path);
       void answer(change, "theirs").catch(() => {});
     } else if (change?.theirs !== undefined) {
+      returnTo.current = [path];
       choose({ path, ...sheetQuestion(change, pending.labelFor?.(path) ?? displayName(baseName(path))) });
     } else onOpen(path);
   }
@@ -150,9 +154,42 @@ export function SyncSheet({
     if (sections.length === 0 && downloads.length === 0 && !lost) onDismiss();
   }, [sections.length, downloads.length, lost, onDismiss]);
 
-  if (question && pending.fieldFor?.(question.path)?.id === question.change.id) {
+  // Answering replaces the dialog with a fresh sheet. Remember paths, not
+  // elements that disappear with the sheet. Prefer the next line in reading order.
+  const asking = question && pending.fieldFor?.(question.path)?.id === question.change.id;
+  function focusAfter(path: string) {
+    const paths = sections.flatMap(section => section.paths);
+    const index = paths.indexOf(path);
+    returnTo.current = [...paths.slice(index + 1), ...paths.slice(0, index).reverse(), null, path];
+    if (!asking) restoreFocus();
+  }
+  function restoreFocus() {
+    for (const path of returnTo.current) {
+      // A pending operation or download may be the only control left.
+      let line: { focus(): void } | undefined;
+      if (path !== null) line = notes.current.get(path);
+      else if (typeof HTMLElement !== "undefined" && sheet.current instanceof HTMLElement) {
+        const controls = sheet.current.querySelectorAll<HTMLElement>('[role="button"]:not([aria-disabled="true"])');
+        const rows = new Set<unknown>(notes.current.values());
+        line = Array.from(controls).find(control => !rows.has(control));
+      }
+      if (line) {
+        line.focus();
+        break;
+      }
+    }
+    returnTo.current = [];
+  }
+  useEffect(() => {
+    if (!asking && returnTo.current.length) restoreFocus();
+  });
+
+  if (question && asking) {
     return <ConflictDialog {...question}
-      onAnswer={which => answer(question.change, which)} onClose={() => choose(null)} />;
+      onAnswer={which => {
+        focusAfter(question.path);
+        return answer(question.change, which);
+      }} onClose={() => choose(null)} />;
   }
   return (
     <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
@@ -163,6 +200,7 @@ export function SyncSheet({
           style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Sync"
+          ref={sheet}
           testID="sync-sheet"
         >
           <View style={styles.grabber} aria-hidden />
@@ -178,6 +216,7 @@ export function SyncSheet({
                 pending={pending}
                 older={older}
                 onOpen={onOpen}
+                notes={notes.current}
                 onNote={select}
                 onAnswer={onAnswer}
                 onDismiss={onDismiss}
@@ -192,6 +231,7 @@ export function SyncSheet({
 }
 
 function Section({
+  notes,
   onNote,
   section,
   pending,
@@ -200,6 +240,7 @@ function Section({
   onAnswer,
   onDismiss,
 }: {
+  notes: Map<string, View>;
   onNote: (path: string) => void;
   section: SyncSheetSection;
   pending: PendingMarks;
@@ -243,6 +284,7 @@ function Section({
       {section.id === "older" && older !== undefined ? <OlderEditRows older={older} onOpened={onDismiss} /> : null}
       {section.paths.map((path) => (
         <NoteRow
+          notes={notes}
           key={path}
           path={path}
           field={pending.fieldFor?.(path)}
@@ -330,12 +372,14 @@ function OperationRow({
 
 /** A parked field is answered here, without opening the note. */
 function NoteRow({
+  notes,
   field,
   path,
   label,
   mark,
   onPress,
 }: {
+  notes: Map<string, View>;
   field?: PropertyChange;
   path: string;
   /** "New note: Groceries" for a note that exists only on this device. */
@@ -353,6 +397,10 @@ function NoteRow({
   return (
     <Pressable
       role="button"
+      ref={line => {
+        if (line) notes.set(path, line);
+        else notes.delete(path);
+      }}
       accessibilityLabel={withSyncMark(`${action} ${name}`, mark)}
       onPress={onPress}
       onFocus={() => setFocused(true)}
@@ -369,8 +417,8 @@ function NoteRow({
           {folder === "" ? "in your context root" : displayPath(folder)}
         </Text>
       </View>
-      {action === "Open" ? null : <Text variant="rowSub">{action}</Text>}
-      {mark === null ? null : <SyncMarkDot mark={mark} />}
+      {action !== "Open" ? <Text variant="rowSub" style={styles.action}>{action}</Text>
+        : mark === null ? null : <SyncMarkDot mark={mark} />}
       <FocusRing visible={focused} radius={radii.md} />
     </Pressable>
   );
@@ -390,7 +438,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     boxShadow: shadows.floating,
   },
   pillHover: { backgroundColor: colors.surface3 },
-  pillText: { flexShrink: 1, minWidth: 0 },
+  pillText: { flexShrink: 1, minWidth: 0, color: colors.text },
+  action: { color: colors.accent },
   warnText: { color: colors.warnText },
   critText: { color: colors.critText },
 

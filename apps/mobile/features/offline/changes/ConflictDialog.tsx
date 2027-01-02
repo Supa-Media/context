@@ -13,7 +13,7 @@ interface Props {
   change: PropertyChange;
   title: string;
   say: Say;
-  mark?(key: string, value: FieldValue): ReactNode;
+  mark?(key: string, value: FieldValue, type: { fontSize: number; lineHeight: number }): ReactNode;
   onAnswer(which: Answer): Promise<boolean>;
   onClose(): void;
 }
@@ -69,7 +69,7 @@ function Question({ change, title, say, mark, onAnswer, onClose }: Props) {
       <View style={[styles.row, { minHeight, borderColor: colors.line }]} accessible accessibilityLabel={`${label} ${name}`}>
         <Text style={[styles.label, type, { color: colors.muted }]}>{label}</Text>
         <View style={styles.value}>
-          {mark?.(change.key, value) ?? <Text style={type}>{name}</Text>}
+          {mark?.(change.key, value, type) ?? <Text style={type}>{name}</Text>}
         </View>
       </View>
     );

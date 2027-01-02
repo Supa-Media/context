@@ -1,12 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { OwnerFace } from "../../console/files/folderPage/Glyphs";
 import { ownerLabel, type ItemActions } from "../../console/files/folderPage/items";
 import { folderStatuses, groupOfStatus } from "../../console/files/folderPage/statuses";
-import { StatusGroupWords } from "../../console/files/folderPage/StatusPill";
+import { groupWordsTone } from "../../console/files/folderPage/StatusPill";
 import { faceFor } from "../../console/files/folderPage/taskFace";
 import { groupLabel } from "../../console/files/listBlock/words";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
 import { ConflictDialog } from "./ConflictDialog";
@@ -27,17 +28,17 @@ export function waitingWords(display: Display = {}) {
     if (key === "status") return groupLabel(key, text);
     return isolateForDisplay(key === "owner" ? ownerLabel(display.owners, text) : text);
   };
-  function mark(key: string, value: FieldValue) {
+  function mark(key: string, value: FieldValue, type: { fontSize: number; lineHeight: number }) {
     if (typeof value !== "string") return null;
     if (key === "status") {
       const tone = display.toneOf?.(value) ?? groupOfStatus(value, folderStatuses("", []).list) ?? "unplaced";
-      return <StatusGroupWords value={value} tone={tone} />;
+      return <StatusWords tone={value === "" ? "quiet" : groupWordsTone(tone)} textStyle={type}>{say(key, value)}</StatusWords>;
     }
     if (key !== "owner") return null;
     return (
       <View style={styles.owner}>
         <OwnerFace face={faceFor(display, value)} />
-        <Text style={styles.name}>{say(key, value)}</Text>
+        <Text style={[styles.name, type]}>{say(key, value)}</Text>
       </View>
     );
   }
@@ -100,6 +101,7 @@ export function WaitingRows({ workspaceId, answer, children, fieldFor }: {
 
 export function useWaitingRow(path: string | undefined, title: string, display?: Display, layout: "list" | "card" = "card") {
   const rows = useContext(Rows);
+  const origin = useRef<View>(null);
   const change = path === undefined ? undefined : rows?.fieldFor(path);
   useEffect(() => {
     if (!change) return;
@@ -109,11 +111,26 @@ export function useWaitingRow(path: string | undefined, title: string, display?:
   }, [change, title, display]);
   if (!rows || !change) return null;
   const words = waitingWords(display);
+  // Give Dialog's FocusReturn a lasting control to return to. The action
+  // itself disappears after an answer. PressRow has no ref, so on the web
+  // its following sign locates it while both are still mounted.
+  function focusOrigin() {
+    if (typeof HTMLElement === "undefined" || !(origin.current instanceof HTMLElement)) return;
+    const target = layout === "list" ? origin.current.previousElementSibling : origin.current;
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+  }
   return {
+    origin,
     sync: change.refused !== undefined ? "unsaved" as const : change.theirs !== undefined ? "conflict" as const : "queued" as const,
     sign: <WaitingSign listRow={layout === "list"} change={change} title={title} say={words.say}
-      onChoose={() => rows.choose({ change, title, ...words })}
-      onDismiss={() => void rows.answer(change, "theirs").catch(() => {})} />,
+      onChoose={() => {
+        focusOrigin();
+        rows.choose({ change, title, ...words });
+      }}
+      onDismiss={() => {
+        focusOrigin();
+        void rows.answer(change, "theirs").catch(() => {});
+      }} />,
   };
 }
 

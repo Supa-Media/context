@@ -2,6 +2,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { PressRow } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
+import { TouchSlop } from "../../design/components/TouchSlop";
 import { Text } from "../../design/components/Text";
 import { useColors } from "../../design/theme";
 import { layout, leading, pointerType, space } from "../../design/tokens";
@@ -28,13 +29,15 @@ export function WaitingSign({ listRow, change, title, say, onChoose, onDismiss }
   }
   const refused = kind === "refused";
   // Leave the action and the sentence around the value intact on a narrow line.
-  const separateValue = listRow && !refused && change.value !== null;
-  const prefix = refused ? "Not saved" : separateValue ? "You picked " : questionOf(change, title, say).row;
+  const separateValue = (listRow || refused) && change.value !== null;
+  const prefix = refused
+    ? separateValue ? "Not saved: " : "Not saved"
+    : separateValue ? "You picked " : questionOf(change, title, say).row;
   const label = refused ? "Dismiss" : "Choose";
   const pad = Math.ceil((layout.minTouchTarget - type.lineHeight) / 2);
   return (
     <View style={[styles.status, styles.row]}>
-      <StatusWords tone="blocked" numberOfLines={1} textStyle={type} style={listRow ? styles.pick : styles.cardPick}>
+      <StatusWords tone="blocked" numberOfLines={listRow ? 1 : 2} textStyle={type} style={listRow || refused ? styles.pick : styles.cardPick}>
         {prefix}
       </StatusWords>
       {separateValue ? (
@@ -50,6 +53,7 @@ export function WaitingSign({ listRow, change, title, say, onChoose, onDismiss }
           else onChoose();
         }} style={styles.choose}>
         <Text style={[type, { color: colors.accent }]}>{label}</Text>
+        <TouchSlop y={pad} />
       </PressRow>
     </View>
   );

@@ -30,11 +30,18 @@ interface Inputs {
 
 type Recent = { change: PropertyChange; until: number };
 type DirectPick = { key: string; value: FieldValue; path: string; noteId?: string; later?: boolean };
+type Preparing = {
+  path: string;
+  noteId?: string;
+  keys: string[];
+  started: Promise<DirectPick[]>;
+};
 type Flight = { again: boolean; retryRefused: boolean; promise: Promise<SendResult> };
 interface Workspace {
   observers: Set<() => void>;
   recent: Recent[];
   direct: Set<DirectPick>;
+  preparing: Set<Preparing>;
   reading?: Promise<PropertyChange[] | null>;
   firstPick?: number;
   clockOffset?: number;
@@ -60,7 +67,7 @@ function shared(workspaceId: string, store: ChangeStore): Workspace {
   }
   let space = spaces.get(id);
   if (!space) {
-    space = { observers: new Set(), recent: [], direct: new Set(), listeners: new Map() };
+    space = { observers: new Set(), recent: [], direct: new Set(), preparing: new Set(), listeners: new Map() };
     spaces.set(id, space);
   }
   return space;
@@ -212,7 +219,24 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
     // Keep the requests that were on the wire at the moment of the press,
     // even if one finishes while this pick is looking up the note.
     const displayedId = listed.get(path);
-    const earlier = new Set(space.direct);
+    const identity = options?.noteId ?? displayedId;
+    const sameNote = (pick: { path: string; noteId?: string }) =>
+      identity && pick.noteId ? identity === pick.noteId : path === pick.path;
+    const editing = (change: { key: string }) => edits.some(([key]) => key === change.key);
+    const earlier = [...space.direct].filter(editing);
+    // Folder lookups may finish in either order. Remember earlier presses
+    // until they have decided whether to write, without waiting for a reply.
+    const beforeUs = [...space.preparing].filter(pick =>
+      sameNote(pick) && pick.keys.some(key => editing({ key })));
+    let decided!: (writing: DirectPick[]) => void;
+    const preparing: Preparing = {
+      path, noteId: identity, keys: edits.map(([key]) => key),
+      started: new Promise(resolve => { decided = resolve; }),
+    };
+    space.preparing.add(preparing);
+    function release(writing: DirectPick[] = []) {
+      if (space.preparing.delete(preparing)) decided(writing);
+    }
     const picks = edits.map(([key, value]) => ({ key, value, id: newId(), at: pickedAt() }));
     space.firstPick ??= picks[0]?.at;
     try {
@@ -230,30 +254,30 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       );
       const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
       const lookup = async () => (await source.load(parent, false))?.notes.find((item) => item.path === path);
-      const editing = (change: { key: string }) => edits.some(([key]) => key === change.key);
-      // Two presses can both start before either queue read finishes.
-      for (const pick of space.direct) earlier.add(pick);
-      const inFlight = [...earlier].filter(editing).reverse();
       // The ordinary online write already reads the note. Resolve its identity
       // only when a second pick or an existing change could share this field.
       let note: ListNote | undefined;
-      if (!options?.noteId && (pending.some(editing) || inFlight.length)) {
+      if (!options?.noteId && (pending.some(editing) || earlier.some(sameNote) || beforeUs.length)) {
         note = await lookup().catch(() => undefined);
         if (!active()) return unavailable;
         if (!note?.noteId && pending.some((entry) => waits(entry) && editing(entry) && entry.path === path)) return unavailable;
       }
       const knownId = options?.noteId ?? note?.noteId;
-      // When the first press had only a path, the second press supplies
-      // the ID before filing its edit, so sync waits for the first reply.
-      for (const pick of inFlight) {
-        if (!pick.noteId && pick.path === path) pick.noteId = knownId;
-      }
       const matches = (change: { key: string; noteId?: string; path: string }) => editing(change) &&
         (knownId ? change.noteId === knownId : change.path === path);
       const previous = pending.filter(matches);
       if (knownId && !seen && !note && previous.some(entry => entry.theirs !== undefined)) {
         note = await lookup();
         if (!active() || note?.noteId !== knownId) return unavailable;
+      }
+      const inFlight = earlier;
+      for (const pick of beforeUs) inFlight.push(...(await pick.started).filter(editing));
+      if (!active()) return unavailable;
+      inFlight.reverse();
+      // When the first press had only a path, the second press supplies
+      // the ID before filing its edit, so sync waits for the first reply.
+      for (const pick of inFlight) {
+        if (!pick.noteId && pick.path === path) pick.noteId = knownId;
       }
       const shown = seen ?? note?.properties;
       if (!shown && previous.some(entry => entry.theirs !== undefined)) return unavailable;
@@ -264,6 +288,7 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
         attempted = true;
         const writing: DirectPick[] = picks.map(({ key, value }) => ({ key, value: trimmed(value), path, noteId: knownId ?? displayedId }));
         for (const pick of writing) space.direct.add(pick);
+        release(writing);
         let answer;
         try {
           answer = await direct();
@@ -321,6 +346,8 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       return null;
     } catch {
       return failed;
+    } finally {
+      release();
     }
   }
 
