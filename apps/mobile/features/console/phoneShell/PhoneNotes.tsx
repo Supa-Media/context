@@ -9,6 +9,7 @@ import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { HomePin, HomeRecent } from "../home/homeModel";
+import { during } from "../../observability/timing/stalls";
 import { ALL_NOTES, buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
 import { baseName } from "../files/paths";
 import { showSelectBar, type BulkActions } from "../files/selectActions";
@@ -115,7 +116,7 @@ export function PhoneNotes({
   const [now] = useState(() => Date.now());
   const list = useMemo(() => {
     // No Home behind it: this page draws no folder, and counting them reads every note once per folder on every change.
-    return buildInbox({ notes: source.notes, pins, recents, entries, isMe, now, undated: source.undated });
+    return during("home", () => buildInbox({ notes: source.notes, pins, recents, entries, isMe, now, undated: source.undated }));
     // `folderFacts` too: which folder is the Archive comes with the listings, and its notes are left out.
   }, [source.notes, source.undated, source.folderFacts, pins, recents, entries, isMe, now]);
   const named = useMemo(() => (sort === "name" ? byName(list) : null), [sort, list]);

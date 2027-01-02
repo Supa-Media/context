@@ -63,20 +63,34 @@ export function loadedCounts(listings: Listings): string {
 /** The sidebar asks at every drawing. A changed listing is a new map. */
 const countsOfListings = new WeakMap<Listings, string>();
 
+/** A change is to one folder, and the others are the listings they were. */
+const countsOfListing = new WeakMap<FolderListing, { notes: number; folders: number }>();
+
+function countOf(listing: FolderListing): { notes: number; folders: number } {
+  let notes = 0;
+  let folders = 0;
+  const about = aboutNoteOf(listing.entries);
+  for (const entry of listing.entries) {
+    // A folder's placeholder, its about note (drawn atop its page) or `privacy.md` is not a row, and this line is read against the
+    // rows on screen: the tree and the folder page both drop it
+    // (`listedEntries`), so counting it here would print one more note than
+    // anybody can find.
+    if (entry.kind === "file" && (isUnlistedFile(entry.path) || entry.path === about)) continue;
+    if (entry.kind === "folder") folders += 1;
+    else notes += 1;
+  }
+  return { notes, folders };
+}
+
 function countWords(listings: Listings): string {
   let notes = 0;
   let folders = 0;
   for (const listing of Object.values(listings)) {
-    const about = aboutNoteOf(listing?.entries ?? []);
-    for (const entry of listing?.entries ?? []) {
-      // A folder's placeholder, its about note (drawn atop its page) or `privacy.md` is not a row, and this line is read against the
-      // rows on screen: the tree and the folder page both drop it
-      // (`listedEntries`), so counting it here would print one more note than
-      // anybody can find.
-      if (entry.kind === "file" && (isUnlistedFile(entry.path) || entry.path === about)) continue;
-      if (entry.kind === "folder") folders += 1;
-      else notes += 1;
-    }
+    if (listing === undefined) continue;
+    let counted = countsOfListing.get(listing);
+    if (counted === undefined) countsOfListing.set(listing, (counted = countOf(listing)));
+    notes += counted.notes;
+    folders += counted.folders;
   }
   if (notes === 0 && folders === 0) return "Nothing read yet";
   return `${notes} note${notes === 1 ? "" : "s"}, ${folders} folder${folders === 1 ? "" : "s"}`;

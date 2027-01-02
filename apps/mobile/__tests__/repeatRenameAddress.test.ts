@@ -219,3 +219,11 @@ test("Projects cannot replace New workspace while Browse remains mounted underne
   expect(mockHere()).toBe(previous);
   expect(browser.selectedPath).toBe(FIRST);
 });
+
+test("a folder listed again with the same names leaves the link targets as they were", async () => {
+  const before = { paths: browser.linkPaths, listing: browser.listings[FOLDER] };
+  await act(async () => browser.ensureListing(FOLDER, true));
+  await settle();
+  expect(browser.listings[FOLDER]).not.toBe(before.listing);
+  expect(browser.linkPaths).toBe(before.paths);
+});

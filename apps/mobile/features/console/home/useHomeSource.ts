@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { currentEpoch } from "../../offline/epoch";
 import { readIndex, treeOf } from "../../offline/mirror";
 import type { MirrorEntry } from "../../offline/mirrorIndex";
@@ -9,7 +9,8 @@ import type { ListNote } from "../files/listBlock/model";
 import { allTagsOf } from "../files/folderPage/taskProps";
 import { isMarkdown } from "../files/paths";
 import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
-import type { FolderListing } from "../files/types";
+import type { FileEntry, FolderListing } from "../files/types";
+import { during } from "../../observability/timing/stalls";
 import { visibilityTierForRole } from "../visibility";
 import { noteTitle, type FolderFacts, type HomeNote } from "./homeModel";
 
@@ -69,6 +70,18 @@ function sameSource(a: HomeSource, b: HomeSource): boolean {
   );
 }
 
+type FolderRow = FileEntry;
+
+const factsOf = (row: FolderRow): FolderFacts => ({
+  ...(row.role === undefined ? {} : { role: row.role }),
+  ...(row.order === undefined ? {} : { order: row.order }),
+  ...(row.updatedAt === undefined ? {} : { updatedAt: row.updatedAt }),
+  ...(row.createdAt === undefined ? {} : { createdAt: row.createdAt }),
+});
+
+const sameFolder = (a: FolderRow, b: FolderRow): boolean =>
+  a === b || (a.path === b.path && a.role === b.role && a.order === b.order && a.updatedAt === b.updatedAt && a.createdAt === b.createdAt);
+
 /**
  * What the phone's Home is built from: every note and folder in this
  * workspace, from this device's copy of it.
@@ -120,13 +133,15 @@ export function useHomeSource(
         const listed = await mirroredListNotes(store, tier, workspaceId, "", true);
         // A sign-out while this was reading: the names belong to a session that is over.
         if (cancelled || epoch !== currentEpoch()) return;
-        const read = new Map((listed?.notes ?? []).map((note) => [note.path, note]));
-        const notes: HomeNote[] = [];
-        for (const entry of index.entries.values()) if (isMarkdown(entry.path)) notes.push(homeNoteOf(entry, read.get(entry.path)));
         const tree = treeOf(index);
-        const shared = new Set<string>();
-        for (const [folder, listing] of tree) if (listing.folderDefault === "team") shared.add(folder);
-        const next = { notes, folders: [...tree.keys()], shared };
+        const next = during("home", () => {
+          const read = new Map((listed?.notes ?? []).map((note) => [note.path, note]));
+          const notes: HomeNote[] = [];
+          for (const entry of index.entries.values()) if (isMarkdown(entry.path)) notes.push(homeNoteOf(entry, read.get(entry.path)));
+          const shared = new Set<string>();
+          for (const [folder, listing] of tree) if (listing.folderDefault === "team") shared.add(folder);
+          return { notes, folders: [...tree.keys()], shared };
+        });
         // What is drawn from it is worked out again only when something in it is different.
         setMirrored((was) => (was !== null && sameSource(was, next) ? was : next));
       } catch {
@@ -200,20 +215,15 @@ export function useHomeSource(
     The device's copy has no jobs or order on its folders, so they always come
     from the listings the console holds (the root's is the one Home draws).
   */
+  const lastFacts = useRef<{ rows: FolderRow[]; facts: ReadonlyMap<string, FolderFacts> }>({ rows: [], facts: new Map() });
   const folderFacts = useMemo(() => {
-    const facts = new Map<string, FolderFacts>();
-    if (!asked) return facts;
-    for (const listing of Object.values(listings)) {
-      for (const entry of listing?.entries ?? []) {
-        if (entry.kind !== "folder") continue;
-        facts.set(entry.path, {
-          ...(entry.role === undefined ? {} : { role: entry.role }),
-          ...(entry.order === undefined ? {} : { order: entry.order }),
-          ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
-          ...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
-        });
-      }
-    }
+    const rows: FolderRow[] = [];
+    if (asked) for (const listing of Object.values(listings)) for (const entry of listing?.entries ?? []) if (entry.kind === "folder") rows.push(entry);
+    const last = lastFacts.current;
+    // A note changed and no folder did: the same facts, so nothing drawn from them is drawn again.
+    if (rows.length === last.rows.length && rows.every((row, at) => sameFolder(row, last.rows[at]!))) return last.facts;
+    const facts = new Map(rows.map((row) => [row.path, factsOf(row)]));
+    lastFacts.current = { rows, facts };
     return facts;
   }, [asked, listings]);
 

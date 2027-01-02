@@ -1,7 +1,6 @@
 import { useMemo, useRef } from "react";
 import {
   CLEAN_URLS_FLAG,
-  buildCleanPathIndex,
   isLosslessNotePath,
   resolveCleanNotePath,
   type CleanPathIndex,
@@ -12,38 +11,23 @@ import {
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
 import { useFlagOrDefaultWhereConnected } from "../flags/useFlag";
-
-type Listings = Readonly<
-  Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
->;
+import { during } from "../observability/timing/stalls";
+import { FolderAddresses, type AddressListings } from "./folderAddresses";
 
 /**
- * The open workspace's stored-to-clean path map, from everything the file
+ * The open workspace's stored-to-clean addresses, from everything the file
  * browser knows: every listed file and folder, and the note-path index
- * (`linkPaths`). Rebuilt only when either changes. See `buildCleanPathIndex`
- * for why a clean path is looked up rather than re-derived.
+ * (`linkPaths`). Each folder is worked out when it is asked about
+ * (`folderAddresses.ts`). See `buildCleanPathIndex` for why a clean path is
+ * looked up rather than re-derived.
  */
-export function cleanPathIndexOf(listings: Listings, linkPaths: readonly string[]): CleanPathIndex {
-  const entries: { path: string; kind: string }[] = [];
-  for (const listing of Object.values(listings ?? {})) {
-    if (listing === undefined) continue;
-    for (const entry of listing.entries) entries.push({ path: entry.path, kind: entry.kind });
-  }
-  for (const path of linkPaths ?? []) entries.push({ path, kind: "file" });
-  return buildCleanPathIndex(entries);
-}
-
-/**
- * `index`, still able to read back an address `before` could. A name on the
- * list now always comes first, and no link is made to an old one.
- */
-export function readsFormerAddresses(index: CleanPathIndex, before: CleanPathIndex | null): CleanPathIndex {
-  if (before === null) return index;
-  return { toClean: index.toClean, toStored: new Map([...before.toStored, ...index.toStored]) };
+export function cleanPathIndexOf(listings: AddressListings, linkPaths: readonly string[]): CleanPathIndex {
+  return new FolderAddresses(listings ?? {}, linkPaths ?? []);
 }
 
 /**
  * The index for one screen, which goes on reading the address it was opened at.
+ * A name on the list now always comes first, and no link is made to an old one.
  *
  * A rename takes the old name off the list on the press, and the address moves
  * only once the server has answered. Unread in between, the clean address was
@@ -57,13 +41,13 @@ export function readsFormerAddresses(index: CleanPathIndex, before: CleanPathInd
  */
 export function useCleanPathIndex(
   contextId: string | null,
-  listings: Listings,
+  listings: AddressListings,
   linkPaths: readonly string[],
 ): CleanPathIndex {
-  const last = useRef<{ contextId: string | null; index: CleanPathIndex } | null>(null);
+  const last = useRef<{ contextId: string | null; index: FolderAddresses } | null>(null);
   return useMemo(() => {
     const before = last.current?.contextId === contextId ? last.current.index : null;
-    const index = readsFormerAddresses(cleanPathIndexOf(listings, linkPaths), before);
+    const index = during("addresses", () => new FolderAddresses(listings ?? {}, linkPaths ?? [], before));
     last.current = { contextId, index };
     return index;
   }, [contextId, listings, linkPaths]);

@@ -75,3 +75,20 @@ test("a running sync is read once a rest, and the same notes are the same answer
   expect(last.notes[1]).toBe(first.notes[1]);
   await act(async () => root.unmount());
 });
+
+test("the folders' facts are the same answer when only a note changed", async () => {
+  const facts: HomeSource["folderFacts"][] = [];
+  const listings = (note: number, folder: number) =>
+    ({ "": { path: "", entries: [{ kind: "folder", path: "Work", name: "Work", updatedAt: folder }, { kind: "file", path: "a.md", name: "a.md", updatedAt: note }] } }) as unknown as typeof LISTINGS;
+  const Probe = ({ at }: { at: typeof LISTINGS }) => (facts.push(useHomeSource(WS, "owner", at).folderFacts), null);
+  const root = createRoot(document.createElement("div"));
+  const show = (note: number, folder: number) => act(async () => root.render(createElement(Probe, { at: listings(note, folder) })));
+  await show(1, 1);
+  const first = facts.at(-1)!;
+  expect(first.get("Work")).toEqual({ updatedAt: 1 });
+  await show(2, 1);
+  expect(facts.at(-1)).toBe(first);
+  await show(2, 2);
+  expect(facts.at(-1)!.get("Work")).toEqual({ updatedAt: 2 });
+  await act(async () => root.unmount());
+});

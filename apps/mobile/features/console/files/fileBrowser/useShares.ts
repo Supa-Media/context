@@ -22,7 +22,8 @@ import { copyDeferred } from "../../../design/clipboard";
 import { consoleOrigin } from "../shareOrigin";
 import { noteHref } from "../../nav";
 import { cleanPathIndexOf, useCleanUrls } from "../../../urls/cleanUrls";
-import { mergeLinkPaths } from "../paths";
+import { nextLinkPaths } from "../linkPaths";
+import { during } from "../../../observability/timing/stalls";
 import { createPublications } from "../publications";
 import { canShare } from "../../capabilities";
 import type { FileBrowserOptions } from "./types";
@@ -165,10 +166,11 @@ export function useShares(deps: SharesDeps) {
    * necessarily caught up with it yet — the same "the listing you can see
    * beats a derivative that has not" rule the rest of this file follows.
    */
-  const linkPaths = useMemo(
-    () => mergeLinkPaths(listings, indexedPaths),
-    [listings, indexedPaths],
-  );
+  const keptPaths = useRef<ReturnType<typeof nextLinkPaths> | null>(null);
+  const linkPaths = useMemo(() => {
+    keptPaths.current = during("links", () => nextLinkPaths(keptPaths.current, listings, indexedPaths));
+    return keptPaths.current.paths;
+  }, [listings, indexedPaths]);
 
   const copyShareLink = useCallback(
     async (
