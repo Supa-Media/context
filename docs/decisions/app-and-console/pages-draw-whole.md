@@ -20,9 +20,33 @@ parts landed one at a time, and one workspace's rows stood in for another's.
   those left in each file, and the count only goes down. Home came first. Folder
   pages, notes, Organization, Mail and Bots follow, one at a time.
 
+## The SDK also decides how it moves
+
+Seyi, the same day: the SDK "needs to be opinionated on how data is loaded",
+displayed and animated, and should "use the animation guide we already have"
+(UI guide, section 6, approved Dec 24, 2026).
+
+Much of that guide ran only in a browser. In the phone's app a block that grew
+jumped, a closing row was gone in one frame, a pushed page slid up from the
+bottom, and a row eased on another curve.
+
+- **An app says what changed, never how it moves.** `Page` arrives, `Reveal`
+  is something that comes or goes and `Settle` a block that changes height. The
+  curve and the speeds are the host's, and no prop sets them.
+- **The phone's app and the browser move alike.** A pushed page comes from the
+  right, and one with Close fades in rising 12.
+- **A page slides in on the frame it is first drawn.** The slide used to run
+  over an empty screen and the page popped in after it. Past a second the page
+  is simply there.
+- **No screen may move something by hand.** `check-hand-set-styles.mjs` counts
+  those left (`motion`), file by file, and the count only goes down.
+
+A height is eased by the app's own thread, as the native driver takes none, so
+a busy moment can drop frames of it.
+
 Fixing each page by hand was the other choice. It was tried on Home first, and
 three reviews each found another way for it to draw twice.
 
 It does not make a slow answer fast, and a page not yet moved is not covered.
-Reversing it puts each page back to deciding for itself. `sdkPage.test.ts` and
-`sdkPages.test.mjs` fail.
+Reversing it puts each page back to deciding for itself. `sdkPage.test.ts`,
+`nativeMotion.test.ts` and `sdkPages.test.mjs` fail.

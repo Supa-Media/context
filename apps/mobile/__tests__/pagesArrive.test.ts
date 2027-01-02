@@ -122,13 +122,10 @@ function nothingElseMoves(page: HTMLElement): void {
 }
 
 describe("a page with Close", () => {
-  const page = (touch: boolean) => createElement(PageModal, { name: "Connect storage", touch, onRequestClose: () => {}, children: createElement("p", null, "Connect storage") });
+  const page = () => createElement(PageModal, { name: "Connect storage", onRequestClose: () => {}, children: createElement("p", null, "Connect storage") });
 
-  test.each([
-    ["on a phone", true],
-    ["on a computer", false],
-  ])("%s it fades in where it is, rising 12, at the middle speed, and never slides up from the bottom", async (_where, touch) => {
-    await show(page(touch));
+  test("it fades in where it is, rising 12, at the middle speed, and never slides up from the bottom", async () => {
+    await show(page());
     const arrived = arriving()!;
     expect(arrived.textContent).toBe("Connect storage");
     expect(keyframesOf(arrived)).toContain("translateY(12px)");
@@ -139,7 +136,7 @@ describe("a page with Close", () => {
   });
 
   test("its ground covers the app at once: only what is on it fades, so two pages of words are never read together", async () => {
-    await show(page(true));
+    await show(page());
     const ground = arriving()!.parentElement!;
     expect(ground.style.backgroundColor || ruled(ground, "background-color")).toBeTruthy();
     nothingElseMoves(arriving()!);
@@ -149,7 +146,7 @@ describe("a page with Close", () => {
   });
 
   test("closed, its words fade where they are at the quick speed, on a ground that stays till they are gone", async () => {
-    await show(page(true));
+    await show(page());
     await show(null);
     expect(arriving()).toBeNull();
     const [copy] = copies();
@@ -165,7 +162,7 @@ describe("a page with Close", () => {
   });
 
   test("closed half way down, it does not jump to its top as it goes", async () => {
-    await show(createElement(PageModal, { name: "Connect storage", touch: true, onRequestClose: () => {}, children: createElement("div", { "data-list": "" }, createElement("p", null, "Storage")) }));
+    await show(createElement(PageModal, { name: "Connect storage", onRequestClose: () => {}, children: createElement("div", { "data-list": "" }, createElement("p", null, "Storage")) }));
     document.querySelector("[data-list]")!.scrollTop = 420;
     await show(null);
     expect(copies()[0]!.querySelector("[data-list]")!.scrollTop).toBe(420);
@@ -173,7 +170,7 @@ describe("a page with Close", () => {
 
   test("with reduced motion it leaves nothing behind", async () => {
     reduce = true;
-    await show(page(true));
+    await show(page());
     await show(null);
     expect(copies()).toHaveLength(0);
   });

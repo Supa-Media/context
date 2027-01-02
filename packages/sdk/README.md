@@ -93,8 +93,24 @@ import { answered, Page, unanswered } from "@context/sdk/page"
 - **The page before stays** for up to a second, and can't be pressed. Then the # is drawn. No page writes a loading state of its own: `scripts/sdk-pages.mjs` counts the ones left, file by file, and a count only goes down.
 - **`of` is whose page it is:** the workspace, the folder and the reader's clearance. Another `of` never draws this one's answers.
 - **`answered(value, true)`** is from this device with the server still asked. Newer answers that come one by one are drawn together, when the last is in.
-- **`unanswered(value)`** says what to draw when nobody could answer, as with no connection. It is used after 2.5 seconds. Without one the page goes on waiting.
+- **`unanswered(value)`** says what to draw when nobody could answer, as with no connection. It is used after 2.5 seconds. Without one the page goes on waiting. A page already drawn keeps its last answer instead.
 - **Coming back waits for nothing.** The host keeps what each page was last drawn from, in memory, for the person signed in (`PageMemoryProvider`).
+- **It slides in when it is drawn,** not while there is nothing to show.
+
+### Move something
+
+Say what changed, never how it moves. The one curve and the speeds are the host's (UI guide, section 6), and reduced motion is handled.
+
+```tsx
+import { Reveal, Settle } from "@context/sdk/screens"
+
+<Reveal open={problem !== null}>{problem}</Reveal>
+<Settle>{about}</Settle>
+```
+
+- **`Reveal`** is something that comes or goes. Its room opens and closes, and what it held stays drawn while it closes.
+- **`Settle`** is a block that is there and changes height.
+- No screen runs an animation of its own: `scripts/check-hand-set-styles.mjs` counts the ones left, file by file, and a count only goes down.
 
 ### Draw a folder
 

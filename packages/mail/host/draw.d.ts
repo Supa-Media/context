@@ -43,7 +43,7 @@ export function useMenuAnchor(): { ref: RefObject<View | null>; measure: (done: 
 export function Popover(props: Omit<ComponentProps<typeof ScreenPopover>, "anchor"> & {
   anchor: Pick<Anchor, "x" | "y"> & { bottom: number; button: Required<Anchor> };
 }): ReactNode;
-export function PageModal(props: { name: string; touch: boolean; onRequestClose: () => void; children: ReactNode }): ReactNode;
+export function PageModal(props: { name: string; onRequestClose: () => void; children: ReactNode }): ReactNode;
 export function useBrowserBack(onClose: () => void): void;
 export function FocusReturn(props: Record<string, never>): ReactNode;
 export function focusFromKeyboard(): boolean;

@@ -19,7 +19,7 @@
  *            or a CSS `box-shadow:` inside a string whose value is not `none`,
  *            a `var(...)` or a `${...}` interpolation (Dec 6, step 2)
  *
- * UI/UX guide check 4 (approved Dec 9, 2026; docs/design/ui-guide/, section 9) adds four
+ * UI/UX guide check 4 (approved Dec 9, 2026; docs/design/ui-guide/, section 9) adds five
  * more kinds, held by the same ratchet:
  *
  *   pill      a status drawn as a pill, badge or dot: `<Pill`, `<StatusPill` or
@@ -31,6 +31,9 @@
  *   icon      an `<Icon ... size={n}>` with n not 12, 16, 20 or 24 (section 2).
  *   duration  a `duration:` written as a number instead of a motion token
  *             (tokens/motion.ts, section 6).
+ *   motion    a screen moving something itself: `Animated.timing`, `withTiming`, `LayoutAnimation`,
+ *             `.animate(`, an `animationType` or a CSS transition or animation outside the design
+ *             system. What moves, and how, is the SDK's: Page, Reveal, Settle (section 6).
  *
  * No file may count more than scripts/hand-set-styles-baseline.json allows for
  * any kind; a file not in it allows zero. A file that counts fewer passes, and
@@ -54,7 +57,7 @@ const TOKEN_FILE = "apps/mobile/features/design/tokens.ts";
 const SOURCE = /\.(?:ts|tsx|js)$/;
 const SKIP_DIR = new Set(["node_modules", "dist", "build", ".expo", ".wrangler", "test", "tests", "__tests__", "e2e", "_generated"]);
 const SKIP_FILE = /\.(?:test|spec|shots)\.|\.generated\.|\.d\.ts$/;
-const KINDS = ["type", "colour", "radius", "shadow", "pill", "modal", "icon", "duration"];
+const KINDS = ["type", "colour", "radius", "shadow", "pill", "modal", "icon", "duration", "motion"];
 
 const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])";
 /**
@@ -87,6 +90,8 @@ const ICON_SIZE = /<Icon\b[^>]*?\bsize=\{(\d+(?:\.\d+)?)\}/g;
 export const ICON_SIZES = new Set([12, 16, 20, 24]);
 /** A duration written as a number instead of a motion token (UI/UX guide, section 6). */
 const DURATION = /\bduration\s*:\s*\d/g;
+/** Something moved by hand on a screen (UI/UX guide, section 6). */
+const MOTION = /\bAnimated\.(?:timing|spring|decay)\(|\bwith(?:Timing|Spring|Decay)\(|\bLayoutAnimation\.(?:configureNext|create|spring|linear|easeInEaseOut)\(|\.animate\(|\banimationType=(?!"none")|\b(?:transition|animation)(?:Duration)?: *(?!"?none\b)["'`$\d]|(?<![\w-])(?:transition|animation): *(?!none\b)[a-z-]/g;
 const DESIGN_DIR = "apps/mobile/features/design/";
 
 /** Code lines, so a comment explaining a check is not one. */
@@ -116,6 +121,7 @@ export function countLine(line, path = "") {
     modal: path.startsWith(DESIGN_DIR) ? 0 : matchCount(line, MODAL_TAG),
     icon,
     duration: matchCount(line, DURATION),
+    motion: path.startsWith(DESIGN_DIR) ? 0 : matchCount(line, MOTION),
     type: matchCount(line, FONT_SIZE),
     colour: matchCount(line, HEX_IN_STRING) + matchCount(line, RGB_IN_STRING),
     radius: nonZeroCount(line, RADIUS_KEY) + nonZeroCount(line, CSS_RADIUS),
@@ -242,6 +248,10 @@ function selfTest() {
     if (countLine(line).icon !== n) throw new Error(`self-test: icon should count ${n} in ${line}`);
   }
   if (countLine("  duration: 300,").duration !== 1 || countLine("  duration: motion.base,").duration !== 0) throw new Error("self-test: a literal duration counts, a token does not");
+  for (const [line, n] of [["Animated.timing(x, {", 1], ["x.value = withTiming(0, timing);", 1], ["LayoutAnimation.configureNext(a)", 1], ['<Modal animationType="slide"', 1], ['animationType="none"', 0], ["  transition: `opacity ${ms}`,", 1], ["  .a { transition: opacity 1s; }", 1], [".a { transition: none; }", 0], ["<Reveal open={x}>", 0]]) {
+    if (countLine(line, "apps/mobile/features/x/A.tsx").motion !== n) throw new Error(`self-test: motion should count ${n} in ${line}`);
+  }
+  if (countLine("Animated.timing(x, {", "apps/mobile/features/design/components/Reveal.tsx").motion !== 0) throw new Error("self-test: the design system moves things");
   if (countFile("// <Pill>\n * <Dot />\n").pill !== undefined) throw new Error("self-test: a comment is not a pill");
 
   const { over, under } = compare(
@@ -291,7 +301,7 @@ function main() {
       console.error(`${path}: ${kind} ${count}, ${allowed} allowed.`);
     }
     console.error(
-      "A value set by hand on a screen belongs in apps/mobile/features/design/tokens (docs: scripts/check-hand-set-styles.mjs). Use a named token instead. For pill, modal, icon and duration: no status pills or dots (plain words with StatusWords), dialogs from the design system, icons at 12/16/20/24, durations from tokens/motion.ts (docs/design/ui-guide/).",
+      "A value set by hand on a screen belongs in apps/mobile/features/design/tokens (docs: scripts/check-hand-set-styles.mjs). Use a named token instead. For motion: say what changed with Page, Reveal or Settle from the SDK, which move it. For pill, modal, icon and duration: no status pills or dots (plain words with StatusWords), dialogs from the design system, icons at 12/16/20/24, durations from tokens/motion.ts (docs/design/ui-guide/).",
     );
     process.exit(1);
   }

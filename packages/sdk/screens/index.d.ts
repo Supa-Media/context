@@ -60,6 +60,29 @@ export function useFieldFont(size?: number): { fontSize: number } | undefined;
 /** A browser's own tooltip. A phone has none, so say the same in the accessible name. */
 export function useHoverTitle(ref: RefObject<View | null>, title: string | null): void;
 
+// ---- Motion ----
+// An app says what changed and never how it moves: one curve and the speeds are the host's (UI guide, section 6).
+
+/** Something in a page that comes or goes: its room opens and closes, and it never pops. What it held stays drawn as it closes. */
+export function Reveal(props: {
+  open: boolean;
+  children?: ReactNode;
+  /** One already open when first drawn arrives too: a row just added to a list that was there. */
+  appear?: boolean;
+  /** Margins, never padding. */
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}): ReactElement | null;
+/** A block that is there and changes height: it eases to each new one. */
+export function Settle(props: {
+  children?: ReactNode;
+  /** Margins, never padding. */
+  style?: StyleProp<ViewStyle>;
+  /** Padding, and the gap between its children. */
+  contentStyle?: StyleProp<ViewStyle>;
+  testID?: string;
+}): ReactElement;
+
 // ---- Words ----
 
 export type TextVariant =

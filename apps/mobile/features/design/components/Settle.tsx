@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type JSX, type ReactNode } from "react";
-import { Platform, View, type StyleProp, type ViewStyle } from "react-native";
+import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { Animated, Easing, Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { motion } from "../tokens/motion";
 import { useSharedReducedMotion } from "./Reveal";
 
@@ -26,7 +26,8 @@ import { useSharedReducedMotion } from "./Reveal";
  * other axis visible), so a hover tint that bleeds past the column's edge is
  * not cut off.
  *
- * **Native** draws the contents as they are.
+ * **Native** is told the new height once the contents are laid out, so the box
+ * holds the last one until then and eases from it on the same curve.
  *
  * Reduced motion follows at once.
  */
@@ -40,13 +41,7 @@ type SettleProps = {
 };
 
 export function Settle({ children, style, contentStyle, testID }: SettleProps): JSX.Element {
-  if (Platform.OS !== "web") {
-    return (
-      <View style={style} testID={testID}>
-        <View style={contentStyle}>{children}</View>
-      </View>
-    );
-  }
+  if (Platform.OS !== "web") return <NativeSettle style={style} contentStyle={contentStyle} testID={testID}>{children}</NativeSettle>;
   return <WebSettle style={style} contentStyle={contentStyle} testID={testID}>{children}</WebSettle>;
 }
 
@@ -84,5 +79,23 @@ function WebSettle({ children, style, contentStyle, testID }: SettleProps): JSX.
     >
       <View ref={content} style={contentStyle}>{children}</View>
     </View>
+  );
+}
+
+function NativeSettle({ children, style, contentStyle, testID }: SettleProps): JSX.Element {
+  const reduced = useSharedReducedMotion();
+  // None until the first height is known: that one is where it starts, not a change.
+  const [box, setBox] = useState<Animated.Value | null>(null);
+  const settled = ({ nativeEvent }: LayoutChangeEvent) => {
+    const { height } = nativeEvent.layout;
+    if (box === null) return setBox(new Animated.Value(height));
+    if (reduced) return box.setValue(height);
+    // From wherever it is: a second change while it moves takes over from the first.
+    Animated.timing(box, { toValue: height, duration: motion.layoutMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: false }).start();
+  };
+  return (
+    <Animated.View style={[box && { height: box, overflow: "hidden" }, style]} testID={testID}>
+      <View style={contentStyle} onLayout={settled}>{children}</View>
+    </Animated.View>
   );
 }

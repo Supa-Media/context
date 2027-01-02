@@ -6,6 +6,7 @@
  * "change the sdk so that these jumpy views are not possible"). Here "not answered", "none" and "couldn't say" are
  * three different things, and the page's own code is only ever run with answers.
  */
+import { createContext } from "react";
 
 /** One thing a page draws from. Make it with `answered`, `unanswered` or `refused`, never by hand. */
 export type Need<T> =
@@ -71,8 +72,44 @@ export function turn<N extends Needs>(needs: N, last: Drawn<Values<N>> | null, l
   return partly ? { draw: "page", drawn: last, held: true } : { draw: "page", drawn: now, held: false };
 }
 
+/** Which pages have nothing of their own on screen yet, for what must not start before they do. */
+export interface PageWaits {
+  /** A page says it has nothing of its own on screen yet, until the function it gets back is called. */
+  waits(): () => void;
+  /** Calls once no page is waiting, at once if none is, and returns how to stop listening. */
+  whenDrawn(then: () => void): () => void;
+}
+
+export function createPageWaits(): PageWaits {
+  const listeners = new Set<() => void>();
+  let waiting = 0;
+  return {
+    waits() {
+      let over = false;
+      waiting += 1;
+      return () => {
+        if (over) return;
+        over = true;
+        waiting -= 1;
+        if (waiting > 0) return;
+        const told = [...listeners];
+        listeners.clear();
+        for (const each of told) each();
+      };
+    },
+    whenDrawn(then) {
+      if (waiting === 0) then();
+      else listeners.add(then);
+      return () => void listeners.delete(then);
+    },
+  };
+}
+
+/** What moves a page onto the screen, around it: it starts when the page inside has drawn (`PageSlide` in the host). */
+export const PageArrival = createContext<PageWaits | null>(null);
+
 /** What each page was last drawn from: coming back to one waits for nothing. */
-export interface PageMemory {
+export interface PageMemory extends PageWaits {
   read(key: string): Drawn | null;
   keep(key: string, drawn: Drawn): void;
   forget(key: string): void;
@@ -80,19 +117,14 @@ export interface PageMemory {
   clear(): void;
   /** Another number after each `clear`: a page drawn before one isn't drawn again. */
   round(): number;
-  /** A page says it has nothing of its own on screen yet, until the function it gets back is called. */
-  waits(): () => void;
-  /** Calls once no page is waiting, at once if none is, and returns how to stop listening. */
-  whenDrawn(then: () => void): () => void;
 }
 
 /** Hold one per signed-in person, and drop it with them. In memory only. */
 export function createPageMemory(most = 30): PageMemory {
   const kept = new Map<string, Drawn>();
-  const listeners = new Set<() => void>();
   let round = 0;
-  let waiting = 0;
   return {
+    ...createPageWaits(),
     read: (key) => kept.get(key) ?? null,
     keep(key, drawn) {
       kept.delete(key);
@@ -105,22 +137,5 @@ export function createPageMemory(most = 30): PageMemory {
       round += 1;
     },
     round: () => round,
-    waits() {
-      let over = false;
-      waiting += 1;
-      return () => {
-        if (over) return;
-        over = true;
-        waiting -= 1;
-        if (waiting > 0) return;
-        for (const each of [...listeners]) each();
-        listeners.clear();
-      };
-    },
-    whenDrawn(then) {
-      if (waiting === 0) then();
-      else listeners.add(then);
-      return () => void listeners.delete(then);
-    },
   };
 }

@@ -83,7 +83,7 @@ export function PictureView({ pictures, kept, at, onAt, onClose }: { pictures: r
     </>
   );
   return (
-    <PageModal name="Picture" touch={look.compact} onRequestClose={onClose}>
+    <PageModal name="Picture" onRequestClose={onClose}>
       <FocusReturn />
       <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID="agent-mail-picture-view">
         <ShellTitleBand color={colors.ground} />

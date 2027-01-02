@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Loading } from "@context/sdk/screens";
-import { createPageMemory, turn, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
+import { createPageMemory, PageArrival, turn, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
 export { answered, createPageMemory, refused, unanswered, type Need, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
@@ -77,7 +77,12 @@ export function Page<const N extends Needs>({
     } else if (stayed === key) before.current = null;
   });
 
-  useLayoutEffect(() => (empty ? memory.waits() : undefined), [empty, memory]);
+  const arrival = useContext(PageArrival);
+  useLayoutEffect(() => {
+    if (!empty) return undefined;
+    const over = [memory.waits(), arrival?.waits()];
+    return () => over.forEach((each) => each?.());
+  }, [empty, memory, arrival]);
   // React Native Web passes on neither of the two below, and only `inert` keeps the Tab key out.
   const place = useRef<View | null>(null);
   useLayoutEffect(() => {

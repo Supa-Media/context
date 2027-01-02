@@ -90,7 +90,7 @@ What,Arrives,Leaves,Component
 
 Each line goes when its change lands.
 
-- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. A page with Close and a page pushed on a phone slide up from the bottom there, the platform's way. In a browser all of these move as written above.
+- On iOS and Android a menu and a question arrive and leave with the platform's fade, and the Undo line leaves at once. A page with Close arrives as written above and leaves at once. In a browser all of these move as written above.
 - On a phone the top bar and the bottom bar change at once while the page between them slides in. So does the bar over settings. Under a back swipe the top bar goes with its page.
 - The live map opens and closes at once. So does a page inside a settings section.
 - A folder closing in the sidebar takes its rows away at once; opening it takes the middle speed.
