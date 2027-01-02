@@ -29,6 +29,8 @@ pub const JOURNAL_UNAVAILABLE: &str =
 pub const CAPTURE_FAILED: &str = "The Context app on this machine could not open an input, so this meeting is typed. Your notes still land in your bucket.";
 pub const NOTHING_TO_OPEN: &str = "There is nothing for this machine to record, so this meeting is typed. Your notes still land in your bucket.";
 pub const CAPTURE_DISABLED: &str = "This machine is not recording meetings yet. Connect it from the menu bar — that dialog is where you say this machine may record, and it is what turns recording on.";
+pub const MEETINGS_OFF: &str =
+    "Meetings is off in your workspace, so nothing was recorded. Turn it on in Settings › Apps.";
 pub const MICROPHONE_LOST: &str = "The microphone stopped and did not come back, so this recording ended early. What it heard before that is kept.";
 
 pub const AUDIO_KEPT: &str = "Some audio could not be sent yet. It is kept on this computer, and its words join the meeting once it goes through.";

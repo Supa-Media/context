@@ -33,6 +33,7 @@ import { useMeetingsSetup } from "../../features/meetings/useMeetings";
 import { useRecordingsHost } from "../../features/recordings/useRecordingsHost";
 import { useKeptDictationNo } from "../../features/voice/dictationAnswer";
 import { useScheduledMeetingsSource } from "../../features/meetings/scheduled";
+import { setShellMeetingsOff } from "../../features/meetings/shellCalendar";
 import { useMeetingsOff } from "../../features/meetings/switchedOff";
 import { useOwnSwitchAgain } from "../../features/meetings/useOwnSwitchAgain";
 import { useMeetingJoinPreferencesSource } from "../../features/meetings/joinPreferences";
@@ -262,6 +263,10 @@ export default function AppLayout() {
   // workspace, where every meeting is filed: the Mac's menu bar would go on offering to record them.
   const meetingsOff = useMeetingsOff();
   useOwnSwitchAgain(authed ? ownId : null);
+  const shellKnows = authed && meetingsOff.read;
+  useEffect(() => {
+    if (shellKnows) setShellMeetingsOff(meetingsOff.own);
+  }, [shellKnows, meetingsOff.own]);
   useScheduledMeetingsSource({
     enabled: authed && meetingsOff.read && !meetingsOff.own,
     settled: !auth.isLoading && (!auth.isAuthenticated || meetingsOff.read),

@@ -56,6 +56,8 @@ pub struct CaptureTray {
     /// Things detection cannot see on this Mac.
     pub degraded: Vec<String>,
     pub detection_enabled: bool,
+    /// Meetings is turned off: nothing here offers to record.
+    pub meetings_off: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
