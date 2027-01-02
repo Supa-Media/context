@@ -36,6 +36,8 @@ import { clearSavedRecords, deviceOf, everyCopy, parseFiled } from "./filed";
 import { rememberNobody } from "./lastAccount";
 import { clearCopies, rootsOf } from "./mirrorFiled";
 import { isSavedCopy } from "./savedCopies";
+import { clearScheduledMeetings } from "../meetings/scheduled";
+import { forgetShare } from "../shareIn/arrived";
 
 /**
  * The hygiene layer, wired to the platform's store.
@@ -283,6 +285,9 @@ function forgetInMemory(): void {
   // What Notes and Mail remember of where somebody was: drafts, last Mail place, scroll offsets (SUPA-527).
   forgetPageReturn();
   forgetPageScrolls();
+  // The meetings on the iPhone's home screen: another account can sign in without the app's frame seeing it.
+  clearScheduledMeetings();
+  forgetShare();
 }
 
 async function clearSavedCopies(): Promise<ForgetResult> {

@@ -104,7 +104,11 @@ export class MeetingsController {
   constructor(
     readonly activity: MeetingActivityController = meetingActivity,
     readonly activityToken: () => string = newActivityControlToken,
-  ) {}
+  ) {
+    activity.onControl?.(({ meetingId, action, controlToken }) => {
+      void this.pressed(meetingId, action, controlToken).catch(() => {});
+    });
+  }
   listeners = new Set<() => void>();
   snapshot: MeetingsSnapshot = UNCONFIGURED;
   projections = new Map<string, MeetingProjection>();

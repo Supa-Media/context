@@ -7,6 +7,7 @@
  * header for the mechanism (`applyMixins`, `controller/shape.ts`) and the
  * guarantee (no behaviour change, only file location).
  */
+import type { MeetingActivityAction } from "../activityCore";
 import type { MeetingsControllerShape } from "./shape";
 import { emptyAck, standingRefusal, type MeetingRecord } from "../record";
 import { type MeetingEvent, foreignSegmentSessions } from "../protocol";
@@ -84,6 +85,13 @@ export class SnapshotTypingMixin {
           ? Date.parse(record.runningSince)
           : null,
     });
+  }
+
+  async pressed(this: MeetingsControllerShape, meetingId: string, action: MeetingActivityAction, controlToken: string): Promise<void> {
+    if (!this.consumeActivityControl(meetingId, controlToken)) return;
+    if (action === "pause") await this.pause();
+    else if (action === "resume") await this.resume();
+    else if (action === "end") await this.end();
   }
 
   /** Atomically verify and consume the current lock-screen control capability. */

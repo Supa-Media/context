@@ -1,0 +1,55 @@
+# Calls and database bytes per function in Convex production, the two largest parts of its bill.
+#
+# The dashboard's Usage page has the billed totals and needs a person's login. Each entry in the production logs carries
+# its own usage numbers, so this job sums them over a few minutes and states them as a rate per day. It is a sample: the
+# hour it runs in decides what it sees, and it does not see preview deployments.
+#
+# Same rules as convex-prod-logs.yml, whose header explains them: manual only, from main (the production key's
+# environment), the script is the only path to Convex, the subcommand is hard-coded, inputs are bounded integers passed
+# as environment variables, and nothing here can write to production.
+name: Convex prod usage
+
+on:
+  workflow_dispatch:
+    inputs:
+      history:
+        description: "How many recent log events to read before tailing (1-200). Default 200."
+        required: false
+        default: "200"
+        type: string
+      minutes:
+        description: "How long to tail new log events, in minutes (1-4). Default 3."
+        required: false
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convex-prod-usage
+  cancel-in-progress: false
+
+jobs:
+  logs:
+    name: Sum usage by function
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Sum calls and database bytes by function
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          COMMAND: usage
+          HISTORY: ${{ inputs.history }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/convex-readonly.mjs

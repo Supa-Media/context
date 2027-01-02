@@ -1,4 +1,7 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
+import { liveCard } from "./liveCard/card";
+import { voltraDoor } from "./liveCard/voltraDoor";
+import type { MeetingActivityController } from "./activityCore";
 import { activityActionFor, type MeetingActivityPayload } from "./activityCore";
 
 interface ContextActivityKitModule {
@@ -17,7 +20,7 @@ function ignoreNativeFailure(promise: Promise<void> | undefined): void {
 
 export { activityActionFor };
 
-export const meetingActivity = Object.freeze({
+const earlier = Object.freeze({
   available(): boolean {
     try { return native?.isAvailable() === true; } catch { return false; }
   },
@@ -38,3 +41,22 @@ export const meetingActivity = Object.freeze({
     }
   },
 });
+
+function chooseActivity(): MeetingActivityController {
+  const door = voltraDoor();
+  if (!door) return earlier;
+  const card = liveCard(door);
+  return Object.freeze({
+    ...card,
+    end(id: string) {
+      card.end(id);
+      earlier.end(id);
+    },
+    reconcile(id: string | null) {
+      card.reconcile(id);
+      earlier.reconcile(null);
+    },
+  });
+}
+
+export const meetingActivity = chooseActivity();

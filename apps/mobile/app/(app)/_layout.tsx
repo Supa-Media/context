@@ -262,7 +262,10 @@ export default function AppLayout() {
   // workspace, where every meeting is filed: the Mac's menu bar would go on offering to record them.
   const meetingsOff = useMeetingsOff();
   useOwnSwitchAgain(authed ? ownId : null);
-  useScheduledMeetingsSource({ enabled: authed && meetingsOff.read && !meetingsOff.own });
+  useScheduledMeetingsSource({
+    enabled: authed && meetingsOff.read && !meetingsOff.own,
+    settled: !auth.isLoading && (!auth.isAuthenticated || meetingsOff.read),
+  });
   // The Messages extension's key for cards that show this person's own data (features/cards/useCardKey.ts).
   useCardKey({ workspaceId: ownId, signedOut: !auth.isLoading && !auth.isAuthenticated });
   // Not before the account has said whether it was asked: a gate that cannot
