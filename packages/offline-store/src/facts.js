@@ -20,11 +20,12 @@ const answer = (from, where = "1") => `SELECT json_object('listedComplete', json
 
 const SLASHES = "length(r.path) - length(replace(r.path, '/', ''))";
 
-const NEWEST = `(SELECT * FROM row WHERE scope = ? AND ws = ? AND path >= ? AND path < ? AND path NOT LIKE '%/mail/%'
+const NEWEST = `(SELECT * FROM row WHERE scope = ? AND ws = ? AND path >= ? AND path < ? AND path LIKE '%.md'
+      AND NOT (path >= ? AND path < ?) AND (? OR '/' || path NOT LIKE '%/mail/%')
       ORDER BY json_extract(json, '$.updatedAt') DESC LIMIT ?) r`;
 
 const UNREAD = `(SELECT row.* FROM row LEFT JOIN fact USING (scope, ws, path)
-      WHERE row.scope = ? AND row.ws = ? AND fact.path IS NULL
+      WHERE row.scope = ? AND row.ws = ? AND fact.path IS NULL AND row.path > ?
       AND json_extract(row.json, '$.body') = 1 AND json_extract(row.json, '$.encrypted') IS NOT 1 LIMIT ?) r`;
 
 export const FACT_STATEMENTS = Object.freeze({
@@ -49,6 +50,7 @@ export const FACT_STATEMENTS = Object.freeze({
       AND json_type(e.value, '$.note') = 'object'
       AND json_extract(r.json, '$.etag') = json_extract(e.value, '$.etag')
       AND json_extract(r.json, '$.body') = 1 AND json_extract(r.json, '$.encrypted') IS NOT 1`,
+  dropFact: "DELETE FROM fact WHERE scope = ? AND ws = ? AND path = ?",
   // By its key: a scan would pass every note's words, at every opening.
   dropLists: "DELETE FROM body WHERE (scope, ws, slot, path) IN (SELECT scope, ws, 'lists', 'notes.json' FROM list)",
 
@@ -69,7 +71,7 @@ export const FACT_STATEMENTS = Object.freeze({
   ),
   notesAt: answer("json_each(?) asked CROSS JOIN row r", "r.path = asked.value"),
   notesNewest: answer(NEWEST),
-  notesTyped: answer("row r", "lower(json_extract(f.json, '$.properties.type')) = ?"),
+  notesTyped: answer("row r", "lower(trim(json_extract(f.json, '$.properties.type'))) IN (?, ?)"),
   notesTagged: answer(
     "row r",
     "(json_array_length(f.json, '$.inlineTags') > 0 OR json_extract(f.json, '$.properties.tags') IS NOT NULL)",

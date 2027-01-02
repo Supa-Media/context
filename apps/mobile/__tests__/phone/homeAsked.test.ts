@@ -68,7 +68,8 @@ test("Home, its counts and its meetings come without the list, and a new pin or 
   asks.mockClear();
   pins = [{ path: "old/pin.md", kind: "note" }];
   await act(async () => root.render(createElement(Probe, { pinned: pins })));
-  await settle(HOME_REST_MS + 60);
+  // At once, in the middle of a rest.
+  await settle();
   expect(asks).toHaveBeenCalledWith("private", WS, { at: ["old/pin.md"] });
   expect(whole).not.toHaveBeenCalled();
   await act(async () => root.unmount());

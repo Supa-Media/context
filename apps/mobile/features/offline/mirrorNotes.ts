@@ -32,7 +32,11 @@ export interface NotesFound {
 
 /** `undefined` is a copy that cannot be asked this way: the caller reads the list. */
 export async function notesAsked(store: MirrorStore, scope: CacheScope, workspaceId: string, ask: NotesAsk): Promise<NotesFound | undefined> {
-  const raw = await store.readNotes?.(scope, workspaceId, ask).catch(() => undefined);
+  if (store.readNotes === undefined) return undefined;
+  const read = () => store.readNotes!(scope, workspaceId, ask).catch(() => undefined);
+  let raw = await read();
+  // A list still in an older app's files: reading it whole moves it, once, and then it can be asked.
+  if (raw === null && (await store.readIndex(scope, workspaceId).catch(() => null)) !== null) raw = await read();
   if (raw == null) return undefined;
   return during("titles-read", () => {
     const found = JSON.parse(raw) as { listedComplete: 0 | 1 | null; notes: [unknown, ListNote | null][] };

@@ -1,6 +1,6 @@
 import type { CacheScope } from "./keys";
 import { emptyIndex, INTERRUPTED_LIST, parseIndex, serialiseIndex } from "./mirrorIndex";
-import type { MirrorRoot, RawMirrorStore } from "./mirrorStoreCore";
+import { KEPT_LISTS_PATH, type MirrorRoot, type RawMirrorStore } from "./mirrorStoreCore";
 
 interface Pending extends MirrorRoot {
   copy: Set<string>;
@@ -17,6 +17,24 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
+  /**
+   * The one record an older app kept of every title and first paragraph: taken
+   * apart into the database and gone from the files, which nothing tidies now.
+   */
+  async function adoptLists(scope: CacheScope, ws: string): Promise<void> {
+    if (next.writeFacts === undefined) return;
+    const text = await old.readBody(scope, ws, "lists", KEPT_LISTS_PATH);
+    if (text === null) return;
+    try {
+      const saved = JSON.parse(text) as { v?: unknown; notes?: { etag: string; note: { path: string } }[] };
+      const facts = saved.v === 1 && Array.isArray(saved.notes) ? saved.notes : [];
+      await next.writeFacts(scope, ws, facts.flatMap(({ etag, note }) => (typeof note?.path === "string" ? [{ path: note.path, etag, note }] : [])));
+    } catch {
+      // Read again from the notes' own words, as they are asked for.
+    }
+    await old.removeBody(scope, ws, "lists", KEPT_LISTS_PATH);
+  }
+
   async function fileIndex(scope: CacheScope, ws: string) {
     const index = parseIndex(await old.readIndex(scope, ws));
     return index && serialiseIndex(index);
@@ -29,6 +47,7 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     if (json === null) return null;
     try {
       await next.writeIndex(scope, ws, json);
+      await adoptLists(scope, ws);
     } catch {
       // The files can still answer. A subsequent delta must retry the whole copy.
     }
@@ -42,6 +61,7 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     const json = await fileIndex(scope, ws);
     if (json === null) return false;
     await next.writeIndex(scope, ws, json);
+    await adoptLists(scope, ws);
     return next.applyIndex!(scope, ws, ...delta);
   };
 
@@ -52,10 +72,11 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     for (const { scope, workspaceId } of await old.roots()) {
       if (blocked(workspaceId)) continue;
       const index = parseIndex(await old.readIndex(scope, workspaceId));
-      if (!index) continue;
-      if (await next.readIndex(scope, workspaceId) === null) {
+      if (index && await next.readIndex(scope, workspaceId) === null) {
         await next.writeIndex(scope, workspaceId, serialiseIndex(index));
       }
+      await adoptLists(scope, workspaceId);
+      if (!index) continue;
       const copy = new Set<string>();
       for (const entry of index.entries.values()) if (entry.body) copy.add(entry.path);
       if (index.entries.size || index.folders.size || index.listedComplete !== false) {

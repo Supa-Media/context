@@ -6,7 +6,9 @@ import { currentEpoch } from "../../features/offline/epoch";
 import { serialiseIndex, type MirrorEntry, type MirrorIndex } from "../../features/offline/mirrorIndex";
 import { forgetMirrorLists, mirroredListNotes } from "../../features/offline/mirrorLists";
 import { notesAsked } from "../../features/offline/mirrorNotes";
-import { guardMirror, type MirrorStore } from "../../features/offline/mirrorStoreCore";
+import { memoryStore } from "../../features/offline/memory";
+import { guardMirror, kvMirrorStore, type MirrorStore } from "../../features/offline/mirrorStoreCore";
+import { layeredStore } from "../../features/offline/mirrorStoreLayered";
 import { testDb } from "./sqliteDb";
 
 const WS = "w1";
@@ -123,12 +125,43 @@ describe("Home", () => {
   });
 
   test("meetings are counted by what they say and by where they are", () => {
-    expect(countMeetings(["inbox/2026-10-01-a-abcdefgh.md", "work/a.md", "team/meetings/2026-10-02-b.md", "team/meetings/notes.md"], ["work/a.md"])).toBe(2);
+    expect(countMeetings(["inbox/2026-10-01-a-abcdefgh.md", "work/a.md", "team/meetings/2026-10-02-b.md", "team/meetings/notes.md"], ["work/a.md", "work/moved.md"])).toBe(2);
   });
 
   test("words the phone names and does not have do not keep it reading", async () => {
-    await index([entry("a.md")]);
+    await index([...Array.from({ length: 70 }, (_, n) => entry(`${100 + n}.md`)), entry("z.md")]);
+    await body("z.md", "---\ntype: [meeting]\n---\n");
     await readUnread(store, "private", WS, () => false);
-    expect(await asked({ unread: 5 })).toEqual([["a.md", null]]);
+    expect(await asked({ typed: "meeting" })).toEqual([["z.md", null]]);
+    // Nor does a disk with no room to keep what was read.
+    await index([entry("z.md", { etag: "e2" })]);
+    await body("z.md", "# Z", "e2");
+    store.writeFacts = async () => { throw new Error("full"); };
+    await readUnread(store, "private", WS, () => false);
   });
+
+  test("the newest are notes: no pictures, nothing archived, and mail only where its folder is asked about", async () => {
+    await index([...Array.from({ length: 420 }, (_, n) => entry(`p/${n}.png`, { updatedAt: 99 })), entry("archive/old.md", { updatedAt: 99 }), entry("mail/direct/x.md"), entry("n.md")]);
+    const home = (await readDeviceHome(store, "private", WS, { paths: [], folders: [] }, new Map()))!;
+    expect(home.notes.map((note) => note.path)).toEqual(["n.md"]);
+    expect(await asked({ newest: 3, folder: "mail" })).toHaveLength(1);
+  });
+});
+
+test("an older app's files: the record of titles is taken apart as the list moves, and leaves the files", async () => {
+  const old = kvMirrorStore(memoryStore(), "files") as unknown as MirrorStore;
+  const at = [currentEpoch(), "private", WS] as const;
+  await old.writeIndex(...at, serialiseIndex({ v: 1, entries: new Map([["a.md", entry("a.md")]]), folders: new Map(), listedComplete: true }));
+  await old.writeBody(...at, "lists", "notes.json", JSON.stringify({ v: 1, notes: [{ etag: "e1", note: { path: "a.md", properties: {}, heading: "Secret" } }] }));
+  await old.writeBody(...at, "current", "a.md", JSON.stringify({ path: "a.md", etag: "e1", text: "# Secret" }));
+  const files = { ...old, writeIndex: async (scope: never, ws: string, json: string) => void (await old.writeIndex(at[0], scope, ws, json)), writeBody: async (scope: never, ws: string, slot: never, path: string, text: string) => void (await old.writeBody(at[0], scope, ws, slot, path, text)) };
+  store = guardMirror(layeredStore(await openSqlNotes(db.db), files as never));
+  const bodies = jest.spyOn(store, "readBody");
+  expect(await titles("")).toEqual(["a.md=Secret"]);
+  expect(bodies).not.toHaveBeenCalled();
+  expect(await old.readBody("private", WS, "lists", "notes.json")).toBeNull();
+  // Its words are still in the files, and what they said goes with them all the same.
+  expect(db.count("fact")).toBe(1);
+  await store.removeBody("private", WS, "current", "a.md");
+  expect(db.count("fact")).toBe(0);
 });

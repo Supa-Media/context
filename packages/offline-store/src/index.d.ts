@@ -15,13 +15,13 @@ export type NotesAsk =
   /** In these folders: `deep` is how many folders further down, every one when left out. Files named in `fronts` count one deeper. */
   | { within: readonly { folder: string; deep?: number; fronts?: readonly string[] }[] }
   | { at: readonly string[] }
-  /** Changed last, mail aside. */
-  | { newest: number; folder?: string }
+  /** Notes changed last: in `folder`, or anywhere but mail and the folder `without`. */
+  | { newest: number; folder?: string; without?: string }
   /** Whose `type:` is this, in lower case. */
   | { typed: string }
   | { tagged: true }
-  /** With words on this device that no fact has been written for. */
-  | { unread: number };
+  /** With words on this device that no fact has been written for, by path, past `after`. */
+  | { unread: number; after?: string };
 
 export function openSqlNotes(driver: SqlDriver, onDirty?: () => void, isDamaged?: (error: unknown) => boolean): Promise<{
   readonly kind: "files";

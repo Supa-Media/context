@@ -42,6 +42,9 @@ export interface HomeSource {
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
 }
 
+// A browser keeps no copy, so its build leaves out the part that reads one.
+const reader = process.env.EXPO_OS === "web" ? undefined : (require("./deviceHome") as typeof import("./deviceHome")); // eslint-disable-line @typescript-eslint/no-require-imports
+
 const EMPTY: HomeSource = { notes: [], folders: [], shared: new Set() };
 
 /** The least between two reads of the whole list, so a phone that is syncing still answers taps. */
@@ -131,6 +134,8 @@ export function useHomeSource(
     let cancelled = false;
     let running = false;
     let again = false;
+    /** Another question was asked while the last was being answered. */
+    let urgent = false;
     let reading = false;
     let drawn: ReadonlyMap<string, Drawn> = new Map();
     let resting: ReturnType<typeof setTimeout> | undefined;
@@ -141,12 +146,11 @@ export function useHomeSource(
         return;
       }
       running = true;
+      urgent = false;
       try {
         const store = await openSavedCopies();
         if (store === null || cancelled) return;
         const ask = asking.current;
-        // A browser keeps no copy, so it never loads the part that reads one.
-        const reader = ask === undefined || store.readNotes === undefined ? undefined : await import("./deviceHome");
         const some = ask === undefined ? undefined : await reader?.readDeviceHome(store, tier, workspaceId, ask, drawn);
         if (cancelled || epoch !== currentEpoch()) return;
         if (reader !== undefined && some !== undefined) {
@@ -184,7 +188,8 @@ export function useHomeSource(
       } finally {
         running = false;
         // A sync says so once for every batch it saves, and each answer reads the whole list: with a rest between.
-        if (!cancelled) {
+        if (!cancelled && urgent) void load();
+        else if (!cancelled) {
           resting = setTimeout(() => {
             resting = undefined;
             if (!again) return;
@@ -194,7 +199,14 @@ export function useHomeSource(
         }
       }
     };
-    askAgain.current = () => void load();
+    // The rest is for a sync, which says so over and over. Somebody waiting for a page is not made to.
+    askAgain.current = () => {
+      clearTimeout(resting);
+      resting = undefined;
+      again = false;
+      urgent = running;
+      void load();
+    };
     void load();
     const mine = (changed: string) => {
       if (changed === workspaceId) void load();
@@ -220,7 +232,10 @@ export function useHomeSource(
   // `null` is nobody asking, on every screen but a phone's: a row for each note would be made and never drawn.
   const asked = workspaceId !== null;
   // The device's copy answers once it is read, and then these are never drawn.
-  const standIn = mirrored === null && device === null;
+  // Without the names its counts would all say nothing: the listings stand in until both are here.
+  const names = question?.names;
+  const answered = device !== null && names !== undefined && (names.paths.length > 0 || device.notes.length === 0);
+  const standIn = mirrored === null && !answered;
   const listed = useMemo<HomeSource>(() => {
     if (!asked || !standIn) return EMPTY;
     const notes: HomeNote[] = [];
@@ -290,13 +305,12 @@ export function useHomeSource(
 
   const workspaceSort = useWorkspaceSort();
   const sort = sortOfListing(root ?? { path: "" }, workspaceSort);
-  const names = question?.names;
   const some = useMemo<HomeSource | null>(() => {
-    if (device === null) return null;
-    const paths = (names?.paths ?? []).filter(isMarkdown);
+    if (device === null || names === undefined || !answered) return null;
+    const paths = names.paths.filter(isMarkdown);
     let held: number | undefined;
-    return { notes: device.notes, paths, meetings: () => (held ??= device.count(paths)), folders: names?.folders ?? [], shared: new Set() };
-  }, [device, names]);
+    return { notes: device.notes, paths, meetings: () => (held ??= device.count(paths)), folders: names.folders, shared: new Set() };
+  }, [device, names, answered]);
   const source = some ?? mirrored ?? listed;
   return useMemo(
     () => ({ ...source, folderFacts, sort, ...(topFolders === undefined ? {} : { topFolders }) }),

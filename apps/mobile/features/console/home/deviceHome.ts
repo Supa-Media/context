@@ -5,6 +5,7 @@ import { notesAsked, readFacts, type KeptNote } from "../../offline/mirrorNotes"
 import type { MirrorStore } from "../../offline/mirrorStoreCore";
 import { during } from "../../observability/timing/stalls";
 import { allTagsOf } from "../files/folderPage/taskProps";
+import { archiveFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { FOLDER_PREVIEW_NOTES } from "../files/holdLayout";
 import { isMarkdown } from "../files/paths";
 import { noteTitle, type HomeNote } from "./homeModel";
@@ -23,7 +24,7 @@ export interface HomeAsk {
   held?: string;
 }
 
-/** More than the page draws (`NEWEST_COUNT`): plumbing and the Archive are left out after. */
+/** More than the page draws (`NEWEST_COUNT`): plumbing is left out after. */
 const NEWEST = 400;
 
 export interface DeviceHome {
@@ -46,7 +47,7 @@ export async function readDeviceHome(
   const answers = await Promise.all([
     asked({ at: ask.paths }),
     asked({ within: ask.folders.map((folder) => ({ folder, deep: 0, fronts: FRONT_NOTES })) }),
-    asked({ newest: NEWEST }),
+    asked({ newest: NEWEST, without: archiveFolderNow() }),
     asked({ typed: "meeting" }),
     ...(ask.tagged === true ? [asked({ tagged: true })] : []),
     ...(ask.held === undefined ? [] : [asked({ newest: FOLDER_PREVIEW_NOTES, folder: ask.held })]),
@@ -94,14 +95,16 @@ export const UNREAD_REST_MS = 250;
 
 /** Read what notes say of themselves, a few at a time, where nothing has asked about them yet: tags and meetings are found by it. Whether there was any. */
 export async function readUnread(store: MirrorStore, scope: CacheScope, workspaceId: string, stopped: () => boolean): Promise<boolean> {
-  for (let any = false; ; any = true) {
-    const found = await notesAsked(store, scope, workspaceId, { unread: UNREAD });
+  // By path and never back: one that cannot be read or kept is passed over, not asked for again.
+  let after = "";
+  for (let any = false; ; ) {
+    const found = await notesAsked(store, scope, workspaceId, { unread: UNREAD, after });
     if (stopped() || found === undefined || found.rows.length === 0) return any;
     const read = await readFacts(store, scope, workspaceId, found.rows);
-    // Words the list names and the phone does not have: asked again, the same ones would come back.
-    if (stopped() || !read.some((row) => row.note !== null)) return any;
+    any ||= read.some((row) => row.note !== null);
+    after = found.rows[found.rows.length - 1]!.entry.path;
     await new Promise((resolve) => setTimeout(resolve, UNREAD_REST_MS));
-    if (stopped()) return true;
+    if (stopped()) return any;
   }
 }
 
@@ -109,10 +112,16 @@ const MAYBE_MEETINGS = /meeting|^(\d+-)?inbox(\/|$)/i;
 
 /** How many notes are meetings: by what they say, and by where they are kept and what they are called. */
 export function countMeetings(paths: readonly string[], typed: readonly string[]): number {
-  const held = new Set(typed);
+  // By the names the paths have now: a meeting just moved is not counted at both.
+  const says = new Set(typed);
+  let held = 0;
   let folder = "";
   let maybe = false;
   for (const path of paths) {
+    if (says.has(path)) {
+      held += 1;
+      continue;
+    }
     const end = path.lastIndexOf("/");
     if (end === -1) continue;
     // The paths come folder by folder: most are passed over with the folder before them.
@@ -120,7 +129,7 @@ export function countMeetings(paths: readonly string[], typed: readonly string[]
       folder = path.slice(0, end);
       maybe = MAYBE_MEETINGS.test(folder);
     }
-    if (maybe && isMarkdown(path) && namedAsMeeting(path)) held.add(path);
+    if (maybe && isMarkdown(path) && namedAsMeeting(path)) held += 1;
   }
-  return held.size;
+  return held;
 }

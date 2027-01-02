@@ -97,10 +97,12 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
   } catch (error) {
     if (isDamaged?.(error)) throw error;
   }
+  let facts = true;
   // Together or not at all: a trigger with no table would refuse every later change.
   try {
     await driver.run([sql.createFact, sql.factRowGone, sql.factRowChanged, sql.factBodyGone, sql.adoptFacts, sql.dropLists].map((each) => [each, []]));
   } catch (error) {
+    facts = false;
     if (isDamaged?.(error)) throw error;
   }
 
@@ -151,9 +153,9 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       const [statement, params] =
         "within" in ask ? [sql.notesWithin, [JSON.stringify(ask.within.map(({ folder, deep, fronts = [] }) => [...range(folder), depth(folder, deep), `/${fronts.join("/")}/`])), ...here]]
         : "at" in ask ? [sql.notesAt, [JSON.stringify(ask.at), ...here]]
-        : "newest" in ask ? [sql.notesNewest, [...here, ...range(ask.folder ?? ""), ask.newest, ...here]]
-        : "typed" in ask ? [sql.notesTyped, [ask.typed, ...here]]
-        : "unread" in ask ? [sql.notesUnread, [...here, ask.unread, ...here]]
+        : "newest" in ask ? [sql.notesNewest, [...here, ...range(ask.folder ?? ""), ...(ask.without ? range(ask.without) : ["", ""]), ask.folder === undefined ? 0 : 1, ask.newest, ...here]]
+        : "typed" in ask ? [sql.notesTyped, [ask.typed, JSON.stringify([ask.typed]), ...here]]
+        : "unread" in ask ? [sql.notesUnread, [...here, ask.after ?? "", ask.unread, ...here]]
         : [sql.notesTagged, here];
       const [list] = await one(statement, params);
       return list?.found ?? null;
@@ -191,7 +193,9 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       if (previous.length) changed();
     },
     async removeBody(scope, ws, slot, path) {
-      const removed = await one(sql.removeBody, [scope, ws, slot, path]);
+      // The words may still be in an older store, where no trigger here sees them go.
+      const fact = facts && slot === "current" ? [[sql.dropFact, [scope, ws, path]]] : [];
+      const [removed] = await driver.run([[sql.removeBody, [scope, ws, slot, path]], ...fact]);
       if (removed.length) changed();
     },
     async readNote(scope, ws, path) {
