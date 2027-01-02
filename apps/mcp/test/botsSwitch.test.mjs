@@ -102,6 +102,8 @@ test("an ask is not late for the time it was off, and its bot is called once whe
   w.db.exec("UPDATE ws_ask_states SET seen_at = NULL, seen_by = NULL");
   const left = state(w).limit_at - Date.now();
   await tell(w, true);
+  // A look its computer no longer needs, which calls nobody: it is not what calls this bot.
+  w.db.exec("INSERT INTO ws_work_wakes (bot, look_at) VALUES ('forge', ?)", Date.now() + HOUR);
   ago(w, 50 * HOUR, { ws_ask_states: ["sent_at", "limit_at"], ws_bots_off: ["at"], ws_bot_asks: ["at"], ws_ask_retry: ["next_at"] });
   w.raw.areaRoutines.run();
   assert.deepEqual([state(w).escalated_at, state(w).dead_at], [null, null], "nobody is told it is late");

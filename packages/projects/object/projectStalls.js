@@ -276,7 +276,8 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
         continue;
       }
       if (kept.cleared_at !== null || kept.dead_at !== null) continue;
-      const escalateAt = Number(kept.alerted_at) + STALL_ESCALATE_MS;
+      // An hour its bot could answer in: one told just before Bots went off has it again.
+      const escalateAt = Math.max(Number(kept.alerted_at), apps.onSince("bots")) + STALL_ESCALATE_MS;
       if (escalateAt > at) {
         soonest(escalateAt);
         continue;

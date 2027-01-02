@@ -33,7 +33,7 @@ reads one (`botRunner/botsOff.js` `unlessOff`).
   works, and so does stopping one: turning an app off never removes a protection.
 - **The page goes.** The bots folder and each bot's folder are ordinary files
   (`plugins/botsOn.ts`). Organization shows a bot's seats without its panel, Mail has
-  no "Add a bot", and nothing says whether a bot is there.
+  no "Add a bot", no owner menu offers to add one, and nothing says whether a bot is there.
 
 What stays Context's stays: mail itself, comments, approvals and who may act for
 whom. Tex's own chat is another app.

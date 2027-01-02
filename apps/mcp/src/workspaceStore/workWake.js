@@ -268,8 +268,8 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       bots.forEach(({ bot }, index) => sql.exec("UPDATE ws_work_wakes SET look_at = MIN(look_at, ?) WHERE bot = ?", at + index * APART_MS, bot));
       arm();
     },
-    /** Whether this looks at `bot` by itself. */
-    holds: (bot) => enabled() && all(sql.exec("SELECT 1 AS held FROM ws_work_wakes WHERE bot = ?", bot)).length > 0,
+    /** Whether this looks at `bot` by itself, and can call it. A row may outlive its use: a bot on a computer has one until its next look. */
+    holds: (bot) => enabled() && cardOf(bot) !== null && all(sql.exec("SELECT 1 AS held FROM ws_work_wakes WHERE bot = ?", bot)).length > 0,
     /** When the next bot is due a look, or null when there is none. */
     wake(at = now()) {
       if (!enabled()) return null;

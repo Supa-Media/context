@@ -213,6 +213,24 @@ test("off and on again: an alert already sent still escalates", { skip }, () => 
 });
 
 // Sabotage: take it back with `clear`, or leave `askAgain` empty → fails here.
+test("an alert sent just before Bots went off has its whole hour once Bots is on", { skip }, () => {
+  const { sql, told, write, watch, at, now } = world();
+  const apps = appsOff(sql, { now });
+  write("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  const sent = Date.parse("2026-12-06T13:01:00Z");
+  at(sent);
+  watch.run();
+  apps.told(["bots"]);
+  at(sent + 5 * STALL_ESCALATE_MS);
+  assert.equal(watch.run(), null, "nothing while it is off");
+  apps.told([]);
+  watch.run();
+  assert.deepEqual(told.map((each) => each.bot), ["ops-bot"]);
+  at(sent + 6 * STALL_ESCALATE_MS);
+  watch.run();
+  assert.deepEqual(told.map((each) => each.bot), ["ops-bot", "keeper"]);
+});
+
 test("off takes back only its own alert, and on again it is sent again with a new hour to answer", { skip }, () => {
   const { sql, told, inbox, write, save, watch, at, now } = world();
   const waits = (bot = "ops-bot") => inbox.check(bot).map((each) => each.from ?? each.kind).sort();
