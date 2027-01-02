@@ -664,6 +664,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Home, Mail, Work and Profile](./app-and-console/phone-shell.md#home-mail-work-and-profile-2026-12-27) (2026-12-27)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
+- [Home is drawn once, as the person's own list](./app-and-console/phone-home-places.md#home-is-drawn-once-as-the-persons-own-list-2027-01-02)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
 - [Agents in the middle only while they work; Archive is one icon](./app-and-console/live-map-board.md#agents-in-the-middle-only-while-they-work-archive-is-one-icon-2026-10-12)
 - [A replay reads the activity feed, and a move line carries its pairs](./app-and-console/live-map-history.md)

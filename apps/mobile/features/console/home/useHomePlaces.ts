@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConvex, useQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { currentEpoch } from "../../offline/epoch";
 import { parentPath } from "../files/paths";
 import { EMPTY_QUERY_SPEC } from "../querySpec";
+import type { VisibilityTier } from "../visibility";
 import type { HomeOpened, HomePin, HomeRecent } from "./homeModel";
+import { keepPlaces, keptPlaces, type KeptPlaces } from "./keptPlaces";
 import { drivenByAutomation, personIsTyping, watchPersonInput } from "./personInput";
 
 const NO_PINS: readonly HomePin[] = [];
@@ -18,6 +21,8 @@ export interface HomePlaces {
   opened: readonly HomeOpened[];
   /** The notes this person opened or edited last, newest first. */
   recents: readonly HomeRecent[];
+  /** Whether `pins` and `recents` are this person's own yet, from the server or this device. Until then an empty one says nothing. */
+  settled: boolean;
   /** Nothing to do now the places are subscribed; Home still calls it each time it is shown. */
   refresh: () => void;
   /** `null` where there is no account to pin to: a visitor, or no workspace. */
@@ -40,8 +45,11 @@ export interface HomePlaces {
  * made on the phone, or a recent opened in another tab, reaches every Home
  * that is showing at once. A pin or unpin made here is drawn at once too, and
  * that local answer stands until the server's next answer arrives.
+ *
+ * With a `tier`, the last answers are kept on the device and drawn until the
+ * server's arrive (`keptPlaces.ts`).
  */
-export function useHomePlaces(workspaceId: string | null | undefined, enabled: boolean): HomePlaces {
+export function useHomePlaces(workspaceId: string | null | undefined, enabled: boolean, tier: VisibilityTier = "unknown"): HomePlaces {
   const convex = useConvex();
   const ws = enabled && workspaceId != null ? (workspaceId as Id<"workspaces">) : null;
   const spec = useMemo(
@@ -61,9 +69,29 @@ export function useHomePlaces(workspaceId: string | null | undefined, enabled: b
   const livePins = answer<readonly HomePin[]>(live.pins);
   const liveOpened = answer<readonly HomeOpened[]>(live.opened);
   const liveRecents = answer<readonly HomeRecent[]>(live.recents);
+  // The session this workspace was opened in: signed out, an answer still arriving is not kept.
+  const asked = useMemo(() => ({ ws, tier, epoch: currentEpoch() }), [ws, tier]);
+  const [kept, setKept] = useState<{ ws: string; tier: VisibilityTier; places: KeptPlaces } | null>(null);
+  useEffect(() => {
+    if (ws === null || tier === "unknown") return;
+    let gone = false;
+    void keptPlaces(tier, ws).then((places) => {
+      if (!gone && places !== null) setKept({ ws, tier, places });
+    });
+    return () => {
+      gone = true;
+    };
+  }, [ws, tier]);
+  useEffect(() => {
+    if (ws !== null && tier !== "unknown" && livePins !== undefined && liveRecents !== undefined) keepPlaces(asked.epoch, tier, ws, { pins: livePins, recents: liveRecents });
+  }, [asked, ws, tier, livePins, liveRecents]);
+  const held = kept !== null && kept.ws === ws && kept.tier === tier ? kept.places : null;
+  // A refused question draws nothing, whatever was kept: only one still waiting is answered from here.
+  const pinsHeld = live.pins === undefined ? held?.pins : undefined;
+  const recentsHeld = live.recents === undefined ? held?.recents : undefined;
   // This person's own pin changes, drawn before the server has answered them.
   const [local, setLocal] = useState<{ ws: string | null; from: unknown; pins: readonly HomePin[] } | null>(null);
-  const serverPins = ws === null ? NO_PINS : (livePins ?? NO_PINS);
+  const serverPins = ws === null ? NO_PINS : (livePins ?? pinsHeld ?? NO_PINS);
   const pins = local !== null && local.ws === ws && local.from === livePins ? local.pins : serverPins;
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
@@ -98,7 +126,8 @@ export function useHomePlaces(workspaceId: string | null | undefined, enabled: b
   return {
     pins,
     opened: ws === null ? NO_OPENS : (liveOpened ?? NO_OPENS),
-    recents: ws === null ? NO_RECENTS : (liveRecents ?? NO_RECENTS),
+    recents: ws === null ? NO_RECENTS : (liveRecents ?? recentsHeld ?? NO_RECENTS),
+    settled: ws === null || held !== null || (live.pins !== undefined && live.recents !== undefined),
     refresh,
     togglePin: ws === null ? null : togglePin,
     setPin: ws === null ? null : setPin,

@@ -1,0 +1,174 @@
+/** @jest-environment jsdom */
+/**
+ * Switching workspace draws Home once, with the person's own notes (Dev, 2027-01-02). Before, it drew the last
+ * workspace's rows, the top folder's notes and everyone's newest ones on the way.
+ *
+ * SABOTAGE, each applied, seen to fail, and reverted:
+ *  1. `waiting` ignored in `PhoneNotes`.                     → "a switch draws nothing but this person's own notes"
+ *  2. `settled` always true in `useHomePlaces`.              → the same
+ *  3. The reset during the draw taken out of `useHomeSource`. → "another workspace's rows are never handed out"
+ *  4. `keepPlaces` not called.                               → "the next switch is drawn from the phone, with no answer"
+ *  5. `keepPlaces` given the epoch of the write.               → "signing out clears what was kept"
+ *  6. Kept places read at any clearance.                     → "what was kept as an owner is not drawn for a member"
+ */
+import { beforeEach, expect, jest, test } from "@jest/globals";
+import { openSqlNotes } from "@context/offline-store";
+import { act, createElement, useLayoutEffect } from "react";
+import { createRoot } from "react-dom/client";
+
+let mockStore: unknown;
+let mockLive: Record<string, unknown> = {};
+jest.mock("../../features/offline/savedCopies", () => ({ openSavedCopies: async () => mockStore, cleanUpOwed: () => false }));
+jest.mock("../../features/offline/deviceFirst", () => ({ deviceFirst: () => true }));
+jest.mock("convex/react", () => ({
+  useConvex: () => ({}),
+  useQueries: (spec: Record<string, { args: { workspaceId: string } }>) =>
+    Object.fromEntries(Object.entries(spec).map(([name, { args }]) => [name, mockLive[`${args.workspaceId}/${name}`]])),
+}));
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+
+import { useDetailsHold } from "../../features/console/files/folderPage/detailsHold";
+import { useHomeAsk } from "../../features/console/home/useHomeAsk";
+import { useHomePlaces } from "../../features/console/home/useHomePlaces";
+import { useHomeSource } from "../../features/console/home/useHomeSource";
+import { PhoneNotes } from "../../features/console/phoneShell/PhoneNotes";
+import { visibilityTierForRole } from "../../features/console/visibility";
+import { currentEpoch, endSession } from "../../features/offline/epoch";
+import { NOTHING_NEEDED, putMirroredNotes } from "../../features/offline/mirror";
+import { mirroredNames } from "../../features/offline/mirrorFolders";
+import { guardMirror, type MirrorStore } from "../../features/offline/mirrorStoreCore";
+import { testDb } from "./sqliteDb";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let store: MirrorStore;
+const put = (ws: string, path: string, text: string, updatedAt: number) =>
+  putMirroredNotes(store, currentEpoch(), "private", ws, [{ path, text, etag: "1", updatedAt, visibility: "private", inherited: "private", exception: false, readOnly: false }], NOTHING_NEEDED, Date.now());
+const settle = (ms = 60) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+const isMe = () => true;
+const NONE: never[] = [];
+const listing = (ws: string) => ({ "": { path: "", folderDefault: "private", entries: [{ kind: "file", name: "top.md", path: "top.md", updatedAt: 3, visibility: "private" }], truncated: false, ws } }) as never;
+const LISTINGS = { ws_a: listing("ws_a"), ws_b: listing("ws_b") };
+type Ws = keyof typeof LISTINGS;
+
+/** Every different list of rows that was on screen, in order, and what the source handed out at each draw. */
+async function home(role = "owner") {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const drawn: string[] = [];
+  const handed: { ws: Ws; titles: string[]; recents: string[] }[] = [];
+  const names = { ws_a: await mirroredNames(store, "private", "ws_a"), ws_b: await mirroredNames(store, "private", "ws_b") };
+  const Page = ({ ws }: { ws: Ws }) => {
+    const places = useHomePlaces(ws, true, visibilityTierForRole(role));
+    const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places });
+    const source = useHomeSource(ws, role, LISTINGS[ws], undefined, question);
+    useLayoutEffect(() => void handed.push({ ws, titles: source.notes.map((note) => note.title), recents: places.recents.map((each) => each.path) }));
+    const waiting = useDetailsHold(ws, true, source.settled !== false);
+    return createElement(PhoneNotes, { source, waiting, pins: places.pins, recents: places.recents, entries: NONE, isMe, ready: true, opening: null, onOpen: () => {} });
+  };
+  const see = () => {
+    const rows = [...container.querySelectorAll('[data-testid="phone-note-row"]')].map((row) => row.textContent).join(" | ");
+    const empty = container.querySelector('[data-testid="phone-notes-empty"]') !== null;
+    const now = empty ? "says none" : rows === "" ? "quiet" : rows;
+    if (drawn.at(-1) !== now) drawn.push(now);
+  };
+  const watch = new MutationObserver(see);
+  watch.observe(container, { childList: true, subtree: true, characterData: true });
+  const open = async (ws: Ws) => {
+    await act(async () => root.render(createElement(Page, { ws })));
+    see();
+    await settle();
+  };
+  return { open, drawn, handed, close: () => act(async () => (watch.disconnect(), root.unmount(), container.remove())) };
+}
+
+const DAY = 86_400_000;
+beforeEach(async () => {
+  mockStore = store = guardMirror(await openSqlNotes(testDb().db));
+  const now = Date.now();
+  await put("ws_a", "home/mine-a.md", "# Mine A", now - DAY);
+  await put("ws_a", "home/bot-a.md", "# Bot A", now);
+  await put("ws_b", "home/mine-b.md", "# Mine B", now - DAY);
+  await put("ws_b", "home/bot-b.md", "# Bot B", now);
+  const edited = (path: string) => [{ path, at: now, kind: "edited", editedAt: now }];
+  mockLive = { "ws_a/pins": [], "ws_a/opened": [], "ws_a/recents": edited("home/mine-a.md"), "ws_b/pins": [], "ws_b/opened": [], "ws_b/recents": edited("home/mine-b.md") };
+});
+const later = (ws: Ws) => {
+  const { [`${ws}/pins`]: pins, [`${ws}/recents`]: recents, ...rest } = mockLive;
+  const all = mockLive;
+  mockLive = { ...rest };
+  return { pins, recents, arrive: () => void (mockLive = all) };
+};
+const only = (drawn: string[]) => drawn.filter((each) => each !== "quiet").map((each) => each.replace(/(Mine|Bot) ([AB]).*/, "$1 $2"));
+
+test("a switch draws nothing but this person's own notes", async () => {
+  const page = await home();
+  await page.open("ws_a");
+  const answer = later("ws_b");
+  await page.open("ws_b");
+  expect(page.drawn.at(-1)).toBe("quiet");
+  answer.arrive();
+  await page.open("ws_b");
+  expect(only(page.drawn)).toEqual(["Mine A", "Mine B"]);
+  await page.close();
+});
+
+test("another workspace's rows are never handed out", async () => {
+  const page = await home();
+  await page.open("ws_a");
+  await page.open("ws_b");
+  expect(page.handed.some(({ titles }) => titles.includes("Mine A"))).toBe(true);
+  expect(page.handed.filter(({ ws, titles }) => ws === "ws_b" && titles.some((title) => title.endsWith(" A")))).toEqual([]);
+  await page.close();
+});
+
+test("the next switch is drawn from the phone, with no answer", async () => {
+  const first = await home();
+  await first.open("ws_b");
+  await first.close();
+  later("ws_b");
+  const page = await home();
+  await page.open("ws_b");
+  expect(only(page.drawn)).toEqual(["Mine B"]);
+  await page.close();
+});
+
+test("what was kept as an owner is not drawn for a member", async () => {
+  const first = await home();
+  await first.open("ws_b");
+  await first.close();
+  expect(await store.readBody("private", "ws_b", "lists", "places.json")).toContain("mine-b");
+  later("ws_b");
+  const page = await home("member");
+  await page.open("ws_b");
+  expect(page.drawn.join()).not.toContain("Mine");
+  expect(page.handed.flatMap(({ recents }) => recents)).toEqual([]);
+  await page.close();
+});
+
+test("with nothing kept and no answer, Home still draws in the end; somebody who wrote nothing gets the newest", async () => {
+  later("ws_b");
+  const page = await home();
+  await page.open("ws_b");
+  expect(page.drawn.at(-1)).toBe("quiet");
+  await settle(2_600);
+  expect(page.drawn.at(-1)).toContain("Bot B");
+  await page.close();
+  mockLive = { ...mockLive, "ws_b/pins": [], "ws_b/recents": [] };
+  const none = await home();
+  await none.open("ws_b");
+  expect(none.drawn.at(-1)).toContain("Bot B");
+  await none.close();
+}, 10_000);
+
+test("signing out clears what was kept, and nothing is kept after it", async () => {
+  const page = await home();
+  await page.open("ws_b");
+  expect(await store.readBody("private", "ws_b", "lists", "places.json")).not.toBeNull();
+  endSession();
+  await store.clearAll();
+  // An answer still arriving while the page goes.
+  mockLive = { ...mockLive, "ws_b/recents": [{ path: "home/bot-b.md", at: 1, kind: "edited", editedAt: 1 }] };
+  await page.open("ws_b");
+  expect(await store.readBody("private", "ws_b", "lists", "places.json")).toBeNull();
+  await page.close();
+});

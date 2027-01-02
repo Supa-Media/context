@@ -19,6 +19,7 @@ import { useBrowseEncryption } from "./useBrowseEncryption";
 import { useHomePlaces } from "../../home/useHomePlaces";
 import { useHomeAsk } from "../../home/useHomeAsk";
 import { useHomeSource } from "../../home/useHomeSource";
+import { visibilityTierForRole } from "../../visibility";
 import { useMacNotePaths } from "../../home/useMacNotePaths";
 import { bulkTagTargets, folderTagTarget, listedIn } from "../../home/folderTags";
 import { useFolderLists } from "../../../offline/useFolderLists";
@@ -107,6 +108,7 @@ export function useFolderListing({
   const places = useHomePlaces(
     cloudIdOf(current),
     compact && data.visitor === undefined && current?.role !== undefined,
+    visibilityTierForRole(current?.role),
   );
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
   const { paths: macPaths, retry: retryNotes, asking: askingNotes } = useMacNotePaths(files, compact && files.onAMac === true);

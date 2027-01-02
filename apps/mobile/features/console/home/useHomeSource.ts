@@ -38,6 +38,8 @@ export interface HomeSource {
   retry?: () => void;
   /** Asked again, and not answered yet. */
   asking?: boolean;
+  /** `false` until this workspace's own notes have been read for the person's own pins and recents: what is here before that is a stand-in. */
+  settled?: boolean;
   /** The top level's Sort setting (`listingOrder.ts`). */
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
 }
@@ -124,13 +126,22 @@ export function useHomeSource(
   const tier = visibilityTierForRole(role);
   const [mirrored, setMirrored] = useState<HomeSource | null>(null);
   const [device, setDevice] = useState<DeviceHome | null>(null);
+  /** Read at least once, for the person's own pins and recents. */
+  const [read, setRead] = useState(false);
+  // Another workspace, or another clearance: none of the last one's rows are drawn, not even once.
+  const of = `${workspaceId ?? ""} ${tier}`;
+  const [readOf, setReadOf] = useState(of);
+  if (readOf !== of) {
+    setReadOf(of);
+    setMirrored(null);
+    setDevice(null);
+    setRead(false);
+  }
   const asking = useRef(question);
   asking.current = question;
   const askAgain = useRef(() => {});
 
   useEffect(() => {
-    setMirrored(null);
-    setDevice(null);
     if (workspaceId == null || tier === "unknown") return;
     let cancelled = false;
     let running = false;
@@ -148,10 +159,10 @@ export function useHomeSource(
       }
       running = true;
       urgent = false;
+      const ask = asking.current;
       try {
         const store = await openSavedCopies();
         if (store === null || cancelled) return;
-        const ask = asking.current;
         const some = ask === undefined ? undefined : await reader?.readDeviceHome(store, tier, workspaceId, ask, drawn);
         if (cancelled || epoch !== currentEpoch()) return;
         if (reader !== undefined && some !== undefined) {
@@ -188,6 +199,7 @@ export function useHomeSource(
         // No copy on the device is the listings' answer below, not an error on Home.
       } finally {
         running = false;
+        if (!cancelled && ask?.settled !== false && ask?.key === asking.current?.key) setRead(true);
         // A sync says so once for every batch it saves, and each answer reads the whole list: with a rest between.
         if (!cancelled && urgent) void load();
         else if (!cancelled) {
@@ -236,6 +248,7 @@ export function useHomeSource(
   // Without the names its counts would all say nothing: the listings stand in until both are here.
   const names = question?.names;
   const answered = device !== null && names !== undefined && (names.paths.length > 0 || device.notes.length === 0);
+  const settled = question?.settled !== false && (workspaceId == null || (read && (device === null || answered)));
   const standIn = mirrored === null && !answered;
   const listed = useMemo<HomeSource>(() => {
     if (!asked || !standIn) return EMPTY;
@@ -317,7 +330,7 @@ export function useHomeSource(
   }, [device, names, answered]);
   const source = some ?? mirrored ?? listed;
   return useMemo(
-    () => ({ ...source, folderFacts, sort, ...(topFolders === undefined ? {} : { topFolders }) }),
-    [source, folderFacts, sort, topFolders],
+    () => ({ ...source, folderFacts, sort, settled, ...(topFolders === undefined ? {} : { topFolders }) }),
+    [source, folderFacts, sort, settled, topFolders],
   );
 }
