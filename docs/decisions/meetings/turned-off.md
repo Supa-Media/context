@@ -64,5 +64,5 @@ Held by `apps/mobile/__tests__/consoleChrome/meetingsOff.test.ts` (turned off in
 the middle of a recording, on a computer and a phone, the app stopped or not),
 `meetingsSwitch.test.ts`, `appLayoutGate.test.ts` (the calendar) and
 `apps/mcp/test/meetingsApp.test.mjs`. In the desktop app the recorder's refusal
-is held by `apps/desktop-tauri/crates/meetings/tests/meeting.rs`; what its menu
+is held by `apps/desktop-tauri/crates/meetings/tests/turned_off.rs`; what its menu
 leaves out has no test of its own.
