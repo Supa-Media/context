@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useReducer, type ReactNode } from "react";
 import { Platform } from "react-native";
-import * as SecureStore from "expo-secure-store";
-import { ConvexAuthProvider, type TokenStorage } from "@convex-dev/auth/react";
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
 import { SupaConvexProvider } from "@supa-media/core/providers";
 import { AccountBoundary } from "./AccountBoundary";
-
-/** Where `SupaConvexProvider` keeps the sign-in: the same places, so nobody is signed out by an update. */
-const nativeStorage: TokenStorage = {
-  getItem: (key) => SecureStore.getItemAsync(key),
-  setItem: (key, value) => SecureStore.setItemAsync(key, value),
-  removeItem: (key) => SecureStore.deleteItemAsync(key),
-};
+import { nativeStorage } from "./signInStorage";
 
 let open: ConvexReactClient | null = null;
 const retired: ConvexReactClient[] = [];

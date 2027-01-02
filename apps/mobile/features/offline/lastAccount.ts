@@ -53,6 +53,25 @@ export function heldLastAccount(): LastAccount | null {
   return last;
 }
 
+/**
+ * How long a signed-in start with no record waits to hear whether anything is saved here. The app draws nothing until
+ * then (`AccountBoundary`). Well past a slow start, which can hold the app up for seconds: given up on too early,
+ * a phone in good order would go without its saved notes until the next start.
+ */
+export const SAVED_COPIES_WAIT_MS = 10_000;
+
+const savedHere = async () =>
+  ((await (await openMirrorStore())?.roots()) ?? []).length > 0 || anyCopy(await store().keys());
+
+/** A store that never answers counts as one that failed: copies may be here, in nobody's name. */
+function inTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out")), SAVED_COPIES_WAIT_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 export function readLastAccount(): Promise<LastAccount> {
   const held = heldLastAccount();
   if (held !== null) return Promise.resolve(held);
@@ -66,8 +85,7 @@ export function readLastAccount(): Promise<LastAccount> {
     }
     try {
       if (raw !== null) return last ?? settle({ known: true, account: raw });
-      const roots = (await (await openMirrorStore())?.roots()) ?? [];
-      const found = unsaid(roots.length > 0 || anyCopy(await store().keys()));
+      const found = unsaid(await inTime(savedHere()));
       return last ?? settle(found);
     } catch {
       return last ?? settle({ known: false });
