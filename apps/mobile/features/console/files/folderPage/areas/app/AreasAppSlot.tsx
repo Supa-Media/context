@@ -40,11 +40,13 @@ function candidate(path: string | null, root: string, listings: Listings) {
 export function useAreasAppSlot(compact: boolean, { host, listings, selected, isOwner = false, onSelect, submit }: Given) {
   const enabled = useAreasOn();
   const root = areasFolderNow();
-  const [asFolder, setAsFolder] = useState<string | null>(null);
-  const here = `${host?.workspaceId ?? ""}\n${selected ?? ""}`;
-  // Opening anything else ends it, so the next area opens as itself.
-  if (asFolder !== null && asFolder !== here) setAsFolder(null);
-  const active = enabled === true && host && host.personal !== true && asFolder !== here && candidate(selected, root, listings) ? host : undefined;
+  const [asFolder, setAsFolder] = useState<{ workspaceId: string; path: string } | null>(null);
+  const ours = candidate(selected, root, listings);
+  // A note opened from it comes back to it; there is no host while a note is open. Opening another area, or leaving, ends it.
+  const same = asFolder !== null && asFolder.path === selected && (!host || host.workspaceId === asFolder.workspaceId);
+  const inside = asFolder !== null && !ours && selected?.startsWith(`${asFolder.path}/`) === true;
+  if (asFolder !== null && !same && !inside) setAsFolder(null);
+  const active = enabled === true && host && host.personal !== true && !same && ours ? host : undefined;
   const page = useFolderNotes(active, root);
   const notes = page.notes;
   if (!active || !selected || page.failed) return null;
@@ -54,6 +56,6 @@ export function useAreasAppSlot(compact: boolean, { host, listings, selected, is
   const key = [active.workspaceId, active.source.tabKey, active.botOwnerHandle, page.canEdit, root].join("\n");
   return (
     <WorkspaceAreas key={key} compact={compact} host={active} listings={listings} selected={selected}
-      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} onFolder={() => setAsFolder(here)} submit={submit} />
+      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} onFolder={() => setAsFolder({ workspaceId: active.workspaceId, path: selected })} submit={submit} />
   );
 }

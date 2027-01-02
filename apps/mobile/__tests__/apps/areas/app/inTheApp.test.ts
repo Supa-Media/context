@@ -187,6 +187,29 @@ describe("where it opens", () => {
     }
   });
 
+  test("a note opened from an area's folder comes back to that folder, and another area opens as itself", async () => {
+    const w = await open("areas/search");
+    await tap("area-folder");
+    // The console hands the slot no host while a note is open.
+    await open("areas/search/plan.md", w, { host: false });
+    await open("areas/search", w);
+    expect(all("the-note")).toHaveLength(1);
+    Object.assign(w.host, { workspaceId: "ws_other" });
+    await open("areas/search", w);
+    expect(all("area-page")).toHaveLength(1);
+    await open("areas/team", w);
+    expect(all("area-page")).toHaveLength(1);
+  });
+
+  test("the whole folder, with the list, the chart and the workspace's goal, opens from the first page", async () => {
+    const w = await open("areas");
+    await tap("areas-home-folder");
+    expect(all("the-note")).toHaveLength(1);
+    await open("areas/search", w);
+    await open("areas", w);
+    expect(all("areas-home")).toHaveLength(1);
+  });
+
   test("an area opens by its own address, from the list and a row", async () => {
     const w = await open("areas");
     await tap("areas-side-areas/search");

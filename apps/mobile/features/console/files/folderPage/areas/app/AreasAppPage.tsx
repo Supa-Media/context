@@ -290,7 +290,7 @@ export function AreasAppPage({ compact, isOwner, host, listings, tree, seats, no
           onCheckInNote={(folder) => setOpen({ kind: "note", folder })} onProject={onSelect} onFolder={onFolder} />
       ) : (
         <AreasHome {...shared} areas={areas} canSay={(folder) => !!me && quickCheckIn(folder, mine, me) !== null} last={last} waiting={asked ? waiting.length : null}
-          onCheckIn={asked ? () => setOpen({ kind: "answer", items: waiting }) : null} onAdd={add} onArea={onSelect} />
+          onCheckIn={asked ? () => setOpen({ kind: "answer", items: waiting }) : null} onAdd={add} onArea={onSelect} onFolder={onFolder} />
       )}
       {picking && canEdit && seat && area ? (
         <MetricPicker area={area.name}

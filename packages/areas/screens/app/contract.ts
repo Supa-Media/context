@@ -76,6 +76,8 @@ export interface AreasHomeProps extends Shared {
   readonly canSay: (folder: string) => boolean;
   readonly onArea: (folder: string) => void;
   readonly onAdd: (() => void) | null;
+  /** The Areas folder itself: every area as a list or a chart, and the workspace's own goal. */
+  readonly onFolder: () => void;
 }
 
 export interface AreaNumber {

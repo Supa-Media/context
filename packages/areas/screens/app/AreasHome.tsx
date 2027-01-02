@@ -15,7 +15,7 @@ const CARD_HEIGHT = 9 * space.x8 + space.x4;
 const NO_WORDS = "Nobody has said why yet.";
 
 export function AreasHome(page: AreasHomeProps) {
-  const { areas, compact, last, dayOf, waiting, onAdd, onCheckIn } = page;
+  const { areas, compact, last, dayOf, waiting, onAdd, onCheckIn, onFolder } = page;
   const styles = useThemedStyles(makeStyles);
   const landing = useLanding("home");
   const [width, setWidth] = useState(0);
@@ -58,6 +58,9 @@ export function AreasHome(page: AreasHomeProps) {
           <Group key={state} page={page} areas={groups[state]} state={state} columns={columns} />
         ) : null)}
         {compact && add ? <View style={styles.add}>{add}</View> : null}
+        <View style={styles.add}>
+          <Button label="List and chart" kind="quiet" size={compact ? "lg" : "md"} onPress={onFolder} testID="areas-home-folder" />
+        </View>
       </ScrollView>
     </View>
   );
