@@ -1,4 +1,5 @@
 import { WelcomeScreen } from "../../features/onboarding/WelcomeEntry";
+import { useMessageSlot } from "../../features/messages/useInAppMessage";
 
 /**
  * `/welcome` — the first run.
@@ -10,5 +11,12 @@ import { WelcomeScreen } from "../../features/onboarding/WelcomeEntry";
  * which are about contexts you already have.
  */
 export default function WelcomeRoute() {
+  /*
+    These steps are a message in their own right: while somebody is in them,
+    nothing else asks for their attention (`features/messages/`). The early-beta
+    notice waits for the console. Claimed here and not in the screen, which
+    arrives in its own chunk: a message that got there first would stay on top.
+  */
+  useMessageSlot({ id: "first-run", eligible: true, seen: false });
   return <WelcomeScreen />;
 }

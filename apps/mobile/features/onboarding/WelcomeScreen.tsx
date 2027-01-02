@@ -17,7 +17,6 @@ import { ResumeNotice } from "./ResumeNotice";
 import { WelcomeEnd } from "./WelcomeEnd";
 import { markResumeAsked } from "./resume";
 import { useMessages } from "../messages/MessagesProvider";
-import { useMessageSlot } from "../messages/useInAppMessage";
 
 /**
  * `/welcome` — the thirty seconds between "you're signed in" and "your context
@@ -91,13 +90,6 @@ export function WelcomeScreen() {
     markResumeAsked();
     mark({ message: "resume-storage" });
   }, [fromLogin, mark]);
-  /*
-    These steps are a message in their own right: while somebody is in them,
-    nothing else asks for their attention (`features/messages/`). The early-beta
-    notice waits for the console.
-  */
-  useMessageSlot({ id: "first-run", eligible: true, seen: false });
-
   const decision = resolveWelcomeRoute({
     owned: controller.owned,
     claimed: controller.claimed !== null,
