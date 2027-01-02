@@ -67,11 +67,8 @@ const STILL_BORROWS: readonly string[] = [
   "mail/host/tex.d.ts",
   "mail/host/texChat.d.ts",
   "mail/host/voice.d.ts",
-  "organization/host/areas.d.ts",
   "organization/host/bots.d.ts",
-  "organization/host/folder.d.ts",
   "organization/host/notes.d.ts",
-  "organization/host/page.d.ts",
   "organization/host/places.d.ts",
   "organization/host/start.d.ts",
 ];
