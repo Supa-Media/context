@@ -82,7 +82,7 @@ describe("a switched person's own token", () => {
 });
 
 describe("who may have one", () => {
-  test("nobody without a live session: no grant, no ticket, no door call", async () => {
+  test("nobody without a live session: no grant, no door call", async () => {
     const { t, alice, shared, calls } = await world();
     const sessionId = await provenSessionFor(t, alice);
     await t.run((ctx) => ctx.db.delete(sessionId));
@@ -92,7 +92,6 @@ describe("who may have one", () => {
       expect(errorCode(error)).toBe("NOT_AUTHENTICATED");
     }
     expect(await grants(t)).toEqual([]);
-    expect(await tickets(t)).toEqual([]);
     expect(calls()).toBe(0);
   });
 

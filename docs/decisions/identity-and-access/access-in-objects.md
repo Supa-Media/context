@@ -69,10 +69,10 @@ mint fails, so no token goes out that the authority does not hold.
 Every read in the app waits for its own sign-in, so that mint makes as few
 trips as those checks allow (2026-12-23): one read answers who has a live
 session and where their connections are decided, the mutation that writes the
-grant answers the row the object keeps, and the door's ticket is made while
-the grant is. The order that matters is kept: the door is called only after
-the grant is answered, the ticket opens only the signed-in person's own
-object, and a refused grant leaves a ticket nobody holds, which expires.
+grant answers the row the object keeps, and the door's ticket is signed in the
+action with no trip at all. The order that matters is kept: the door is called
+only after the grant is answered, the ticket opens only the signed-in person's
+own object, and a refused grant has no ticket made for it.
 Attacked in `apps/convex/__tests__/consoleMintDoor.test.ts`.
 The object keeps the app's connection without a refresh-token index: that hash
 is of a value nobody was given, so the index could never be asked for, and

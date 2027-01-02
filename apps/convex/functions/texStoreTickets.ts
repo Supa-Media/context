@@ -1,5 +1,6 @@
 /**
- * Tex store tickets: the control plane's way into Tex's notes, which live in
+ * The older tickets, kept as rows, which the gateway still reads; `lib/objectTicket.ts` signs them now. Tex store
+ * tickets: the control plane's way into Tex's notes, which live in
  * Durable Objects only the gateway reaches (`lib/texStore.ts`,
  * `apps/mcp/src/texStore/door.js`). See `texStoreTickets` in
  * `lib/schema/jobs.ts`.

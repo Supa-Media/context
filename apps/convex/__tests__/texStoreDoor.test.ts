@@ -20,7 +20,7 @@ import { storeForBinding } from "../../mcp/src/store/factory.js";
 import { hashToken } from "../functions/lib/crypto";
 import { consoleTexRouting, consoleTexStore } from "../functions/lib/texStore";
 import { TEX_STORE_TICKET_TTL_MS } from "../functions/texStoreTickets";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 import { openTexStoreTicket, signedTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -72,7 +72,7 @@ async function world() {
     doors.push(request.clone());
     return await handleTexStoreDoor(request, env, { controlPlane });
   }) as unknown as typeof fetch;
-  const ctx = { runMutation: (ref: unknown, args: unknown) => (t.mutation as (r: unknown, a: unknown) => Promise<unknown>)(ref, args) } as unknown as ActionCtx;
+  const ctx = {} as ActionCtx;
   return { t, workspaceId, otherId, objects, env, controlPlane, fetchImpl, ctx, doors };
 }
 
@@ -90,6 +90,15 @@ describe("tickets for Tex's notes", () => {
     });
     expect(await t.query(internal.functions.texStoreTickets.open, { hashedTicket: await hashToken("b"), now: 1_000 + TEX_STORE_TICKET_TTL_MS })).toBeNull();
     expect(await t.query(internal.functions.texStoreTickets.open, { hashedTicket: await hashToken("never"), now: 2_000 })).toBeNull();
+  });
+
+  test("the older route still opens a stored one for the gateway, and for nobody without its secret", async () => {
+    const { t, workspaceId } = await world();
+    await t.mutation(internal.functions.texStoreTickets.mint, { hashedTicket: await hashToken("stored"), workspaceId, owners: [`person:${workspaceId}`], now: Date.now() });
+    const ask = (ticket: string, options = {}) => gatewayPost(t, "/gateway/tex-store/open", { ticket }, options);
+    expect(await (await ask("stored")).json()).toMatchObject({ opened: { workspaceId, owners: [`person:${workspaceId}`] } });
+    expect(await (await ask("never")).json()).toMatchObject({ opened: null });
+    for (const secret of ["wrong", null]) expect((await ask("stored", { secret })).status).toBe(401);
   });
 });
 
@@ -271,7 +280,7 @@ describe("the gateway's door", () => {
   }
 
   test("refuses without the secret, without a ticket, and for an owner the ticket does not name", async () => {
-    const { t, workspaceId, otherId, env, controlPlane } = await world();
+    const { workspaceId, otherId, env, controlPlane } = await world();
     const good = await signedTicket(workspaceId);
     const auth = { Authorization: `Bearer ${TEST_GATEWAY_SECRET}` };
     expect((await call(env, controlPlane, { "x-tex-ticket": good, "x-tex-owner": `person:${workspaceId}` })).status).toBe(401);

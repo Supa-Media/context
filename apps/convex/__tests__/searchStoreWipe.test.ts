@@ -86,7 +86,7 @@ const callDoor = (env: object, controlPlane: object, headers: Record<string, str
 
 describe("the SearchStore wipe door", () => {
   test("refuses without the secret, without a ticket, a forged ticket, or a ticket not naming this workspace's own object", async () => {
-    const { t, workspaceId, env, controlPlane, sql } = await world();
+    const { workspaceId, env, controlPlane, sql } = await world();
     const good = await signedTicket(workspaceId);
     const chatOnly = await signedTicket(workspaceId, [`chat:chat-1`]);
     expect((await callDoor(env, controlPlane, { "x-search-ticket": good })).status).toBe(401);
@@ -98,7 +98,7 @@ describe("the SearchStore wipe door", () => {
   });
 
   test("wipes the ticket's SearchStore even with shadow off, and reports verified empty", async () => {
-    const { t, workspaceId, env, controlPlane, sql } = await world();
+    const { workspaceId, env, controlPlane, sql } = await world();
     sql.exec("INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES ('r1', 'shared/a.md', 'e1', 0, 0, 'secret note text')");
     sql.exec("INSERT INTO ss_word_chunks (row_id, doc) VALUES ('r1', 1)");
     expect(sql.exec("SELECT COUNT(*) AS n FROM ss_notes").toArray()[0].n).toBe(1);
@@ -111,7 +111,7 @@ describe("the SearchStore wipe door", () => {
   });
 
   test("a deployment without the SearchStore binding answers unavailable, and a store that fails or stays non-empty answers 502", async () => {
-    const { t, workspaceId, otherId, env, controlPlane } = await world();
+    const { workspaceId, otherId, env, controlPlane } = await world();
     const good = await signedTicket(workspaceId);
     const noBinding = await callDoor({ GATEWAY_SECRET: TEST_GATEWAY_SECRET }, controlPlane, { ...auth, "x-search-ticket": good });
     expect(noBinding.status).toBe(503);
