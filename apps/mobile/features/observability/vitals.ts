@@ -8,8 +8,8 @@ import { preferences } from "./preferences";
  * at most one of each kind per session — that the session happened, how long
  * it took to show something (`start` on a phone, `load` in a browser or the
  * desktop shell), and whether it hit an error — and `useAppVitals` hands them
- * to the control plane (`functions/appVitals.ts`) once someone is signed in.
- * The control plane keeps them for 30 days with no account on them; the
+ * to the gateway once someone is signed in, which writes them to Analytics
+ * Engine with no account on them (`apps/mcp/src/observability/appTimings.js`); the
  * Product area's Start time, Load time and Clean sessions metrics read them
  * from `data/usage/app.csv`.
  *
@@ -84,6 +84,10 @@ export function noteLaunch(sinceStartMs: number): void {
 /** Everything waiting, removed from the queue. */
 export function takeVitals(): Vital[] {
   return queue.splice(0);
+}
+
+export function vitalsWaiting(): boolean {
+  return queue.length > 0;
 }
 
 /** Put back what did not send, ahead of anything newer. */

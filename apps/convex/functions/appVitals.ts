@@ -1,12 +1,13 @@
 /**
- * THE APP'S OWN VITALS, for the Context usage source: how long the app took to start on a phone and to load in a
- * browser or the desktop app, and whether each session ran without an error (decided by the owner, 2026-11-25: the
- * app reports Start time, Load time and Clean sessions itself, rather than reading Sentry).
+ * THE APP'S OWN VITALS from an installed app older than 2027-01-02: how long it took to start on a phone and to load in
+ * a browser or the desktop app, and whether each session ran without an error (decided by the owner, 2026-11-25: the app
+ * reports Start time, Load time and Clean sessions itself, rather than reading Sentry). A newer app sends them to the
+ * gateway, which keeps them in Analytics Engine (`apps/mcp/src/observability/appTimings.js`), and
+ * `lib/appVitalPoints.ts` reads the two as one. `report` goes once the phone apps have been released since.
  *
- * The app sends one row per session per kind (`apps/mobile/features/observability/vitals.ts`), only while the person
- * is signed in and has Crash reports on. What is kept is the platform, the kind, the milliseconds and a random
- * session id the app made at launch: never the account, a device id, a screen or an error's words. `exportRows` is
- * what the gateway's hourly usage run reads (`/gateway/usage/export`) into the owners-only `app.csv` sheet.
+ * What is kept is the platform, the kind, the milliseconds and a random session id the app made at launch: never the
+ * account, a device id, a screen or an error's words. `exportRows` is what the gateway's hourly usage run reads
+ * (`/gateway/usage/export`) into the owners-only `app.csv` sheet.
  */
 
 import { pruneFailures } from "./mcpToolFailures";

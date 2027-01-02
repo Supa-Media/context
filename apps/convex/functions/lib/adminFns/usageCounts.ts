@@ -36,7 +36,7 @@ export function usageEnv(): TexStatsEnv {
 }
 
 /** Rows of one query, or null where this deployment has no analytics to ask. Throws where it was refused. */
-async function ask(env: TexStatsEnv, dataset: "usage_counts" | "usage_people", query: (table: string) => string, fetchImpl: Fetcher): Promise<Row[] | null> {
+export async function ask(env: TexStatsEnv, dataset: "usage_counts" | "usage_people" | "app_vitals", query: (table: string) => string, fetchImpl: Fetcher): Promise<Row[] | null> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN?.trim();
   const accountId = env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID?.trim();
   if (!token || !accountId || !ACCOUNT_ID.test(accountId)) return null;

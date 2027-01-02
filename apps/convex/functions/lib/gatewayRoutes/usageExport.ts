@@ -14,7 +14,8 @@ import { firstDayOf, personDays } from "../adminFns/usageCounts";
 import { dailyWrites } from "../dailyWrites";
 import { usageTimings, type UsageTimings } from "../usagePeopleTimings";
 import { MAX_EXPORT_DAYS, MAX_EXPORT_ROWS, type UsageExport } from "../../usagePeople";
-import { VITALS_RETENTION_DAYS, type VitalsExport } from "../../appVitals";
+import { MAX_VITAL_EXPORT_ROWS, VITALS_RETENTION_DAYS, type VitalsExport } from "../../appVitals";
+import { vitalsSince as readVitals } from "../appVitalPoints";
 
 const DAY_MS = 86_400_000;
 
@@ -35,7 +36,7 @@ export async function gatewayUsageExportHandler(ctx: ActionCtx, body: Record<str
   const held: Promise<UsageExport> = ctx.runQuery(internal.functions.usagePeople.exportRows, { since, bugsSince, ...(toolsSince === undefined ? {} : { toolsSince }), ...(body.guestChats === true ? { guestChats: true } : {}), ...(typeof body.guestStretch === "string" ? { guestStretch: body.guestStretch.slice(0, 10) } : {}) });
   const [rows, vitals, timings, writes, people]: [UsageExport, VitalsExport, UsageTimings, Awaited<ReturnType<typeof dailyWrites>>, Awaited<ReturnType<typeof personDays>>] = await Promise.all([
     held,
-    ctx.runQuery(internal.functions.appVitals.exportRows, { since: vitalsSince }),
+    readVitals(analytics, vitalsSince, ctx.runQuery(internal.functions.appVitals.exportRows, { since: vitalsSince }), MAX_VITAL_EXPORT_ROWS),
     usageTimings(analytics, callsSince, fetch, body.performance === true ? now : undefined),
     body.dailyWrites === true ? dailyWrites(analytics, now) : null,
     // The days before 2027-01-02 are rows; since then the gateway's own points (`lib/adminFns/usageCounts.ts`). Refused,
