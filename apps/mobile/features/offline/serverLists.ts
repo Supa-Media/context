@@ -1,7 +1,7 @@
 import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.js";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { noteLede } from "../console/files/folderPage/lede";
-import { ReadCancelled } from "../console/files/folderReadQueue";
+import { ReadCancelled } from "../console/files/readCancelled";
 import type { BatchRead } from "./mirrorSync";
 import type { IndexedLifecycle, ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
 

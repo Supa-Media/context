@@ -22,7 +22,7 @@ import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
 import { folderNotesUrl, postWithGrant } from "./folderTransport";
-import { ReadCancelled, type FolderReadOptions, type FolderReadQueue } from "../console/files/folderReadQueue";
+import { ReadCancelled } from "../console/files/readCancelled";
 export { folderNotesUrl, postWithGrant, GATEWAY_FOLDER_NOTES_TIMEOUT_MS } from "./folderTransport";
 
 /** Reject malformed index metadata without discarding the ordinary list row. */
@@ -181,40 +181,26 @@ export async function frontNotesThroughGateway(options: {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   folders: readonly string[];
   fetchImpl?: typeof fetch;
-  /** Shared queue: each parent's page is one job, so two callers asking the same parent share one call. */
-  queue?: FolderReadQueue;
-  priority?: FolderReadOptions["priority"];
-  epoch?: number;
   signal?: AbortSignal;
 }): Promise<ListNote[] | null> {
   const wanted = new Set(options.folders);
   // The workspace root's own front notes are in the root's listing, as each top-level folder's are.
   const parents = [...new Set(options.folders.map((folder) => (folder === "" ? "" : parentOf(folder))))];
   const isFront = (path: string) => wanted.has(parentOf(path)) && FRONT_NOTES.includes(path.slice(path.lastIndexOf("/") + 1));
-  const readOptions: FolderReadOptions | undefined = options.queue === undefined ? undefined : {
-    ...(options.priority === undefined ? {} : { priority: options.priority }),
-    ...(options.epoch === undefined ? {} : { epoch: options.epoch }),
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-  };
   const pages = await Promise.all(
     parents.map(async (parent) => {
-      const load = (signal?: AbortSignal) =>
-        folderPageThroughGateway({
-          url: options.url,
-          token: options.token,
-          folder: parent,
-          subfolders: false,
-          cursor: undefined,
-          depth: 1,
-          fronts: true,
-          words: true,
-          fetchImpl: options.fetchImpl,
-          ...(signal === undefined ? {} : { signal }),
-        });
-      const answer =
-        options.queue === undefined
-          ? await load(options.signal)
-          : await options.queue.run(`front-parent:${parent}`, readOptions, (signal) => load(signal));
+      const answer = await folderPageThroughGateway({
+        url: options.url,
+        token: options.token,
+        folder: parent,
+        subfolders: false,
+        cursor: undefined,
+        depth: 1,
+        fronts: true,
+        words: true,
+        fetchImpl: options.fetchImpl,
+        signal: options.signal ?? new AbortController().signal,
+      });
       if (options.signal?.aborted === true) throw new ReadCancelled();
       // A gateway that failed is not asked again through the control plane, which reaches the same object.
       if (answer === null) throw new Error("front_notes_unavailable");

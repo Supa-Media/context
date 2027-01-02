@@ -3,7 +3,7 @@
  */
 import type { DeviceReads } from "../../../offline/deviceQuery";
 import { refusesOpen } from "../browser/errors";
-import { isReadCancelled, type FolderReadOptions } from "../folderReadQueue";
+import { isReadCancelled, type FolderReadOptions } from "../readCancelled";
 import type { ListNote } from "../listBlock/model";
 import { appReads } from "./appHost/appReads";
 import type { FolderRead } from "./pageCache";
@@ -21,7 +21,7 @@ export function ancestorsOf(folder: string): string[] {
   return out;
 }
 
-// The Work reader reports errors before a cancelled queue waiter can hide them.
+// The Work reader reports errors before a cancelled read can hide them.
 // Ordinary sources ignore the optional callback and reject their promise.
 export type FrontReader = (
   folders: readonly string[], options: FolderReadOptions, onFailure: (error: unknown) => void,

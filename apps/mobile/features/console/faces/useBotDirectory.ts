@@ -146,7 +146,7 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
       setBotsPending(true);
     }
     const first = setTimeout(() => setBotsPending(false), FIRST_READ_MS);
-    void readBotFolders(foldersOf(root), (folder) => readFolder(source, folder, false, { priority: "readAhead" }).then((read) => read.notes), cached, () => live, apply);
+    void readBotFolders(foldersOf(root), (folder) => readFolder(source, folder, false).then((read) => read.notes), cached, () => live, apply);
     return () => {
       live = false;
       clearTimeout(first);
