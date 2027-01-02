@@ -21,8 +21,8 @@
   },
   "taken-out": {
     "state": "open",
-    "tries": 2,
+    "tries": 3,
     "failed": "node --test scripts/sdkAppRemoval.test.mjs",
-    "at": "2027-01-02T05:56:02.515Z"
+    "at": "2027-01-02T05:58:04.972Z"
   }
 }
