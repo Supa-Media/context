@@ -10,7 +10,8 @@ const hourly = { workspaceId, metric: "mcp.calls", method: "count", userId: "ali
 const request = (breakdown = [hourly]) => new Request("https://usage.invalid/batch", {
   method: "POST", body: JSON.stringify({ hourly: breakdown }),
 });
-const object = (post) => new UsageBatch({ id: { name: "usage:" + workspaceId } }, { BENCH_WORLD_CONTROL_PLANE: post });
+const storage = (kept = new Map()) => ({ get: async (key) => kept.get(key), put: async (key, value) => void kept.set(key, value) });
+const object = (post, held = storage()) => new UsageBatch({ id: { name: "usage:" + workspaceId }, storage: held }, { BENCH_WORLD_CONTROL_PLANE: post });
 
 test("ten reports become one dashboard request, keeping user, model, client and token caps separate", async () => {
   const sent = [];
@@ -45,6 +46,33 @@ test("a partial burst settles on the timer and a lost acknowledgement is never r
   t.mock.timers.tick(8100);
   assert.equal((await work).status, 503);
   t.mock.timers.tick(8100);
+  assert.equal(calls, 1);
+});
+
+test("a workspace nothing is kept for is asked about once an hour, by a restarted object too, and a kept one every time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  let calls = 0;
+  let answer = { applied: 0, kept: false };
+  const post = async () => { calls++; return answer; };
+  const held = storage();
+  const burst = async (batch) => (await Promise.all(Array.from({ length: 10 }, () => batch.fetch(request())))).every((response) => response.status === 204);
+  const batch = object(post, held);
+  assert.ok(await burst(batch));
+  assert.ok(await burst(batch));
+  assert.ok(await burst(object(post, held)));
+  assert.equal(calls, 1);
+  t.mock.timers.tick(3600000);
+  answer = { applied: 1 };
+  assert.ok(await burst(batch));
+  assert.ok(await burst(batch));
+  assert.equal(calls, 3);
+});
+
+test("an unreadable storage still sends", async () => {
+  let calls = 0;
+  const batch = object(async () => { calls++; return { applied: 1 }; }, { get: async () => { throw new Error("storage"); }, put: async () => {} });
+  const responses = await Promise.all(Array.from({ length: 10 }, () => batch.fetch(request())));
+  assert.ok(responses.every((response) => response.ok));
   assert.equal(calls, 1);
 });
 

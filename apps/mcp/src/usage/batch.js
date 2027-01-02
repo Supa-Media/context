@@ -1,7 +1,8 @@
 /**
  * The counts of one tool call. The product's own counters are Analytics Engine points (`observability/callCounts.js`
  * `countUsage`). The Premium breakdown, by hour, person, agent and model, still goes to the control plane: one
- * workspace's burst of it is combined in Cloudflare first. No durable rows, retries, or alarms; the original deferred
+ * workspace's burst of it is combined in Cloudflare first, and one the control plane keeps nothing for is asked about
+ * once an hour, not on every burst. No durable counts, retries, or alarms; the original deferred
  * requests keep the object alive through its flush.
  */
 import { createTransport, WORLD_CONTROL_PLANE } from "../controlPlane/client.js";
@@ -16,6 +17,8 @@ const HOURLY = new Set(["mcp.request_tokens", "mcp.response_tokens", "mcp.calls"
 const METHODS = new Set(["exact", "estimated", "count"]);
 const WINDOW = 8000;
 const HOUR = 3600000;
+/** When to ask again about a workspace nothing is kept for, so one that starts being kept is noticed within the hour. */
+const ASK_AGAIN = "askAgain";
 
 // Only the shapes built by mcp/usage.js. Other callers retain their own
 // validation and caps. Project the fields before crossing the object boundary.
@@ -77,6 +80,14 @@ export class UsageBatch {
     this.state = state;
     this.env = env;
     this.pending = [];
+    this.askAgain = null;
+  }
+
+  /** Whether the control plane said within the hour that it keeps no breakdown for this workspace. */
+  async notKept() {
+    this.askAgain ??= Number(await this.state.storage.get(ASK_AGAIN).catch(() => 0)) || 0;
+    // Unreadable means ask: counts are never dropped for want of this note to ourselves. A time further off than an hour is no answer of ours (a clock moved back): ask.
+    return Date.now() < this.askAgain && this.askAgain <= Date.now() + HOUR;
   }
 
   async fetch(request) {
@@ -85,6 +96,7 @@ export class UsageBatch {
     const body = await request.json();
     const report = counters(body?.hourly);
     if (!report || this.state.id.name !== "usage:" + report.workspaceId) return new Response(null, { status: 400 });
+    if (await this.notKept()) return new Response(null, { status: 204 });
     return new Promise((resolve) => {
       this.pending.push({ report, resolve });
       if (this.pending.length === 1) {
@@ -103,7 +115,11 @@ export class UsageBatch {
     try {
       const hourly = combine(pending.flatMap(({ report }) => report.hourly), 16777216);
       const { post } = createTransport(this.env, (...args) => fetch(...args));
-      await post("/gateway/usage", { hourly });
+      const answer = await post("/gateway/usage", { hourly });
+      if (answer?.kept === false) {
+        this.askAgain = Date.now() + HOUR;
+        await this.state.storage.put(ASK_AGAIN, this.askAgain);
+      }
     } catch {
       status = 503;
     } finally {

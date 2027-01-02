@@ -120,7 +120,9 @@ export const recordHourly = internalMutation({
       }, count);
       applied += 1;
     }
-    return { applied };
+    // Nothing here is kept for any workspace named: the gateway stops sending for an hour (`apps/mcp/src/usage/batch.js`).
+    const none = premium.size > 0 && ![...premium.values()].includes(true);
+    return { applied, ...(none ? { kept: false } : {}) };
   },
 });
 
