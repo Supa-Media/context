@@ -87,12 +87,15 @@ function openAnswer(store, fields, now) {
     const own = reader === null ? null : eyeFor(store.rows, { scope: reader.scope, names: reader.tokens });
     return own?.(row) ? { served: true, view: { opens: "place", path: row.path, kind: row.kind === "folder" ? "folder" : "note" } } : NOTHING;
   }
-  if (!theirs && !sees(row)) return NOTHING;
-  const mayEdit = member !== null && (member.role === "owner" || member.role === "editor");
+  // Wider than the team for that one person, and still never into a sealed folder.
+  if (!(theirs ? eyeFor(store.rows, { scope: "private", names: new Set() }) : sees)(row)) return NOTHING;
+  const mayEdit = member !== null && (member.role === "owner" || member.role === "editor") && sees(row);
   const shared = { opens: "content", collecting: link.collect === true, mayEdit };
   if (row.kind === "folder") return { served: true, view: { ...shared, kind: "folder", path: row.path, entryPath: entry.path, text: null, entries: teamListing(store, row.path).map(({ path, name, kind }) => ({ path, name, kind })) } };
   const body = publicText(store, row);
   if (body === null) return NOTHING;
+  // An address is its first account's from here on: whoever holds it after them is somebody else.
+  if (theirs && link.person.kind === "email") store.shareLinks.put({ ...link, person: { kind: "user", id: userId } });
   // A note's link tells a stranger its file name and no folder. Somebody who can edit it is sent on to the note itself.
   const shown = link.entryKind === "note" && !mayEdit ? baseName(row.path) : row.path;
   return { served: true, view: { ...shared, kind: "note", path: shown, entryPath: link.entryKind === "note" ? shown : entry.path, text: body, entries: [] } };

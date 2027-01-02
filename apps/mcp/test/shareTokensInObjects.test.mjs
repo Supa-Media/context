@@ -18,6 +18,7 @@ import { SHARE_LINK_OPS, workspaceShareLinks } from "../src/workspaceStore/share
 import { SHARE_OPEN_OPS } from "../src/workspaceStore/shareLinkOpens.js";
 import { shareLinkToken, shareTokenHash, shareTokenHome } from "../src/workspaceStore/shareTokens.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
+import { SEALED } from "../src/privacy/engine.js";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
@@ -216,15 +217,25 @@ test("a link made for one person gives that person the note, wherever it is kept
   assert.equal((await a.ask("ws.sharelinks.open", { slug: "lk", userId: "u-x" })).view, null, "a guessed name says nothing");
   assert.equal(await to("s1", { userId: "u-lk", path: "plans/q1.md" }), null, "the note itself and no other");
   assert.equal((await to("s2", { userId: "u-x", emails: ["b@example.com", " Ann@Example.com"] })).path, "q1.md");
+  assert.equal(await to("s2", { userId: "u-next", emails: ["ann@example.com"] }), null, "ATTACK: whoever holds the address after its first account");
   assert.equal(await to("s2", { emails: ["ann@example.com"] }), null, "an address is read only beside its account");
   assert.equal(await to("s2", { userId: "ann@example.com" }), null);
   for (const more of [{ userId: "u-lk", emails: ["free"] }, { userId: "null" }]) assert.equal(await to("nobody", more), null);
   assert.deepEqual([links[0].recipient, "person" in links[0]], ["@lk", false], "its owner sees what they typed, not whose account it is");
   assert.ok((await make(a, { path: "plans/q1.md", audience: "named" })).error, "nobody makes another");
   for (const path of ["plans/secret", "plans/secret/salary.md"]) assert.equal(await to("folder", { userId: "u-lk", path }), null, "a folder was never one person's");
+  // Theirs, and they edit here, but the team cannot see it: they read it here and are not sent to a note shut to them.
+  a.store.shareLinks.put({ ...a.store.shareLinks.get(links[0].shareId), person: { kind: "user", id: "u-editor" } });
+  assert.deepEqual([(await to("s1", { userId: "u-editor" })).mayEdit, (await to("s1", { userId: "u-editor" })).path], [false, "held.md"]);
+  a.store.shareLinks.put({ ...a.store.shareLinks.get(links[0].shareId), person: { kind: "user", id: "u-lk" } });
+  a.store.rows.putRules({ ...RULES, accessVersion: 2, folders: [...RULES.folders, { prefix: "tex/groups", visibility: SEALED }] });
+  a.store.rows.put([{ id: "wsA-r5", noteId: NOTE(5), path: "tex/groups/x/held.md", kind: "file", at: 20 }]);
+  assert.equal(await to("s1", { userId: "u-lk" }), null, "moved into a sealed chat home, it is only that chat's");
   // In the trash, or ended, it is nobody's.
   a.store.rows.put([{ id: "wsA-r1", noteId: NOTE(1), path: ".context/trash/q1.md", kind: "file", at: 20 }]);
-  assert.equal(await to("s2", { userId: "u-x", emails: ["ann@example.com"] }), null);
+  assert.equal(await to("s2", { userId: "u-x" }), null);
+  a.store.rows.put([{ id: "wsA-r5", noteId: NOTE(5), path: "plans/held.md", kind: "file", at: 30 }]);
+  assert.notEqual(await to("s1", { userId: "u-lk" }), null);
   await change(a, "end", { shareId: links[0].shareId });
   assert.equal(await to("s1", { userId: "u-lk" }), null);
 });

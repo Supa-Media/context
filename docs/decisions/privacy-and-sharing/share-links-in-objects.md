@@ -53,7 +53,9 @@ owner's computer. Then it depends who it is for:
   are sent to it in their workspace.
 - *Once made for one person*: the note itself, for that person and wherever it is
   kept, and nothing for anybody else, an owner included (decided by the owner,
-  2026-10-14). Nobody makes another: sharing with somebody has put them on the
+  2026-10-14). Never one in a sealed folder, nor a locked one, nor the notes it
+  links to: sharing with somebody now gives the one note, and so do these. Nobody
+  makes another: sharing with somebody has put them on the
   note's own list of people since 2026-10.
 
 Every refusal is the same answer.
@@ -62,7 +64,10 @@ Every refusal is the same answer.
 the owner typed, and ended the link when an account let go of it. An account id
 never passes to somebody else, so the carry keeps that: whoever the link opened
 for when it came here. An address nobody has an account with stays an address,
-for the first who confirms it, as before. A link that opened for nobody then (a
+for the first account that opens the link with it, and is that account's from then
+on. (An address confirmed and given up before the link was ever opened is the
+next holder's: Convex ended those when an account was deleted, and the object is
+not told.) A link that opened for nobody then (a
 handle nobody has claimed, one that changed hands, somebody who blocked its
 maker) opens for nobody here and is counted (`nobody`). A block made after that
 does not close one of these links; the reader still has to follow it themselves.
