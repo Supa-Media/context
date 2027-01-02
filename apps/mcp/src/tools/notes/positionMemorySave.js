@@ -1,5 +1,5 @@
 /**
- * The gateway's side of position memory (SUPA-235; rules in `organization/positionMemory.js`). Every save through the
+ * The gateway's side of position memory (SUPA-235; rules in `seats/positionMemory.js`). Every save through the
  * shared write path (app, MCP, runner) to a position's folder is checked against the org chart as it is now,
  * and signed with who wrote it for which position; a position's record aimed at a bot's own folder is refused with
  * where it belongs. A search aimed at a position's folder runs only for someone who acts for that position, and a
@@ -11,7 +11,7 @@
  */
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { orgCoreOn } from "../../seats/orgCore.js";
-import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../organization/positionMemory.js";
+import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../seats/positionMemory.js";
 import { readPublishedChart } from "../../seats/publishedChart.js";
 import { replaceNoteText } from "./replaceInObject.js";
 import { announceCommittedToPresence } from "../../live/presence.js";
