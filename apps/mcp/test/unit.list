@@ -457,3 +457,4 @@ test/deviceFirst.test.mjs
 test/formAsk.test.mjs
 test/alertPicture.test.mjs
 test/alertSender.test.mjs
+test/signedTicket.test.mjs

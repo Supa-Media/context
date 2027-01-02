@@ -9,6 +9,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 ## [Storage, credentials, and the control plane](./storage-and-credentials.md)
 - The gateway is a Cloudflare Worker, not Convex
 - Credential retrieval takes two independent proofs
+- [A ticket for a workspace's objects is signed, not kept](./storage-and-credentials/credential-basics.md#a-ticket-for-a-workspaces-objects-is-signed-not-kept-2027-01-01) (2027-01-01)
 - Never cache a decrypted credential across requests
 - A binding kept in its workspace's object is sealed to it
 - Scheduling is not calling
