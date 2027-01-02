@@ -10,6 +10,8 @@ Offline messages retain the original retry record, including the IDs already see
 
 Reviewers flagged a dependency on the full console data object and a startup type that failed without the screen declarations. Mail now names only the data it needs and checks which screen types are available. The editor and comments contracts could have referred back to each other after integration. Mail now passes the room and comment state back to the editor without inspecting them.
 
+The lead found that positions required unrelated chart data. Mail now accepts just an ID, actor, kind and optional title. A type check confirmed those four keys are sufficient, and all nine position naming tests passed with the existing chart data.
+
 ## Verification
 
 The final run passed all eight contract checks, mobile typechecking, 24 SDK checks, 1,041 mobile tests and lint. Another 56 tests passed for account separation and offline cleanup. The architecture check reported no errors and 174 warnings across the repository.

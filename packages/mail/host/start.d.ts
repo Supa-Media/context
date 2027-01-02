@@ -70,7 +70,10 @@ export interface BotIdentity {
   readonly name: string;
   readonly src: string | null;
 }
-export function holderOf(position: Position, people: ReadonlyMap<string, string>): string | null;
+interface Chart {
+  holderOf(position: Position, people: ReadonlyMap<string, string>): string | null;
+}
+export const holderOf: Chart["holderOf"];
 export function helperWords(name: string): string | null;
 export function areasFolderNow(): string;
 export function botsFolder(root: string): string;

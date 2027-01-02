@@ -14,10 +14,8 @@ export function contextHandle(slug: string | null): string;
 export interface Position {
   id: string;
   title?: string;
-  parent?: string | null;
   actor: string | null;
   kind: string;
-  areas: string[];
 }
 export function positionsFrom(body: unknown): { positions: readonly Position[] } | null;
 export function usePeopleNames(): ReadonlyMap<string, string>;

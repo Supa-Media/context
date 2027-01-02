@@ -86,7 +86,7 @@ export function seatActorOf(name: string): string | null {
 }
 
 /** Each seat's words, by id, from the chart's positions. */
-export function positionLabels(positions: readonly Position[], people: ReadonlyMap<string, string>, holderName: (actor: string) => string): Map<string, string> {
+export function positionLabels<Seat extends Position>(positions: readonly Seat[], people: ReadonlyMap<string, string>, holderName: (actor: string) => string): Map<string, string> {
   const out = new Map<string, string>();
   for (const position of positions) {
     const id = positionIdOf(position.id);
