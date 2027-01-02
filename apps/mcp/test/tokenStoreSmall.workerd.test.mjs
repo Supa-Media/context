@@ -124,6 +124,19 @@ test("an object made with a workspace's tables answers the same", async () => {
   assert.deepEqual((await ask("old", "token.get", { tokenHash: HASH })).body, { personalWorkspaceId: "ws_ada" });
 });
 
+test("a share link's index, and a link naming a workspace that never was, make no workspace's tables either", async () => {
+  const share = { tokenHash: HASH };
+  assert.deepEqual((await ask("share", "share.index.get", share)).body, { workspaceId: null });
+  assert.deepEqual((await tables("share")).names, []);
+  assert.deepEqual((await ask("share", "share.index.set", { ...share, workspaceId: "ws_one" })).body, { workspaceId: "ws_one" });
+  assert.deepEqual((await tables("share")).names, ["share_index"]);
+  for (const op of ["ws.sharelinks.open", "ws.sharelinks.card"]) {
+    const made = await ask("made-up", op, share);
+    assert.deepEqual([made.status, made.body], [200, { served: false, held: false }]);
+  }
+  assert.deepEqual((await tables("made-up")).names, []);
+});
+
 test("any other call still builds the workspace's tables, and its rows are still counted", async () => {
   const opened = await ask("workspace", "ws.open", { workspaceId: "ws_one", userId: "user_a" });
   assert.equal(opened.op, "ws.open");

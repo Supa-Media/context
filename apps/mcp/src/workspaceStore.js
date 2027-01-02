@@ -70,6 +70,8 @@ import { grantInboxes, isGrantInboxCall } from "./workspaceStore/grantInbox.js";
 import { grantNews } from "./workspaceStore/grantNews.js";
 import { reachClient } from "./workspaceStore/reachClient.js";
 import { shareIndexClient } from "./workspaceStore/shareIndex.js";
+import { neverHeldLinks } from "./workspaceStore/shareLinkOpens.js";
+import { isShareIndexCall } from "./workspaceStore/shareTokens.js";
 import { workspaceShareLinks } from "./workspaceStore/shareLinks.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
@@ -326,6 +328,8 @@ export class WorkspaceStore {
       shareLinks: workspaceShareLinks(sql),
       // What a link's token is worked out from (`workspaceStore/shareTokens.js`).
       shareKey: this.env?.GATEWAY_SECRET,
+      // The links the control plane held for this workspace, asked for once (`workspaceStore/shareCarry.js`).
+      takeShareLinks: async (workspaceId) => await createControlPlane(this.env).takeShareLinks(workspaceId),
       log,
       // The people this workspace's rows name, told so (`workspaceStore/grantNews.js`), and what others told this person.
       grantNews: grantNews(sql, { inboxes, workspaceId: () => rows.workspaceId(), transact: (work) => this.state.storage.transactionSync(work) }),
@@ -760,8 +764,10 @@ export class WorkspaceStore {
     }
     // An old refresh token's index object holds two rows and is never a workspace, so none of a workspace's tables are
     // made for it: they were about 255 rows written for each new token (SUPA-399).
-    // The red-main mail's object is the same (`redMainIndex.js`).
-    if (isTokenIndexCall(opOf(request)) || isRedMainCall(opOf(request)) || isGrantInboxCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    // An old share link's is the same (`shareIndex.js`), and the red-main mail's (`redMainIndex.js`).
+    if (isTokenIndexCall(opOf(request)) || isShareIndexCall(opOf(request)) || isRedMainCall(opOf(request)) || isGrantInboxCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    const nobodys = this.store === null ? neverHeldLinks(this.sql(), opOf(request)) : null;
+    if (nobodys !== null) return nobodys;
     const store = this.ready();
     if (new URL(request.url).pathname === MOVE_PATH) return await answerHostingMove(store, request);
     if (new URL(request.url).pathname === DEVICE_PATH) return await this.devices.fetch(request);

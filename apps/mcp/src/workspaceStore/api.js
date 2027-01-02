@@ -282,6 +282,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       change: async ({ by, kind, ...change }) => await ask("ws.sharelinks.change", { ...change, by, kind }),
       open: async (request) => await ask("ws.sharelinks.open", request),
       card: async (request) => await ask("ws.sharelinks.card", request),
+      named: async ({ slug }) => await ask("ws.sharelinks.named", { slug }),
+      public: async () => await ask("ws.sharelinks.public"),
       take: async (request) => await ask("ws.sharelinks.take", request),
       cover: async ({ noteId, leaf }) => await ask("ws.sharelinks.cover", { noteId, leaf }),
     },
@@ -524,7 +526,7 @@ function membershipClient(ask) {
       // `{groups: [{id, rows}], emails}`: the groups and addresses those rows name now (`workspaceStore/namedHere.js`).
       named: async () => await ask("ws.access.named"),
       // `{outside, ids}`: whether `path` is shared with anybody outside the workspace.
-      outside: async (path) => await ask("ws.access.outside", { path }),
+      outside: async (path, links = false) => await ask("ws.access.outside", { path, ...(links ? { links } : {}) }),
     },
     invites: { ...table("invites", "ids"), find: async (tokenHash) => await ask("ws.invites.find", { tokenHash }) },
   };

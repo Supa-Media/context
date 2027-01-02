@@ -20,6 +20,7 @@
         "^apps/mcp/src/(asks|projects|apps/bindings)/decision",
         "^apps/mcp/src/store/",
         "^apps/mcp/src/workspaceStore/(asks/personWake|chatRules|commentReach|mailRows/live|moveWrites|parsedRules|setupRules|shareCarry|shareEye|shareLinkOpens|shareLinks|shareTokens|treeHead|treeSockets|treeWrites)\\.js$",
+        "^apps/mcp/src/(http/shareLinks|workspaceStore/accessTopics)\\.js$",
         "^apps/mcp/src/workspaceStore/(access|binding|bot|members|principals|grant|hook|noteVisibility|person|position|machine|org|decision|door|api|cutOver)",
         "^apps/mcp/src/workspaceStore/(grepHere|listing|manifest|serve|serveComments)\\.js$",
         "^apps/mcp/src/tools/(approval|calendarGate|connectors|dispatch|emailGate|encryption|forwardRule|googleChatGate|grantChat|groups|held|irreversible|links|members|pairDevice|projectAuthority|registry|reportGate|session|username|vault|visibility|workspaces)",

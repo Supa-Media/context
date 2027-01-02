@@ -1,13 +1,14 @@
 /**
  * What a share link opens now, answered by the workspace object that holds it (`shareLinks.js`).
  *
- * `{served: false}`: this object cannot judge (its notes or its links are not here, or no rules are held).
+ * `{served: false}`: this object cannot judge (its notes or its links are not here, or no rules are held). `held: false`
+ * says it never had any link, so it made no token either.
  * `{served: true, view: null}`: every refusal, alike: a link taken back or past its end, one whose maker is no longer
  * an owner here, somebody it is not for, a note that is gone, held back or locked, a path outside the folder, and a
  * workspace whose notes are on its owner's computer. Nobody holding a link can tell those apart.
  *
  * Otherwise `view.opens` says which of two things it is:
- * - `content`, a link for anyone: the note's text or the folder's listing, judged afresh through the live rows at
+ * - `content`, a link for anyone (`openToAnyone`): the note's text or the folder's listing, judged afresh through the live rows at
  *   `team` with no granted names, so a link opens what its note or folder already gave the workspace and never more.
  * - `place`, a link for the team: where it is, for a member whose own rules show it. They read it as they read
  *   everything here, so this link is a way to the note and never a second way in.
@@ -24,8 +25,9 @@ import { isProductMandatedPath } from "../../../../packages/shared/src/productPa
 import { previewChildrenFrom } from "../../../../packages/shared/src/shareTitle.cjs";
 import { HOMES } from "./api.js";
 import { TOKEN_HASH } from "./access.js";
+import { hasTable } from "./hasTable.js";
 import { judgedReader } from "./members.js";
-import { DEFAULT_COLLECT_CAP, entryRowOf, isLiveLink } from "./shareLinks.js";
+import { DEFAULT_COLLECT_CAP, entryRowOf, isLiveLink, tokenOf } from "./shareLinks.js";
 import { bringShareLinks } from "./shareCarry.js";
 import { eyeFor, teamEye } from "./shareEye.js";
 import { listFolderFromRows } from "./listing.js";
@@ -37,11 +39,22 @@ export const SHARE_OPEN_OPS = Object.freeze({
   OPEN: "ws.sharelinks.open",
   /** `{tokenHash | slug | path}` → `{served, card}`: what a link's preview may say to anybody. */
   CARD: "ws.sharelinks.card",
-  /** `{tokenHash | slug}` → `{served, taken, near}`: one answer's place, or none left. */
+  /** `{slug}` → `{served, audience}`: who a live short link is for, or null where the name is no link's. */
+  NAMED: "ws.sharelinks.named",
+  /** `{}` → `{served, links: [{path, token}]}`: the notes anyone with a link can open, for the workspace's own website. */
+  PUBLIC: "ws.sharelinks.public",
+  /** `{tokenHash | slug}` → `{served, taken, near, path, slug}`: one answer's place, or none left, and where its form is. */
   TAKE: "ws.sharelinks.take",
   /** `{noteId, leaf}` → `{served}`: a page's newest cover, onto its links. */
   COVER: "ws.sharelinks.cover",
 });
+
+/**
+ * What an object that was never a workspace answers a link, or null for one that was: whoever holds a link names the
+ * object it is asked of, and a made-up name must not have a workspace's tables made for it.
+ */
+export const neverHeldLinks = (sql, op) =>
+  (op === SHARE_OPEN_OPS.OPEN || op === SHARE_OPEN_OPS.CARD) && !hasTable(sql, "ws_rows") ? Response.json({ served: false, held: false }) : null;
 
 const NEAR_CAP = 0.8;
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
@@ -90,7 +103,7 @@ function openAnswer(store, fields, now) {
   // Wider than the team for that one person, and still never into a sealed folder.
   if (!(theirs ? eyeFor(store.rows, { scope: "private", names: new Set() }) : sees)(row)) return NOTHING;
   const mayEdit = member !== null && (member.role === "owner" || member.role === "editor") && sees(row);
-  const shared = { opens: "content", collecting: link.collect === true, mayEdit };
+  const shared = { opens: "content", openToAnyone: link.audience === "anyone", collecting: link.collect === true, mayEdit };
   if (row.kind === "folder") return { served: true, view: { ...shared, kind: "folder", path: row.path, entryPath: entry.path, text: null, entries: teamListing(store, row.path).map(({ path, name, kind }) => ({ path, name, kind })) } };
   const body = publicText(store, row);
   if (body === null) return NOTHING;
@@ -133,7 +146,7 @@ const folderInPathsOnly = (rows, path) => (!path.endsWith("/") && rows.filesPage
  * answers only for a link the team has (`members`), to something the team can read, and never for a name this product
  * writes into every workspace: those are all a guessed address can reach.
  */
-function cardAnswer(store, fields, now) {
+async function cardAnswer(store, fields, now) {
   const none = { served: true, card: null };
   const sees = teamEye(store.rows);
   if (sees === null) return { served: false };
@@ -142,6 +155,7 @@ function cardAnswer(store, fields, now) {
   if (fields.slug !== undefined && link.audience !== "anyone") return none;
   const entry = entryRowOf(store.rows, link);
   if (entry === null) return none;
+  const cover = coverable(link, entry) && sees(entry) ? link.cover : null;
   return {
     served: true,
     card: {
@@ -149,7 +163,9 @@ function cardAnswer(store, fields, now) {
       openToAnyone: link.audience === "anyone",
       kind: link.collect === true ? "form" : link.entryKind,
       children: link.entryKind === "folder" && link.audience === "members" && sees(entry) ? previewChildrenFrom(teamListing(store, entry.path)) : [],
-      cover: coverable(link, entry) && sees(entry) ? link.cover : null,
+      cover,
+      // A page found by its address shows its cover at its link's own: the team's, which opens nothing by itself.
+      ...(fields.path !== undefined && cover !== null ? { token: await tokenOf(store, link) } : {}),
     },
   };
 }
@@ -183,7 +199,42 @@ function takeAnswer(store, fields, now) {
   const collected = link.collected + 1;
   const near = link.nearCapAt === null && collected >= Math.ceil(cap * NEAR_CAP);
   store.shareLinks.put({ ...link, collected, ...(near ? { nearCapAt: now } : {}) });
-  return { served: true, taken: true, near: near ? { shareId: link.shareId, sharedBy: link.sharedBy, collected, cap } : null };
+  return { served: true, taken: true, path: entry.path, slug: link.slug, near: near ? { shareId: link.shareId, sharedBy: link.sharedBy, collected, cap } : null };
+}
+
+/** Whether a short name is a link's that still opens something, and whose: not what it opens. */
+function namedAnswer(store, { slug }, now) {
+  if (!text(slug, 64)) throw new WorkspaceRowRefused("a short link has a name");
+  if (teamEye(store.rows) === null) return { served: false };
+  const link = store.shareLinks.bySlug(slug);
+  return { served: true, audience: stands(store, link, now) && entryRowOf(store.rows, link) !== null ? link.audience : null };
+}
+
+/** Every note anyone with a link can open now, each with the link that opens it. */
+async function publicAnswer(store, now) {
+  const sees = teamEye(store.rows);
+  if (sees === null) return { served: false };
+  const links = [];
+  for (const link of store.shareLinks.list()) {
+    if (link.audience !== "anyone" || link.entryKind !== "note" || !stands(store, link, now)) continue;
+    const entry = entryRowOf(store.rows, link);
+    if (entry !== null && sees(entry)) links.push({ path: entry.path, token: await tokenOf(store, link) });
+  }
+  return { served: true, links };
+}
+
+/**
+ * Whether a live link opens one of `ids` (each a row's id or its path, `namedHere.js`) to somebody who is no member here,
+ * or null while this object can't say.
+ */
+export async function linkedOutsideHere(store, ids, now = Date.now()) {
+  if (!store.shareLinks || store.rows.home() !== HOMES.OBJECT || !(await bringShareLinks(store, now).catch(() => false))) return null;
+  const named = new Set(ids);
+  const outsider = ({ audience, person }) => audience === "anyone" || (audience === "named" && !(person?.kind === "user" && store.members.member(person.id) !== null));
+  return store.shareLinks.list().some((link) => {
+    if (!isLiveLink(link, now) || !outsider(link)) return false;
+    return named.has(link.entryId) || named.has(entryRowOf(store.rows, link)?.path ?? link.entryPath);
+  });
 }
 
 function keepCover({ shareLinks }, { noteId, leaf }) {
@@ -195,9 +246,11 @@ function keepCover({ shareLinks }, { noteId, leaf }) {
 /** One of the ops above, or null for any other. */
 export async function serveShareOpens(store, op, fields, now = Date.now()) {
   if (!Object.values(SHARE_OPEN_OPS).includes(op)) return null;
-  if (!store.shareLinks || store.rows.home() !== HOMES.OBJECT || !(await bringShareLinks(store, now))) return { served: false };
+  if (!store.shareLinks || store.rows.home() !== HOMES.OBJECT || !(await bringShareLinks(store, now))) return { served: false, held: store.shareLinks?.carried() ?? false };
   if (op === SHARE_OPEN_OPS.OPEN) return openAnswer(store, fields, now);
-  if (op === SHARE_OPEN_OPS.CARD) return cardAnswer(store, fields, now);
+  if (op === SHARE_OPEN_OPS.CARD) return await cardAnswer(store, fields, now);
+  if (op === SHARE_OPEN_OPS.NAMED) return namedAnswer(store, fields, now);
+  if (op === SHARE_OPEN_OPS.PUBLIC) return await publicAnswer(store, now);
   if (op === SHARE_OPEN_OPS.TAKE) return takeAnswer(store, fields, now);
   return keepCover(store, fields);
 }

@@ -7,7 +7,8 @@
  *   folder above it, and what a link would name them by: the id and the path of each of those, and of each note that
  *   links to this one (a note shared with a person opens the notes it links to). `outside` is true for a path nothing is
  *   at, for a note in the website's folder, for anybody this object can't place, and while the links can't be told: a
- *   seat run answers only in a note it knows stays inside.
+ *   seat run answers only in a note it knows stays inside. Asked with `links: true`, `linked` beside it: whether a
+ *   share link kept here opens the note to somebody outside, null while that can't be said (`linkedOutsideHere`).
  */
 
 import { bareNameOf } from "../tree/links.js";

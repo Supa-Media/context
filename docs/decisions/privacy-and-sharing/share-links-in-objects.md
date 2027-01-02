@@ -4,8 +4,8 @@
 
 *2027-01-02, for SUPA-93: nothing but sign-in stays in Convex, and each fact has
 one owner.* What a link may open does not change; where it is kept does. The
-object side is built first and answers nobody: the gateway's routes, the app's
-screens and the carry come after it.
+object and the gateway's routes are built first and nothing asks them: the
+edge, the app's screens and Convex's hand-over come after.
 
 **What the object holds** (`apps/mcp/src/workspaceStore/shareLinks.js`): one row
 a live link, with who it is for, the note's id, its title and card, its short
@@ -37,8 +37,8 @@ learned their note's id. Those are found at the path the sender followed the
 note to; one that names no row here, its note gone or a folder known only by the
 notes in it, is kept for its owner to see and end, opens nothing, and is counted
 (`lost`). The object asks only while its notes are here and it has the key to
-make tokens with, since asking ends the links in Convex. Nothing gives the object its links yet, so until that is wired it
-answers that it cannot say.
+make tokens with, since asking ends the links in Convex. Until Convex answers
+that ask, the object says that it cannot say.
 
 **What a link opens, every time** (`shareLinkOpens.js`): first the link is live,
 whoever made it is still an owner, and the notes are here and not on their
@@ -59,6 +59,18 @@ owner's computer. Then it depends who it is for:
   note's own list of people since 2026-10.
 
 Every refusal is the same answer.
+
+**Who asks** (`apps/mcp/src/http/shareLinks.js`). The app's page and the edge
+ask the gateway, with no sign-in or with the app's own: no other client's
+sign-in opens a link as somebody. The gateway finds the workspace, by the token
+or by asking Convex whose a handle or an older token is, and the object judges.
+What it refuses is one answer (no view, no title, a 404), and a 503 is kept for
+when nothing could say, so an outage never reads as a link that is gone. A card
+asked for by an address anybody could guess gets no 503 once its workspace was
+found, which would say the handle is somebody's; an open by a short name does,
+so that its reader can try again. A token naming a workspace that never held a link is no link: none was ever made
+there. Taking a form's answer has no route yet; it comes with the switch. A
+picture is read only after the link opened a note that shows it.
 
 **Who a person's link is for is an account.** Convex kept the handle or address
 the owner typed, and ended the link when an account let go of it. An account id
@@ -82,8 +94,11 @@ into every workspace (`packages/shared/src/productPaths.cjs`, one list for this,
 the edge router and Convex). What a folder's card names is read as it is asked
 for, so a note held back since is not on it.
 
-**Who may change one.** An owner, judged by the object's own members. The
-control plane's door reaches none of it. A public link is made only over what
+**Who may change one.** An owner, judged by the object's own members, over the
+app's live socket (`accessTopics.js` `share_links`), where every owner looking
+sees the change at once. The control plane is told what was done and by whom,
+for the workspace's history, and never a token; a line it could not be given is
+logged, and the change stands. The control plane's door reaches none of it. A public link is made only over what
 the team already sees, and over a folder only by a caller who said so.
 
 **What a simplification costs.** Keeping the token, to save working it out,
@@ -91,4 +106,5 @@ makes a copy of the object a copy of every open link. Following the path
 instead of the id hands a link to whatever note is put at the old place. Reading
 a note out through a team link makes a second set of rules for one note.
 
-**The checks.** `apps/mcp/test/shareTokensInObjects.test.mjs`.
+**The checks.** `apps/mcp/test/shareTokensInObjects.test.mjs` for the object and
+`apps/mcp/test/shareLinksDoor.test.mjs` for the gateway's routes.

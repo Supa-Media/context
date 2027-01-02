@@ -25,6 +25,10 @@
 
 import { ACCESS_HOMES, ACCESS_OPS } from "./access.js";
 import { serveMembersCall } from "./serveMembers.js";
+import { SHARE_LINK_OPS, serveShareLinks } from "./shareLinks.js";
+
+/** The app's changes to a share link, each as the object names it (`shareLinks.js`). */
+const LINK_CHANGES = { share_link_make: "make", share_link_end: "end", share_link_name: "name", share_link_collect: "collect" };
 
 /** As `MAX_MEMBERS_RETURNED` and `MAX_INVITATIONS_RETURNED` in the control plane. */
 const MAX_RETURNED = 200;
@@ -126,6 +130,15 @@ export function workspaceAccessTopics(store, deps = {}) {
           }))
           .sort((a, b) => a.createdAt - b.createdAt),
     },
+    // The workspace's share links (`shareLinks.js`), which are its owner's to see: anybody else is told of none.
+    share_links: {
+      served: () => store.shareLinks !== undefined,
+      rows: async (reader) => {
+        const answer = await serveShareLinks(store, SHARE_LINK_OPS.LIST, { by: reader.userId }, now());
+        if (answer?.carried !== true) throw refused("not_served");
+        return answer.ok ? answer.links : [];
+      },
+    },
   };
 
   const ops = {
@@ -166,6 +179,16 @@ export function workspaceAccessTopics(store, deps = {}) {
       return { revoked: removed > 0 };
     },
   };
+
+  for (const [op, kind] of Object.entries(LINK_CHANGES)) {
+    ops[op] = async (reader, args) => {
+      if (!store.shareLinks) throw refused("not_served");
+      const { carried, ok, code, ...answer } = await serveShareLinks(store, SHARE_LINK_OPS.CHANGE, { ...args, by: reader.userId, kind }, now());
+      if (!carried) throw refused("not_served");
+      if (!ok) throw refused(code);
+      return answer;
+    };
+  }
 
   return {
     topics,
