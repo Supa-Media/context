@@ -313,8 +313,11 @@ export function treeSockets(state, sql, store, deps = {}) {
       for (const folder of added) sql.exec("INSERT INTO ws_tree_watch (socket, folder, sent) VALUES (?, ?, '')", id, folder);
       await sendListings(ws, id, reader, added);
       if (frame.head === true) {
-        sql.exec("INSERT OR IGNORE INTO ws_tree_head (socket, sent) VALUES (?, '')", id);
-        await sendHeads([{ ws, id, reader }]);
+        // Worked out once as the socket asks, and by `notice` after: a tab names its folders again on every one it opens.
+        if (all(sql.exec("SELECT 1 AS n FROM ws_tree_head WHERE socket = ?", id)).length === 0) {
+          sql.exec("INSERT INTO ws_tree_head (socket, sent) VALUES (?, '')", id);
+          await sendHeads([{ ws, id, reader }]);
+        }
       } else {
         sql.exec("DELETE FROM ws_tree_head WHERE socket = ?", id);
       }

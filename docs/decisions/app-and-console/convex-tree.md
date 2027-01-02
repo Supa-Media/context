@@ -586,7 +586,7 @@ Four things write the rows, and one thing decides whether they may be served.
 
 - **A change made through us is re-checked by name.** The console's changes
   before they answer (`touchNodesNow`); the gateway's on `/gateway/tree/touch`
-  a second or so after (`treeTouchOf`); email asks for a sweep. A save of a
+  a second or so after (until 2027-01-01); email asks for a sweep. A save of a
   note's text alone (`update_note`, encrypt, decrypt) is sent as `edited`,
   gathered on the tree's row for three seconds and re-checked together
   (`nodes.queueEdits`, `flushEdits`), so a burst of typing pauses is one
@@ -657,8 +657,7 @@ What fails if reversed:
   file; `apps/mcp/test/privacyAuthority.test.mjs`: every privacy decision
   reads the held rules, never a rule edited into the file.
 
-- `apps/convex/__tests__/gatewayTreeTouch.test.ts` and
-  `apps/mcp/test/treeTouchReporting.test.mjs`: a save of a note's text reaches
+- `apps/convex/__tests__/gatewayTreeTouch.test.ts`: a save of a note's text reaches
   the tree, gathered; `nodes/convexNodes.test.ts` and
   `nodesOperationRouting.test.ts`: a finished sweep re-checks a stale or
   differing proof, and a difference is confirmed before it stops the tree
