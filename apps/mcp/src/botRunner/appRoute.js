@@ -314,8 +314,11 @@ export async function assistantMaySwitch(ask, store, session, card) {
   return true;
 }
 
-/** What a person may still do while Bots is off: take back what a bot could use. */
-const TAKES_BACK = new Set(["logins-withdraw", "disconnect", "environment-disconnect", "secret-remove"]);
+/** What a person may still do while Bots is off: stop a run, and take back what a bot could use. */
+const TAKES_BACK = new Set(["stop", "logins-withdraw", "disconnect", "environment-disconnect", "secret-remove"]);
+const takesBack = (ask) => TAKES_BACK.has(ask.op) || (ask.op === "work-act" && ask.do === "stop") || (ask.op === "environment-openrouter-share" && ask.allow === false);
+/** A person's sign-ins for their own Tex, which is no bot of this app. */
+const ownTex = (ask) => ask.bot === "tex" && isEnvironmentSignInAsk(ask);
 
 /**
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
@@ -325,7 +328,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
-  if (!TAKES_BACK.has(ask.op) && (await botsOffHere(store))) return ok({ on: false, off: true });
+  if (!takesBack(ask) && !ownTex(ask) && (await botsOffHere(store))) return ok({ on: false, off: true });
   if (ask.op === "chat") return chatTicket(ask, store, session, env);
   if (isTexSideAsk(ask)) return texSideAct(ask, store, session, env, { busy: BUSY, asker: async (mine) => (person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, mine)) });
   const cloudOn = runnerOn(env);

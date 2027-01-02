@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { useBotsOn } from "@context/organization/host/places";
 import { StyleSheet, View } from "react-native";
 import { BotPanelOrgProvider, type SeatMailSent } from "@context/organization/host/bots";
 import { officeArt } from "@context/organization/host/faces";
@@ -142,12 +143,13 @@ export function OrgSidePanelView({
     </View>
   );
 
+  const botsOn = useBotsOn();
   const memberOf = (id: string) => {
     if (snapshot === null) return null;
     const cast = castOffice(snapshot, people);
     return [...cast.members, ...cast.overflow].find((m) => m.id === id) ?? null;
   };
-  const botPanel = kind === "bot" && host !== undefined && botFolder !== null && onSelect !== undefined;
+  const botPanel = botsOn && kind === "bot" && host !== undefined && botFolder !== null && onSelect !== undefined;
   return (
     <View ref={panel} tabIndex={-1} style={[fill ? styles.fill : styles.panel, styles.noOutline]} testID="org-side-panel">
       {botPanel ? (

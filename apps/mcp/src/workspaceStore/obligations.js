@@ -333,10 +333,13 @@ export function obligations(sql) {
       return due;
     },
 
-    /** While Organization is off nobody is shown these, so none is late: each one due by `until` is given its whole time again. */
-    wait(now, until = now) {
+    /**
+     * While Organization is off nobody is shown these, so none is late: each one due by `until` is given its whole time
+     * again. While Bots is off only Tex is (`tex: false` leaves out what Tex handles).
+     */
+    wait(now, until = now, { tex = true } = {}) {
       const whole = [TEX, now + TEX_MAIL_DUE_MS, now + ROLE_MAIL_DUE_MS];
-      sql.exec("UPDATE ws_obligations SET due_at = CASE WHEN handled_by = ? THEN ? ELSE ? END WHERE receipt IS NULL AND power IS NOT NULL AND due_at <= ?", ...whole, until);
+      sql.exec("UPDATE ws_obligations SET due_at = CASE WHEN handled_by = ? THEN ? ELSE ? END WHERE receipt IS NULL AND power IS NOT NULL AND due_at <= ? AND (? = 1 OR handled_by IS NOT ?)", ...whole, until, tex ? 1 : 0, TEX);
     },
 
     /** Hand one open ask an assistant has to the person who owes it now, before it is due; true when it did. */
@@ -369,10 +372,12 @@ export function obligations(sql) {
  * The alarm's half of the hand-back: `wake()` says when the next assistant obligation falls due, `run()` hands back
  * every one past due and logs each by its ids only (never a line's words). `paused` says whether the chart is off here.
  */
-export function obligationsDue(sql, { now = Date.now, handedBack = () => {}, paused = () => false } = {}) {
+export function obligationsDue(sql, { now = Date.now, handedBack = () => {}, paused = () => false, botsOff = () => false } = {}) {
   const owed = obligations(sql);
   return {
     wake: () => owed.nextDue(),
+    /** Bots is on again (`botsSwitch.js`): a bot could not see its own meanwhile, so their time starts now. */
+    botsOn: (at = now()) => owed.wait(at, Number.MAX_SAFE_INTEGER, { tex: false }),
     /** The chart was switched. On again: whoever handles these could not see them while it was off, so their time starts now. */
     switched(at = now()) {
       if (!paused()) owed.wait(at, Number.MAX_SAFE_INTEGER);
@@ -382,6 +387,7 @@ export function obligationsDue(sql, { now = Date.now, handedBack = () => {}, pau
         owed.wait(at);
         return [];
       }
+      if (botsOff()) owed.wait(at, at, { tex: false });
       const handed = owed.handBack(at);
       for (const row of handed)
         console.log(JSON.stringify({ event: "obligation_handed_back", position: row.position, via: row.via, due: row.due_at }));

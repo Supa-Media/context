@@ -421,6 +421,7 @@ export class WorkspaceStore {
         index: { always: true, wake: () => store.indexBuild.wake() },
         grepindex: { always: true, wake: () => store.grepBuild?.wake() ?? null },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
+        botsswitch: { wake: () => store.botsSwitch?.wake() ?? null },
         botwake: { wake: () => store.botWake?.wake() ?? null },
         // Idle managed bots with work they can move, one looked at each time (`workspaceStore/workWake.js`).
         workwake: { wake: () => store.workWake?.wake() ?? null },
@@ -491,7 +492,7 @@ export class WorkspaceStore {
         today,
       );
     // Off in Settings, Apps, nobody is called (`workspaceStore/botsSwitch.js`).
-    store.botsSwitch = botsSwitch(store, { env: this.env, later: (work) => this.state.waitUntil?.(work) });
+    store.botsSwitch = botsSwitch(store, { env: this.env, later: (work) => this.state.waitUntil?.(work), arm: () => this.armFor("botsswitch") });
     const { telling, isOn: botsOn } = store.botsSwitch;
     const tellBot = telling(orTex((message) => {
       const workspaceId = rows.workspaceId();
@@ -559,7 +560,7 @@ export class WorkspaceStore {
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
-    store.obligationsDue = obligationsDue(sql, { paused: () => !orgIsOn(sql), handedBack: (handed) => tellHandedBack(store, handed) });
+    store.obligationsDue = obligationsDue(sql, { paused: () => !orgIsOn(sql), botsOff: () => !botsOn(), handedBack: (handed) => tellHandedBack(store, handed) });
     store.unopenedApprovals = unopenedApprovals(sql, { paused: () => !orgIsOn(sql), arm: () => this.armFor("unopened") });
     setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
@@ -596,7 +597,7 @@ export class WorkspaceStore {
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
     store.bugRoutes = bugRoutes(sql, { env: this.env, facts: store.facts, bots: routines.bots, rows, objects, areasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null });
     // A playbook's `handler:` may name bots: they are called through their webhooks the way mail calls them.
-    formRows = formRowsWatch(sql, { rows, objects, env: this.env, facts: store.facts, bots: () => routines.bots, tell: tellBot, arm: () => this.armFor("forms") });
+    formRows = formRowsWatch(sql, { rows, objects, env: this.env, facts: store.facts, bots: () => routines.bots, botsOn, tell: tellBot, arm: () => this.armFor("forms") });
     store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.
@@ -712,6 +713,7 @@ export class WorkspaceStore {
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
       endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
+      botsOn,
       retell: (message) => tellBot(message),
       approved: (card) => this.store.texBatch?.release(card),
       sign: (said) => this.store.botStates.atComputer(said),
@@ -871,6 +873,7 @@ export class WorkspaceStore {
     // An area's routines that are due, sent to its bot (`workspaceStore/routineClock.js`).
     await runIfDue("routines", "area_routines_failed", () => store.areaRoutines.run());
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
+    await runIfDue("botsswitch", "bots_switch_failed", () => store.botsSwitch.run());
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
     await runIfDue("texseatwake", "tex_seat_wake_failed", () => store.texSeatWake.run());

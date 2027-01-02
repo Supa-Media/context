@@ -16,7 +16,7 @@ export const TEX_KEYS = {
   "/tex/assign": [...WHO, "owner", "botName", "jobId", "part", "title", "brief", "size", "tool", "resumeSession", "deadline"],
   "/tex/status": [...WHO, "runId"],
   "/tex/deliver": [...WHO, "runId", "messageId", "text", "from"],
-  "/tex/cancel": [...WHO, "runId", "jobId", "part"],
+  "/tex/cancel": [...WHO, "runId", "jobId", "part", "all"],
 };
 
 const words = (value, max) => typeof value === "string" && value.trim() !== "" && value.length <= max;
@@ -43,6 +43,7 @@ export function texAskOf(path, body, who) {
     if (body.from !== undefined && !line(body.from, 80)) return null;
     return { ...who, ...pick(body, ["runId", "messageId", "text", "from"]) };
   }
+  if (body.all !== undefined) return body.all === true && [body.runId, body.jobId, body.part].every((each) => each === undefined) ? { ...who, all: true } : null;
   if (body.runId !== undefined) return isRun(body) && body.jobId === undefined && body.part === undefined ? { ...who, runId: body.runId } : null;
   return isJob(body) ? { ...who, jobId: body.jobId, part: body.part } : null;
 }

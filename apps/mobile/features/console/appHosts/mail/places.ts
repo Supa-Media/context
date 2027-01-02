@@ -19,6 +19,7 @@ export { consoleOrigin } from "../../files/shareOrigin";
 export { noteFromQuery, settingsHref } from "../../nav";
 export { noteLinkPath } from "../../noteLink";
 export { useAreasOn } from "../../plugins/areasOn";
+export { useBotsOn } from "../../plugins/botsOn";
 
 export function useBotHooks(workspaceId: string | null) {
   return useQueryWhileSignedIn(api.functions.botHooks.botHookList, workspaceId === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });

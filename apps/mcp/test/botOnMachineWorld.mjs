@@ -38,7 +38,7 @@ function sqlite() {
 }
 
 /** One workspace object's machine side and its bots' queue, with the gate's outside world faked. */
-export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, members = new Set(Object.values(users)), vault = [], vaultThrows = false, env = ENV, flags = [], deps = {}, etagNow = undefined, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
+export function world({ cards: given = {}, users = { nora: "user_nora", ade: "user_ade" }, environmentNote = null, members = new Set(Object.values(users)), vault = [], vaultThrows = false, env = ENV, botsOn = () => true, flags = [], deps = {}, etagNow = undefined, clock = { at: 1_793_770_000_000 }, pair = () => [fakeSocket(), fakeSocket()], upgraded = (client) => ({ status: 101, webSocket: client }) } = {}) {
   const now = () => clock.at;
   const sql = sqlite();
   const accepted = [];
@@ -121,6 +121,7 @@ export function world({ cards: given = {}, users = { nora: "user_nora", ade: "us
     finish: (done) => finishComputerRun(env, done, gate),
     endGrant: (where) => endComputerGrant(env, where, gate),
     retell: (message) => void calls.retold.push(message),
+    botsOn,
     arm: () => void (calls.armed += 1),
     later: (work) => void pending.push(work),
   });

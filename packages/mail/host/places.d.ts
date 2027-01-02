@@ -53,6 +53,8 @@ export function useOptionalConsoleData(): MailData | null;
 export function capabilitiesForRole(role: string | undefined): { isOwner: boolean };
 export function cloudIdOf(workspace: MailWorkspace | undefined): string | null;
 export function useAreasOn(): boolean | "pending";
+/** Whether Bots is on here. Off, every bot is paused and none has a page. */
+export function useBotsOn(): boolean;
 export function useBotHooks(workspaceId: string | null): readonly HookRow[] | undefined;
 export function refusalOf(error: unknown): unknown;
 export function useOpenAddress(): (address: string) => void;

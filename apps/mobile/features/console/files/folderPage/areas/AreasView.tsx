@@ -49,6 +49,7 @@ import { areaTitle } from "../noteLines";
 import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../areaSeat";
 import { areaTree, PEOPLE_ABOUT, seatChanges } from "./seat";
 import { mailNotesOf } from "../areaMail";
+import { useBotsOn } from "../../../plugins/botsOn";
 import { botLookups, BotLookupsScope, HookRows, MailCounts, useBotMail, type BotLookups, type HookRow } from "../../../appDoors/bots/areas";
 import { useAreaProjects } from "./useAreaProjects";
 import { useHolders } from "../useHolders";
@@ -238,8 +239,9 @@ export function AreasView(props: AreasViewProps) {
   const routinePaths = useMemo(() => notes.filter((note) => note.path.includes("/routines/")).map((note) => note.path).join("\n"), [notes]);
   const { state: routineState, run: runRoutine } = useAreaRoutineState(peekNode !== undefined, routinePaths);
   // The workspace's saved webhooks, which every member reads: whether each bot is reached, and how its last call went.
+  const botsOn = useBotsOn();
   const [hooks, setHooks] = useState<readonly HookRow[] | undefined>(undefined);
-  const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
+  const lookups = useMemo(() => (hooks === undefined || !botsOn ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState, botsOn]);
   // A bot's own page, `bots/<bot>/`, where its setup and health are (Dev, 2026-11-27).
   const openBot = useCallback(
     (holder: string) => {
@@ -303,7 +305,7 @@ export function AreasView(props: AreasViewProps) {
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
-      {host === undefined ? null : <HookRows workspaceId={host.workspaceId} onRows={setHooks} />}
+      {host === undefined || !botsOn ? null : <HookRows workspaceId={host.workspaceId} onRows={setHooks} />}
       {problem !== null ? (
         <Text variant="treeMeta" role="alert" testID="areas-problem">
           {problem}

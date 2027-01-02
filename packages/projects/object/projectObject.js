@@ -29,6 +29,7 @@ function start(host) {
   /** Whether Projects is on here. Off asks nobody for anything of a project's, and what its notes say stands. */
   const isOn = () => switches.isOn("projects");
   app.isOn = isOn;
+  app.botsOn = () => switches.isOn("bots");
   const projectsRoot = () => facts.jobs({}, null, () => true)?.jobs?.projects ?? null;
   const assigneeRoutes = assigneeRoutesWatch(db, {
     rows,
@@ -82,7 +83,7 @@ function start(host) {
     // The project's row reads its open steps (`projectIndex.js`).
     changed: (path) => facts.projectStepsNoted?.(path),
     // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
-    dark: { seats: () => db.seats(), lastCheck: (bot) => inbox()?.lastCheck?.(bot) ?? null, enabled: () => env?.LIFECYCLE_DARK_RELAY !== "off" },
+    dark: { seats: () => db.seats(), lastCheck: (bot) => inbox()?.heard?.(bot) ?? null, enabled: () => env?.LIFECYCLE_DARK_RELAY !== "off" },
   });
   // Each sheet's steps are read from its rows in the row index (`projectSheets.js`, `stepsAnswered.js`).
   facts.projectSheetRows?.((noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows));

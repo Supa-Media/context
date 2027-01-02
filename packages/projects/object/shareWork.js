@@ -209,7 +209,7 @@ export function shareWorkHere(app) {
     tasksOf: (bot, card, at) => app.workOf(bot, card, at),
     holderOf: (path) => app.projectStalls?.heldBy(path) ?? null,
     ladder: (path) => app.projectLadder?.(app.props(path), path) ?? [],
-    lastCheck: (bot) => app.inbox()?.lastCheck?.(bot) ?? null,
+    lastCheck: (bot) => app.inbox()?.heard?.(bot) ?? null,
     soon: (bot) => app.soon(bot),
     enabled: () => app.isOn() && app.projectHandoff === true && app.startsBots() && shareWorkOn(env),
   });

@@ -98,7 +98,7 @@ function versionOf(sql, ask, bot, handle) {
  * @param {any} store
  * @param {{tell: (message: object) => unknown, judgeFor: (handle: string) => {sees: (row: any) => boolean}, enabled?: () => boolean, lastCheck?: (bot: string) => number | null, line?: (ask: object) => {text?: string, topic?: string}, arm?: () => void, now?: () => number}} deps
  */
-export function personAskWake(store, { tell, judgeFor, enabled = () => true, lastCheck = () => null, line = () => ({}), arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function personAskWake(store, { tell, judgeFor, enabled = () => true, paused = () => false, lastCheck = () => null, line = () => ({}), arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   const { sql } = store;
   for (const statement of SCHEMA) sql.exec(statement);
   let dirty = null;
@@ -197,8 +197,15 @@ export function personAskWake(store, { tell, judgeFor, enabled = () => true, las
         }
       });
     },
+    /** Bots is on again (`botsSwitch.js`): the lists are read now, for asks of a person that came meanwhile. */
+    resume(at = now()) {
+      if (!enabled()) return;
+      dirty = at - DEBOUNCE_MS;
+      arm();
+    },
     /** When the alarm should next run for this, or null. */
     wake() {
+      if (paused()) return null;
       const pending = dirty === null ? null : dirty + DEBOUNCE_MS;
       const next = all(sql.exec("SELECT MIN(at) AS at FROM ws_person_ask_woken WHERE again = 0"))[0]?.at;
       const second = Number.isSafeInteger(next) ? next + AGAIN_AFTER_MS : null;
@@ -207,6 +214,8 @@ export function personAskWake(store, { tell, judgeFor, enabled = () => true, las
     },
     /** `{woke, again}`: the assistants woken for new asks, and those woken once more. */
     run(at = now()) {
+      // While Bots is off what was saved waits, as does a second call.
+      if (paused()) return { woke: [], again: [] };
       const on = enabled();
       const due = dirty !== null && at >= dirty + DEBOUNCE_MS;
       if (due || !on) dirty = null;
@@ -240,7 +249,8 @@ export function personAskWakeHere(store, { env, tell, inbox, arm }) {
   return personAskWake(store, {
     tell,
     judgeFor: (handle) => judgeOf(handleReader(store, store.commentPings, handle)),
-    enabled: () => personAskWakeOn(env) && store.botsSwitch?.isOn() !== false,
+    enabled: () => personAskWakeOn(env),
+    paused: () => store.botsSwitch?.isOn() === false,
     lastCheck: (bot) => inbox?.lastCheck?.(bot) ?? null,
     line: (ask) => askLine({ objects: store.objects, rows: store.rows }, ask),
     arm,

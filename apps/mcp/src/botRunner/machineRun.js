@@ -92,7 +92,7 @@ export function computersOn(env) {
  *   directory), `workspaceId()`, `start(ask, place)` and `finish(done)` and `endGrant(where)` (`machineRunGate.js`),
  *   `arm()` (re-arm the alarm), `later(promise)` (keep the object awake for it), `retell(message)` (a bot whose card
  *   left computers is told the ordinary way), `sign(said)` (what Agent Mail shows of the bot, `workspaceStore/botStates.js`
- *   `atComputer`), `now()`.
+ *   `atComputer`), `botsOn()`, `now()`.
  */
 export function botComputers(sql, deps) {
   for (const statement of SCHEMA) sql.exec(statement);
@@ -272,6 +272,8 @@ export function botComputers(sql, deps) {
       log({ event: "running", bot, machine: answer.machineId });
       signRunning(rowOf(bot));
       arm();
+      // Bots was turned off while it started (`workspaceStore/botsSwitch.js`).
+      if (deps.botsOn?.() === false) return void later(api.stop(bot));
       // A computer that answered before this row said "running" (a refusal comes back at once) is settled now.
       const sent = machines.run(answer.runId);
       if (!sent || sent.state === "ended") later(finishRun(rowOf(bot)));
@@ -380,7 +382,7 @@ export function botComputers(sql, deps) {
   /** The computer its card names, idle or not: `any` has no name, and one that has left says so with null. */
   const chosen = (id) => (id === null ? null : { id, name: id === ANY_COMPUTER ? null : (machines.get(id)?.name ?? null) });
 
-  return {
+  const api = {
     place,
     status,
     /** Whether `runId` is a bot's run this holds. */
@@ -522,6 +524,7 @@ export function botComputers(sql, deps) {
       return Response.json({ ok: false, code: "bad_call" });
     },
   };
+  return api;
 }
 
 /** A person's line, an interrupt or a comment tag starts a run now; the rest waits for the batch (`deliver.js` `urgentOf`). */

@@ -174,7 +174,13 @@ export async function messageHelper(runner, { runId, messageId, text, from }) {
 }
 
 /** By run, or by job and part: a part whose start was never heard of is kept from starting later. */
-export async function cancelHelper(runner, { runId, jobId, part }) {
+export async function cancelHelper(runner, { runId, jobId, part, all }) {
+  // Every helper of the bot, when its workspace turns Bots off. Refused until all of them are dead, so it is asked again.
+  if (all === true) {
+    const answers = [];
+    for (const helper of await liveOf(runner)) answers.push(await stopHelper(runner, helper.runId, "cancelled"));
+    return answers.find((answer) => answer.ok !== true) ?? { ok: true };
+  }
   if (runId !== undefined) return (await recordOf(runner, runId)) !== null ? stopHelper(runner, runId, "cancelled") : refusal("gone");
   const mine = await locked(runner, async () => {
     const job = await runner.storage.get(jobKey(jobId));

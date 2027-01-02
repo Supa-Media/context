@@ -3,6 +3,7 @@
  * answers is named and given up, and a grant call that failed is not read as a refusal. Found on a preview, where a
  * start stayed "starting" with no reason (SUPA-316). Fake values throughout.
  */
+import { world } from "./botOnMachineWorld.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cloudStateOf, endComputerGrant, finishComputerRun, startComputerRun } from "../src/botRunner/machineRunGate.js";
@@ -111,4 +112,20 @@ test("a bot whose turns Tex starts on computers is never started there the old w
   assert.deepEqual(await start({ wired: async () => { throw new Error("lost"); } }), ["busy", 0, true]);
   // Moved back, or with Tex's own switch off, it starts as before.
   for (const as of [{ lines: {} }, { wired: async () => ({ on: false }) }]) assert.deepEqual((await start(as)).slice(0, 2), ["started", 1], JSON.stringify(as));
+});
+
+test("a run that was starting when Bots was turned off is stopped as soon as it is there", async () => {
+  let on = true;
+  const w = world({ botsOn: () => on });
+  const machine = await w.add("mch_nora", "user_nora");
+  const server = await w.connect(machine);
+  on = false;
+  await w.deliver();
+  assert.equal(w.assigns(server).length, 1);
+  assert.deepEqual(server.sent.filter((frame) => frame.type === "cancel").map(({ runId }) => runId), [w.assigns(server)[0].runId]);
+  on = true;
+  const other = world({ botsOn: () => on });
+  const still = await other.connect(await other.add("mch_nora", "user_nora"));
+  await other.deliver();
+  assert.deepEqual([other.assigns(still).length, still.sent.filter((frame) => frame.type === "cancel").length], [1, 0]);
 });

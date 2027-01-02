@@ -6,6 +6,7 @@ export { toFileError } from "../../files/browser/errors";
 export { areasFolderNow, projectsFolderNow } from "../../files/jobIcons/jobFoldersNow";
 export { ABOUT_NOTE, baseName, folderLabel } from "../../files/paths";
 export { useAreasOn } from "../../plugins/areasOn";
+export { useBotsOn } from "../../plugins/botsOn";
 export { selectedContext } from "../../types";
 type Fits<Host extends Contract, Contract> = Host;
 /** Everything Organization's contract declares, supplied and of a type that fits. */

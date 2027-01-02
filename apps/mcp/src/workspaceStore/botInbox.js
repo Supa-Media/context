@@ -26,6 +26,7 @@
  * What it keeps: note ids, paths, areas, who wrote and when. Never a message's words.
  */
 
+import { appsOff, BOTS } from "./appsOff.js";
 import {preparePositions, positionAccepted, positionAsks} from "./positionMail.js";
 import { refOfAsk } from "./positionConversations.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
@@ -523,6 +524,11 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
     lastCheck(bot) {
       const row = all(sql.exec("SELECT at FROM ws_bot_checks WHERE bot = ?", mailJoinName(bot)))[0];
       return row === undefined ? null : Number(row.at);
+    },
+    /** `lastCheck` for whoever asks if it is still there: while Bots was off it could not check in, so not before that ended. */
+    heard(bot) {
+      const at = this.lastCheck(bot);
+      return at === null ? null : Math.max(at, appsOff(sql).onSince(BOTS));
     },
     /** Every bot's last check-in: `[{bot, at}]`, by mail name. */
     checks() {
