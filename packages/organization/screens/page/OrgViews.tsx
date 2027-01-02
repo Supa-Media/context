@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
-import type { Listings } from "@context/organization/host/data";
+import type { Listings } from "@context/organization/host/areas";
 import type { FolderPageHost } from "@context/organization/host/folder";
 import { Text, useColors, ViewSwitch } from "@context/sdk/screens";
 import { OfficePane } from "../office/OfficePane";

@@ -1,0 +1,193 @@
+{
+  "thread": "codex-org-server",
+  "goal": "Context builds, opens and keeps every permission with Organization taken out of it. With Organization in, nobody sees a difference and nobody gains a power.",
+  "again": [
+    "taken-out",
+    "real-build"
+  ],
+  "owns": [
+    "apps/mcp/src/organization/positionMemory.js",
+    "apps/mcp/src/seats/positionMemory.js",
+    "apps/mcp/src/seats/positionPaths.js",
+    "apps/mcp/src/tools/askRules.js",
+    "apps/mcp/src/tools/notes/positionMemorySave.js",
+    "apps/mcp/test/assistantAdmin.test.mjs",
+    "apps/mcp/test/orgCoreMemoryAdapter.mjs",
+    "apps/mcp/test/positionMemorySave.test.mjs",
+    "apps/mcp/test/stagingPositionMemory.test.mjs",
+    "apps/mcp/test/appFolders.test.mjs",
+    "scripts/staging-position-memory.mjs",
+    "apps/mobile/features/approvals/chart/**",
+    "apps/mobile/features/console/appDoors/organization/**",
+    "apps/mobile/features/console/appDoors/noOrganization.tsx",
+    "apps/mobile/features/console/appHosts/organization/approvals.ts",
+    "packages/organization/host/approvals.d.ts",
+    "packages/organization/host/approvals.js",
+    "packages/organization/screens/**",
+    "apps/mobile/features/console/appHosts/mail/people.ts",
+    "apps/mobile/features/console/appHosts/mail/start.ts",
+    "apps/mobile/features/console/files/folderPage/appHost/usePeopleCapability.ts",
+    "apps/mobile/features/console/files/folderPage/appHost/useLeadChartRead.ts",
+    "apps/mobile/features/console/files/folderPage/AreasPage.tsx",
+    "apps/mobile/features/console/files/folderPage/noAreasPage.tsx",
+    "apps/mobile/features/console/panes/browsePane/BrowseDocument.tsx",
+    "apps/mobile/features/e2e/**",
+    "apps/mobile/__tests__/**",
+    "apps/mobile/e2e/without-app/**",
+    "scripts/without-app.mjs",
+    "scripts/sdkAppRemoval.test.mjs",
+    "scripts/sdk-app-removal.json",
+    "scripts/sdkScreenDoors.test.mjs",
+    "scripts/area-folder-crossings.json",
+    ".github/workflows/without-app.yml",
+    "docs/decisions/app-and-console/organization-apart.md",
+    "docs/decisions/app-and-console/app-removal.md",
+    "docs/decisions/app-and-console/screens-behind-doors.md",
+    "docs/decisions/identity-and-access/position-memory.md"
+  ],
+  "steps": [
+    {
+      "id": "memory-guard",
+      "title": "Move who may read a position's records to Context's own folder",
+      "needs": [],
+      "read": [
+        "docs/decisions/app-and-console/organization-apart.md",
+        "docs/decisions/identity-and-access/position-memory.md",
+        "apps/mcp/src/organization/positionMemory.js",
+        "apps/mcp/src/tools/notes/positionMemorySave.js"
+      ],
+      "do": "`positionMemory.js` decides who may read and write a position's records, so it has to be there whichever apps are. `git mv` it from `apps/mcp/src/organization/` to `apps/mcp/src/seats/`. Change its import paths and nothing else in it. Point its importers at the new place (the save tool, and the tests that name it), and correct the old path in comments. Leave nothing at the old path.",
+      "prove": [
+        "node apps-kit/organization-server/check/same.mjs apps/mcp/src/organization/positionMemory.js apps/mcp/src/seats/positionMemory.js",
+        "cd apps/mcp && node test/run.mjs unit --only test/positionMemorySave.test.mjs test/positionMemoryLive.test.mjs test/stagingPositionMemory.test.mjs test/assistantAdmin.test.mjs test/organizationApart.test.mjs test/authorityNoOrganization.test.mjs test/appFolders.test.mjs test/positionPaths.test.mjs",
+        "pnpm -s architecture"
+      ],
+      "breaks": "Tidying the file while it moves. It is an access rule: the proof compares every line but the imports."
+    },
+    {
+      "id": "chart-answers",
+      "title": "Keep the gateway's answers about positions on Context's side",
+      "needs": [
+        "memory-guard"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/organization-apart.md",
+        "packages/organization/screens/settings/projectAuthority.ts",
+        "packages/organization/screens/settings/useSeatSettings.ts",
+        "packages/organization/screens/page/useOrgChart.ts",
+        "packages/organization/screens/page/people.ts",
+        "packages/organization/screens/page/peopleNames.ts",
+        "packages/organization/screens/page/orgTree.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "packages/organization/host/data.d.ts"
+      ],
+      "do": "Approvals stay in Context, and so does asking the gateway about them. Move to `apps/mobile/features/approvals/chart/`, with no change in what they do: `projectAuthority.ts` whole; `readSeatData` and the types it answers with, from `useSeatSettings.ts`; `positionsFrom`, from `useOrgChart.ts`; `people.ts` and `usePeopleNames`; and `holderOf`, from `orgTree.ts`. Organization gets them back through a new group, `packages/organization/host/approvals`, written in its own words with the `Fits` lines. Mail's host files, the folder page's readers and `BrowseDocument.tsx` import the console's files and no longer a door of Organization's, so the doors `names`, `people` and `seats` keep only what is left (`HolderFace`, `useSeatIO`) or go. Tests change import lines only.",
+      "prove": [
+        "node apps-kit/contracts.mjs organization approvals",
+        "node apps-kit/organization-server/check/same.mjs packages/organization/screens/settings/projectAuthority.ts apps/mobile/features/approvals/chart/projectAuthority.ts",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/owed __tests__/reviewPane __tests__/agentMail __tests__/apps/projects"
+      ],
+      "breaks": "`readSeatData` throws on a chart it can't read, and `positionsFrom` answers null. Both are how an unreadable chart is refused. Neither may become an empty chart. Another trap is the first load: what opens with the page may gain no file it didn't read before."
+    },
+    {
+      "id": "fixtures",
+      "title": "Put Organization's fixtures and tests where they go with it",
+      "needs": [
+        "chart-answers"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/app-removal.md",
+        "apps/mobile/features/e2e/areaPieces.ts",
+        "apps/mobile/features/e2e/noAreaPieces.ts",
+        "scripts/without-app.mjs"
+      ],
+      "do": "Do for Organization what Areas already has. Fixtures that draw only Organization (`OfficeFixture`, `OrgAppFixture`, `OrgPageFixture`, `SeatSettingsFixture`, `orgAppCompany`) move to `apps/mobile/features/e2e/organization/`, with an index. Other fixtures take its pieces from `e2e/organizationPieces.ts` (`export * from \"./organization\"`), and `e2e/noOrganizationPieces.ts` is its plain version, where each piece draws nothing. Tests that name `packages/organization/screens` move to `apps/mobile/__tests__/apps/organization/`. A test about something else that only borrows a piece stays, and takes it another way. Every screen name in the e2e fixture list still opens.",
+      "prove": [
+        "test -z \"$(grep -rlE 'packages/organization/|@context/organization' apps/mobile/features/e2e | grep -v '^apps/mobile/features/e2e/organization/')\"",
+        "node apps-kit/organization-server/check/tests.mjs",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents"
+      ],
+      "breaks": "A test that moves and is then no longer run, or a path inside it that now points nowhere. The proof counts every `test(` before and after."
+    },
+    {
+      "id": "plain-doors",
+      "title": "Write the console without Organization",
+      "needs": [
+        "fixtures"
+      ],
+      "read": [
+        "apps/mobile/features/console/files/folderPage/noAreas.ts",
+        "apps/mobile/features/console/files/folderPage/noAreasPage.tsx",
+        "apps/mobile/__tests__/withoutOrganization.test.ts",
+        "docs/decisions/app-and-console/organization-apart.md"
+      ],
+      "do": "Write `apps/mobile/features/console/appDoors/noOrganization.tsx`: every value the files in `appDoors/organization/` name, as Context draws it with no such app. No page opens, no button is drawn, no seat can be given, and the organization folder is its ordinary files. `OrgRouteProvider` draws its children. Where a folder page borrows an editing row (`seatFields`), the plain version draws nothing. It imports only types, React and the console's own files, and nothing of `packages/organization`. The agreed test says what each answers.",
+      "prove": [
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/withoutOrganization",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "test -z \"$(grep -nE 'packages/organization|@context/organization' apps/mobile/features/console/appDoors/noOrganization.tsx)\""
+      ],
+      "breaks": "A plain version that answers as if the person could do something. `organizationVisible` is false, `useSeatIO` is undefined, and nothing says a workspace has no positions when it only couldn't be read."
+    },
+    {
+      "id": "taken-out",
+      "title": "Teach the removal script to take Organization out",
+      "needs": [
+        "plain-doors"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/app-removal.md",
+        "scripts/without-app.mjs",
+        "scripts/sdkAppRemoval.test.mjs",
+        "scripts/sdk-app-removal.json"
+      ],
+      "do": "Add `organization` to `REMOVALS`: its package, `apps/mcp/src/organization`, `appHosts/organization`, `e2e/organization` and its tests as folders, and each door and `e2e/organizationPieces.ts` handed over to its plain version. In `sdkAppRemoval.test.mjs` add it to `APPS`, `ADAPTERS`, `IN_CONSOLE` and `STILL_REACH` (empty), and to the baseline with an empty list: every shared file that still names it goes through a door instead. The test's last check says Organization can't be taken out yet; it now can. Only tests of Organization's own may be lost with it. Don't add a manifest: it gets no switch and no line on the Apps page, because taking it out is for somebody building Context, not for a person using it.",
+      "prove": [
+        "node --test scripts/sdkAppRemoval.test.mjs",
+        "bash apps-kit/without.sh organization quick"
+      ],
+      "breaks": "The gateway reads `organization/` somewhere outside `apps/bindings/`. Ask for it through the binding; never copy it."
+    },
+    {
+      "id": "real-build",
+      "title": "Build Context without Organization, for real",
+      "needs": [
+        "taken-out"
+      ],
+      "read": [
+        "apps/mobile/e2e/without-app/areas.spec.ts",
+        ".github/workflows/without-app.yml",
+        "apps-kit/without.sh"
+      ],
+      "do": "Add `organization` to both lists in `without-app.yml`, and write `apps/mobile/e2e/without-app/organization.spec.ts` after `areas.spec.ts`: the organization folder is its files, the rail has no Organization button, and the bots page, a project, Mail and the sidebar open with nothing wrong in the page's log. Take nothing off the workflow's gateway list. Then run the whole removal below and fix what it finds, in the doors and plain versions.",
+      "prove": [
+        "bash apps-kit/without.sh organization whole",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck"
+      ],
+      "breaks": "The install needs the network, and the browser may not be in this cloud. The script says when it had to leave the browser out: write that in `PROGRESS.md` and go on, because GitHub runs it before the merge."
+    },
+    {
+      "id": "words",
+      "title": "Write down what changed",
+      "needs": [
+        "real-build"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/organization-apart.md",
+        "docs/decisions/app-and-console/app-removal.md",
+        "docs/decisions/identity-and-access/position-memory.md"
+      ],
+      "do": "Correct the three notes: `positionMemory.js` lives in `seats/`; nothing outside `organization/` and the bindings imports it; what reads the gateway's answers is in `features/approvals/chart/`; Organization can be taken out of a build, and has no switch. Replace the sentences that say it can't be removed. Short and plain, no history of the work.",
+      "prove": [
+        "test -z \"$(grep -n 'removed or turned off' docs/decisions/app-and-console/organization-apart.md)\"",
+        "pnpm -s architecture"
+      ],
+      "breaks": "Writing what was done instead of what is true now."
+    }
+  ]
+}

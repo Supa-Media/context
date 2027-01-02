@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { Listings } from "@context/organization/host/data";
+import type { Listings } from "@context/organization/host/areas";
 import { ToastHost } from "@context/organization/host/draw";
 import type { FolderPageHost } from "@context/organization/host/folder";
 import { useMailRoute } from "@context/organization/host/places";
