@@ -137,6 +137,8 @@ export function liveEditorCss(colors: Colors): string {
   --lp-menu: ${colors.menuSurface};
   --lp-accent: ${colors.accent};
   --lp-menu-shadow: ${(dark ? darkShadows : lightShadows).popup};
+  /* The small bar over what is picked: a selected picture's (livePreview/styles/images.ts). */
+  --lp-bubble-shadow: ${(dark ? darkShadows : lightShadows).bubble};
   /* An embedded CSV and the long-table tip (csvEmbed/styles.ts), per the doc-collaboration ui-spec. */
   --lp-soft: ${colors.muted};
   --lp-accent-text: ${colors.accentText};

@@ -20,6 +20,7 @@ import {
   type ImageHostRef,
   type ImageRow,
 } from "./model";
+import { isSecondPress, keepBarPlaced, pickedAt } from "./barPlace";
 import { alignIcon } from "./icons";
 import { drawMissing } from "./missing";
 import { planAlign, planAlt, planDrop, planRemove, planReplace, planResize, widthFromDrag } from "./planning";
@@ -110,6 +111,7 @@ export class ImageRowWidget extends WidgetType {
         this.drawImage(view, wrap, drawn[index], image.target, image.alt, image.width, index),
       ),
     );
+    keepBarPlaced(wrap);
   }
 
   private drawImage(
@@ -281,6 +283,8 @@ export class ImageRowWidget extends WidgetType {
       figure.classList.remove("cm-lp-image-moving");
       if (!dragging) {
         const row = this.rowNow(view, wrap);
+        // Only the press that brings the bar up: one on a picture already wearing it is aimed.
+        if (this.selected !== index) pickedAt(wrap, event);
         if (row !== null) view.dispatch({ effects: selectImage.of({ from: row.from, index }) });
         return;
       }
@@ -338,6 +342,11 @@ export class ImageRowWidget extends WidgetType {
   ): HTMLElement {
     const bar = document.createElement("div");
     bar.className = "cm-lp-image-bar";
+    // A near miss between two buttons is still a press on the bar, never one that puts the picture down.
+    bar.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
     const measure = this.measureOf(view);
 
     const press = (element: HTMLElement, run: () => void): void => {
@@ -346,6 +355,7 @@ export class ImageRowWidget extends WidgetType {
         // image it is on, and a press on it must not put the cursor in the note.
         event.preventDefault();
         event.stopPropagation();
+        if (isSecondPress(wrap, event)) return;
         // Alt again, on an open field, is putting it away.
         if (this.keepAlt(view) && element === altButton) return;
         run();
@@ -391,7 +401,9 @@ export class ImageRowWidget extends WidgetType {
       );
       bar.append(button);
     }
-    bar.append(this.divider());
+    const turn = this.divider();
+    turn.classList.add("cm-lp-image-divider-turn");
+    bar.append(turn);
 
     altButton.type = "button";
     altButton.className = "cm-lp-image-tool cm-lp-image-tool-text";
