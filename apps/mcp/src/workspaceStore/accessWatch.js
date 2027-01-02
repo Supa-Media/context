@@ -103,6 +103,9 @@ export function watchPerson(store, access, deps = {}) {
   after("markSharedSeen", () => ["shared_seen"]);
   after("revoke", () => PERSON_TOPICS.connections);
   after("rotate", () => PERSON_TOPICS.connections);
+  after("revokeToken", () => PERSON_TOPICS.connections);
+  after("keepTexting", () => PERSON_TOPICS.connections);
+  after("dropTexting", () => PERSON_TOPICS.connections);
   after("pin", () => null);
   after("setHome", () => null);
 }

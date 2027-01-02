@@ -223,12 +223,15 @@ export function accessSockets(state, sql, deps = {}) {
   };
 
   return {
-    /** Threads B and C register what each topic holds and what each write does. */
+    /**
+     * Threads B and C register what each topic holds and what each write does, as the object is built. Nothing is sent
+     * again for it: an object that slept is built anew by the next ping of every open socket, and working every topic
+     * out again each time asked the control plane for the members' names twice a minute per socket (2027-01-02).
+     */
     provide({ topics = {}, ops = {}, admit } = {}) {
       Object.assign(providers.topics, topics);
       Object.assign(providers.ops, ops);
       if (typeof admit === "function") providers.admits.push(admit);
-      this.changed();
     },
 
     /** Open a socket for the reader the gateway named. */

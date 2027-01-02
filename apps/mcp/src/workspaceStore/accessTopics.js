@@ -96,12 +96,9 @@ export function workspaceAccessTopics(store, deps = {}) {
         // A handover between co-owners still needs the control plane's ownership record.
         const { rows, next } = members.list("members", { limit: MAX_RETURNED });
         const sole = next === null && rows.filter(row => row.role === "owner").length === 1;
-        let profiles = new Map();
-        try {
-          profiles = await deps.profilesFor(rows.map((row) => ({ userId: row.userId, personalWorkspaceId: row.personalWorkspaceId })));
-        } catch {
-          // Names are display only: the list still shows, by role, and fills in on the next change.
-        }
+        const named = async () => await deps.profilesFor(rows.map((row) => ({ userId: row.userId, personalWorkspaceId: row.personalWorkspaceId })));
+        // Names are display only: asked twice, and then the list still shows, by role, and fills in when it is next read.
+        const profiles = await named().catch(named).catch(() => new Map());
         return rows
           .map((row) => ({
             userId: row.userId,
