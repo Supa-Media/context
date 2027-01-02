@@ -17,7 +17,7 @@ import { conversationsOf, nameOf, waitingOnOf } from "../../../packages/mail/scr
 import { stateWords } from "../../../packages/mail/screens/page/threads";
 import { owedStatus, owedTitle, owedWhere, type OwedItem } from "../../../packages/mail/screens/page/owedInbox";
 import { positionIdOf, positionLabels, positionPairOf, seatDetails, positionWords, setPositionNames } from "../../../packages/mail/screens/page/positionNames";
-import type { Position } from "../../../packages/organization/screens/settings/projectAuthority";
+import type { Position } from "../features/approvals/chart/projectAuthority";
 
 const CHART: Position[] = [
   { id: "pos-1", title: "Chief executive", parent: null, actor: "acct_1", kind: "human", areas: [] },

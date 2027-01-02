@@ -12,7 +12,7 @@ import {
   type Organization,
   type Request,
   type Review,
-} from "./projectAuthority";
+} from "@context/organization/host/approvals";
 
 type AuthorityState = Organization & { authorityStale?: boolean };
 type DecisionGrants = Omit<Chart, "positions">;

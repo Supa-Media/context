@@ -3,7 +3,7 @@ import { Linking, View } from "react-native";
 import { noteLinkPath } from "@context/organization/host/settings";
 import { type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import { Button, space, Text } from "@context/sdk/screens";
-import { requestAuthority } from "./projectAuthority";
+import { requestAuthority } from "@context/organization/host/approvals";
 
 type Thread = {
   path: string;

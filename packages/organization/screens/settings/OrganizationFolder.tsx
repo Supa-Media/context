@@ -6,7 +6,7 @@ import { PositionInbox } from "./PositionInbox";
 import { OrganizationChart } from "./OrganizationChart";
 import { canEditPosition, type EditablePositionNote, type PositionNote } from "./positionNote";
 import { PositionNoteForm } from "./PositionNoteForm";
-import { requestAuthority, type Chart } from "./projectAuthority";
+import { requestAuthority, type Chart } from "@context/organization/host/approvals";
 
 type FolderChart = Omit<Chart, "positions"> & { positions: PositionNote[] };
 type ChartResult =

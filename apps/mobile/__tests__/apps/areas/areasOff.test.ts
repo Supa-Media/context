@@ -27,13 +27,13 @@ const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
 jest.mock("../../../../../packages/organization/screens/office/useOrgLiveIO", () => ({ useOrgLiveIO: () => undefined }));
 const mockPeople = new Map<string, string>();
-jest.mock("../../../../../packages/organization/screens/page/peopleNames", () => ({ usePeopleNames: () => mockPeople }));
+jest.mock("../../../features/approvals/chart/usePeopleNames", () => ({ usePeopleNames: () => mockPeople }));
 const POSITIONS = [
   { id: "pos-1", title: "Company lead", kind: "human", actor: "ada", parent: null, areas: [] },
   { id: "pos-2", title: "CTO", kind: "bot", actor: "bo", parent: "pos-1", areas: ["finance"], noteWritable: true },
 ];
 const mockAnswer = { version: 1, areasRoot: "areas", chart: { positions: POSITIONS, links: [], rules: [], authorizedHumans: {} } };
-jest.mock("../../../../../packages/organization/screens/settings/projectAuthority", () => ({ ...(jest.requireActual("../../../../../packages/organization/screens/settings/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
+jest.mock("../../../features/approvals/chart/projectAuthority", () => ({ ...(jest.requireActual("../../../features/approvals/chart/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
 
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";

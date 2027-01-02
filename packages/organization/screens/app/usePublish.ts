@@ -12,7 +12,7 @@ import { errorWords, type Id, useReadNote, useWriteNote } from "@context/organiz
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { writePositionFields } from "../settings/positionNote";
 import { chartForConfigure, linksAfterSeats } from "../settings/seatSettings";
-import { readSeatData } from "../settings/useSeatSettings";
+import { readSeatData } from "@context/organization/host/approvals";
 import { orgDraft, orgDraftEra, setOrgDraft, useOrgDraft } from "./draft";
 import { areaSaid, metricSaid, type OrgModel } from "./model";
 import { EMPTY_NOTE, publishPlan, Refused, withLines, type PublishStep } from "./publishPlan";

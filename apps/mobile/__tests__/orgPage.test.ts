@@ -18,8 +18,10 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { orgFromQuery, routeOrg } from "../../../packages/organization/screens/page/OrgRouteContext";
-import { holderOf, orgTrees, seatCounts, seatLabel, type OrgNode } from "../../../packages/organization/screens/page/orgTree";
-import { positionsFrom, type OrgChartState } from "../../../packages/organization/screens/page/useOrgChart";
+import { holderOf } from "../features/approvals/chart/people";
+import { orgTrees, seatCounts, seatLabel, type OrgNode } from "../../../packages/organization/screens/page/orgTree";
+import { positionsFrom } from "../features/approvals/chart/positionsFrom";
+import type { OrgChartState } from "../../../packages/organization/screens/page/useOrgChart";
 import { areasByPosition } from "../../../packages/organization/screens/page/orgAreas";
 import type { Seat } from "../features/console/files/folderPage/areaSeat";
 import { AREA_CHART } from "../features/console/files/folderPage/areaChartHere";
@@ -31,7 +33,7 @@ import { OrgPage } from "../../../packages/organization/screens/page/OrgPage";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
 import { leaveFullPages } from "../features/console/layout/leaveFullPage";
-import type { Position } from "../../../packages/organization/screens/settings/projectAuthority";
+import type { Position } from "../features/approvals/chart/projectAuthority";
 
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => jest.fn() }));
 

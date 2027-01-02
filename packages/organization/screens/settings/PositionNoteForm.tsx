@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Button, space, Text, TextField } from "@context/sdk/screens";
 import { PositionFormatError, writePositionFields, type EditablePositionNote, type PositionNote } from "./positionNote";
-import { positionName } from "./projectAuthority";
+import { positionName } from "@context/organization/host/approvals";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

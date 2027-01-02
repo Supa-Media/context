@@ -1,6 +1,6 @@
 import { errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { requestAuthority, type Position } from "../settings/projectAuthority";
+import { positionsFrom, requestAuthority, type Position } from "@context/organization/host/approvals";
 
 /**
  * What the Org chart page knows: nothing yet, the chart, or why it could not be read. Read-only: the page asks the
@@ -10,32 +10,6 @@ export type OrgChartState =
   | { kind: "loading" }
   | { kind: "ready"; positions: Position[]; version: number }
   | { kind: "failed"; said: string };
-
-/** The positions out of a `chart` answer, or null when the answer is not one. A workspace with no chart has none. */
-export function positionsFrom(body: unknown): { positions: Position[]; version: number } | null {
-  if (!body || typeof body !== "object") return null;
-  const { chart, version } = body as { chart?: unknown; version?: unknown };
-  if (!Number.isInteger(version)) return null;
-  if (chart === null) return { positions: [], version: version as number };
-  const raw = (chart as { positions?: unknown } | undefined)?.positions;
-  if (!Array.isArray(raw)) return null;
-  const positions: Position[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const { id, title, parent, actor, kind, areas, metrics } = item as Record<string, unknown>;
-    if (typeof id !== "string" || id === "") continue;
-    positions.push({
-      id,
-      ...(typeof title === "string" ? { title } : {}),
-      parent: typeof parent === "string" ? parent : null,
-      actor: typeof actor === "string" ? actor : null,
-      kind: typeof kind === "string" ? kind : "human",
-      areas: Array.isArray(areas) ? areas.filter((area): area is string => typeof area === "string") : [],
-      ...(Array.isArray(metrics) ? { metrics: metrics.filter((m): m is string => typeof m === "string") } : {}),
-    });
-  }
-  return { positions, version: version as number };
-}
 
 export function useOrgChart(workspaceId: string, slug: string | undefined): { state: OrgChartState; reload: () => void } {
   const mint = useConsoleGrant();

@@ -1,4 +1,4 @@
-import { postDataSync } from "@context/organization/host/start";
+import { postDataSync } from "../../console/files/data/dataSync";
 
 export type Position = {
   id: string;

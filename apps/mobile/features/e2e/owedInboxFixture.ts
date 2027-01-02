@@ -4,7 +4,7 @@
  * repository is public: no real names, notes or ids.
  */
 
-import type { Request } from "../../../../packages/organization/screens/settings/projectAuthority";
+import type { Request } from "../approvals/chart/projectAuthority";
 import type { OwedAsk } from "../../../../packages/mail/screens/page/useOwed";
 
 const MIN = 60_000;

@@ -7,7 +7,7 @@
 import { AREA_KEY, type AreaReader, type Seat } from "@context/organization/host/areas";
 import type { ListNote } from "@context/organization/host/notes";
 import { ABOUT_NOTE } from "@context/organization/host/places";
-import type { Position } from "../settings/projectAuthority";
+import type { Position } from "@context/organization/host/approvals";
 import { orgTrees } from "./orgTree";
 
 export interface AreasByPosition {

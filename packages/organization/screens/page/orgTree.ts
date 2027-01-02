@@ -1,5 +1,4 @@
-import { personWords } from "./people";
-import { positionName, type Position } from "../settings/projectAuthority";
+import { holderOf, positionName, type Position } from "@context/organization/host/approvals";
 
 /**
  * The org chart's shape, from the workspace's positions (`organization/positions/<slug>/about.md`, each with its permanent
@@ -43,16 +42,6 @@ export function orgTrees(positions: readonly Position[]): OrgNode[] {
   // Anyone left is caught in a loop with no top: each loop is drawn once, from its first position by name.
   for (const position of [...positions].sort(byName)) if (!placed.has(position.id)) trees.push(node(position));
   return trees;
-}
-
-/**
- * A seat's holder in words, or null when nobody holds it: a person by their `@handle` (`people`, account id to
- * handle; the note keeps the account id), a bot by its handle.
- */
-export function holderOf(position: Position, people: ReadonlyMap<string, string> = new Map()): string | null {
-  const actor = position.actor?.trim();
-  if (!actor) return null;
-  return position.kind === "human" ? personWords(actor, people) : actor;
 }
 
 /** What a screen reader hears for a seat. */

@@ -10,7 +10,7 @@ import { headlineOf } from "./areaPieces";
 import { areasByPosition } from "../../../../packages/organization/screens/page/orgAreas";
 import type { OrgAreas } from "../../../../packages/organization/screens/page/useOrgAreas";
 import type { OrgChartState } from "../../../../packages/organization/screens/page/useOrgChart";
-import type { Position } from "../../../../packages/organization/screens/settings/projectAuthority";
+import type { Position } from "../approvals/chart/projectAuthority";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useColors } from "../design/theme";
 import type { OfficeSelection, OrgLiveSnapshot } from "../../../../packages/organization/screens/office/officeModel";

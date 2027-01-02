@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import type { Position } from "../../../packages/organization/screens/settings/projectAuthority";
+import type { Position } from "../features/approvals/chart/projectAuthority";
 
 jest.mock("../features/console/files/folderPage/areasHere", () => ({ AREAS: null }));
 jest.mock("../features/console/files/folderPage/areaChartHere", () => ({ AREA_CHART: null }));

@@ -8,7 +8,7 @@ import type { Headline, Metric, MetricNote } from "@context/organization/host/da
 import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import type { ListNote } from "@context/organization/host/notes";
 import { useMemo } from "react";
-import type { Position } from "../settings/projectAuthority";
+import type { Position } from "@context/organization/host/approvals";
 import { areasByPosition, areasIn, type AreasByPosition } from "./orgAreas";
 
 export interface OrgAreas extends AreasByPosition, Pick<AreaChart, "Metric" | "metricWords" | "Bar"> {

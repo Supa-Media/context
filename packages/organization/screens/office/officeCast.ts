@@ -17,7 +17,7 @@
  *   lounge, an offline one at its desk faded with its tag on a red swipe, one never started not drawn at all.
  */
 import { officeArt } from "@context/organization/host/faces";
-import { personWords } from "../page/people";
+import { personWords } from "@context/organization/host/approvals";
 import type { OrgLiveBot, OrgLivePosition, OrgLiveSnapshot } from "./officeModel";
 
 // Each holder's look comes from the mockup's art tokens.

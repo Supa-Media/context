@@ -4,8 +4,8 @@ import type { ChartPosition, Holder, PeopleCapability } from "@context/sdk/folde
 import { useMemo, useSyncExternalStore } from "react";
 import { botIdentityFor, botsVersion, subscribeBots } from "../../../faces/botIdentity";
 import { HolderFace } from "../../../appDoors/organization/people";
-import { personWords } from "../../../appDoors/organization/names";
-import { usePeopleNames } from "../../../appDoors/organization/people";
+import { personWords } from "../../../../approvals/chart/people";
+import { usePeopleNames } from "../../../../approvals/chart/usePeopleNames";
 
 export function usePeopleCapability(): PeopleCapability {
   const people = usePeopleNames();

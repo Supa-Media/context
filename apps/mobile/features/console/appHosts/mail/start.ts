@@ -14,7 +14,7 @@ export { previewUrlOf, revokeUrl, shrinkPicture } from "../../../tex/chat/appCha
 export { sendStamp } from "../../../updates/sendStamp";
 export { normalizeWorkspaceSlug, useCleanUrls } from "../../../urls/cleanUrls";
 export type { CleanPathIndex } from "../../../urls/cleanUrls";
-export { holderOf } from "../../appDoors/organization/names";
+export { holderOf } from "../../../approvals/chart/people";
 export type { BotIdentity } from "../../faces/botIdentity";
 export { helperWords } from "../../faces/helperName";
 export { botsFolder, botsFolderOfBot, cardSlug } from "../../files/folderPage/cards";
