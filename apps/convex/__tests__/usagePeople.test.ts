@@ -98,7 +98,7 @@ describe("the export", () => {
     const before = dayKey(now - 2 * DAY);
     await t.run((ctx) => ctx.db.insert("usagePeopleDaily", { at: now - 2 * DAY, day: before, person: P1, called: true }));
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      const points = String(init.body).includes("blob1 = 'person-day'");
+      const points = String(init.body).includes("FROM usage_people ");
       return new Response(JSON.stringify({ data: points ? [{ person: P1, kind: "wrote", day: `${before} 00:00:00` }, { person: P2, kind: "called", day: `${dayKey(now)} 00:00:00` }] : [] }));
     });
     const response = await gatewayPost(t, "/gateway/usage/export", { since: now - 5 * DAY });

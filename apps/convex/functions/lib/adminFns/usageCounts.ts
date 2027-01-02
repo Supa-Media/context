@@ -1,6 +1,6 @@
 /**
  * The product's own counters, read back from Analytics Engine, where the gateway writes them
- * (`apps/mcp/src/observability/callCounts.js`, `usage` and `person-day`; since 2027-01-02, SUPA-93).
+ * (`apps/mcp/src/usage/points.js`: `usage_counts` and `usage_people`; since 2027-01-02, SUPA-93).
  *
  * Days before that are rows in Convex (`usageDaily`, `usageActiveDaily`, `usagePeopleDaily`), which nothing writes any
  * more. Every reader adds the two: the longest window is 90 days, so the rows are read by nobody from 2027-04-02.
@@ -9,16 +9,18 @@
  * has a token and is refused is an error, never a run of zeroes.
  */
 
+import { FAMILY_COUNTERS, USAGE_COLUMNS, WORKSPACE_COUNTERS } from "@context/shared/src/usageMetrics.cjs";
 import { dayKey, USAGE_METRICS } from "../usage";
-import { datasets, sql, type Fetcher, type Row, type TexStatsEnv } from "./texStats";
+import { sql, type Fetcher, type Row, type TexStatsEnv } from "./texStats";
 
 const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 /** A workspace id as the gateway writes one: nothing that could end a quoted word. */
 const WORKSPACE = /^[a-zA-Z0-9_-]{1,128}$/;
 const PERSON = /^[0-9a-f]{16}$/;
 const METRICS: ReadonlySet<string> = new Set(USAGE_METRICS);
-/** Totals by client family end in the family, and cover Premium workspaces only. */
-const BY_FAMILY = "(blob2 LIKE 'mcp.calls.%' OR blob2 LIKE 'mcp.request_tokens.%' OR blob2 LIKE 'mcp.response_tokens.%')";
+/** A counter's column, by its place in the point (`USAGE_COLUMNS`), each row standing for `_sample_interval` of them. */
+const sumOf = (name: (typeof USAGE_COLUMNS)[number]) => `sum(_sample_interval * double${USAGE_COLUMNS.indexOf(name) + 1})`;
+const sums = (names: readonly (typeof USAGE_COLUMNS)[number][]) => names.map((name, i) => `${sumOf(name)} AS n${i}`).join(", ");
 const DAY = "toStartOfInterval(timestamp, INTERVAL '1' DAY)";
 /** The most rows one read takes. A read that fills it is said to be cut, or refused where a figure would be wrong. */
 export const COUNT_ROWS = 50_000;
@@ -34,11 +36,11 @@ export function usageEnv(): TexStatsEnv {
 }
 
 /** Rows of one query, or null where this deployment has no analytics to ask. Throws where it was refused. */
-async function ask(env: TexStatsEnv, query: (dataset: string) => string, fetchImpl: Fetcher): Promise<Row[] | null> {
+async function ask(env: TexStatsEnv, dataset: "usage_counts" | "usage_people", query: (table: string) => string, fetchImpl: Fetcher): Promise<Row[] | null> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN?.trim();
   const accountId = env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID?.trim();
   if (!token || !accountId || !ACCOUNT_ID.test(accountId)) return null;
-  const rows = await sql(fetchImpl, token, accountId, query(datasets(env).calls));
+  const rows = await sql(fetchImpl, token, accountId, query(env.APP_ENV?.trim().toLowerCase() === "staging" ? `${dataset}_staging` : dataset));
   if (typeof rows === "string") throw new Error(`The usage counts could not be read: ${rows}`);
   return rows;
 }
@@ -70,7 +72,7 @@ export async function usageCounts(
   { firstDay, leftOut, paying }: { firstDay: string; leftOut: ReadonlySet<string>; paying: ReadonlySet<string> },
   fetchImpl: Fetcher = globalThis.fetch,
 ): Promise<UsageCounts | null> {
-  const seen = await ask(env, (table) => `SELECT index1 AS workspace FROM ${table} WHERE ${from(firstDay)} AND blob1 = 'usage' GROUP BY workspace LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl);
+  const seen = await ask(env, "usage_counts", (table) => `SELECT index1 AS workspace FROM ${table} WHERE ${from(firstDay)} GROUP BY workspace LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl);
   if (seen === null) return null;
   // Cut, it would leave test workspaces in: no figure rather than a wrong one.
   if (seen.length >= COUNT_ROWS) throw new Error("The usage counts could not be read: too many workspaces for one read");
@@ -79,15 +81,18 @@ export async function usageCounts(
   if (workspaces.length === 0) return { counts: [], active: [], workspaces };
   const out = named(all.filter((id) => leftOut.has(id)));
   const premium = named(workspaces.filter((id) => paying.has(id)));
-  const where = `${from(firstDay)} AND blob1 = 'usage'${out === "" ? "" : ` AND index1 NOT IN (${out})`}`;
-  const counted = premium === "" ? `NOT ${BY_FAMILY}` : `(NOT ${BY_FAMILY} OR index1 IN (${premium}))`;
-  const [counts, active] = await Promise.all([
-    ask(env, (table) => `SELECT blob2 AS metric, ${DAY} AS day, sum(_sample_interval * double1) AS n FROM ${table} WHERE ${where} AND ${counted} GROUP BY metric, day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl),
-    ask(env, (table) => `SELECT ${DAY} AS day, count(DISTINCT index1) AS n FROM ${table} WHERE ${where} GROUP BY day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl),
+  const where = `${from(firstDay)}${out === "" ? "" : ` AND index1 NOT IN (${out})`}`;
+  const [totals, families] = await Promise.all([
+    ask(env, "usage_counts", (table) => `SELECT ${DAY} AS day, count(DISTINCT index1) AS active, ${sums(WORKSPACE_COUNTERS)} FROM ${table} WHERE ${where} GROUP BY day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl),
+    premium === "" ? [] : ask(env, "usage_counts", (table) => `SELECT blob1 AS family, ${DAY} AS day, ${sums(FAMILY_COUNTERS)} FROM ${table} WHERE ${from(firstDay)} AND index1 IN (${premium}) GROUP BY family, day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl),
   ]);
+  const counts = [
+    ...(totals ?? []).flatMap((row) => WORKSPACE_COUNTERS.map((name, i) => ({ metric: name as string, day: dayOf(row.day), count: whole(row[`n${i}`]) }))),
+    ...(families ?? []).flatMap((row) => FAMILY_COUNTERS.map((name, i) => ({ metric: `${name}.${text(row.family)}`, day: dayOf(row.day), count: whole(row[`n${i}`]) }))),
+  ];
   return {
-    counts: (counts ?? []).filter((row) => METRICS.has(text(row.metric))).map((row) => ({ metric: text(row.metric), day: dayOf(row.day), count: whole(row.n) })),
-    active: (active ?? []).map((row) => ({ day: dayOf(row.day), count: whole(row.n) })),
+    counts: counts.filter(({ metric, count }) => count > 0 && METRICS.has(metric)),
+    active: (totals ?? []).map((row) => ({ day: dayOf(row.day), count: whole(row.active) })),
     workspaces,
   };
 }
@@ -96,7 +101,7 @@ export async function usageCounts(
 export type WorkspaceDays = { workspaceId: string; days: { day: string; calls: number }[] }[];
 
 export async function workspaceDays(env: TexStatsEnv, firstDay: string, fetchImpl: Fetcher = globalThis.fetch): Promise<{ workspaces: WorkspaceDays; cut: boolean }> {
-  const rows = (await ask(env, (table) => `SELECT index1 AS workspace, ${DAY} AS day, sum(if(blob2 = 'mcp.tool_call', _sample_interval * double1, 0.0)) AS calls FROM ${table} WHERE ${from(firstDay)} AND blob1 = 'usage' GROUP BY workspace, day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl)) ?? [];
+  const rows = (await ask(env, "usage_counts", (table) => `SELECT index1 AS workspace, ${DAY} AS day, ${sumOf("mcp.tool_call")} AS calls FROM ${table} WHERE ${from(firstDay)} GROUP BY workspace, day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl)) ?? [];
   const byWorkspace = new Map<string, { day: string; calls: number }[]>();
   for (const row of rows) {
     const workspaceId = text(row.workspace);
@@ -122,7 +127,7 @@ export async function personDays(
   most: number,
   fetchImpl: Fetcher = globalThis.fetch,
 ): Promise<{ activity: PersonDay[]; cut: boolean }> {
-  const rows = (await ask(env, (table) => `SELECT index1 AS person, blob2 AS kind, ${DAY} AS day FROM ${table} WHERE ${from(firstDay)} AND blob1 = 'person-day' GROUP BY person, kind, day ORDER BY day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl)) ?? [];
+  const rows = (await ask(env, "usage_people", (table) => `SELECT index1 AS person, blob1 AS kind, ${DAY} AS day FROM ${table} WHERE ${from(firstDay)} GROUP BY person, kind, day ORDER BY day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl)) ?? [];
   const joined = new Map((await held).map((row) => [`${row.day} ${row.person}`, { ...row }]));
   for (const row of rows) {
     const person = text(row.person);
