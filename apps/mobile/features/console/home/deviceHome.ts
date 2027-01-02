@@ -55,7 +55,7 @@ export async function readDeviceHome(
   if (answers.some((answer) => answer === undefined)) return undefined;
   const rows = new Map<string, KeptNote>();
   for (const answer of answers) for (const row of answer!.rows) if (isMarkdown(row.entry.path)) rows.set(row.entry.path, row);
-  const read = await readFacts(store, scope, workspaceId, [...rows.values()]);
+  const { rows: read } = await readFacts(store, scope, workspaceId, [...rows.values()]);
   return during("home", () => {
     const drawn = new Map(read.map((row) => [row.entry.path, homeNoteOf(row, before.get(row.entry.path))]));
     const notes = [...drawn.values()].map((each) => each.row);
@@ -84,6 +84,7 @@ function homeNoteOf({ entry, note }: KeptNote, before: Drawn | undefined): Drawn
     title: noteTitle(entry.path, note?.properties.title, note?.heading),
     noteType: note?.properties.type,
     lede: note?.lede ?? null,
+    ...(known ? {} : { unread: true as const }),
     tags: note === null ? [] : allTagsOf(note),
   };
   return { etag: entry.etag, updatedAt: entry.updatedAt, known, row };
@@ -100,7 +101,9 @@ export async function readUnread(store: MirrorStore, scope: CacheScope, workspac
   for (let any = false; ; ) {
     const found = await notesAsked(store, scope, workspaceId, { unread: UNREAD, after });
     if (stopped() || found === undefined || found.rows.length === 0) return any;
-    const read = await readFacts(store, scope, workspaceId, found.rows);
+    const { rows: read, kept } = await readFacts(store, scope, workspaceId, found.rows);
+    // No room to keep what is read: it would be read again for nothing.
+    if (!kept) return false;
     any ||= read.some((row) => row.note !== null);
     after = found.rows[found.rows.length - 1]!.entry.path;
     await new Promise((resolve) => setTimeout(resolve, UNREAD_REST_MS));

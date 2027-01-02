@@ -50,7 +50,7 @@ export const FACT_STATEMENTS = Object.freeze({
       AND json_type(e.value, '$.note') = 'object'
       AND json_extract(r.json, '$.etag') = json_extract(e.value, '$.etag')
       AND json_extract(r.json, '$.body') = 1 AND json_extract(r.json, '$.encrypted') IS NOT 1`,
-  dropFact: "DELETE FROM fact WHERE scope = ? AND ws = ? AND path = ?",
+  dropFact: "DELETE FROM fact WHERE scope = ? AND ws = ? AND path = ? RETURNING 1",
   // By its key: a scan would pass every note's words, at every opening.
   dropLists: "DELETE FROM body WHERE (scope, ws, slot, path) IN (SELECT scope, ws, 'lists', 'notes.json' FROM list)",
 

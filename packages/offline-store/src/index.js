@@ -181,6 +181,8 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       if (put.length) steps.push([sql.putRows, [JSON.stringify(put), scope, ws]]);
       if (remove.length) steps.push([sql.removeRows, [scope, ws, JSON.stringify(remove)]]);
       const [listed] = await driver.run(steps);
+      // What a sealed note said was taken away with its old row: out of the log too.
+      if (put.some((row) => row?.encrypted === true)) changed();
       return listed.length > 0;
     },
     async readBody(scope, ws, slot, path) {
@@ -195,8 +197,8 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
     async removeBody(scope, ws, slot, path) {
       // The words may still be in an older store, where no trigger here sees them go.
       const fact = facts && slot === "current" ? [[sql.dropFact, [scope, ws, path]]] : [];
-      const [removed] = await driver.run([[sql.removeBody, [scope, ws, slot, path]], ...fact]);
-      if (removed.length) changed();
+      const removed = await driver.run([[sql.removeBody, [scope, ws, slot, path]], ...fact]);
+      if (removed.some((rows) => rows.length)) changed();
     },
     async readNote(scope, ws, path) {
       // Both candidates come from the same snapshot. A team reader asks only for team.

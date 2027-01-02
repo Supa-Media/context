@@ -256,6 +256,7 @@ export function useHomeSource(
             title: noteTitle(entry.path, undefined, undefined),
             lede: null,
             tags: [],
+            unread: true,
           });
         }
       }
@@ -263,7 +264,7 @@ export function useHomeSource(
     if (everyPath !== undefined) {
       const held = new Set(notes.map((note) => note.path));
       for (const path of everyPath) {
-        if (!held.has(path) && isMarkdown(path)) notes.push({ path, title: noteTitle(path, undefined, undefined), lede: null, tags: [] });
+        if (!held.has(path) && isMarkdown(path)) notes.push({ path, title: noteTitle(path, undefined, undefined), lede: null, tags: [], unread: true });
       }
     }
     if (notes.length === 0 && folders.size === 0 && everyPath === undefined) return EMPTY;

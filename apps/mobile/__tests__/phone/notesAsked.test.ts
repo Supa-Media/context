@@ -2,9 +2,11 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { openSqlNotes, type NotesAsk } from "@context/offline-store";
 import { countMeetings, readDeviceHome, readUnread } from "../../features/console/home/deviceHome";
+import { bulkTagTargets, folderTagTarget } from "../../features/console/home/folderTags";
 import { currentEpoch } from "../../features/offline/epoch";
 import { serialiseIndex, type MirrorEntry, type MirrorIndex } from "../../features/offline/mirrorIndex";
 import { forgetMirrorLists, mirroredListNotes } from "../../features/offline/mirrorLists";
+import { mirroredNames } from "../../features/offline/mirrorFolders";
 import { notesAsked } from "../../features/offline/mirrorNotes";
 import { memoryStore } from "../../features/offline/memory";
 import { guardMirror, kvMirrorStore, type MirrorStore } from "../../features/offline/mirrorStoreCore";
@@ -137,7 +139,8 @@ describe("Home", () => {
     await index([entry("z.md", { etag: "e2" })]);
     await body("z.md", "# Z", "e2");
     store.writeFacts = async () => { throw new Error("full"); };
-    await readUnread(store, "private", WS, () => false);
+    // `false`: nothing new to draw, so Home does not ask again and start it over.
+    expect(await readUnread(store, "private", WS, () => false)).toBe(false);
   });
 
   test("the newest are notes: no pictures, nothing archived, and mail only where its folder is asked about", async () => {
@@ -157,6 +160,7 @@ test("an older app's files: the record of titles is taken apart as the list move
   const files = { ...old, writeIndex: async (scope: never, ws: string, json: string) => void (await old.writeIndex(at[0], scope, ws, json)), writeBody: async (scope: never, ws: string, slot: never, path: string, text: string) => void (await old.writeBody(at[0], scope, ws, slot, path, text)) };
   store = guardMirror(layeredStore(await openSqlNotes(db.db), files as never));
   const bodies = jest.spyOn(store, "readBody");
+  expect((await mirroredNames(store, "private", WS))!.paths).toEqual(["a.md"]);
   expect(await titles("")).toEqual(["a.md=Secret"]);
   expect(bodies).not.toHaveBeenCalled();
   expect(await old.readBody("private", WS, "lists", "notes.json")).toBeNull();
@@ -164,4 +168,10 @@ test("an older app's files: the record of titles is taken apart as the list move
   expect(db.count("fact")).toBe(1);
   await store.removeBody("private", WS, "current", "a.md");
   expect(db.count("fact")).toBe(0);
+});
+
+test("tags nothing has read yet are not none: the sheet is not opened on them", () => {
+  const note = { path: "a/about.md", tags: [], unread: true as const };
+  expect(folderTagTarget("a", [note])).toBeNull();
+  expect(bulkTagTargets(["a/about.md"], [note], [])).toEqual([]);
 });

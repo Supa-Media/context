@@ -85,10 +85,11 @@ export function listedNote(entry: MirrorEntry, note: ListNote): ListNote {
 
 const READ_BATCH = 32;
 
-/** The same rows, with the ones nothing has been read out of yet read now, and kept. `null` stays where there are no words here. */
-export async function readFacts(store: MirrorStore, scope: CacheScope, workspaceId: string, rows: readonly KeptNote[]): Promise<KeptNote[]> {
+/** The same rows, with the ones nothing has been read out of yet read now, and whether they could be kept. `null` stays where there are no words here. */
+export async function readFacts(store: MirrorStore, scope: CacheScope, workspaceId: string, rows: readonly KeptNote[]): Promise<{ rows: KeptNote[]; kept: boolean }> {
   const epoch = currentEpoch();
   const out = [...rows];
+  let kept = true;
   const wanted = out.flatMap((row, at) => (row.note === null && row.entry.body && row.entry.encrypted !== true ? [at] : []));
   for (let from = 0; from < wanted.length; from += READ_BATCH) {
     const facts: NoteFact[] = [];
@@ -102,9 +103,9 @@ export async function readFacts(store: MirrorStore, scope: CacheScope, workspace
         facts.push({ path: entry.path, etag: entry.etag, note });
       }),
     );
-    if (epoch !== currentEpoch()) return [];
+    if (epoch !== currentEpoch()) return { rows: [], kept: false };
     // Not kept is the next reader reading the notes again.
-    if (facts.length > 0) await store.writeFacts?.(epoch, scope, workspaceId, facts).catch(() => false);
+    if (facts.length > 0 && (await store.writeFacts?.(epoch, scope, workspaceId, facts).catch(() => false)) !== true) kept = false;
   }
-  return out;
+  return { rows: out, kept };
 }

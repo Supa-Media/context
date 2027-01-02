@@ -18,6 +18,7 @@ interface TaggedNote {
   readonly path: string;
   readonly tags: readonly string[];
   readonly lede?: string | null;
+  readonly unread?: true;
 }
 
 /** The first line `createFolder` writes into a new folder's README. */
@@ -43,6 +44,7 @@ export function folderTagTarget(
     */
     if (note === undefined && listed?.includes(`${folder}/${name}`)) return null;
     if (note === undefined) continue;
+    if (note.unread === true) return null;
     const untouched = name === "README.md" && note.tags.length === 0 && (note.lede ?? "").startsWith(PLACEHOLDER_LEDE);
     if (untouched) continue;
     return { path: note.path, creates: false, tags: note.tags };
@@ -131,7 +133,7 @@ export function bulkTagTargets(
     } else if (path.endsWith(".md")) {
       // A note this device has not read yet has tags nobody here knows; left out rather than written over.
       const note = byPath.get(path);
-      if (note !== undefined) targets.push({ path, creates: false, tags: note.tags });
+      if (note !== undefined && note.unread !== true) targets.push({ path, creates: false, tags: note.tags });
     }
   }
   return targets;

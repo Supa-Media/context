@@ -114,7 +114,7 @@ async function folderNotes(
       isNotePath(entry.path) && inFolder(entry.path, folder, subfolders) &&
       (depth === undefined || withinDepth(folder, entry.path, depth)) && entry.encrypted !== true,
   );
-  const read = await readFacts(store, scope, workspaceId, here);
+  const { rows: read } = await readFacts(store, scope, workspaceId, here);
   if (currentEpoch() !== epoch || generation !== startedAt) return null;
   const notes: ListNote[] = [];
   const missing: string[] = [];
