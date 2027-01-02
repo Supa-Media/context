@@ -8,10 +8,12 @@ Your name in mail is `codex-lead`. Read `apps-kit/RULES.md` first; it binds you 
 | `organization-apart` | codex-org-server | `codex/apps-organization-apart` |
 | `mail-look` | codex-mail-look | `codex/apps-mail-look` |
 | `mail-data` | codex-mail-data | `codex/apps-mail-data` |
+| `bots-pages` | codex-bots-pages | `codex/apps-bots-pages` |
+| `bots-data` | codex-bots-data | `codex/apps-bots-data` |
 
 The branch `codex/apps-organization-server` is left over from a trial. Nobody uses it.
 
-Two more, for Bots, start later. Mail tells you when.
+The two Bots folders started later, from a newer commit of this kit. Nobody else needs that commit: don't merge it into another branch, and never take its `START` files.
 
 ## 1. Start
 
@@ -40,9 +42,9 @@ Mail real faults to the conversation, each with a way to trigger it. One round o
 
 ## 4. Put each app together
 
-An app is ready when both its branches are finished and reviewed. Don't wait for the other app.
+An app is ready when both its branches are finished and reviewed. Don't wait for another app. `organization-apart` already holds `organization-screens` from its step `join-screens` on, so there merging it alone is enough.
 
-1. From the starting commit (`node apps-kit/run.mjs start organization-screens`, or `mail-look`) make `codex/apps-organization-together` or `codex/apps-mail-together`, and merge the two branches, each with a merge commit.
+1. From the starting commit (`node apps-kit/run.mjs start organization-screens`, `mail-look` or `bots-pages`) make `codex/apps-organization-together`, `codex/apps-mail-together` or `codex/apps-bots-together`, and merge the two branches, each with a merge commit.
 2. In `appBoundary.test.ts` both took lines out of the same two lists: keep a line only if both kept it. Any other conflict: work out what each side meant, keep both, and never drop a check.
 3. The two halves were typed apart, so the typecheck may now find places where they don't fit. Fix those in the contracts and the `appHosts` files only, by the same rules as the steps (no `any`, no cast through `unknown`).
 4. Run, one after another: the app's typecheck, every proof of both folders, `pnpm -s architecture`, and `pnpm --dir apps/mobile lint`.
@@ -51,4 +53,4 @@ An app is ready when both its branches are finished and reviewed. Don't wait for
 
 Claude may answer with faults. Fix them on the together branch, run the proofs they touch and push again.
 
-Your work is finished when `app-planner` writes that both apps are merged, or 24 hours after you started. Then tell everyone you are done with their work, and remove your timer.
+Your work is finished when `app-planner` writes that all three apps are merged, or 24 hours after the last folder started. Then tell everyone you are done with their work, and remove your timer.
