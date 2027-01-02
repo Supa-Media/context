@@ -350,6 +350,28 @@ test("the folder's own words, in their groups", async () => {
   expect(app.anywhere("menu-item-set:status:to do")).toBeNull();
 });
 
+test("on a device that answers first, the words the server has instead are offered when they land", async () => {
+  let word = "waiting";
+  let tell: () => void = () => {};
+  const folderLists: FolderListSource & { onDevice: unknown } = {
+    onDevice: {},
+    load: async () => null,
+    loadFront: async () => [{ path: "projects/cafe/about.md", properties: { "statuses-in-progress": [word] } }],
+    subscribe: (listener) => {
+      tell = listener;
+      return () => {};
+    },
+  };
+  const app = mount({ folderLists });
+  await flush();
+  word = "tasting";
+  act(() => tell());
+  await flush();
+  await add(app, "status");
+  expect(app.anywhere("menu-item-set:status:tasting")).not.toBeNull();
+  expect(app.anywhere("menu-item-set:status:waiting")).toBeNull();
+});
+
 test("a website page gets no chips", async () => {
   mount({ path: "website/about.md", draft: "# About\n" });
   expect(lastEditorProps.propertyHost ?? null).toBeNull();

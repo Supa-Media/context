@@ -415,7 +415,7 @@ export function readFolder(source: FolderListSource & { onDevice?: DeviceReads }
         const loadFront: FrontReader | undefined = source.loadFront;
         const [rows, fronts] = await Promise.all([
           appReads.readDirectory(input => source.queryNotes!(input, signal), folder).catch(checkRefusal),
-          loadFront?.(folders, pass, observe).catch(checkRefusal) ?? [],
+          loadFront?.(folders, { ...pass, refusals: true }, observe).catch(checkRefusal) ?? [],
         ]);
         return directoryPage(rows, fronts);
       };
@@ -570,7 +570,8 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
         refuseDirectory(source, cache, directory, started);
       }
     };
-    const notes = await loadFront(wanted, pass, observe).catch((error: unknown) => {
+    const refusals = directory !== null && wanted.includes(directory);
+    const notes = await loadFront(wanted, refusals ? { ...pass, refusals } : pass, observe).catch((error: unknown) => {
       observe(error);
       throw error;
     });
@@ -621,7 +622,7 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
   const kept = cachedBody(source, path);
   if (kept !== undefined && !fresh) return Promise.resolve(kept);
   return once(source, `body\u0000${path}\u0000${stamp ?? 0}`, async (current, signal) => {
-    const pass: FolderReadOptions = { ...options, signal };
+    const pass: FolderReadOptions = { ...options, signal, ...(path.endsWith(LIFECYCLE_SHEET) ? { guessed: true } : {}) };
     const body = await readBody(path, pass)
       .then((found): PanelBody => {
         if (signal.aborted) throw new ReadCancelled();
