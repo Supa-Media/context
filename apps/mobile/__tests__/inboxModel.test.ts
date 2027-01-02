@@ -5,6 +5,7 @@ import {
   buildInbox,
   humanEdits,
   inboxGroupOf,
+  inboxPaths,
   inboxWhen,
   placeOf,
   type InboxActivity,
@@ -294,4 +295,10 @@ describe("the words", () => {
     expect(inboxWhen(new Date(2026, 8, 12, 9).getTime(), NOW)).toBe("Sep 12");
     expect(inboxWhen(new Date(2025, 8, 12, 9).getTime(), NOW)).toBe("Sep 12, 2025");
   });
+});
+
+test("a note only an AI client wrote is asked for too, since the page may fall back to the newest", () => {
+  const entries: InboxActivity[] = [{ at: "2026-10-17T10:00:00Z", kind: "revised", by: "@nora", via: "Some Client", paths: ["work/made.md"] }];
+  expect(humanEdits(entries, [], () => true).size).toBe(0);
+  expect(inboxPaths([], [], entries)).toEqual(["work/made.md"]);
 });

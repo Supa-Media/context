@@ -169,6 +169,8 @@ export function inboxPaths(pins: readonly HomePin[], recents: readonly HomeRecen
   for (const recent of recents) paths.add(recent.path);
   // Whose hand it was is the page's to say; a note moved since is at its new name.
   for (const path of humanEdits(entries, [], () => true).keys()) paths.add(path);
+  // With nothing written by hand the page lists the newest, and the feed may name one this phone has not synced yet.
+  for (const path of feedWrites(entries).keys()) paths.add(path);
   for (const entry of entries) if (entry.kind === "moved") for (const [, to] of entry.moves ?? []) paths.add(to);
   return [...paths].sort();
 }
