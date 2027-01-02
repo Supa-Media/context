@@ -23,6 +23,9 @@ export function treeFollows(before: MirrorIndex["entries"], after: MirrorIndex["
   if (last !== undefined && before !== after) drawn.set(after, last);
 }
 
+/** A listing's rows before they were sorted, to see that the next tree has the same ones without sorting them. */
+const unsorted = new WeakMap<FolderListing, FileEntry[]>();
+
 function rowOf(entry: MirrorEntry): FileEntry {
   const known = rows.get(entry);
   if (known !== undefined) return known;
@@ -41,12 +44,15 @@ function rowOf(entry: MirrorEntry): FileEntry {
   return row;
 }
 
+function sameRows(a: readonly FileEntry[] | undefined, b: readonly FileEntry[]): boolean {
+  return a !== undefined && a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
+}
+
 function sameListing(a: FolderListing, b: FolderListing): boolean {
   return (
     a.folderDefault === b.folderDefault &&
     a.manifestUsable === b.manifestUsable &&
-    a.entries.length === b.entries.length &&
-    a.entries.every((row, at) => sameRow(row, b.entries[at]!))
+    sameRows(a.entries, b.entries)
   );
 }
 
@@ -174,17 +180,24 @@ function build(index: MirrorIndex, manifestUsable: boolean, before: ReadonlyMap<
         readOnly: false,
       };
     });
+    const entries = [...rows, ...(files.get(folder) ?? [])];
+    const known = before?.get(folder);
+    if (known !== undefined && known.folderDefault === badge(folder) && known.manifestUsable === manifestUsable && sameRows(unsorted.get(known), entries)) {
+      tree.set(folder, known);
+      continue;
+    }
     // The server's order (`compareListingEntries`), so a tree does not
     // reorder itself when the signal drops.
     const listing: FolderListing = {
       path: folder,
       folderDefault: badge(folder),
-      entries: [...rows, ...(files.get(folder) ?? [])].sort((a, b) => compareListingEntries(folder, a, b)),
+      entries: [...entries].sort((a, b) => compareListingEntries(folder, a, b)),
       truncated: false,
       manifestUsable,
     };
-    const known = before?.get(folder);
-    tree.set(folder, known !== undefined && sameListing(known, listing) ? known : listing);
+    const shown = known !== undefined && sameListing(known, listing) ? known : listing;
+    unsorted.set(shown, entries);
+    tree.set(folder, shown);
   }
   return tree;
 }
