@@ -10,7 +10,7 @@ import { useOrgLiveIO } from "../office/useOrgLiveIO";
 import { OrgPage } from "./OrgPage";
 import { seatReads } from "../settings/useSeatSettings";
 import { OrgSidePanel } from "./OrgSidePanel";
-import { usePeopleNames } from "./peopleNames";
+import { usePeopleNames } from "@context/organization/host/approvals";
 import { usePanelOpener } from "./usePanelOpener";
 
 export type OrgView = "office" | "chart";

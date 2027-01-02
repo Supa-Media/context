@@ -4,11 +4,6 @@
     "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx",
     "console/files/folderPage/areas/PanelMail.tsx takes console/appDoors/mail/names.ts"
   ],
-  "bots to organization": [
-    "console/appHosts/mail/people.ts takes console/appDoors/organization/people.ts",
-    "console/appHosts/mail/people.ts takes console/appDoors/organization/seats.ts",
-    "console/appHosts/mail/start.ts takes console/appDoors/organization/names.ts"
-  ],
   "organization to bots": [
     "console/appHosts/organization/bots.ts takes console/files/folderPage/bots/PanelBotFields.tsx",
     "console/appHosts/organization/bots.ts takes console/files/folderPage/bots/botHealth.tsx",

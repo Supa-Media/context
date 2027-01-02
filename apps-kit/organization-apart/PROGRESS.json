@@ -1,0 +1,43 @@
+{
+  "memory-guard": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:13:50.508Z"
+  },
+  "chart-answers": {
+    "state": "done",
+    "tries": 1,
+    "at": "2027-01-02T05:26:59.080Z"
+  },
+  "fixtures": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:31:15.339Z"
+  },
+  "plain-doors": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:41:19.818Z"
+  },
+  "taken-out": {
+    "again": "The screens contracts are now on this branch and their combined proof passed.",
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T06:49:11.469Z"
+  },
+  "join-screens": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T06:47:00.223Z"
+  },
+  "real-build": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T07:01:26.106Z"
+  },
+  "words": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T07:02:30.642Z"
+  }
+}

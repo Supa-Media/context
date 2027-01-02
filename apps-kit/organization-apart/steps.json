@@ -2,8 +2,12 @@
   "thread": "codex-org-server",
   "goal": "Context builds, opens and keeps every permission with Organization taken out of it. With Organization in, nobody sees a difference and nobody gains a power.",
   "again": [
+    "join-screens",
     "taken-out",
     "real-build"
+  ],
+  "after": [
+    "organization-screens"
   ],
   "owns": [
     "apps/mcp/src/organization/positionMemory.js",
@@ -134,10 +138,32 @@
       "breaks": "A plain version that answers as if the person could do something. `organizationVisible` is false, `useSeatIO` is undefined, and nothing says a workspace has no positions when it only couldn't be read."
     },
     {
+      "id": "join-screens",
+      "title": "Bring in Organization's finished contracts",
+      "needs": [
+        "plain-doors"
+      ],
+      "read": [
+        "apps-kit/RULES.md",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "scripts/sdkScreenDoors.test.mjs"
+      ],
+      "do": "Taking Organization out needs its contracts written in its own words, and `codex-org-screens` has finished them. Bring its branch in: `git fetch origin +codex/apps-organization-screens:refs/remotes/origin/codex/apps-organization-screens`, then `git merge --no-ff origin/codex/apps-organization-screens`. Resolve what conflicts, keeping what each side meant: in `appBoundary.test.ts` a line stays in a list only if both branches kept it, and a name this branch moved to the group `approvals` leaves the contract it was in. Finish the merge with `git commit --no-edit`: this step is the one exception to never committing by hand. Changes the proof asks for after that are left for `prove` to commit. What came from that branch is otherwise not yours to rewrite.",
+      "prove": [
+        "git merge-base --is-ancestor origin/codex/apps-organization-screens HEAD",
+        "test -z \"$(grep -n 'organization/host' apps/mobile/__tests__/appBoundary.test.ts)\"",
+        "node apps-kit/contracts.mjs organization draw settings faces shell data areas folder page bots notes places start approvals",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents"
+      ],
+      "breaks": "Taking one side of a conflict whole. The two halves were typed apart, so the typecheck may find places where they don't fit: fix those in the contracts and the `appHosts` files, with no `any` and no cast."
+    },
+    {
       "id": "taken-out",
       "title": "Teach the removal script to take Organization out",
       "needs": [
-        "plain-doors"
+        "join-screens"
       ],
       "read": [
         "docs/decisions/app-and-console/app-removal.md",
@@ -145,7 +171,7 @@
         "scripts/sdkAppRemoval.test.mjs",
         "scripts/sdk-app-removal.json"
       ],
-      "do": "Add `organization` to `REMOVALS`: its package, `apps/mcp/src/organization`, `appHosts/organization`, `e2e/organization` and its tests as folders, and each door and `e2e/organizationPieces.ts` handed over to its plain version. In `sdkAppRemoval.test.mjs` add it to `APPS`, `ADAPTERS`, `IN_CONSOLE` and `STILL_REACH` (empty), and to the baseline with an empty list: every shared file that still names it goes through a door instead. The test's last check says Organization can't be taken out yet; it now can. Only tests of Organization's own may be lost with it. Don't add a manifest: it gets no switch and no line on the Apps page, because taking it out is for somebody building Context, not for a person using it.",
+      "do": "If an earlier try was parked, its patch is in `apps-kit/organization-apart/parked/taken-out.patch`: start from it. Add `organization` to `REMOVALS`: its package, `apps/mcp/src/organization`, `appHosts/organization`, `e2e/organization` and its tests as folders, and each door and `e2e/organizationPieces.ts` handed over to its plain version. In `sdkAppRemoval.test.mjs` add it to `APPS`, `ADAPTERS`, `IN_CONSOLE` and `STILL_REACH` (empty), and to the baseline with an empty list: every shared file that still names it goes through a door instead. The test's last check says Organization can't be taken out yet; it now can. Only tests of Organization's own may be lost with it. Don't add a manifest: it gets no switch and no line on the Apps page, because taking it out is for somebody building Context, not for a person using it.",
       "prove": [
         "node --test scripts/sdkAppRemoval.test.mjs",
         "bash apps-kit/without.sh organization quick"

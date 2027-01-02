@@ -20,7 +20,7 @@ import { reachKind } from "@context/shared/src/areaBots.cjs";
 import { botRuntime, isPaused } from "@context/shared/src/botPresence.cjs";
 import { runsOnCloudflare, runsOnComputer } from "@context/shared/src/botRunner.cjs";
 import type { PositionNote } from "./positionNote";
-import type { AuthorityLink, Chart } from "./projectAuthority";
+import type { AuthorityLink, Chart } from "@context/organization/host/approvals";
 
 /** What was pressed: a seat (a position, by its id or slug alias) or a bot or person (a position's `actor:`). */
 export type SeatSelection = { kind: "position"; id: string } | { kind: "actor"; id: string };

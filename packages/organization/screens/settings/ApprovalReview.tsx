@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { Button, space, StatusWords, Text, TextField, ViewSwitch } from "@context/sdk/screens";
-import { approvalVote, type Chart, type Confirmation, type Review, type Vote } from "./projectAuthority";
+import { approvalVote, type Chart, type Confirmation, type Review, type Vote } from "@context/organization/host/approvals";
 
 const reasonText: Record<string, string> = {
   human_ruling: "Decided by a direct human ruling.",

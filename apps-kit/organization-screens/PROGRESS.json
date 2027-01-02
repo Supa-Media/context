@@ -1,0 +1,22 @@
+{
+  "drawing": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:17:03.914Z"
+  },
+  "areas": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:22:49.732Z"
+  },
+  "people": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:28:25.461Z"
+  },
+  "start": {
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T05:33:52.176Z"
+  }
+}

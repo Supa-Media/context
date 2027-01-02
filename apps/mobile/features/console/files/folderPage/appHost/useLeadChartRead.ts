@@ -6,8 +6,8 @@ import { useCallback } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { MCP_ENDPOINT } from "../../../placeholderData";
-import { requestAuthority } from "../../../appDoors/organization/seats";
-import { readSeatData } from "../../../appDoors/organization/seats";
+import { requestAuthority } from "../../../../approvals/chart/projectAuthority";
+import { readSeatData } from "../../../../approvals/chart/seatData";
 import { cloudContext } from "../../../cloudId";
 import { areasFolderNow } from "../../jobIcons/jobFoldersNow";
 

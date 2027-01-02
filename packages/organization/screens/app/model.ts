@@ -12,7 +12,7 @@ import type { ListNote, PropertyValue } from "@context/organization/host/notes";
 import { areaTitle } from "@context/organization/host/page";
 import { ABOUT_NOTE, baseName } from "@context/organization/host/places";
 import type { OrgLiveSnapshot } from "../office/officeModel";
-import { personWords } from "../page/people";
+import { personWords } from "@context/organization/host/approvals";
 import type { SeatPosition } from "../settings/seatSettings";
 
 /** Who holds a position. `id` is the position note's `actor:`; `name` is how they are written here. */

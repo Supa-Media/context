@@ -52,7 +52,8 @@ jest.mock("../features/tex/history/HistoryFileView", () => ({
   HistoryFileView: () => require("react").createElement("div", { "data-testid": "history-file" }, "history"),
 }));
 
-jest.mock("../../../packages/organization/screens/settings/OrganizationFolder", () => ({
+jest.mock("../features/console/appDoors/organization/entries", () => ({
+  ...jest.requireActual<object>("../features/console/appDoors/organization/entries"),
   OrganizationFolder: () => require("react").createElement("div", { "data-testid": "last-chart-row" }, "Last position"),
 }));
 

@@ -19,16 +19,13 @@ import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
 import { CommentCardFixture } from "./CommentCardFixture";
 import { MailFrameFixture, MailPageFixture } from "./MailPageFixture";
-import { OrgAppFixture } from "./OrgAppFixture";
-import { OrgPageFixture } from "./OrgPageFixture";
+import { OfficeFixture, OrgAppFixture, OrgPageFixture, SeatSettingsFixture } from "./organizationPieces";
 import { AreaMailFixture, AreaRoutinesFixture, AreasAppFixture, MetricPickerFixture } from "./areaPieces";
 import { BotsPageFixture } from "./BotsPageFixture";
-import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
 import { BotRunBoxFixture } from "./BotRunBoxFixture";
 import { BotOpenRouterModelFixture } from "./BotOpenRouterModelFixture";
 import { BotRunOrderFixture } from "./BotRunOrderFixture";
-import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
 import { isQuietLineState, quietLineState } from "./quietLineStates";
@@ -361,7 +358,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     layout claims, which is the one class jsdom cannot check.
   */
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
-  if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
+  if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture organization={first(params.at) === "organization"} />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
   if (first(params.screen) === "phone-shell") return <PhoneShellFixture />;
   // SUPA-527 route A: fixture-only Notes↔Mail switching surface with the return timing harness. Synthetic fixture

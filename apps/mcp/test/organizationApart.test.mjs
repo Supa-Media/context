@@ -26,11 +26,11 @@ test("only the app bindings reach Organization's parts", () => {
   assert.deepEqual(files.filter((name) => importsOf(name).includes("organization/parts.js")), ["apps/bindings/parts.js"]);
 });
 
-test("outside the app and its bindings only position memory imports Organization", () => {
+test("outside the app and its bindings nothing imports Organization", () => {
   const imports = files
     .filter((name) => !name.startsWith("organization/") && !name.startsWith("apps/bindings/"))
     .flatMap((name) => importsOf(name).filter((taken) => taken.startsWith("organization/")).map((taken) => `${name} takes ${taken}`));
-  assert.deepEqual(imports, ["tools/notes/positionMemorySave.js takes organization/positionMemory.js"]);
+  assert.deepEqual(imports, []);
 });
 
 // The simulator replays decisions with the rules approvals decide by.

@@ -7,7 +7,6 @@ import { expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { FolderPage as Page } from "../features/console/files/folderPage/FolderPage";
-import { projectsOf } from "../../../packages/organization/screens/app/orgProjects";
 import { projectNotesThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { host } from "./projectPage/fixtures";
 
@@ -40,9 +39,8 @@ test.each(["projects", "notes"])("the %s folder draws its files", async (folder)
   act(() => root.unmount());
 });
 
-test("the server is not asked for projects, and the org chart says there are none, not that they could not be read", async () => {
+test("without Projects the server receives no project query", async () => {
   const fetchImpl = jest.fn(async () => new Response());
-  const notes = await projectNotesThroughGateway({ mcpEndpoint: "https://gateway.test/mcp", token: async () => "token", fetchImpl });
+  await projectNotesThroughGateway({ mcpEndpoint: "https://gateway.test/mcp", token: async () => "token", fetchImpl });
   expect(fetchImpl).not.toHaveBeenCalled();
-  expect(projectsOf(notes, [])).toEqual({ kind: "ready", of: new Map() });
 });

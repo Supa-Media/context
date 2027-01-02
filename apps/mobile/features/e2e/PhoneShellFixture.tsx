@@ -23,7 +23,7 @@ import { PhoneShellForced, usePhoneShellState } from "../console/phoneShell/useP
 import type { ConsoleData } from "../console/types";
 import { harborPlaces, harborTree } from "./phoneShellNotes";
 import { FakeTex } from "./AgentMailFixture";
-import { OrgAppFixture } from "./OrgAppFixture";
+import { OrgAppFixture } from "./organizationPieces";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { densityFor } from "../app/frame";
 import { FloatingRecordingPill } from "../meetings/host/RecordingPill";
