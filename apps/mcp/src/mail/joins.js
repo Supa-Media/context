@@ -77,13 +77,24 @@ export function mailboxesFor(store, session, controlPlane, { env = null, clientO
     }
     if (held.mailbox) return { mailbox: mine(held.mailbox) };
     const answer = await controlPlane.carryMailbox(accessToken, workspaceId, path, name, "look");
-    const own = answer?.mailbox?.plain === true ? answer.mailbox : null;
+    let own = answer?.mailbox?.plain === true ? answer.mailbox : null;
     if (own === null && answer?.free !== true) return answer;
+    const moved = () => controlPlane.carryMailbox(accessToken, workspaceId, path, name, "moved");
+    // Kept here already, on the note it was joined on, by a carry that never got to say so: this is a new join.
+    if (own !== null && (await boxIn(workspaceId, { mailboxId: own.mailboxId })) !== null) {
+      await moved();
+      own = null;
+    }
     const claim = own === null ? { mailboxId: newMailboxId(workspaceId), readThrough: new Date().toISOString() } : { mailboxId: own.mailboxId, readThrough: own.readThrough ?? null };
     const kept = await ask("join", { path, name, claim });
     if (!kept?.mailbox) return { error: kept?.taken === true ? "name_taken" : "refused" };
-    // Not done is no harm: the name is this connection's in both, and the object is asked first.
-    if (own !== null) await controlPlane.carryMailbox(accessToken, workspaceId, path, name, "moved").catch(() => null);
+    if (own === null) return { mailbox: mine(kept.mailbox) };
+    // One home at a time: a join the control plane could not mark moved is still its own, and is carried another time.
+    const marked = await moved().catch(() => null);
+    if (marked?.mailbox?.moved !== true) {
+      await ask("unjoin", { path, name });
+      return answer;
+    }
     return { mailbox: mine(kept.mailbox) };
   }
 
@@ -95,11 +106,11 @@ export function mailboxesFor(store, session, controlPlane, { env = null, clientO
     if (named !== null) return null;
     const row = await controlPlane.getMailbox(accessToken, mailboxId);
     if (!row) return null;
-    if (row.workspaceId !== workspaceId) {
-      const there = row.plain === true || row.moved === true ? await boxIn(row.workspaceId, { mailboxId }) : null;
-      if (there !== null) return mine(there, row.workspaceId);
+    // Asked here again too: another call may have carried it since.
+    if (row.moved === true) {
+      const there = await boxIn(row.workspaceId, { mailboxId });
+      return there === null ? null : mine(there, row.workspaceId);
     }
-    if (row.moved === true) return null;
     // Another workspace's is carried when it is used there.
     if (row.plain !== true || row.workspaceId !== workspaceId) return row;
     const answer = await join(row.path, row.name).catch(() => null);

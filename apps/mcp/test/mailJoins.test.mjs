@@ -179,7 +179,7 @@ test("a mailbox joined before the move is carried under its own id, once", async
   assert.equal(await mine.get(old.mailboxId), null, "a left mailbox does not come back");
 });
 
-test("a carry cut short leaves the name held, and is done again", async () => {
+test("a carry the control plane could not mark is undone, and is done again", async () => {
   const w = await world();
   await w.connect("nora", "g1");
   await w.connect("kim", "g2");
@@ -190,9 +190,25 @@ test("a carry cut short leaves the name held, and is done again", async () => {
     return await carry(...args);
   };
   assert.equal((await w.as("g1").get(old.mailboxId)).mailboxId, old.mailboxId);
+  assert.equal((await w.client.mail.box({ grantId: "g1", mailboxId: old.mailboxId, scope: "team", groups: [], audience: "member", userId: "unora" })).mailbox, null, "one home at a time");
   assert.deepEqual(await w.as("g2", "kim").join(NOTE, "builder"), { error: "name_taken" });
-  await w.as("g1").read(old.mailboxId, "2099-01-01T00:00:00.000Z");
-  assert.equal((await w.as("g1", "nora", { at: "pnora" }).get(old.mailboxId)).readThrough, "2099-01-01T00:00:00.000Z");
+  w.control.carryMailbox = carry;
+  assert.equal((await w.as("g1").get(old.mailboxId)).mailboxId, old.mailboxId);
+  assert.equal(w.control.rows[0].moved, true);
+});
+
+test("a carry that stopped after the object kept it is settled by the next join", async () => {
+  const w = await world();
+  await w.connect("nora", "g1");
+  const old = (await w.control.joinMailbox("g1", TEAM, NOTE, "builder")).mailbox;
+  const judged = { scope: "team", groups: [], audience: "member", userId: "unora", grantId: "g1" };
+  await w.client.mail.join({ path: NOTE, name: "builder", claim: { mailboxId: old.mailboxId, readThrough: null }, ...judged });
+  w.rename(NOTE, "inbox/mail/renamed.md");
+  await w.put(NOTE, "# Another\n");
+  const fresh = (await w.as("g1").join(NOTE, "builder")).mailbox;
+  assert.notEqual(fresh.mailboxId, old.mailboxId);
+  assert.equal(w.control.rows[0].moved, true);
+  assert.equal((await w.as("g1").get(old.mailboxId)).path, "inbox/mail/renamed.md");
 });
 
 test("a mailbox passed on a call to another workspace is found in its own", async () => {
