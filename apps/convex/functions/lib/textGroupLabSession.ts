@@ -34,6 +34,7 @@ import { effectiveTimeZone } from "./routines/model";
 import { personalWorkspaceOf } from "../textLinks";
 import { speaksUpOf } from "./texChatRules";
 import { engagementOf } from "../textGroups";
+import { liveGrantsForClient } from "./grants/liveForClient";
 
 const TEXTS_GROUP_CLIENT_ID = "context_texts_group";
 const TEXTS_GROUP_CLIENT_NAME = "Tex (group chats)";
@@ -92,8 +93,8 @@ export async function labGroupSession(
   };
   const token = { scopes: [SCOPE_READ, SCOPE_WRITE], texGroup, hashedRefreshToken: input.hashedRefreshToken, hashedAccessToken: input.key.hashedAccessToken, accessTokenExpiresAt: input.expiresAt };
   // One lab grant per developer per chat, its token replaced each text (an earlier one runs out on its own).
-  const grants = await ctx.db.query("oauthGrants").withIndex("by_workspace_user", (q) => q.eq("workspaceId", pinned._id).eq("userId", input.developer)).collect();
-  const kept = grants.find((g) => g.clientId === TEXTS_GROUP_CLIENT_ID && g.status === "active" && g.texGroup?.lab === true && g.texGroup.groupId === chat._id);
+  const grants = await liveGrantsForClient(ctx, { workspaceId: pinned._id, userId: input.developer, clientId: TEXTS_GROUP_CLIENT_ID });
+  const kept = grants.find((g) => g.texGroup?.lab === true && g.texGroup.groupId === chat._id);
   if (kept === undefined) await ctx.db.insert("oauthGrants", { workspaceId: pinned._id, userId: input.developer, clientId: TEXTS_GROUP_CLIENT_ID, ...token, status: "active", createdAt: Date.now() });
   else await ctx.db.patch(kept._id, token);
   await recordAudit(ctx, {

@@ -26,6 +26,7 @@ import { resolveAddressedUser } from "./identities";
 import { parseInvitee } from "./invitees";
 import { getMembership } from "./workspaceAuth";
 import type { MintedToken } from "./texJobs";
+import { liveGrantsForClient } from "./grants/liveForClient";
 
 /** Every bot runner's client id starts with this; the bot's mail name follows. */
 export const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
@@ -147,13 +148,8 @@ export async function mintBotRunGrantHandler(
     accessTokenExpiresAt: expiresAt,
   };
   // Only ever this bot's own rows; a live one is another run's.
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", seat.workspaceId).eq("userId", seat.userId))
-    .collect();
-  const reusable = grants.find(
-    (grant) => grant.clientId === clientId && grant.status === "active" && (grant.accessTokenExpiresAt ?? 0) <= now,
-  );
+  const grants = await liveGrantsForClient(ctx, { workspaceId: seat.workspaceId, userId: seat.userId, clientId });
+  const reusable = grants.find((grant) => (grant.accessTokenExpiresAt ?? 0) <= now);
   let grantId: Id<"oauthGrants">;
   if (reusable === undefined) {
     grantId = await ctx.db.insert("oauthGrants", {
@@ -199,13 +195,11 @@ export async function endBotRunGrantHandler(
   const clientIds = [botRunnerClientId(args.bot), botRunnerClientId(args.bot, true)];
   const only = args.hashedAccessTokens ?? null;
   const now = Date.now();
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId))
-    .collect();
+  const grants = (
+    await Promise.all(clientIds.map((clientId) => liveGrantsForClient(ctx, { workspaceId, userId, clientId })))
+  ).flat();
   const grantIds: Id<"oauthGrants">[] = [];
   for (const grant of grants) {
-    if (!clientIds.includes(grant.clientId) || grant.status !== "active") continue;
     if (only !== null && (grant.hashedAccessToken === undefined || !only.includes(grant.hashedAccessToken))) continue;
     if ((grant.accessTokenExpiresAt ?? 0) <= now) continue;
     await ctx.db.patch(grant._id, { accessTokenExpiresAt: now });

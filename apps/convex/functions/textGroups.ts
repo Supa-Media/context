@@ -29,6 +29,7 @@ import { keptChat } from "./lib/accessHandOff/chatRows";
 import { chatWorkspace, reachOf } from "./lib/textGroupReach";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { devShareOf } from "./lib/texLabShared";
+import { liveGrantsForClient } from "./lib/grants/liveForClient";
 
 /**
  * Tex in an iMessage group chat: who is in it, and what it reaches.
@@ -595,13 +596,8 @@ async function mintGroupGrant(
   // One grant per person per chat, and each turn's mint puts its token on it. The replaced token stays good until its
   // own expiry (`keepEarlierToken`): the same person's job, its report and their next text run at once, and a mint
   // that revoked the last token cut off whichever was still running (a job's report, 2026-11-08).
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", input.workspaceId).eq("userId", input.tagger))
-    .collect();
-  const reusable = grants.find(
-    (grant) => grant.clientId === TEXTS_GROUP_CLIENT_ID && grant.status === "active" && grant.texGroup?.groupId === input.group._id,
-  );
+  const grants = await liveGrantsForClient(ctx, { workspaceId: input.workspaceId, userId: input.tagger, clientId: TEXTS_GROUP_CLIENT_ID });
+  const reusable = grants.find((grant) => grant.texGroup?.groupId === input.group._id);
   if (reusable === undefined) {
     await ctx.db.insert("oauthGrants", {
       workspaceId: input.workspaceId,

@@ -26,6 +26,7 @@ import { personRow, settingsOf, textSettingsValidator } from "./lib/texChatRules
 import { wipeStagingAccount, type WipeAnswer } from "./lib/account/stagingWipe";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { clearTextingStopped, markTextingStopped, syncSignInNumber } from "./lib/numberList";
+import { liveGrantsForClient } from "./lib/grants/liveForClient";
 
 /**
  * Linking a phone to an account, so the person can text the Context assistant.
@@ -574,13 +575,7 @@ export async function keepTextsGrantForUser(
   // One live texting grant per person: each mint replaces the last token.
   // The replaced one stays good until its own expiry (`textsEarlierTokens`),
   // since a turn, a job or a review may be using it right now.
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) =>
-      q.eq("workspaceId", workspaceId).eq("userId", userId),
-    )
-    .collect();
-  const reusable = grants.find((g) => g.clientId === TEXTS_CLIENT_ID && g.status === "active");
+  const [reusable] = await liveGrantsForClient(ctx, { workspaceId, userId, clientId: TEXTS_CLIENT_ID });
   const token = {
     scopes,
     hashedRefreshToken: args.hashedRefreshToken,
