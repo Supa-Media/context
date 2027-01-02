@@ -36,7 +36,6 @@ test("only the wiring names the Projects package", () => {
 const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-reanimated", "react-native-safe-area-context", "react-native-svg"];
 /** What an app still takes from a library of the console's. Each goes behind `packages/<app>/host`, and this list only gets shorter. */
 const STILL_TAKES: readonly string[] = [
-  "packages/bots/screens/page/PanelBotHook.tsx imports convex/react",
   "packages/mail/screens/app/live/LivePage.tsx imports expo-router",
   "packages/mail/screens/app/live/useLivePorts.tsx imports expo-router",
   "packages/mail/screens/app/parts/PictureShrinker.tsx imports expo-file-system",
