@@ -66,9 +66,9 @@ test("the rendered preview names its own pull request and workers.dev host, and 
   assert.match(mcp, /name = "context-mcp-pr42"/);
   assert.match(mcp, /https:\/\/context-router-pr42\.example-sub\.workers\.dev/);
   assert.doesNotMatch(mcp, /context-mcp-staging|context-agent-staging/);
-  // The router binds the preview's own Tex Worker, which Supa-Media/tex deploys (deploy-preview.yml).
+  // The router binds the preview's own Tex Worker, which Supa-Media/tex deploys (deploy-preview.yml), and its own gateway.
   const router = JSON.parse(rendered("router").section);
-  assert.deepEqual(router.services.map((s) => s.service), ["context-agent-pr42", "context-agent-pr42"]);
+  assert.deepEqual(router.services.map((s) => s.service), ["context-agent-pr42", "context-agent-pr42", "context-mcp-pr42"]);
 });
 
 test("the preview section of each config is the section from its first env.preview line, and nothing after it", () => {
