@@ -5,6 +5,8 @@ export const ABOUT_NOTE: string;
 export function folderLabel(folder: string): string;
 export function projectsFolderNow(): string;
 export function useAreasOn(): boolean | "pending";
+/** Whether Bots is on here. Off, every bot is paused and none has a page. */
+export function useBotsOn(): boolean;
 export function useMailRoute(): { openHome(): void } | undefined;
 
 interface WorkspaceData {

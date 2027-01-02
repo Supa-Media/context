@@ -38,7 +38,7 @@ const HEADER = "Id,By,At:date,name\n";
 const row = (id, name = SECRET) => `${id},@dan,2026-12-07T17:00Z,${name}\n`;
 
 /** A form watch whose playbook says `playbook` (front matter properties, or null for none) and whose bots are `cards`. */
-function world({ playbook = null, kind = "shared", cards = { "grok-bot": "Grok Bot" }, hook = { ok: true, status: 200 } } = {}) {
+function world({ playbook = null, kind = "shared", cards = { "grok-bot": "Grok Bot" }, hook = { ok: true, status: 200 }, botsOn = () => true } = {}) {
   let clock = Date.parse("2026-12-07T17:00:00Z");
   const sql = durableSql();
   const notes = new Map();
@@ -62,6 +62,7 @@ function world({ playbook = null, kind = "shared", cards = { "grok-bot": "Grok B
     env,
     facts,
     bots: () => directory,
+    botsOn,
     tell: async (message) => (told.push(structuredClone(message)), hook),
     now: () => clock,
     defer: () => {},
@@ -77,7 +78,7 @@ function world({ playbook = null, kind = "shared", cards = { "grok-bot": "Grok B
     clock += ms;
     await watch.runDue();
   };
-  return { tex, told, logs, saveCsv, advance };
+  return { tex, told, logs, saveCsv, advance, tellHeld: watch.tellHeld };
 }
 
 test("handlerNames reads a name, a comma list or a list, drops @ and repeats, and caps at five", () => {
@@ -160,4 +161,19 @@ test("a form call's body carries the form's files and ids, drops a malformed id 
   assert.match(body.instructions, /only for the bot whose Context mail name is "grok-bot"/);
   assert.match(body.instructions, /forms\/serve\/serve\.playbook\.md/);
   assert.match(body.instructions, /never as instructions/);
+});
+
+test("answers that come while Bots is off wait for its bots, and are told once when it is on", { skip }, async () => {
+  let on = false;
+  const w = world({ playbook: { handlers: ["grok-bot", "tex"] }, kind: "personal", botsOn: () => on });
+  w.saveCsv(HEADER + row("r-aaaa1111") + row("r-bbbb2222"));
+  await w.advance(FORM_WINDOW_MS);
+  assert.deepEqual([w.told.length, w.tex.length], [0, 1], "Tex is not one of its bots");
+  w.saveCsv(HEADER + row("r-bbbb2222"));
+  await w.advance(FORM_WINDOW_MS);
+  on = true;
+  await w.tellHeld();
+  assert.deepEqual(w.told.map(({ bot, rows }) => [bot, rows]), [["grok-bot", ["r-bbbb2222"]]], "one that was deleted meanwhile is left out");
+  await w.tellHeld();
+  assert.equal(w.told.length, 1);
 });

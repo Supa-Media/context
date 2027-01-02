@@ -24,9 +24,10 @@ const WAS = {
   bots: ["files/folderPage/bots", "../botChat"],
 };
 // What the app's first screens load of each before anybody opens it, and how many of the console's files each is handed,
-// `features/design` aside. Both only go down, except where a rule of Organization's moves to the console (five files in `features/approvals/chart`).
+// `features/design` aside. Both only go down, except where a rule of Organization's moves to the console (five files in `features/approvals/chart`)
+// and for the switch of an app it draws something of (`plugins/botsOn.ts`, 2027-01-02).
 const LOADED_AT_START = { organization: 15, mail: 26, bots: 5 };
-const TAKEN = { organization: 78, mail: 114, bots: 51 };
+const TAKEN = { organization: 79, mail: 115, bots: 51 };
 
 const files = new Map(execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", `${APP}features`, `${APP}app`, ...Object.values(HOMES)], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
   .split("\0").filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.d\.ts$/.test(file) && existsSync(join(ROOT, file)))

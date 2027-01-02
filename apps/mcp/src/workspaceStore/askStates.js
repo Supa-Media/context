@@ -349,6 +349,19 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       sql.exec("UPDATE ws_ask_states SET escalation_closed_at = ? WHERE escalated_to = ? AND note_key = ? AND escalation_closed_at IS NULL", at, name, key);
       return Number(dead) + Number(escalated);
     },
+    /**
+     * Bots was off from `offAt` until `at` (`botsSwitch.js`): that time counts against no ask. One not seen yet has what
+     * was left of its time to be seen, or of its hour after escalating, and one that fell due meanwhile is due later.
+     */
+    resume(offAt, at = now()) {
+      const open = "done_at IS NULL AND dead_at IS NULL AND legacy = 0";
+      sql.exec(`UPDATE ws_ask_states SET limit_at = limit_at + ? - MAX(sent_at, ?), escalated_at = escalated_at + ? - MAX(escalated_at, ?) WHERE ${open} AND seen_at IS NULL`, at, offAt, at, offAt);
+      sql.exec(`UPDATE ws_ask_states SET due_at = due_at + ? - MAX(sent_at, ?) WHERE ${open} AND due_at > ? AND due_at <= ?`, at, offAt, offAt, at);
+    },
+    /** `bot` is about to be called once for all it has, so its own retries would only call it again. Document wakes keep theirs. */
+    calledOnce(bot) {
+      sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND COALESCE(json_extract(message, '$.version'), '') = ''", mailJoinName(bot));
+    },
     /** When the alarm should next run for asks, or null when nothing waits. */
     wake() {
       const retry = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_ask_retry"))[0]?.at ?? null;

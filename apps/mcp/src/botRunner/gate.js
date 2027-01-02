@@ -233,6 +233,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (opened.skipped) return opened.skipped;
   const { grant, mine, store, session, end } = opened;
   let { card } = opened;
+  // Turned off in Settings, Apps: no run and no alert, and the words of a run that was stopped are still saved.
+  if (card.off === true && path !== RUNNER_TRANSCRIPT_PATH) return end("off");
   if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, mine, owner, log }));
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 

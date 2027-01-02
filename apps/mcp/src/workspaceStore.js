@@ -52,6 +52,7 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
+import { botsSwitch } from "./workspaceStore/botsSwitch.js";
 import { orgIsOn, orgSaved } from "./workspaceStore/orgChart.js";
 import { orgChartFacts } from "./workspaceStore/orgChartFacts.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
@@ -420,6 +421,7 @@ export class WorkspaceStore {
         index: { always: true, wake: () => store.indexBuild.wake() },
         grepindex: { always: true, wake: () => store.grepBuild?.wake() ?? null },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
+        botsswitch: { wake: () => store.botsSwitch?.wake() ?? null },
         botwake: { wake: () => store.botWake?.wake() ?? null },
         // Idle managed bots with work they can move, one looked at each time (`workspaceStore/workWake.js`).
         workwake: { wake: () => store.workWake?.wake() ?? null },
@@ -489,7 +491,10 @@ export class WorkspaceStore {
         },
         today,
       );
-    const tellBot = orTex((message) => {
+    // Off in Settings, Apps, nobody is called (`workspaceStore/botsSwitch.js`).
+    store.botsSwitch = botsSwitch(store, { env: this.env, later: (work) => this.state.waitUntil?.(work), arm: () => this.armFor("botsswitch") });
+    const { telling, isOn: botsOn } = store.botsSwitch;
+    const tellBot = telling(orTex((message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
       const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
@@ -511,7 +516,7 @@ export class WorkspaceStore {
         });
       this.state.waitUntil?.(sent);
       return sent;
-    });
+    }));
     store.tellTexAgain = tellBot;
     store.texBatch = texBatchHere(store, { runnerCards, getGate: () => this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate, tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
@@ -521,11 +526,11 @@ export class WorkspaceStore {
       tell: tellBot,
       managed: unified,
       waiting: (bot) => apps.waiting(bot),
-      signal: orTex((message) => {
+      signal: telling(orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (sent) this.state.waitUntil?.(sent);
         return sent;
-      }),
+      })),
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -539,7 +544,7 @@ export class WorkspaceStore {
     store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
-    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
+    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()), enabled: botsOn });
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
     // An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254, asks/texSeatWake.js).
     store.texSeatWake = texSeatWake(store, {
@@ -555,7 +560,7 @@ export class WorkspaceStore {
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
-    store.obligationsDue = obligationsDue(sql, { paused: () => !orgIsOn(sql), handedBack: (handed) => tellHandedBack(store, handed) });
+    store.obligationsDue = obligationsDue(sql, { paused: () => !orgIsOn(sql), botsOff: () => !botsOn(), handedBack: (handed) => tellHandedBack(store, handed) });
     store.unopenedApprovals = unopenedApprovals(sql, { paused: () => !orgIsOn(sql), arm: () => this.armFor("unopened") });
     setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
@@ -568,7 +573,7 @@ export class WorkspaceStore {
       routines,
       // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
       // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
-      tell: orTex((message) => {
+      tell: telling(orTex((message) => {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
@@ -586,13 +591,13 @@ export class WorkspaceStore {
           });
         this.state.waitUntil?.(sent);
         return sent;
-      }),
+      })),
     });
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
     store.bugRoutes = bugRoutes(sql, { env: this.env, facts: store.facts, bots: routines.bots, rows, objects, areasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null });
     // A playbook's `handler:` may name bots: they are called through their webhooks the way mail calls them.
-    formRows = formRowsWatch(sql, { rows, objects, env: this.env, facts: store.facts, bots: () => routines.bots, tell: tellBot, arm: () => this.armFor("forms") });
+    formRows = formRowsWatch(sql, { rows, objects, env: this.env, facts: store.facts, bots: () => routines.bots, botsOn, tell: tellBot, arm: () => this.armFor("forms") });
     store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.
@@ -708,6 +713,7 @@ export class WorkspaceStore {
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),
       finish: async (done) => (await computerGate()).finishComputerRun(this.env, done),
       endGrant: async (where) => (await computerGate()).endComputerGrant(this.env, where),
+      botsOn,
       retell: (message) => tellBot(message),
       approved: (card) => this.store.texBatch?.release(card),
       sign: (said) => this.store.botStates.atComputer(said),
@@ -867,6 +873,7 @@ export class WorkspaceStore {
     // An area's routines that are due, sent to its bot (`workspaceStore/routineClock.js`).
     await runIfDue("routines", "area_routines_failed", () => store.areaRoutines.run());
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
+    await runIfDue("botsswitch", "bots_switch_failed", () => store.botsSwitch.run());
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
     await runIfDue("texseatwake", "tex_seat_wake_failed", () => store.texSeatWake.run());

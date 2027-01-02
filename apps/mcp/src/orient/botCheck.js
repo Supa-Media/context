@@ -31,6 +31,7 @@ import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
 import { handOverLine } from "./heldWork.js";
 import { logBlock } from "./blockLog.js";
+import { BOTS_OFF } from "../botRunner/botsOff.js";
 
 /** A gap this long between check-ins starts a new working session, answered in full. */
 export const FULL_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -359,6 +360,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   } catch {
     answer = null;
   }
+  if (answer?.off === true) return toolText(offLine(bot));
   // Where that time went, as `inside:check_waited` and `inside:check_worked` in the step trace (`store/objectBots.js`).
   // In its own `try`: the check-in is recorded by now, so an error here would lose its answer and any notice in it.
   try {
@@ -472,11 +474,15 @@ export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
   try {
     const answer = await store.objectBots.check(boundMail, { keepNotices: true });
     const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
+    if (answer?.off === true) return { ...none, recorded: true, refused: offLine(rawBot) };
     return { recorded: true, previousAt, handovers: handoverLines(answer), told: () => markShown(store, boundMail, answer) };
   } catch {
     return none;
   }
 }
+
+/** What a bot hears while Bots is off here (`workspaceStore/botsSwitch.js`). */
+const offLine = (bot) => `${BOTS_OFF} There is nothing for ${bot} to do here until then. Its mail and asks are kept and wait. Check again in an hour.`;
 
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */
 function staleLine(bot, { bound, card, mail }) {

@@ -64,7 +64,7 @@ export function objectFirstBots(options) {
         const trip = waitMs > 0 ? {} : tripOf(answer, sentAt);
         if (work && !Array.isArray(answer?.items)) return null;
         if (answer?.served !== true) return null;
-        return { ...trip, ...checkAnswerOf(answer) };
+        return { ...trip, ...checkAnswerOf(answer), ...(answer.off === true ? { off: true } : {}) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

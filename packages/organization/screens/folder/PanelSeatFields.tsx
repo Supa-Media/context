@@ -14,6 +14,7 @@
  * a pop-up.
  */
 
+import { useBotsOn } from "@context/organization/host/places";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { type Mode, MODES, type Seat, type SeatEdit } from "@context/organization/host/areas";
@@ -45,6 +46,7 @@ export function PanelOwnerRows({
   write: PanelWrite;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const botsOn = useBotsOn();
   const { people, agents, isAgent, cardFor, label, addAgent, storePicture } = tools;
   const same = (a: string | null, b: string) => a !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
   // The list belongs to the area it was opened on: the panel showing another area shows it closed.
@@ -142,7 +144,7 @@ export function PanelOwnerRows({
       </Row>
       {picker("owner")}
       {/* A bot's setup is on its own page now (Dev, 2026-11-27); here, how it is doing and the way there. */}
-      {card !== null && owner !== null && ownerIsAgent && card.bot !== "" ? (
+      {botsOn && card !== null && owner !== null && ownerIsAgent && card.bot !== "" ? (
         <BotStatus name={owner} reach={card.reach} presence={cardPresence(card)} detail={botDetail(card, label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />
       ) : null}
       {inherited === null ? null : <Text variant="treeMeta" style={[styles.muted, styles.under]}>{inherited}</Text>}
@@ -192,7 +194,7 @@ export function PanelOwnerRows({
           <Row label="Email">
             <InlineField value={card.email} label="Email" placeholder={canEdit ? "Add an email" : "Not set"} editable={canEdit} onCommit={(email) => writeCard({ email })} style={styles.field} keyboard="email-address" testID="area-panel-email" />
           </Row>
-          {delegateBot === null ? null : <BotStatus name={delegateBot} reach={cardFor(delegateBot, "agent").reach} presence={cardPresence(cardFor(delegateBot, "agent"))} detail={botDetail(cardFor(delegateBot, "agent"), label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />}
+          {delegateBot === null || !botsOn ? null : <BotStatus name={delegateBot} reach={cardFor(delegateBot, "agent").reach} presence={cardPresence(cardFor(delegateBot, "agent"))} detail={botDetail(cardFor(delegateBot, "agent"), label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />}
         </>
       )}
       {owner === null || (ownerIsAgent && card?.bot !== "") ? null : (

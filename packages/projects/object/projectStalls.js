@@ -234,8 +234,9 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
 
   /** Every project read, alerted and escalated as due; answers the next time anything here falls due. */
   function scan(at) {
-    if (!apps.isOn("projects")) return null;
-    const back = Math.max(since, apps.onSince("projects"));
+    // With every bot paused nobody can do a step, so none is late.
+    if (!apps.isOn("projects") || !apps.isOn("bots")) return null;
+    const back = Math.max(since, apps.onSince("projects"), apps.onSince("bots"));
     // full-scan-ok: stall rows are dropped a month after their step, so there are few.
     const alerted = new Set(all(db.exec("SELECT path FROM ws_project_stalls WHERE cleared_at IS NULL AND dead_at IS NULL")).map((each) => each.path));
     const root = projectsRoot();
@@ -275,7 +276,8 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
         continue;
       }
       if (kept.cleared_at !== null || kept.dead_at !== null) continue;
-      const escalateAt = Number(kept.alerted_at) + STALL_ESCALATE_MS;
+      // An hour its bot could answer in: one told just before Bots went off has it again.
+      const escalateAt = Math.max(Number(kept.alerted_at), apps.onSince("bots")) + STALL_ESCALATE_MS;
       if (escalateAt > at) {
         soonest(escalateAt);
         continue;
@@ -342,7 +344,7 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
     },
     /** When the alarm should next run for stalls, or null when Projects is off or there is no projects folder. */
     wake() {
-      if (!apps.isOn("projects") || projectsRoot() === null) return null;
+      if (!apps.isOn("projects") || !apps.isOn("bots") || projectsRoot() === null) return null;
       if (meta("stale") === "1") return now();
       const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
       const next = meta("next");

@@ -70,7 +70,7 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
 
   /** Whether `bot` is offline now: three of its cadences without a check (`botPresence.cjs`). */
   function offlineAt(card, bot, at) {
-    return presenceOf({ props: card.props, checkedAt: inbox.lastCheck(bot), now: at }).state === "offline";
+    return presenceOf({ props: card.props, checkedAt: inbox.heard(bot), now: at }).state === "offline";
   }
 
   /**
@@ -83,7 +83,7 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
     if (card === null || card === undefined) return false;
     if (cardOwner(card) !== owner) return false;
     if (isPaused(card.props)) return false;
-    if (why === "offline" && presenceOf({ props: card.props, checkedAt: inbox.lastCheck(target), now: at }).state !== "online") return false;
+    if (why === "offline" && presenceOf({ props: card.props, checkedAt: inbox.heard(target), now: at }).state !== "online") return false;
     return true;
   }
 

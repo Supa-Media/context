@@ -5,7 +5,7 @@ import { askToAddBot, BOTS_FOLDER } from "@context/mail/host/bots";
 import type { FolderListSource } from "@context/mail/host/notes";
 import { useReachability } from "@context/mail/host/offline";
 import { type Presence, texChatTarget } from "@context/mail/host/people";
-import { consoleOrigin, settingsHref, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
+import { consoleOrigin, settingsHref, useBotsOn, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
 import { MCP_ENDPOINT, pageReturnFor, useConsoleGrant, visibilityTierForRole } from "@context/mail/host/start";
 import { TexChatTab } from "@context/mail/host/texChat";
 import { useLiveSpeech } from "@context/mail/host/voice";
@@ -103,6 +103,9 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const openAddress = useOpenAddress();
   const here = data?.contexts.find((each) => each.id === workspaceId);
 
+  // With Bots off none is added, and a chat with one is a chat: its mail waits.
+  const botsOn = useBotsOn();
+
   return {
     me,
     api: mail.api,
@@ -119,11 +122,11 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     ...(links === undefined ? {} : { links }),
     openFull: ({ path }) => onOpen(path),
     // A personal workspace has no bots page (`FolderPage.tsx`).
-    ...(!canEdit || here === undefined || here.kind === "personal" ? {} : { addBot: () => (askToAddBot(workspaceId), onOpen(BOTS_FOLDER)) }),
+    ...(!botsOn || !canEdit || here === undefined || here.kind === "personal" ? {} : { addBot: () => (askToAddBot(workspaceId), onOpen(BOTS_FOLDER)) }),
     ...(here?.role !== "owner" ? {} : { invite: () => openAddress(settingsHref(here.slug, "sharing")) }),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
-    useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, workspace: slug, me: route.me, source: folderLists, canEdit, onOpen }),
+    useBot: (party: MailParty | null) => useLiveBot({ party: botsOn ? party : null, workspaceId, workspace: slug, me: route.me, source: folderLists, canEdit, onOpen }),
     Tex,
     tex: { working: false, waiting: approvals.items.length > 0 || approvals.texts.length > 0 },
     prompts,

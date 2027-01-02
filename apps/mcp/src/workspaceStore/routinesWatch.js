@@ -6,7 +6,7 @@
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { routineSources } from "../apps/bindings/routines.js";
-import { appsOff } from "./appsOff.js";
+import { appsOff, BOTS } from "./appsOff.js";
 import { botWork } from "./botWork.js";
 import { cutOverOf } from "./cutOver.js";
 import { seatActorAt } from "./orgChart.js";
@@ -16,6 +16,12 @@ const { DEFAULT_ROUTINE_ZONE, weekOf } = areaRoutines;
 
 /** Marks kept by name: the routines' own, and the one-time jobs of `docAsks.js` and `bootstrapDocs.js`. */
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_area_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
+
+/** Bots carry out every app's routines, so all of them stop with Bots. */
+const withBots = (stops) => {
+  const all = Object.values(stops).reduce((sum, each) => sum + each, 0);
+  return all === 0 ? stops : { ...stops, [BOTS]: all };
+};
 
 /**
  * `{noted, treeChanged, wake, run, budget, recordMail, state}` over the object's SQL. `tell(message)` hands a due
@@ -33,10 +39,11 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     return knownRoot;
   };
   const cutOver = (handle, bots) => cutOverOf(sql, orgCore(), handle, bots, now());
-  const work = botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, arm, now });
   const switches = appsOff(sql, { now });
+  const botsOn = () => switches.isOn(BOTS);
+  const work = botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, botsOn, arm, now });
   const given = { areasRoot, work, seatActorAt: (path) => seatActorAt(sql, path) };
-  const sources = routineSources.map(({ app, source }) => ({ ...source(given), ...(app === undefined ? {} : { app, isOn: () => switches.isOn(app), onSince: () => switches.onSince(app) }) }));
+  const sources = routineSources.map(({ app, source }) => ({ ...source(given), app, isOn: () => botsOn() && (app === undefined || switches.isOn(app)), onSince: () => Math.max(switches.onSince(BOTS), app === undefined ? 0 : switches.onSince(app)) }));
   const clock = routineClock(sql, { rows, objects, facts, tell, work, sources, arm, defer, now });
 
   return {
@@ -80,7 +87,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
      */
     state(sees = () => true, at = now(), asked = {}) {
       const week = weekOf(at, DEFAULT_ROUTINE_ZONE);
-      return { week, ...(asked.stops === true ? { stops: clock.stops(sees, at) } : {}), routines: clock.state(sees, at), usage: work.usage(week, sees), ...work.state(sees, at, asked) };
+      return { week, ...(asked.stops === true ? { stops: withBots(clock.stops(sees, at)) } : {}), routines: clock.state(sees, at), usage: work.usage(week, sees), ...work.state(sees, at, asked) };
     },
   };
 }

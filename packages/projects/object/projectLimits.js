@@ -198,13 +198,14 @@ export function projectLimitsHere(app) {
     savedAt: (noteId) => Number(app.rows.byNoteId(noteId)?.at ?? 0),
     touchedAt: (path) => app.projectStalls?.touchedAt(path) ?? 0,
     isBot: (name) => bot(name) !== null,
-    lastCheck: (name) => app.inbox()?.lastCheck?.(name) ?? null,
+    lastCheck: (name) => app.inbox()?.heard?.(name) ?? null,
     ladder: (noteId) => {
       const path = app.rows.byNoteId(noteId)?.path;
       return path === undefined ? [] : app.projectLadder(app.props(path), path);
     },
     soon: (name) => app.soon(name),
-    isOn: app.isOn,
+    // With every bot paused none can take a project up, or is missed.
+    isOn: () => app.isOn() && app.botsOn(),
     enabled: () => app.projectHandoff === true,
     arm: () => app.arm("projectlimits"),
   });

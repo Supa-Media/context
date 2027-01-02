@@ -5,6 +5,9 @@
   "meetings": [
     { "version": "0.1.0", "schemaVersion": 1, "indexes": { "notes": 1 }, "bindings": { "all": "all", "tab": "tab", "meeting": "meeting", "note": "note", "over": "over", "settings": "settings" } }
   ],
+  "bots": [
+    { "version": "0.1.0", "schemaVersion": 1, "indexes": {}, "bindings": { "bots": "bots" } }
+  ],
   "organization": [
     { "version": "0.1.0", "schemaVersion": 1, "indexes": {}, "bindings": { "chart": "chart" } }
   ],

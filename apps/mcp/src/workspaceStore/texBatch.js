@@ -71,7 +71,7 @@ const messageFrom = ({ type, mailOriginId, mailProof, ...item }, bot) => {
  *
  * @param {{sql: any, rows: any, areaRoutines?: any}} store the workspace object's store
  */
-export function texBatch(store, { tell, open = () => null, computerFree = () => false, arm = () => {}, now = Date.now }) {
+export function texBatch(store, { tell, open = () => null, computerFree = () => false, enabled = () => true, arm = () => {}, now = Date.now }) {
   const { sql, rows } = store;
   for (const statement of SCHEMA) sql.exec(statement);
   /** Bots whose waiting messages are being handed over right now: nothing else takes them along. */
@@ -197,8 +197,15 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
 
     threadChanged: arm,
 
+    /** Bots is on again (`botsSwitch.js`): what was waiting goes now. */
+    resume() {
+      sql.exec("UPDATE ws_tex_batches SET due = ?, tries = 0 WHERE due IS NOT NULL", now());
+      arm();
+    },
+
     /** When the next wait ends, or null. */
     wake() {
+      if (!enabled()) return null;
       const next = all(sql.exec("SELECT MIN(due) AS at FROM ws_tex_batches WHERE due IS NOT NULL"))[0]?.at;
       const privateAt = threadDue(sql);
       return Number.isSafeInteger(next) ? Math.min(next, privateAt ?? Infinity) : privateAt;
@@ -206,6 +213,7 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
 
     /** Hands over the waits that have ended, several bots at once: `[{bot, did, waited}]`. */
     async run(at = now()) {
+      if (!enabled()) return [];
       const ended = all(sql.exec("SELECT bot_id FROM ws_tex_batches WHERE due <= ? ORDER BY due LIMIT ?", at, MAX_ENDED));
       const [seen] = await Promise.all([Promise.all(ended.map(({ bot_id: botId }) => end(botId))), notifyThreads(store, at)]);
       if (seen.length > 0) console.log(JSON.stringify({ event: "tex_batch", seen }));
@@ -262,5 +270,5 @@ export function texBatchHere(store, { tell, arm, runnerCards, getGate }) {
     }
   };
   const computerFree = ({ bot, ...want }) => store.machineSockets !== undefined && machinesForBot(store.machines, (id) => store.machineSockets.online(id), bot, want).length > 0;
-  return texBatch(store, { tell, open, computerFree, arm });
+  return texBatch(store, { tell, open, computerFree, enabled: () => store.botsSwitch?.isOn() !== false, arm });
 }

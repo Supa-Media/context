@@ -318,7 +318,7 @@ test("with Areas off its routines are kept and none is sent, and on again none t
   const said = { path: ROUTINE, lastAt: Date.parse("2026-11-25T14:00:01.000Z"), outcome: "sent" };
   const seen = () => w.routines.state().routines.filter((row) => row.path === ROUTINE).map(({ path, lastAt, outcome }) => ({ path, lastAt, outcome }));
 
-  assert.deepEqual(w.routines.state(() => true, undefined, { stops: true }).stops, { areas: 2 });
+  assert.deepEqual(w.routines.state(() => true, undefined, { stops: true }).stops, { areas: 2, bots: 2 });
   assert.equal(w.switched(false), true);
   for (const day of ["26", "27"]) {
     w.at(`2026-11-${day}T14:00:01.000Z`);
@@ -351,7 +351,7 @@ test("off without the clock being told, a routine already due is still not sent"
 
 test("what turning Areas off stops is only what runs now, and only what the reader may see", { skip }, () => {
   const stops = (w, sees = () => true) => (w.routines.run(), w.routines.state(sees, undefined, { stops: true }).stops);
-  assert.deepEqual(stops(world()), { areas: 1 });
+  assert.deepEqual(stops(world()), { areas: 1, bots: 1 });
   assert.deepEqual(stops(world(), () => false), {});
   assert.deepEqual(stops(world({ routineText: "---\nat: 9:00 am\npaused: true\n---\nScore.\n" })), {});
   assert.deepEqual(stops(world({ owner: "@nora" })), {}, "no bot holds it");

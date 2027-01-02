@@ -73,7 +73,7 @@ export function wakeAsk(bot, asks, { reads = () => false, line = () => ({}), urg
  * @param {any} sql
  * @param {{inbox: {unread: (since: number) => {bot: string, at: number, note?: string | null, from?: string | null, thread?: string | null}[]} | null, tell: (message: {type: "wake", bot: string}) => unknown, arm?: () => void, now?: () => number, reads?: (bot: string, path: string) => boolean, line?: (ask: any) => {text?: string, topic?: string}, urgent?: (bot: string, ask: any) => boolean}} deps
  */
-export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, reads = () => false, line = () => ({}), urgent = () => false }) {
+export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, reads = () => false, line = () => ({}), urgent = () => false, enabled = () => true }) {
   for (const statement of SCHEMA) sql.exec(statement);
   let armedUntil = 0;
 
@@ -97,6 +97,7 @@ export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, read
   return {
     /** When the alarm should next run for a wake, or null when no ask waits unwoken. */
     wake(at = now()) {
+      if (!enabled()) return null;
       let next = null;
       for (const each of owed(at).values()) {
         const due = dueAt(each);
@@ -104,8 +105,21 @@ export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, read
       }
       return next;
     },
+    /** One bot called now for all it has unread, whenever it came (`botsSwitch.js`): its answer. What it was called for wakes it no second time. */
+    call(bot, at = now()) {
+      const asks = (inbox?.unread?.(0) ?? []).filter((ask) => ask.bot === bot);
+      sql.exec("INSERT INTO ws_bot_wakes (bot, newest, at) VALUES (?, ?, ?) ON CONFLICT(bot) DO UPDATE SET newest = excluded.newest, at = excluded.at", bot, at, at);
+      let named = {};
+      try {
+        named = wakeAsk(bot, asks, { reads, line, urgent });
+      } catch {
+        // As in `run`: one that cannot name its ask is still a call.
+      }
+      return tell({ type: "wake", bot, ...named });
+    },
     /** Each bot whose wake is due now is called once; `[{bot}]`, the bots called. */
     run(at = now()) {
+      if (!enabled()) return [];
       const woke = [];
       for (const [bot, each] of owed(at)) {
         if (woke.length >= MAX_WAKES_PER_RUN) break;

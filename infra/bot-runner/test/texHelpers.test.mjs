@@ -437,3 +437,19 @@ test("a helper box opens and renews with the runner's GitHub routing props on th
     assert.deepEqual([props.value, props.runnerKey, props.runKey, props.cacheEnabled, props.reserveMode], [prefix + "2", "tex-runner-1", boxId, true, "log"], host);
   }
 });
+
+test("with Bots turned off every helper of the bot is stopped, and it is not said to be until all are dead", async () => {
+  const w = world();
+  const one = await w.ask({ jobId: "j", part: 1 });
+  const two = await w.ask({ jobId: "k", part: 1 });
+  await w.tick();
+  w.box.unkillable.add("1");
+  assert.equal((await w.tex.runner.cancelHelper({ all: true })).ok, false);
+  w.box.unkillable.clear();
+  assert.deepEqual(await w.tex.runner.cancelHelper({ all: true }), { ok: true });
+  for (const { runId } of [one, two]) assert.equal((await w.status(runId)).run.result.outcome, "cancelled");
+  assert.deepEqual(await w.tex.runner.cancelHelper({ all: true }), { ok: true }, "nothing left");
+  const said = (body) => askOf("/tex/cancel", JSON.stringify({ workspaceId: WHO.workspaceId, bot: WHO.bot, ...body }));
+  assert.equal(said({ all: true })?.all, true);
+  for (const wrong of [{ all: false }, { all: "true" }, { all: true, runId: one.runId }, { all: true, jobId: "j", part: 1 }]) assert.equal(said(wrong), null, JSON.stringify(wrong));
+});

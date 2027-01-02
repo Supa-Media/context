@@ -15,6 +15,7 @@ import { noteProperties } from "../lists/properties.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { areasRootOf, botCards, isBotProps, speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { listingStore, runnerCard } from "./cards.js";
+import { unlessOff } from "./botsOff.js";
 import { botOfClient } from "./runClient.js";
 
 const { botsHome } = areaRoutines;
@@ -71,7 +72,7 @@ async function cardAt({ store, session, bot, path, home, me, readNote }) {
   if (card === undefined || cardMailName(card) !== bot) return null;
   const owner = cardOwner(card).toLowerCase();
   if (owner === "" || !me.includes(owner)) return null;
-  return { path, props, name: cardName(card) || bot, owner, mine: true, home, botId: note.noteId };
+  return unlessOff(store, { path, props, name: cardName(card) || bot, owner, mine: true, home, botId: note.noteId });
 }
 
 /**

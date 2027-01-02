@@ -64,6 +64,7 @@ import { USE_AREA_CHOICES } from "./areaChoicesHere";
 import { AREAS } from "./areasHere";
 import { areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./projectAreas";
+import { useBotsOn } from "../../plugins/botsOn";
 import { botsShelfOf, TEX_AND_BOTS, useBotDirectory, useBotsFolderNotes } from "../../appDoors/bots/folder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
@@ -211,8 +212,8 @@ function ActiveFolderPage({
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const areasOn = useAreasOn();
-  const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
+  const [areasOn, botsOn] = [useAreasOn(), useBotsOn()];
+  const botsShelf = !botsOn || host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
   const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading, aboutPath, onSelect);
   const loaded = useFolderNotes(host, folder, directory?.notes);
   const redesign = useProjectsRedesign();
@@ -359,7 +360,7 @@ function ActiveFolderPage({
   // Agents are the workspace's own short list, and somebody may add to it here (`agents.ts`). The bots folder's page
   // reads and adds to the Areas folder's list, where every area's owner picker finds its bots.
   const agents = useAgents(loaded, botsShelf !== null ? areasFolderNow() : folder, botsShelf !== null ? botsNotes : notes, searchOwners);
-  const agentList = agents.list;
+  const [agentList, addAgent] = [agents.list, botsOn ? agents.addAgent : null];
   // An agent that claimed work notes its thread in brackets; the column shows the agent, the note is for hovering.
   const label = useCallback(
     (value: string) => resolved(agentShown(value, agentList) ?? value),
@@ -379,9 +380,9 @@ function ActiveFolderPage({
       label,
       isAgent: agents.isAgent,
       ...(suggestAgents === undefined ? {} : { suggestFor: suggestAgents }),
-      ...(agents.addAgent === null ? {} : { addAgent: agents.addAgent }),
+      ...(addAgent === null ? {} : { addAgent }),
     }),
-    [agents.search, agents.addAgent, agents.isAgent, label, suggestAgents],
+    [agents.search, addAgent, agents.isAgent, label, suggestAgents],
   );
   const owners = useMemo<OwnerChoice>(() => ({ ...shared, prefer: inUse }), [shared, inUse]);
   const siblingOwners = useMemo<OwnerChoice>(() => ({ ...shared, prefer: siblingsInUse }), [shared, siblingsInUse]);
@@ -722,7 +723,7 @@ function ActiveFolderPage({
       isAgent={agents.isAgent}
       people={searchOwners}
       agents={agentList}
-      {...(agents.addAgent === null ? {} : { addAgent: agents.addAgent })}
+      {...(addAgent === null ? {} : { addAgent })}
       {...(workspaceHandle === undefined ? {} : { workspace: workspaceHandle })}
       chooseMany={loaded.chooseMany}
       onSelect={onSelect}

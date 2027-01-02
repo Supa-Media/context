@@ -70,6 +70,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_form_rows (csv TEXT NOT NULL, row_id TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (csv, row_id))",
   "CREATE TABLE IF NOT EXISTS ws_form_pending (csv TEXT NOT NULL, row_id TEXT NOT NULL, kind TEXT NOT NULL, first_at INTEGER NOT NULL, etag TEXT NOT NULL, PRIMARY KEY (csv, row_id))",
   "CREATE TABLE IF NOT EXISTS ws_form_sent (csv TEXT NOT NULL, at INTEGER NOT NULL)",
+  // New answers a bot has not heard of, because Bots was off when they came.
+  "CREATE TABLE IF NOT EXISTS ws_form_held (csv TEXT NOT NULL, row_id TEXT NOT NULL, PRIMARY KEY (csv, row_id))",
   "CREATE INDEX IF NOT EXISTS ws_form_sent_csv ON ws_form_sent (csv, at)",
   "CREATE TABLE IF NOT EXISTS ws_form_own (csv TEXT NOT NULL, etag TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (csv, etag))",
   "CREATE TABLE IF NOT EXISTS ws_form_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
@@ -160,7 +162,7 @@ function rowHash(columns, row) {
  *
  * @param {{rows: {byNoteId: (id: string) => {path: string}|null, workspaceId: () => string|null}, objects: {get: (key: string) => any}, env: any, facts?: any, bots?: () => any, tell?: ((message: object) => Promise<any>|null)|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number, log?: (line: string) => void}} deps
  */
-export function formRowsWatch(sql, { rows, objects, env, facts = null, bots = () => null, tell = null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = (line) => console.log(line) }) {
+export function formRowsWatch(sql, { rows, objects, env, facts = null, bots = () => null, botsOn = () => true, tell = null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = (line) => console.log(line) }) {
   const enabled = () => env?.CONTEXT_FORMS_WAKE === "on";
   let made = false;
   const ready = () => {
@@ -370,6 +372,10 @@ export function formRowsWatch(sql, { rows, objects, env, facts = null, bots = ()
   /** One bot the playbook names, called through its webhook with the same ids. → whether it answered 2xx. */
   async function wakeBot(bot, body, count, batched) {
     if (typeof tell !== "function") return (say("absent", count, batched, "bot"), false);
+    if (!botsOn()) {
+      for (const id of body.rows) sql.exec("INSERT OR IGNORE INTO ws_form_held (csv, row_id) VALUES (?, ?)", body.csv, id);
+      return (say("bots_off", count, batched, "bot"), false);
+    }
     let outcome;
     try {
       const answer = await tell({ type: "form", bot, area: "", note: body.playbook, from: "form", form: body.form, csv: body.csv, rows: body.rows, kinds: body.kinds, batched: body.batched });
@@ -451,6 +457,25 @@ export function formRowsWatch(sql, { rows, objects, env, facts = null, bots = ()
       const dropped = all(sql.exec("SELECT COUNT(*) AS n FROM ws_form_pending WHERE csv = ? AND etag = ?", csv, tag))[0]?.n ?? 0;
       sql.exec("DELETE FROM ws_form_pending WHERE csv = ? AND etag = ?", csv, tag);
       return { served: true, dropped: Number(dropped) };
+    },
+    /** Bots is on again (`botsSwitch.js`): its bots hear of the answers that came meanwhile and are still there. */
+    async tellHeld() {
+      if (!enabled()) return;
+      ready();
+      // full-scan-ok: answers that came while Bots was off, when a person turns it on.
+      const held = all(sql.exec("SELECT held.csv, held.row_id FROM ws_form_held AS held JOIN ws_form_rows AS kept ON kept.csv = held.csv AND kept.row_id = held.row_id ORDER BY held.rowid"));
+      // full-scan-ok: the same rows.
+      sql.exec("DELETE FROM ws_form_held");
+      for (const csv of new Set(held.map((row) => row.csv))) {
+        const found = formOf(csv);
+        if (found === null || found.mismatch) continue;
+        const ids = held.filter((row) => row.csv === csv).map((row) => ({ id: row.row_id, kind: "added" }));
+        for (let from = 0; from < ids.length; from += FORM_WAKE_MAX_ROWS) {
+          const some = ids.slice(from, from + FORM_WAKE_MAX_ROWS);
+          const body = formWakeBody({ form: found.form, csv, rows: some, batched: true });
+          if (body !== null) for (const bot of handlersOf(found.form).bots) await wakeBot(bot, body, some.length, true);
+        }
+      }
     },
     /** When the alarm is next owed for a form's rows, or null. */
     wake() {
