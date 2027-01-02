@@ -423,6 +423,17 @@ test("a bot with only its own Claude sign-in goes to a shared login and back to 
   }
 });
 
+test("a test of its own Claude nobody used never blocks the next one", async () => {
+  const { store, app, text } = await world({ card: cardOf("harness: codex", "model: gpt-5.4", "claude_model: claude-sonnet-5-5", "claude_billing: subscription"), own: "claude" });
+  const unused = await app({ op: "test", bot: "ledger", harness: "claude-code", model: "claude-sonnet-5-5" });
+  assert.equal(unused.status, 200, JSON.stringify(unused.body));
+  await connect(store, "ledger", chat("own"));
+  const tested = await app({ op: "test", bot: "ledger", harness: "claude-code", model: "claude-sonnet-5-5" });
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.equal(noteProperties(await text()).harness, "claude-code");
+});
+
 test("an own-sign-in bot whose card says no backups is never put on the shared plans by a switch", async () => {
   for (const line of ["fallbacks: []", "fallbacks: none"]) {
     const { app, text } = await world({ card: cardOf(line), own: true });

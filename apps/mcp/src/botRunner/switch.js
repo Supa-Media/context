@@ -222,7 +222,7 @@ export async function switchAct(ask, store, session, env, card, person) {
       return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
         ...(handoff?.ok ? {} : { warning: "Saved. The runner couldn’t confirm the handoff. Check its activity." }) });
     }
-    const probe = sharedProbe?.own ? sharedProbe : entry?.meta.probe ?? prior?.meta.antigravity.claudeProbe;
+    const probe = sharedProbe?.own && sharedProbe.testId === ask.testId ? sharedProbe : entry?.meta.probe ?? prior?.meta.antigravity.claudeProbe;
     if (flagOn) {
       if (!probe || probe.testId !== ask.testId)
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
