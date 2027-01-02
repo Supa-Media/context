@@ -25,7 +25,7 @@
 import { addBlockerColumns, reopenSet } from "./askBlockers.js";
 import { hasTable } from "./hasTable.js";
 import { obligationLog } from "./obligationLog.js";
-import { TEX } from "./texInbox.js";
+import { TEX, TEX_MAIL_DUE_MS } from "./texInbox.js";
 
 /** The log's kind for an obligation (`obligationLog.js`): role mail names a position, a comment-source one is a position asked in
  * a comment (`commentRoles.js`), or a doc ask. */
@@ -333,9 +333,10 @@ export function obligations(sql) {
       return due;
     },
 
-    /** While Organization is off nobody is shown these, so none is late: each one due is given its whole time again. */
-    wait(now) {
-      sql.exec("UPDATE ws_obligations SET due_at = ? WHERE receipt IS NULL AND power IS NOT NULL AND due_at <= ?", now + ROLE_MAIL_DUE_MS, now);
+    /** While Organization is off nobody is shown these, so none is late: each one due by `until` is given its whole time again. */
+    wait(now, until = now) {
+      const whole = [TEX, now + TEX_MAIL_DUE_MS, now + ROLE_MAIL_DUE_MS];
+      sql.exec("UPDATE ws_obligations SET due_at = CASE WHEN handled_by = ? THEN ? ELSE ? END WHERE receipt IS NULL AND power IS NOT NULL AND due_at <= ?", ...whole, until);
     },
 
     /** Hand one open ask an assistant has to the person who owes it now, before it is due; true when it did. */
@@ -372,6 +373,10 @@ export function obligationsDue(sql, { now = Date.now, handedBack = () => {}, pau
   const owed = obligations(sql);
   return {
     wake: () => owed.nextDue(),
+    /** The chart was switched. On again: whoever handles these could not see them while it was off, so their time starts now. */
+    switched(at = now()) {
+      if (!paused()) owed.wait(at, Number.MAX_SAFE_INTEGER);
+    },
     run(at = now()) {
       if (paused()) {
         owed.wait(at);

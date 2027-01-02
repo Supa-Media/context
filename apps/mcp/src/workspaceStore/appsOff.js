@@ -5,6 +5,7 @@
 // failed and covers a workspace switched before the object kept this. An app it
 // was never told about is at its default: on, unless the app starts off.
 import { startsOff } from "../apps/catalog.js";
+import { chartAppId } from "../apps/chart.js";
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const MAX_APPS = 100;
@@ -50,6 +51,7 @@ export function tellAppsOff(store, { off, on }) {
     // First: an app back on finds its rows waiting to be read again.
     store.sheets?.switched(changed);
     store.apps?.switched();
+    if (changed.includes(chartAppId())) store.obligationsDue?.switched();
     store.areaRoutines?.switched();
   }
   return { served: changed !== null };

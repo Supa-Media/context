@@ -10,9 +10,11 @@ import { test } from "node:test";
 
 import { bundledApps } from "../src/apps/catalog.js";
 import { APP_ACTION_PATH } from "../src/http/appActionRoute.js";
+import comments from "../../../packages/shared/src/comments.cjs";
 import { CONTEXT_PLUGINS } from "../src/plugins/catalog.js";
 import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
 import { obligations, ROLE_MAIL_DUE_MS } from "../src/workspaceStore/obligations.js";
+import { TEX, TEX_MAIL_DUE_MS } from "../src/workspaceStore/texInbox.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { SEAT, world } from "./chartApartWorld.mjs";
 import { chart, DatabaseSync, fixture, gate } from "./helpers/authorityFixture.mjs";
@@ -60,6 +62,28 @@ test("an ask answered while it is off stays answered, and nothing new is opened 
   assert.deepEqual(w.db.exec("SELECT receipt FROM ws_obligations").toArray().filter(({ receipt }) => receipt === null), []);
 });
 
+test("in a comment too: a question back while it is off answers nothing, and an answer does", async () => {
+  const PLAN = "projects/plan.md";
+  const w = await world({ settings: { CONTEXT_COMMENT_ROLES: "on", CONTEXT_MAIL_ROWS: "on", CONTEXT_FOUR_MESSAGES: "on" } });
+  await w.save(PLAN, "# Plan\n\nThe launch is Monday.\n");
+  let clock = Date.now() - 60_000;
+  const said = async (outcome) => {
+    assert.equal(outcome.error, undefined);
+    await w.save(PLAN, comments.applyChanges(w.textOf(PLAN), outcome.changes));
+    return outcome.id;
+  };
+  const at = () => new Date((clock += 1_000)).toISOString();
+  const thread = await said(comments.addThread(w.textOf(PLAN), { quote: "launch", author: "@ada", body: "@role:pos-3 is it ready?", at: at() }));
+  const reply = (body) => said(comments.appendEvent(w.textOf(PLAN), { thread, kind: "comment", author: "forge", body, at: at() }));
+  const open = () => rowsOf(w, "ws_obligations").filter(({ owed_by: by, receipt }) => by === "pos-3" && receipt === null).length;
+  assert.equal(open(), 1);
+  await tell(w, true);
+  await reply("@quill can you check?");
+  assert.equal(open(), 1, "asking somebody else is not an answer");
+  await reply("Yes, it is ready.");
+  assert.equal(open(), 0);
+});
+
 test("what an assistant handles is not handed back while it is off: it has its whole time again", async () => {
   const w = await world();
   const owed = obligations(w.db);
@@ -71,8 +95,25 @@ test("what an assistant handles is not handed back while it is off: it has its w
   assert.deepEqual(w.raw.obligationsDue.run(at), []);
   assert.deepEqual(row(), { via: "assistant", handled_by: "forge", due_at: at + ROLE_MAIL_DUE_MS });
   await tell(w, false);
-  assert.equal(w.raw.obligationsDue.run(at + ROLE_MAIL_DUE_MS + 1).length, 1);
+  assert.equal(w.raw.obligationsDue.run(Date.now() + ROLE_MAIL_DUE_MS + 1).length, 1);
   assert.equal(row().via, "returned");
+});
+
+test("turned on again, an ask due a minute later has its whole time first, and Tex's has Tex's two hours", async () => {
+  const w = await world();
+  const owed = obligations(w.db);
+  const at = Date.now();
+  for (const [noteId, handledBy] of [["n1", "forge"], ["n2", TEX]])
+    owed.open({ source: "mail", noteId, thread: "t1", position: "pos-1", owedBy: "acct-ada", handledBy, via: "assistant", power: "mail", at, due: at + 60_000 });
+  const left = () => w.db.exec("SELECT due_at FROM ws_obligations ORDER BY note_id").toArray().map(({ due_at: due }) => due);
+  await tell(w, true);
+  w.raw.obligationsDue.run(at + 60_000);
+  assert.deepEqual(left(), [at + 60_000 + ROLE_MAIL_DUE_MS, at + 60_000 + TEX_MAIL_DUE_MS]);
+  w.db.exec("UPDATE ws_obligations SET due_at = ?", at + 60_000);
+  await tell(w, false);
+  const [bot, tex] = left();
+  assert.ok(bot >= at + ROLE_MAIL_DUE_MS && tex >= at + TEX_MAIL_DUE_MS && tex < at + ROLE_MAIL_DUE_MS);
+  assert.deepEqual(w.raw.obligationsDue.run(at + 120_000), []);
 });
 
 test("with grants published, the positions are unknown while it is off, never none, and a mail-reach policy still has them", async () => {

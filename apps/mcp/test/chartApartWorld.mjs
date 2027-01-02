@@ -43,7 +43,7 @@ export async function withCharts(apps, run) {
 export const withoutChart = (run) => withCharts({}, () => withoutOrganization(run));
 
 /** `disk` from an earlier world wakes over what it stored; `notes` are saved on a new one. */
-export async function world({ notes = NOTES, disk = null } = {}) {
+export async function world({ notes = NOTES, disk = null, settings = {} } = {}) {
   const storage = disk ?? { ...durableSqlite(), at: 1, next: 0, ids: new Map() };
   const asked = [];
   const sql = { exec: (query, ...binds) => (asked.push(query), storage.sql.exec(query, ...binds)) };
@@ -60,6 +60,7 @@ export async function world({ notes = NOTES, disk = null } = {}) {
     CONTEXT_POSITION_ACTOR_LINKS: "on",
     CONTEXT_UNIFIED_INBOX: "on",
     CONTEXT_DELEGATE_SEAT: "on",
+    ...settings,
     GATEWAY_SECRET: "fixture-only-secret-not-for-deployment",
     WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: (request) => object.fetch(request) }) },
   };
