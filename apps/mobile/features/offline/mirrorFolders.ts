@@ -3,6 +3,7 @@ import { parseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
 import type { MirroredTree } from "./mirror";
 import type { MirrorStore } from "./mirrorStoreCore";
 import { treeOfFolders } from "./mirrorTree";
+import { foldersAbove, type DeviceNames } from "./deviceNames";
 import type { Visibility } from "../console/files/types";
 
 /**
@@ -40,21 +41,20 @@ export async function mirroredFolders(
   };
 }
 
-/** Every note's path at the clearance this person reads, for links and names. */
-export async function mirroredPaths(store: MirrorStore, scope: CacheScope, workspaceId: string): Promise<readonly string[] | undefined> {
-  const raw = await store.readPaths?.(scope, workspaceId).catch(() => undefined);
+/** Every note and folder by name, at the clearance this person reads, for links, addresses and places to move to. */
+export async function mirroredNames(store: MirrorStore, scope: CacheScope, workspaceId: string): Promise<DeviceNames | undefined> {
+  const raw = await store.readNames?.(scope, workspaceId).catch(() => undefined);
   if (raw == null) return undefined;
-  const paths: unknown = JSON.parse(raw);
-  return Array.isArray(paths) ? paths.filter((path): path is string => typeof path === "string") : undefined;
+  const { paths, folders } = JSON.parse(raw) as { paths: string[]; folders: [string, Visibility][] | null };
+  return { paths, folders: foldersAbove(paths, (folders ?? []).map(([folder]) => folder)) };
 }
 
-/** One stand-in note for each folder not asked about: enough to know it is there, and never drawn. */
+/** The first note of each folder not asked about: enough to know the folder is there and what its row says, and never drawn. */
 function withOthers(index: MirrorIndex, raw: string, asked: ReadonlySet<string>): MirrorIndex {
   const beneath = (JSON.parse(raw) as { beneath?: [string, Visibility][] }).beneath ?? [];
   const entries = new Map(index.entries);
-  for (const [folder, inherited] of beneath) {
-    if (asked.has(folder.slice(0, -1))) continue;
-    const path = `${folder}\u0000`;
+  for (const [path, inherited] of beneath) {
+    if (asked.has(path.slice(0, Math.max(0, path.lastIndexOf("/"))))) continue;
     const entry: MirrorEntry = { path, etag: "", visibility: inherited, inherited, exception: false, readOnly: false, body: false, syncedAt: 0 };
     entries.set(path, entry);
   }

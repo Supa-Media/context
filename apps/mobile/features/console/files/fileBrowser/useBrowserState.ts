@@ -18,6 +18,7 @@ import { type AutosaveController, createAutosaveController } from "../autosave";
 import type { NoteRename } from "../browser/supportingTypes";
 import { applyRemove } from "../optimistic";
 import { withoutRemoved } from "../paths";
+import { NO_NAMES, withoutNames, type DeviceNames } from "../../../offline/deviceNames";
 import { useOnlineMoves } from "./useOnlineMoves";
 import { createSaveLedger, type SaveLedger } from "./saveLedger";
 import { movePage } from "../../home/phoneHistory";
@@ -72,7 +73,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
       landed: () => {
         if (removal.commit()) drawLocally((current) => applyRemove(current, path));
         setIndexedPaths((current) => withoutRemoved(current, path));
-        setDevicePaths((current) => withoutRemoved(current, path) ?? current);
+        setDeviceNames((current) => withoutNames(current, path));
       },
       refused: () => { removal.reject(); },
     };
@@ -86,7 +87,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
    */
   const [indexedPaths, setIndexedPaths] = useState<readonly string[] | null>(null);
   /** The same from the phone's own copy, which the listings no longer hold all of (`mirrorFolders.ts`). */
-  const [devicePaths, setDevicePaths] = useState<readonly string[]>([]);
+  const [deviceNames, setDeviceNames] = useState<DeviceNames>(NO_NAMES);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   /**
@@ -313,7 +314,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   );
 
   return {
-    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, devicePaths, setDevicePaths, expanded,
+    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, deviceNames, setDeviceNames, expanded,
     setExpanded, selectedPath, setSelectedPath, navigations, setNavigations, renamed, noteRenamed,
     opening, setOpening,
     settleOpening, editor, dispatch, clipboard, setClipboard, notice: said?.text ?? null, said, setNotice, unsayNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,

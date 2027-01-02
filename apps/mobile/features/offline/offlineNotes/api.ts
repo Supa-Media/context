@@ -1,4 +1,4 @@
-import { mirroredFolders, mirroredPaths } from "../mirrorFolders";
+import { mirroredFolders, mirroredNames } from "../mirrorFolders";
 import { linkedSending } from "../linkedCreate";
 import {
   clearDraft,
@@ -267,10 +267,10 @@ export function buildOfflineNotesApi({
       const mirror = await openSavedCopies();
       return mirror === null ? undefined : mirroredFolders(mirror, copies.scope, copies.workspaceId, folders);
     },
-    cachedPaths: async (workspaceId) => {
+    cachedNames: async (workspaceId) => {
       if (copies === null || copies.workspaceId !== workspaceId) return undefined;
       const mirror = await openSavedCopies();
-      return mirror === null ? undefined : mirroredPaths(mirror, copies.scope, copies.workspaceId);
+      return mirror === null ? undefined : mirroredNames(mirror, copies.scope, copies.workspaceId);
     },
     cachedTree: async (workspaceId) => {
       if (copies === null || copies.workspaceId !== workspaceId) return null;

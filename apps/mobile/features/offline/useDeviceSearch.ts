@@ -1,4 +1,4 @@
-import { mirroredPaths } from "./mirrorFolders";
+import { mirroredNames } from "./mirrorFolders";
 import { useEffect, useMemo, useState } from "react";
 import type { Reachability } from "./copy";
 import { currentEpoch } from "./epoch";
@@ -69,7 +69,7 @@ export function useMirrorPaths(
     void (async () => {
       const store = await openSavedCopies();
       if (store === null) return;
-      const named = (await mirroredPaths(store, tier, workspaceId)) ?? (await readIndex(store, tier, workspaceId))?.entries.keys();
+      const named = (await mirroredNames(store, tier, workspaceId))?.paths ?? (await readIndex(store, tier, workspaceId))?.entries.keys();
       // A sign-out while this was reading: the names belong to a session that is over.
       if (cancelled || named === undefined || epoch !== currentEpoch()) return;
       setPaths([...named]);

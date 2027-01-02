@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRef
 import type { MirroredTree } from "../../../offline/mirror";
 import { onMirrorListed } from "../../../offline/mirrorEvents";
 import type { OfflineNotes } from "../../../offline/useOfflineNotes";
+import { beforeFolderMoves } from "../../../offline/outboxPaths";
+import { NO_NAMES, withoutNames, type DeviceNames } from "../../../offline/deviceNames";
 import { during } from "../../../observability/timing/stalls";
 import { adoptMirroredTree, stampLiveFolders } from "./liveListing";
 import type { Listings } from "./types";
 
 /** How often the names of every note are read again while a sync runs. Links and addresses read them; no list does. */
-export const DEVICE_PATHS_REST_MS = 30_000;
+export const DEVICE_NAMES_REST_MS = 3_000;
 
 /**
  * The listings this device holds, laid under what the server says.
@@ -17,20 +19,21 @@ export const DEVICE_PATHS_REST_MS = 30_000;
  * the copy. Where it cannot, the whole tree is laid at once, as it always was.
  */
 export function useDeviceListings({
-  workspaceId, tier, listings, listedAtRef, offlineRef, isCurrent, setListings, setDevicePaths,
+  workspaceId, tier, bucketListings, listedAtRef, offlineRef, isCurrent, setListings, setDeviceNames,
 }: {
   workspaceId: string | null;
   /** What this person may read here: another is another copy, and the names of the last go at once. */
   tier: string | undefined;
-  listings: Listings;
+  /** By the names the server and this device's copy have them under, without the changes waiting to be sent. */
+  bucketListings: Listings;
   listedAtRef: MutableRefObject<Map<string, number>>;
   offlineRef: MutableRefObject<OfflineNotes>;
   isCurrent: () => boolean;
   setListings: Dispatch<SetStateAction<Listings>>;
-  setDevicePaths: Dispatch<SetStateAction<readonly string[]>>;
+  setDeviceNames: Dispatch<SetStateAction<DeviceNames>>;
 }) {
-  const drawn = useRef(listings);
-  drawn.current = listings;
+  const drawn = useRef(bucketListings);
+  drawn.current = bucketListings;
   /** The server would not show this workspace: nothing the device holds of it is drawn either. */
   const refusedRoot = useRef(false);
 
@@ -55,7 +58,8 @@ export function useDeviceListings({
 
   /** Draw a folder nothing is on screen for yet. Nothing where the whole tree is laid instead. */
   const drawFromDevice = useCallback(
-    async (folder: string) => {
+    async (shown: string) => {
+      const folder = beforeFolderMoves(offlineRef.current.outbox, shown);
       if (workspaceId === null || drawn.current[folder] !== undefined) return;
       const tree = await offlineRef.current.cachedFolders(workspaceId, [folder]).catch(() => undefined);
       if (tree !== undefined && isCurrent()) adopt(tree, true, new Set([folder]));
@@ -97,9 +101,11 @@ export function useDeviceListings({
     });
   }, [adopt, isCurrent, offlineRef, workspaceId]);
 
-  /* Every note's name, for links and addresses, now that the listings hold only what is on screen. */
+  /** Read the names again, now or when the last reading has rested. */
+  const readNames = useRef(() => {});
+  /* Every note and folder by name, for what needs more than the folders on screen (`deviceNames.ts`). */
   useEffect(() => {
-    setDevicePaths(NONE);
+    setDeviceNames(NO_NAMES);
     if (workspaceId === null) return;
     let stopped = false;
     let resting: ReturnType<typeof setTimeout> | undefined;
@@ -114,29 +120,40 @@ export function useDeviceListings({
         if (!again) return;
         again = false;
         void read();
-      }, DEVICE_PATHS_REST_MS);
-      const paths = await offlineRef.current.cachedPaths(workspaceId).catch(() => undefined);
-      if (stopped || paths === undefined || !isCurrent() || refusedRoot.current) return;
-      setDevicePaths((current) => (current.length === paths.length && paths.every((path, at) => path === current[at]) ? current : paths));
+      }, DEVICE_NAMES_REST_MS);
+      const names = await offlineRef.current.cachedNames(workspaceId).catch(() => undefined);
+      if (stopped || names === undefined || !isCurrent() || refusedRoot.current) return;
+      setDeviceNames((current) => (sameNames(current.paths, names.paths) && sameNames(current.folders, names.folders) ? current : names));
     };
+    readNames.current = () => void read();
     void read();
     const stop = onMirrorListed((listed) => {
       if (listed === workspaceId) void read();
     });
     return () => {
       stopped = true;
+      readNames.current = () => {};
       clearTimeout(resting);
       stop();
     };
-  }, [isCurrent, offlineRef, setDevicePaths, tier, workspaceId]);
+  }, [isCurrent, offlineRef, setDeviceNames, tier, workspaceId]);
 
-  /** The server answered for the top: refused, and nothing the device holds of it is drawn until it answers again. */
-  const rootAnswered = useCallback((refused: boolean) => {
+  /**
+   * The server answered for `folder`. What it refuses, this device does not name
+   * either; the top refused, nothing held here is drawn until it answers again.
+   */
+  const answered = useCallback((folder: string, refused: boolean) => {
+    if (folder !== "") {
+      if (refused) setDeviceNames((current) => withoutNames(current, folder));
+      return;
+    }
+    const before = refusedRoot.current;
     refusedRoot.current = refused;
-    if (refused) setDevicePaths(NONE);
-  }, [setDevicePaths]);
+    if (refused) setDeviceNames(NO_NAMES);
+    else if (before) readNames.current();
+  }, [setDeviceNames]);
 
-  return useMemo(() => ({ drawFromDevice, drawOpening, rootAnswered }), [drawFromDevice, drawOpening, rootAnswered]);
+  return useMemo(() => ({ drawFromDevice, drawOpening, answered }), [drawFromDevice, drawOpening, answered]);
 }
 
-const NONE: readonly string[] = [];
+const sameNames = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((name, at) => name === b[at]);

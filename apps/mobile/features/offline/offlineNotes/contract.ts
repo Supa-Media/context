@@ -1,3 +1,4 @@
+import type { DeviceNames } from "../deviceNames";
 import type { Cached, Draft } from "../cache";
 import type { MirroredTree } from "../mirror";
 import type { Outbox, OutboxCounts, PendingWrite } from "../outbox";
@@ -64,8 +65,8 @@ export interface OfflineNotes {
    * cannot answer by folder, and `cachedTree` is asked.
    */
   cachedFolders: (workspaceId: string, folders: readonly string[]) => Promise<MirroredTree | undefined>;
-  /** Every note's path on this device, or `undefined` as above. */
-  cachedPaths: (workspaceId: string) => Promise<readonly string[] | undefined>;
+  /** Every note and folder on this device by name, or `undefined` as above. */
+  cachedNames: (workspaceId: string) => Promise<DeviceNames | undefined>;
   /**
    * The body a three-way merge may use as the ancestor of a draft typed on
    * `baseEtag` — see `mirroredAncestor`. Not `cachedNote`: that is the newest

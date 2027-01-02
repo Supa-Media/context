@@ -22,19 +22,19 @@ export const STATEMENTS = Object.freeze({
   readIndex: `SELECT json_set(meta, '$.entries', json((
     SELECT json_group_array(json(r.json)) FROM row r WHERE r.scope = l.scope AND r.ws = l.ws
   ))) AS whole FROM list l WHERE scope = ? AND ws = ?`,
-  // The list with the notes of the asked folders only. `beneath` is every folder that holds a note, and what
-  // the first one there inherits: how a folder nothing names is known, and what its row says.
+  // The list with the notes of the asked folders only. `beneath` is the first note of every folder that
+  // holds one, and what it inherits: how a folder nothing names is known, and what its row says.
   readFolders: `SELECT json_set(meta, '$.entries', json((
     SELECT json_group_array(json(r.json)) FROM json_each(?) asked CROSS JOIN row r INDEXED BY row_folder
       WHERE r.scope = l.scope AND r.ws = l.ws AND ${FOLDER("r.path")} = asked.value
   )), '$.beneath', json((
-    SELECT json_group_array(json_array(folder, json_extract(first.json, '$.inherited'))) FROM (
-      SELECT ${FOLDER("path")} AS folder, MIN(path) AS path FROM row WHERE scope = l.scope AND ws = l.ws GROUP BY 1
+    SELECT json_group_array(json_array(path, json_extract(first.json, '$.inherited'))) FROM (
+      SELECT MIN(path) AS path FROM row WHERE scope = l.scope AND ws = l.ws GROUP BY ${FOLDER("path")}
     ) JOIN row first USING (path) WHERE first.scope = l.scope AND first.ws = l.ws
   ))) AS whole FROM list l WHERE scope = ? AND ws = ?`,
-  readPaths: `SELECT (
+  readNames: `SELECT json_object('paths', json((
     SELECT json_group_array(r.path) FROM row r WHERE r.scope = l.scope AND r.ws = l.ws
-  ) AS paths FROM list l WHERE scope = ? AND ws = ?`,
+  )), 'folders', json_extract(meta, '$.folders')) AS names FROM list l WHERE scope = ? AND ws = ?`,
   listed: "SELECT 1 FROM list WHERE scope = ? AND ws = ?",
   updateList: "UPDATE list SET meta = ? WHERE scope = ? AND ws = ? AND meta <> ?",
   putList: `INSERT INTO list(scope, ws, meta) VALUES (?, ?, ?)
@@ -126,9 +126,9 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       const [list] = await one(sql.readFolders, [JSON.stringify(asked), scope, ws]);
       return list?.whole ?? null;
     },
-    async readPaths(scope, ws) {
-      const [list] = await one(sql.readPaths, [scope, ws]);
-      return list?.paths ?? null;
+    async readNames(scope, ws) {
+      const [list] = await one(sql.readNames, [scope, ws]);
+      return list?.names ?? null;
     },
     async writeIndex(scope, ws, json) {
       const { entries, ...meta } = JSON.parse(json);

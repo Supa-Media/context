@@ -125,14 +125,14 @@ export interface MirrorStore {
    */
   readNote?(scope: CacheScope, workspaceId: string, path: string): Promise<StoredNote | null>;
   /**
-   * The index with only the notes directly in `folders`, plus `beneath`: each folder that holds a note, as "a/b/",
-   * with what the first note in it inherits. Only the SQLite copy has it, so a screen asks for the folders it
+   * The index with only the notes directly in `folders`, plus `beneath`: the first note of each
+   * folder that holds one, with what it inherits. Only the SQLite copy has it, so a screen asks for the folders it
    * shows and never reads a whole workspace (Dev, 2027-01-01). `null` is no such list; a rejection is "ask the slow
    * way". Outside the queue, as `readNote` is.
    */
   readFolders?(scope: CacheScope, workspaceId: string, folders: readonly string[]): Promise<string | null>;
-  /** Every note's path, as a JSON array. */
-  readPaths?(scope: CacheScope, workspaceId: string): Promise<string | null>;
+  /** Every note's path and the folders the list names, as JSON: `{ paths, folders: [path, visibility][] }`. */
+  readNames?(scope: CacheScope, workspaceId: string): Promise<string | null>;
   /**
    * Every (scope, workspace) holding anything. Rejects when it cannot list —
    * the same stance `KeyValueStore.keys` takes, for the same reason: every
@@ -163,7 +163,7 @@ export type RawMirrorStore = {
     meta: string | null,
   ): Promise<boolean>;
   readFolders?: MirrorStore["readFolders"];
-  readPaths?: MirrorStore["readPaths"];
+  readNames?: MirrorStore["readNames"];
   readBody: MirrorStore["readBody"];
   writeBody(
     scope: CacheScope,
@@ -316,8 +316,8 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     ...(raw.readFolders === undefined ? {} : {
       readFolders: (scope: CacheScope, id: string, folders: readonly string[]) => direct(id, () => raw.readFolders!(scope, id, folders)),
     }),
-    ...(raw.readPaths === undefined ? {} : {
-      readPaths: (scope: CacheScope, id: string) => direct(id, () => raw.readPaths!(scope, id)),
+    ...(raw.readNames === undefined ? {} : {
+      readNames: (scope: CacheScope, id: string) => direct(id, () => raw.readNames!(scope, id)),
     }),
     readIndex: (scope, workspaceId) =>
       run(async () => blocked(workspaceId) ? null : raw.readIndex(scope, workspaceId)).catch(() => null),

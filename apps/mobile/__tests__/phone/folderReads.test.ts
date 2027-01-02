@@ -11,7 +11,7 @@ import { openSqlNotes } from "@context/offline-store";
 import { adoptMirroredTree } from "../../features/console/files/fileBrowser/liveListing";
 import type { FileBrowser } from "../../features/console/files/browser";
 import { currentEpoch } from "../../features/offline/epoch";
-import { mirroredFolders, mirroredPaths } from "../../features/offline/mirrorFolders";
+import { mirroredFolders, mirroredNames } from "../../features/offline/mirrorFolders";
 import { publishMirrorListed } from "../../features/offline/mirrorEvents";
 import { serialiseIndex, type MirrorEntry, type MirrorIndex } from "../../features/offline/mirrorIndex";
 import { guardMirror, type MirrorStore } from "../../features/offline/mirrorStoreCore";
@@ -72,7 +72,9 @@ describe("one folder from the database", () => {
       const found = (await mirroredFolders(mockStore, "private", WS, asked))!;
       expect([found.complete, found.listedAt, found.cachedAt]).toEqual([true, 5, 6]);
       expect(Object.fromEntries(found.value)).toEqual(Object.fromEntries([...whole].filter(([folder]) => asked.includes(folder))));
-      expect([...(await mirroredPaths(mockStore, "private", WS))!].sort()).toEqual([...index.entries.keys()].sort());
+      const named = (await mirroredNames(mockStore, "private", WS))!;
+      expect([...named.paths].sort()).toEqual([...index.entries.keys()].sort());
+      expect([...named.folders].sort()).toEqual([...whole.keys()].filter((folder) => folder !== "").sort());
     }
   });
 
@@ -81,10 +83,10 @@ describe("one folder from the database", () => {
     await write(indexOf([entry("plans/shared.md")]), "team");
     const names = async (scope: "team" | "private") => (await mirroredFolders(mockStore, scope, WS, ["plans"]))?.value.get("plans")?.entries.map((row) => row.name);
     expect(await names("team")).toEqual(["shared.md"]);
-    expect(await mirroredPaths(mockStore, "team", WS)).toEqual(["plans/shared.md"]);
+    expect(await mirroredNames(mockStore, "team", WS)).toEqual({ paths: ["plans/shared.md"], folders: ["plans"] });
     await mockStore.forgetWorkspace(WS);
     expect(await names("private")).toBeUndefined();
-    expect(await mirroredPaths(mockStore, "team", WS)).toBeUndefined();
+    expect(await mirroredNames(mockStore, "team", WS)).toBeUndefined();
   });
 
   test("a copy without the index is asked for the whole list instead", async () => {
@@ -156,6 +158,23 @@ describe("the file browser on a phone", () => {
     await settle();
     expect(browser.listings).toEqual({});
     expect(browser.linkPaths).toEqual([]);
+    expect(browser.deviceNames).toEqual({ paths: [], folders: [] });
+  });
+
+  test("a folder the server refuses is not named here either", async () => {
+    await write(indexOf([entry("work/secret.md"), entry("home/list.md")]));
+    await mount();
+    mockActions["functions/files:listFiles"] = async () => { throw new ConvexError({ code: "FORBIDDEN", message: "Not yours." }); };
+    await act(async () => browser.toggleFolder("work"));
+    await settle();
+    expect(browser.linkPaths).toEqual(["home/list.md"]);
+  });
+
+  test("Move to and search by name still have every folder and note, empty folders too", async () => {
+    await write(indexOf([entry("work/deep/plan.md")], [["home/empty", "team"]]));
+    await mount();
+    expect([...browser.deviceNames!.folders].sort()).toEqual(["home", "home/empty", "work", "work/deep"]);
+    expect(browser.deviceNames!.paths).toEqual(["work/deep/plan.md"]);
   });
 
   test("a folder that came on screen while a sync was being read is not taken for gone", () => {
@@ -163,5 +182,28 @@ describe("the file browser on a phone", () => {
     const tree = { value: new Map([["", page("")]]), complete: true, listedAt: 9 };
     const now = { "": page(""), late: page("late"), gone: page("gone") };
     expect(Object.keys(adoptMirroredTree(now, tree, new Map(), false, new Set(["", "gone"])))).toEqual(["", "late"]);
+  });
+
+  test("a folder renamed with no connection opens at its new name, and nothing goes by the old one", async () => {
+    await write(indexOf([entry("work/deep/plan.md"), entry("home/list.md")]));
+    await mount();
+    Object.defineProperty(window.navigator, "onLine", { get: () => false, configurable: true });
+    act(() => void window.dispatchEvent(new Event("offline")));
+    await act(async () => void (browser.rename("work", "job")));
+    await settle();
+    expect(names("")).toEqual(["home", "job"]);
+    expect(browser.linkPaths).toEqual(["home/list.md", "job/deep/plan.md"]);
+    expect([...browser.deviceNames!.folders].sort()).toEqual(["home", "job", "job/deep"]);
+    await act(async () => browser.toggleFolder("job"));
+    await settle();
+    expect(names("job")).toEqual(["deep"]);
+    await act(async () => browser.toggleFolder("job/deep"));
+    await settle();
+    expect(browser.listings["job/deep"]?.entries.map((row) => row.path)).toEqual(["job/deep/plan.md"]);
+    // A sync in the middle keeps both, still at the new name.
+    await act(async () => publishMirrorListed(WS));
+    await settle();
+    expect(names("job")).toEqual(["deep"]);
+    Object.defineProperty(window.navigator, "onLine", { get: () => true, configurable: true });
   });
 });

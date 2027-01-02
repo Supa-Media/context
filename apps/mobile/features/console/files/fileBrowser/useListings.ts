@@ -23,6 +23,7 @@ import type { FolderListing } from "../types";
 import { cloudWorkspace, type FileBrowserOptions, type Listings } from "./types";
 import { couldNotFinish, retryUnfinishedRead } from "./retryRead";
 import { wantsLiveListing } from "./liveListing";
+import { beforeFolderMoves } from "../../../offline/outboxPaths";
 import { useDeviceListings } from "./useDeviceListings";
 import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -51,7 +52,8 @@ type ListingsDeps =
     | "selectedPath"
     | "setClipboard"
     | "setExpanded"
-    | "setDevicePaths"
+    | "bucketListings"
+    | "setDeviceNames"
     | "setIndexedPaths"
     | "setListings"
     | "setLoading"
@@ -64,7 +66,7 @@ type ListingsDeps =
 export function useListings(deps: ListingsDeps) {
   const {
     confirmOnlineMoves, setBusy, setToasts, renamingRef, dispatch, expanded, selectedPath, listFiles, listedAtRef, nextListingStamp, listings, notePathsAction, offlineRef, openRun,
-    searchContext, setClipboard, setDevicePaths, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
+    searchContext, setClipboard, bucketListings, setDeviceNames, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
     setOpening, setSelectedPath, workspaceId, workspaceGenerationRef, options,
   } = deps;
 
@@ -76,7 +78,7 @@ export function useListings(deps: ListingsDeps) {
   }>());
   const epoch = workspaceGenerationRef.current.epoch;
   const isCurrent = useCallback(() => workspaceGenerationRef.current.epoch === epoch, [epoch]);
-  const device = useDeviceListings({ workspaceId, tier: options.tier, listings, listedAtRef, offlineRef, isCurrent, setListings, setDevicePaths });
+  const device = useDeviceListings({ workspaceId, tier: options.tier, bucketListings, listedAtRef, offlineRef, isCurrent, setListings, setDeviceNames });
   /** One folder from the gateway, asked again for a few seconds while it is too busy to answer. */
   const askListing = useCallback(
     (path: string) => {
@@ -186,7 +188,7 @@ export function useListings(deps: ListingsDeps) {
       const started = nextListingStamp();
       const commit = (folder: string, page: FolderListing | null, live = false, refused = false) => {
         if (!isCurrent()) return;
-        if (live && folder === "") device.rootAnswered(refused);
+        if (live) device.answered(folder, refused);
         fetched[folder] = page ?? undefined;
         landPage(folder, page, started, live, refused);
       };
@@ -198,9 +200,12 @@ export function useListings(deps: ListingsDeps) {
             // timeout, so with no connection the promise never settles at all
             // — the tree would sit empty forever rather than showing what is
             // on the device.
-            const cached = await offline.cachedListing(folder);
+            // Renamed on this device and not sent yet: the copy has it by its old name, and the queue draws it at the new.
+            const stored = beforeFolderMoves(offline.outbox, folder);
+            const cached = await offline.cachedListing(stored);
             servedFromCache = true;
-            commit(folder, cached?.value ?? null);
+            commit(stored, cached?.value ?? null);
+            if (isCurrent()) fetched[folder] = cached?.value;
             return;
           }
           // Nothing of it on screen yet: what the phone holds is drawn while the server is asked.
@@ -366,7 +371,7 @@ export function useListings(deps: ListingsDeps) {
       that is already here, so a slower read of the device cannot put an older
       answer on top of a live one.
     */
-    device.rootAnswered(false);
+    device.answered("", false);
     void (async () => {
       if (!(await device.drawOpening()) || cancelled) return;
       setLoading(false);
@@ -407,7 +412,7 @@ export function useListings(deps: ListingsDeps) {
         // taken down with it.
         // One the server was too busy to give is neither: what is drawn stays.
         if (isServerRefusal(error) && !couldNotFinish(error)) {
-          device.rootAnswered(true);
+          device.answered("", true);
           // Root refusal removes the entire visible tree, so discard every
           // online overlay before clearing its underlying listings.
           confirmOnlineMoves("", null, true);
@@ -437,7 +442,7 @@ export function useListings(deps: ListingsDeps) {
   const commitLive = useCallback(
     (folder: string, page: FolderListing | null, refused: boolean) => {
       if (workspaceId === null || !isCurrent()) return;
-      if (folder === "") device.rootAnswered(refused);
+      device.answered(folder, refused);
       if (page !== null) offlineRef.current.rememberListing(page);
       landPage(folder, page, nextListingStamp(), true, refused);
     },

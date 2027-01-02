@@ -134,7 +134,7 @@ export function ExplorerDialogs({
   // A phone lands in the folder it just made (board 05c); a pointer layout keeps its place.
   const compact = densityFor(useWindowDimensions().width) === "compact";
   if (dialog === null) return null;
-  const pickable = [...new Set([...loadedFolders(files.listings), ...(places?.folders ?? [])])];
+  const pickable = [...new Set([...loadedFolders(files.listings), ...(files.deviceNames?.folders ?? []), ...(places?.folders ?? [])])];
   const rootLabel = places?.rootLabel ?? "Your workspace";
 
   switch (dialog.kind) {
