@@ -1,5 +1,7 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
-import { moveDocument } from "@context/collaboration";
+import * as Y from "yjs";
+import { editNameFor, viewNameFor } from "../src/privacy/rowAccess.js";
 import {
   CONTROL_PLANE_ORIGIN,
   GATEWAY_SECRET,
@@ -47,7 +49,11 @@ function bucket() {
   };
 }
 
-const privacy = `---\nrole: privacy-manifest\nversion: 1\n---\n\n# Brain Privacy Map\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n\n\`\`\`yaml\ndefault_visibility: private\nfolder_defaults:\n  team: team\nnote_overrides:\n  group/note.md: @editors\n  group/moved.md: @editors\n\`\`\`\n\n<!-- END BRAIN PRIVACY RULES -->\n`;
+const privacy = `---\nrole: privacy-manifest\nversion: 1\n---\n\n# Brain Privacy Map\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n\n\`\`\`yaml\ndefault_visibility: private\nfolder_defaults:\n  team: team\n\`\`\`\n\n<!-- END BRAIN PRIVACY RULES -->\n`;
+
+/** What a call left to finish behind its answer, the change's own audit row among it. */
+const behind = [];
+const settled = async () => { while (behind.length > 0) await Promise.allSettled(behind.splice(0)); };
 
 async function request(env, token, body) {
   return worker.fetch(
@@ -60,8 +66,19 @@ async function request(env, token, body) {
       body: JSON.stringify(body),
     }),
     env,
-    { waitUntil() {} },
+    { waitUntil: (work) => void behind.push(work) },
   );
+}
+
+/** What an editor that had `snapshot` open sends once its text is `text`. */
+function editOf(snapshot, text) {
+  const base = new Y.Doc({ gc: false });
+  Y.applyUpdate(base, Buffer.from(snapshot, "base64"));
+  const since = Y.encodeStateVector(base);
+  const note = base.getText("note");
+  note.delete(0, note.length);
+  note.insert(0, text);
+  return Buffer.from(Y.encodeStateAsUpdate(base, since)).toString("base64");
 }
 
 async function callTool(env, token, name, args) {
@@ -80,7 +97,7 @@ async function callTool(env, token, name, args) {
       }),
     }),
     env,
-    { waitUntil() {} },
+    { waitUntil: (work) => void behind.push(work) },
   );
   const body = await response.json();
   return body.result ?? body.error;
@@ -98,6 +115,7 @@ export async function runCollaborationChecks(check) {
   const otherToken = "cat_collaboration_other_0000000000000000";
   const revokedToken = "cat_collaboration_revoked_0000000000000000";
   const groupToken = "cat_collaboration_group_000000000000000000";
+  const teamWriterToken = "cat_collaboration_writer_0000000000000000";
   const ordinaryGroupToken = "cat_collaboration_oauth_group_00000000000";
   try {
     controlPlane.addWorkspace("ws_collaboration", "collab", {
@@ -142,6 +160,14 @@ export async function runCollaborationChecks(check) {
       userId: "reader",
     });
     await controlPlane.addGrant({
+      accessToken: teamWriterToken,
+      workspaceId: "ws_collaboration",
+      role: "editor",
+      scopes: ["context:read", "context:write"],
+      clientId: "collaboration-writer",
+      userId: "writer",
+    });
+    await controlPlane.addGrant({
       accessToken: otherToken,
       workspaceId: "ws_other",
       role: "owner",
@@ -158,7 +184,7 @@ export async function runCollaborationChecks(check) {
       userId: "revoked",
     });
     controlPlane.revoke(revokedGrant);
-    const liveConsoleNames = { ws_collaboration: ["editors"] };
+    const liveConsoleNames = { ws_collaboration: [] };
     await controlPlane.addGrant({
       accessToken: groupToken,
       workspaceId: "ws_collaboration",
@@ -168,6 +194,7 @@ export async function runCollaborationChecks(check) {
       userId: "group-editor",
       grantedNamesByWorkspace: liveConsoleNames,
     });
+    const ordinaryNames = { ws_collaboration: [] };
     await controlPlane.addGrant({
       accessToken: ordinaryGroupToken,
       workspaceId: "ws_collaboration",
@@ -175,7 +202,7 @@ export async function runCollaborationChecks(check) {
       scopes: ["context:read", "context:write"],
       clientId: "ordinary-oauth-client",
       userId: "ordinary-editor",
-      grantedNamesByWorkspace: { ws_collaboration: ["editors"] },
+      grantedNamesByWorkspace: ordinaryNames,
     });
 
     const env = {
@@ -188,6 +215,12 @@ export async function runCollaborationChecks(check) {
     };
     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
     controlPlane.serveTreesFrom(env);
+    const homes = notesOnObjects(controlPlane, env);
+    // One folder is a group's to edit: whoever is in it holds the row's names.
+    const token = await homes.closeTo("ws_collaboration", "group", [{ kind: "group", id: "editors", role: "edit" }]);
+    const held = [viewNameFor(token), editNameFor(token)].map((name) => name.slice(1));
+    liveConsoleNames.ws_collaboration = held;
+    ordinaryNames.ws_collaboration = held;
     const read = await request(env, ownerToken, { path: "team/open.md" });
     const readBody = await read.json();
     check("collaboration reader receives the engine snapshot", read.status === 200 &&
@@ -204,18 +237,20 @@ export async function runCollaborationChecks(check) {
       groupRead.status === 200 && groupBody.text === "# group visible" && groupWrite.status === 200 &&
       (await groupWrite.json()).text === "# group edited\n");
 
-    await moveDocument(primary, "group/note.md", "group/moved.md");
-    const groupMoved = await request(env, groupToken, { path: "group/note.md" });
+    // Moved while the editor held it: its next update, sent to the old name, lands where the note is now.
+    await callTool(env, ownerToken, "move_note", { source: "group/note.md", destination: "group/moved.md" });
+    const groupUpdate = { path: "group/note.md", documentId: groupBody.documentId, update: editOf(groupBody.update, "# group edited twice\n") };
+    const groupMoved = await request(env, groupToken, groupUpdate);
     check("a moved group note reauthorizes its destination before returning content",
-      groupMoved.status === 200 && (await groupMoved.json()).text === "# group edited\n");
+      groupMoved.status === 200 && (await groupMoved.json()).documentId === groupBody.documentId);
 
     liveConsoleNames.ws_collaboration = [];
-    const removedGroup = await request(env, groupToken, { path: "group/note.md" });
+    const removedGroup = await request(env, groupToken, groupUpdate);
     check("removing live group membership closes collaboration on the next request",
       removedGroup.status === 404 &&
       JSON.stringify(await removedGroup.json()) === JSON.stringify({ error: "not_found" }));
 
-    const ordinaryGroup = await request(env, ordinaryGroupToken, { path: "group/note.md" });
+    const ordinaryGroup = await request(env, ordinaryGroupToken, { path: "group/moved.md" });
     check("an ordinary OAuth grant cannot claim console group authority",
       ordinaryGroup.status === 404 &&
       JSON.stringify(await ordinaryGroup.json()) === JSON.stringify({ error: "not_found" }));
@@ -236,9 +271,11 @@ export async function runCollaborationChecks(check) {
       agentBody.text.includes("Agent edit"));
 
 
-    const auditRows = [...primary.objects]
-      .filter(([key]) => key.startsWith(".context/audit/"))
-      .map(([, value]) => JSON.parse(value.text));
+    const auditTrail = async () => {
+      await settled();
+      return [...primary.objects].filter(([key]) => key.startsWith(".context/audit/")).map(([, value]) => JSON.parse(value.text));
+    };
+    const auditRows = (await auditTrail()).filter((row) => row.action === "update_note");
     const ownerAuditRows = auditRows.filter((row) => row.actor_user_id === "owner");
     check("accepted collaboration changes write actor-bound audit rows",
       ownerAuditRows.length === 2 && ownerAuditRows.every((row) =>
@@ -254,7 +291,7 @@ export async function runCollaborationChecks(check) {
       replacement: { expectedEtag: agentBody.etag, text: agentBody.text },
     });
     check("an unchanged collaboration retry succeeds without inventing an audit change",
-      noop.status === 200 && [...primary.objects.keys()].filter((key) => key.startsWith(".context/audit/")).length === auditCountBeforeNoop);
+      noop.status === 200 && (await auditTrail()).filter((row) => row.action === "update_note").length === auditCountBeforeNoop);
 
     // SUPA-415: `unseen` reaches the engine, so the same line from both stays twice.
     const sameRead = await (await request(env, ownerToken, { path: "team/open.md" })).json();
@@ -282,19 +319,19 @@ export async function runCollaborationChecks(check) {
       path: "team/open.md",
       replacement: { expectedEtag: agentBody.etag, text: `---\nstatus: in progress\n---\n${agentBody.text}` },
     });
-    const statusRows = [...primary.objects]
-      .filter(([key]) => key.startsWith(".context/audit/"))
-      .map(([, value]) => JSON.parse(value.text))
-      .filter((row) => row.details?.front_matter_changed === true);
+    const statusRows = (await auditTrail()).filter((row) => row.details?.front_matter_changed === true);
     check("a collaboration edit that changes front matter is marked, with no content in the row",
       withStatus.status === 200 && statusRows.length === 1 && !JSON.stringify(statusRows[0]).includes("in progress"));
 
-    await moveDocument(primary, "team/open.md", "team/renamed.md");
-    const movedOwner = await request(env, ownerToken, { path: "team/open.md" });
+    const openNow = await (await request(env, ownerToken, { path: "team/open.md" })).json();
+    await callTool(env, ownerToken, "move_note", { source: "team/open.md", destination: "team/renamed.md" });
+    const movedOwner = await request(env, ownerToken, {
+      path: "team/open.md", documentId: openNow.documentId, update: editOf(openNow.update, `${openNow.text}Typed at the old name\n`),
+    });
     const movedOwnerBody = await movedOwner.json();
     check("an authorized collaboration client follows a moved head",
       movedOwner.status === 200 && movedOwnerBody.text.includes("Human edit") &&
-      movedOwnerBody.documentId === readBody.documentId);
+      movedOwnerBody.text.includes("Typed at the old name") && movedOwnerBody.documentId === readBody.documentId);
 
     await primary.put("team/batch.md", "# batch\n");
     const batchBase = await (await request(env, ownerToken, { path: "team/batch.md" })).json();
@@ -305,15 +342,17 @@ export async function runCollaborationChecks(check) {
         expected_source_etag: batchBase.etag,
       }],
     });
-    const batchOldPath = await request(env, ownerToken, { path: "team/batch.md" });
+    const batchOldPath = await request(env, ownerToken, {
+      path: "team/batch.md", documentId: batchBase.documentId, update: editOf(batchBase.update, "# batch, typed offline\n"),
+    });
     const batchOldPathBody = await batchOldPath.json();
     const batchDestination = await (await request(env, ownerToken, {
       path: "team/batch-moved.md",
     })).json();
     check("move_notes carries an active collaboration identity to its destination",
       !batchMove?.isError && batchDestination.documentId === batchBase.documentId);
-    check("a path-only collaboration reconnect follows a logically retired move source",
-      batchOldPath.status === 200 && batchOldPathBody.text === "# batch\n" &&
+    check("an edit made offline follows its note to where a batch moved it",
+      batchOldPath.status === 200 && batchOldPathBody.text === "# batch, typed offline\n" &&
       batchOldPathBody.documentId === batchBase.documentId);
     await primary.put("team/batch.md", "# recreated batch source\n");
     const batchRecreated = await (await request(env, ownerToken, { path: "team/batch.md" })).json();
@@ -344,10 +383,9 @@ export async function runCollaborationChecks(check) {
     await primary.put("team/private-source.md", "# private destination");
     const privateSourceRead = await request(env, ownerToken, { path: "team/private-source.md" });
     const privateSourceBody = await privateSourceRead.json();
-    await moveDocument(primary, "team/private-source.md", "private-destination.md", {
-      expectedEtag: privateSourceBody.etag,
-    });
-    const hiddenMoved = await request(env, readerToken, { path: "team/private-source.md" });
+    await callTool(env, ownerToken, "move_note", { source: "team/private-source.md", destination: "private-destination.md" });
+    const sentTo = { path: "team/private-source.md", documentId: privateSourceBody.documentId, update: editOf(privateSourceBody.update, "# overwritten\n") };
+    const hiddenMoved = await request(env, teamWriterToken, sentTo);
     check("a moved head is not a path oracle for a hidden destination", hiddenMoved.status === 404 &&
       JSON.stringify(await hiddenMoved.json()) === JSON.stringify({ error: "not_found" }));
 

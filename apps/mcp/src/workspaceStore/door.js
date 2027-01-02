@@ -8,6 +8,7 @@
  * or reach another's object.
  */
 
+import { TICKET_MAX_LENGTH } from "../texStore/signedTicket.js";
 import { createControlPlane } from "../controlPlane.js";
 import { json, RETRY_AFTER } from "../http/responses.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
@@ -89,7 +90,7 @@ async function serveDoor(request, env, { controlPlane = null } = {}, door, meter
   const ticket = request.headers.get("x-workspace-ticket") ?? "";
   const call = request.headers.get(CALL);
   const op = call ? opOf(call) : null;
-  if (ticket === "" || ticket.length > 256 || typeof op !== "string") return json({ error: "bad_request" }, 400);
+  if (ticket === "" || ticket.length > TICKET_MAX_LENGTH || typeof op !== "string") return json({ error: "bad_request" }, 400);
   if (GATEWAY_ONLY.has(op)) return json({ error: "forbidden" }, 403);
   door.call = op.replace(/[^A-Za-z0-9_.:-]/g, "");
   let opened;

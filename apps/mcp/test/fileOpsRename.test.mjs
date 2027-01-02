@@ -21,7 +21,9 @@ const FROM = "open/untitled-2026-12-30.md";
 
 async function world(t, body, path = FROM, scopes, { own, left = [] } = {}) {
   const puts = [];
+  const posts = [];
   t.mock.method(globalThis, "fetch", async (input, init) => {
+    if ((init?.method ?? input?.method) === "POST") posts.push({ url: String(input?.url ?? input), body: await new Response(init?.body ?? input?.body).text() });
     if ((init?.method ?? input?.method) !== "PUT") return new Response(null, { status: 404 });
     puts.push({ url: String(input?.url ?? input), body: await new Response(init?.body ?? input?.body).text() });
     return new Response(null, { status: 200, headers: { etag: '"b1"' } });
@@ -31,7 +33,7 @@ async function world(t, body, path = FROM, scopes, { own, left = [] } = {}) {
   // The object decides moves once it holds the access set its rules were rendered from.
   w.object.store.access.put({ version: 1, rows: [{ token: "d-open", kind: "folder", path: "open", base: "team", grantees: [] }, { token: "d-kept", kind: "folder", path: "kept", base: "private", grantees: [] }, ...(own === undefined ? [] : [{ token: ID, kind: "file", path, base: own, grantees: [] }])], pending: [], accounts: true, sealsChats: false, moving: 0 });
   w.object.store.access.mint(1);
-  return Object.assign(w, { puts });
+  return Object.assign(w, { puts, posts });
 }
 const rename = async (w, to, extra = { followHeading: true }, from = FROM) => {
   const response = await post(w, `/@${SLUG}/files/move`, { from, to, ...extra });
@@ -119,11 +121,17 @@ async function recorded(t, from, to, options = {}) {
   const w = await world(t, "# Old name\n\nWords.\n", from, OWNER, options);
   const told = [];
   w.env.PRESENCE_ROOM = { idFromName: (name) => name, get: (room) => ({ fetch: async (url, init) => (told.push({ room, step: new URL(url).pathname, body: JSON.parse(init.body) }), new Response("{}")) }) };
-  const answer = await rename(w, to, { followHeading: true }, from);
-  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  if (options.tool !== undefined) {
+    const { result } = await (await post(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: options.tool, arguments: { source: from, destination: to } } })).json();
+    assert.notEqual(result?.isError, true, JSON.stringify(result));
+  } else {
+    const answer = await rename(w, to, { followHeading: true }, from);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  }
   await new Promise((resolve) => setTimeout(resolve, 50));
   const audit = w.puts.filter(({ url }) => url.includes("/.context/audit/")).map(({ body }) => JSON.parse(body));
-  return { audit, told, of: (action) => audit.find((entry) => entry.action === action) };
+  const toldTree = w.posts.filter(({ url }) => url.endsWith("/gateway/tree/touch")).map(({ body }) => JSON.parse(body));
+  return { audit, told, toldTree, of: (action) => audit.find((entry) => entry.action === action) };
 }
 
 test("a team note's rename is recorded for the team, as the person's, and its open editor is told", { skip }, async (t) => {
@@ -143,11 +151,28 @@ for (const [what, from, to, options] of [
   ["a team note moved into a private folder, onto a trashed team note's name", "open/old name.md", "kept/Layoffs.md", { left: [{ path: "kept/Layoffs.md", visibility: "team" }] }],
 ]) {
   test(`${what} is never recorded as the team's, and no room hears its name`, { skip }, async (t) => {
-    const { of, audit, told } = await recorded(t, from, to, options);
+    const { of, audit, told, toldTree } = await recorded(t, from, to, options);
     assert.ok(of("move_note") && of("update_note"), "both are recorded");
     assert.ok(audit.every((entry) => entry.details.team_visible !== true), JSON.stringify(audit));
     assert.equal(of("update_note").details.visibility, "private");
+    // Who is told the note went from its old name: whoever could open it there, by the rules from before the move.
+    const sawIt = from.startsWith("open/") && options.own !== "private" ? "team" : "private";
+    assert.equal(of("move_note").details.source_visibility, sawIt);
+    assert.deepEqual(toldTree.flatMap((body) => (body.left ?? []).map((one) => [one.path, one.audiences.includes("team")])), [[from, sawIt === "team"]]);
     assert.ok(!JSON.stringify(told.filter(({ step }) => step !== "/committed").map(({ body }) => body)).includes("Layoffs"), JSON.stringify(told));
+  });
+}
+
+// The same through an AI client, in a workspace whose object decides who its members are.
+for (const [what, to, options, told] of [
+  ["within the team's folder", "open/New name.md", {}, true],
+  ["into a private folder", "kept/Layoffs.md", {}, false],
+  ["onto a trashed team note's name in a private folder", "kept/Layoffs.md", { left: [{ path: "kept/Layoffs.md", visibility: "team" }] }, false],
+]) {
+  test(`an AI client's move of a team note ${what} is ${told ? "" : "never "}recorded as the team's`, { skip }, async (t) => {
+    const { of } = await recorded(t, "open/old name.md", to, { ...options, tool: "move_note" });
+    assert.equal(of("move_note")?.details.team_visible, told);
+    assert.equal(of("move_note").details.source_visibility, "team");
   });
 }
 

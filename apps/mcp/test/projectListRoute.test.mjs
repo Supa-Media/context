@@ -235,24 +235,14 @@ test("one person's token never lists another person's projects", { skip }, async
   assert.deepEqual(paths((await ask(w, bob)).body), ["areas/bobs.md"]);
 });
 
-test("a workspace whose notes are not in its object yet hands the List back to its own folder", async () => {
-  for (const home of ["bucket", "dual", null]) {
-    let asked = 0;
-    const client = {
-      facts: async () => {
-        asked += 1;
-        return { served: true, projects: [], props: [] };
-      },
-    };
-    const store = {
-      objectReading: { client, home, scope: "team", names: [], workspaceId: "w1" },
-      get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null),
-    };
-    const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
-    const response = await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], String(home));
-    assert.equal(asked, 0, String(home));
-  }
+test("a request with no way to its object hands the List back to its own folder", async () => {
+  const store = {
+    objectReading: { client: null, scope: "team", names: [], workspaceId: "w1" },
+    get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null),
+  };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  const response = await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
+  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
 });
 
 test("an object whose change is still on its way hands the List back rather than an older one", async () => {

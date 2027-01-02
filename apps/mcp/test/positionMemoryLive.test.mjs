@@ -10,6 +10,7 @@
  *  3. The check dropped from `noteWriteRoute.js` → "the app's whole-note save refuses…" fails (handed to the control plane).
  *  4. `signable` dropped from `positionMemoryEdit` → "a sheet in a position's folder…" fails (front matter in the CSV).
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -107,6 +108,7 @@ test("the live editor refuses a position's record to whoever does not act for it
       CONTEXT_ORG_CORE: "on",
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     // Reading is unchanged: a position adds no note reach, and an editor who may see the folder reads the lesson.
     const read = await collaborate(env, editorToken, { path: LESSON });

@@ -6,14 +6,10 @@ import { ConvexReactClient } from "convex/react";
 import { SupaConvexProvider } from "@supa-media/core/providers";
 import { AccountBoundary } from "./AccountBoundary";
 
-export const trial: { keychain: string } = { keychain: "not asked" };
 /** Where `SupaConvexProvider` keeps the sign-in: the same places, so nobody is signed out by an update. */
 const nativeStorage: TokenStorage = {
-  getItem: async (key) => {
-    try { const value = await SecureStore.getItemAsync(key); trial.keychain = "reads"; return value; }
-    catch (error) { trial.keychain = String(error).slice(0, 200); return null; }
-  },
-  setItem: (key, value) => SecureStore.setItemAsync(key, value).catch(() => {}),
+  getItem: (key) => SecureStore.getItemAsync(key),
+  setItem: (key, value) => SecureStore.setItemAsync(key, value),
   removeItem: (key) => SecureStore.deleteItemAsync(key),
 };
 

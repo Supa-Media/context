@@ -4,6 +4,7 @@
  * sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { readDocument, replaceText } from "@context/collaboration";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "../controlPlaneStub.mjs";
@@ -115,8 +116,6 @@ export function createBucket() {
     objects,
     capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
     trips: () => trips,
-    /** Fires once, on the next get of this key, before the value is returned. */
-    interceptGet: null,
     seed(key, body) {
       objects.set(key, { body, etag: `e${++etags}`, uploaded: new Date() });
     },
@@ -127,18 +126,7 @@ export function createBucket() {
       trips += 1;
       const stored = objects.get(key);
       if (!stored) return null;
-      // The snapshot is taken FIRST and the interleaving write runs after it,
-      // which is the only ordering that models the race: this caller has read
-      // version N, somebody else lands version N+1, and this caller's write is
-      // still holding N. Firing the hook before the read would hand this caller
-      // the other response already merged in, and the conditional write would
-      // never be exercised at all.
       const snapshot = { body: stored.body, etag: stored.etag };
-      if (bucket.interceptGet && bucket.interceptGet.key === key) {
-        const fire = bucket.interceptGet;
-        bucket.interceptGet = null;
-        await fire.run(bucket);
-      }
       return {
         etag: snapshot.etag,
         text: async () => snapshot.body,
@@ -377,7 +365,8 @@ export async function createFormsHarness() {
     FORMS_BUCKET: bucket,
     OTHER_BUCKET: otherBucket,
   };
-  controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
+  controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
 
   bucket.seed("privacy.md", MANIFEST);
   bucket.seed("index.md", "# the forms workspace");

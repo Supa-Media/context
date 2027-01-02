@@ -11,7 +11,7 @@ export async function jobHome(store, path) {
   const slash = path.indexOf("/");
   if (slash < 0 || jobOfName(path.slice(0, slash)) === null) return path;
   const reading = store?.objectReading ?? null;
-  if (reading === null || typeof reading.client?.factRows !== "function" || reading.home !== "object") return path;
+  if (typeof reading?.client?.factRows !== "function") return path;
   const jobs = await reading.client.factRows({ ask: "jobs" }).catch(() => null);
   if (jobs === null) return null;
   // An object that keeps no folder facts has no jobs to go by; the twin check still reads the names.

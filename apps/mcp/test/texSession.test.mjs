@@ -18,6 +18,7 @@
  *    a refusal); answering it for any client is sabotage 1.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -74,6 +75,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texsess_dev", "texsessdev", storage("texsess-dev"));
   controlPlane.addWorkspace("ws_texsess_eve", "texsesseve", storage("texsess-eve"));
   controlPlane.addWorkspace("ws_texsess_team", "texsessteam", storage("texsess-team"), { kind: "shared" });

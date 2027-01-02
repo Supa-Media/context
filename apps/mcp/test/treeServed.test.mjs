@@ -363,39 +363,17 @@ test("a manifest that repeats its cursor is not followed forever", async () => {
   assert.deepEqual(bucket.listings, [], "the bucket was not listed instead");
 });
 
-test("the control-plane call spends the person's token and names no scope", async () => {
-  const { createTreeMethods } = await import("../src/controlPlane/tree.js");
-  const sent = [];
-  let answer = { served: true, entries: [{ path: "a.md" }], cursor: null };
-  const methods = createTreeMethods({
-    post: async (path, body) => {
-      sent.push({ path, body });
-      return answer;
-    },
-  });
-  assert.deepEqual(await methods.readTreeManifest("tok", "ws_1", { folder: "1-projects", cursor: "1-projects/a.md" }), answer);
-  assert.deepEqual(sent[0], {
-    path: "/gateway/tree/manifest",
-    body: { accessToken: "tok", expectedWorkspaceId: "ws_1", cursor: "1-projects/a.md", folder: "1-projects" },
-  });
-  answer = { served: false };
-  assert.deepEqual(await methods.readTreeManifest("tok", "ws_1"), { served: false });
-  answer = { served: true, entries: "nope", cursor: null };
-  await assert.rejects(methods.readTreeManifest("tok", "ws_1"), /malformed tree manifest/);
-});
-
-test("a tree page waits 6 seconds, or as long as a reader nobody waits on asks", async () => {
+test("a tree answer is waited on for 6 seconds", async () => {
   const { createTreeMethods, TREE_MANIFEST_TIMEOUT_MS } = await import("../src/controlPlane/tree.js");
   const waits = [];
   const methods = createTreeMethods({
     post: async (path, body, options) => {
       waits.push(options.timeoutMs);
-      return { served: true, entries: [], cursor: null };
+      return { served: true };
     },
   });
-  await methods.readTreeManifest("tok", "ws_1");
-  await methods.readTreeManifest("tok", "ws_1", {}, { timeoutMs: 25_000 });
-  assert.deepEqual(waits, [TREE_MANIFEST_TIMEOUT_MS, 25_000]);
+  await methods.readTreeFacts("tok", "ws_1", { ask: "chaos" });
+  assert.deepEqual(waits, [TREE_MANIFEST_TIMEOUT_MS]);
 });
 
 test("a tree answer may be larger than the 256 KB every other control-plane answer is held to", async () => {
@@ -410,8 +388,8 @@ test("a tree answer may be larger than the 256 KB every other control-plane answ
     { CONTROL_PLANE_URL: "https://control.example", GATEWAY_SECRET: "test-secret" },
     { fetchImpl: async () => new Response(big, { status: 200, headers: { "Content-Type": "application/json" } }) },
   );
-  const page = await controlPlane.readTreeManifest("tok", "ws_1", {});
-  assert.equal(page.entries.length, 5000);
+  const answer = await controlPlane.readTreeFacts("tok", "ws_1", { ask: "chaos" });
+  assert.equal(answer.entries.length, 5000);
   // Every other route keeps the small cap.
   await assert.rejects(controlPlane.resolveGrantSessions("ws_1", ["g"]), /response too large/);
 });

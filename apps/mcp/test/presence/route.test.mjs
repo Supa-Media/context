@@ -17,6 +17,7 @@
  * room-namespace stub, and request helpers.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   CONTROL_PLANE_ORIGIN,
   GATEWAY_SECRET,
@@ -41,12 +42,6 @@ import { ticketNamespace, ticketProtocols } from "../liveTicketFixture.mjs";
 
 export async function runPresenceRouteChecks(check) {
   /* ============================== the route ============================== */
-
-  // The SHA-256 hex of a note path: the name its collaboration head is stored under.
-  const pathHash = async (path) =>
-    [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(path)))]
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
 
   const controlPlane = createControlPlaneStub();
   const restore = controlPlane.install();
@@ -174,20 +169,9 @@ export async function runPresenceRouteChecks(check) {
     bucket.seed("1-projects/roadmap.md", "the roadmap, for everyone here");
     bucket.seed("1-projects/live.md", "the live collaboration note");
     bucket.seed("1-projects/group.md", "the writers group note");
-    const livePathHash = await pathHash("1-projects/live.md");
-    bucket.seed(
-      `.context/collaboration/v1/heads/${livePathHash}.json`,
-      JSON.stringify({ status: "active", documentId: "doc-route-live" }),
-    );
     bucket.seed("1-projects/rates.md", "RATESECRET what we charge");
-    const ratesPathHash = await pathHash("1-projects/rates.md");
-    bucket.seed(
-      `.context/collaboration/v1/heads/${ratesPathHash}.json`,
-      JSON.stringify({ status: "active", documentId: "doc-private-live" }),
-    );
     const markerBody = `context.logical-delete.v1.${"0".repeat(32)}.${"0".repeat(64)}`;
     bucket.seed("1-projects/marker-sized.md", "MARKERSIZESECRET".padEnd(markerBody.length, "x"));
-    bucket.seed("1-projects/deleted.md", markerBody);
     // Plumbing that really is in the bucket. Seeded rather than assumed absent,
     // because the question this answers is whether the route refuses a
     // plumbing key *that exists* — a refusal that only happens because nothing
@@ -206,7 +190,14 @@ export async function runPresenceRouteChecks(check) {
       PRESENCE_ROOM: rooms,
       LIVE_TICKET: ticketNamespace(),
     };
-    controlPlane.serveTreesFrom(env); // the tree, and so the access rules, come from these buckets
+    controlPlane.serveTreesFrom(env);
+    const homes = notesOnObjects(controlPlane, env); // the tree, and so the access rules, come from these buckets
+    // Two notes already edited together: each one's head, filed under its id where the object keeps it.
+    await homes.pull("ws_presence");
+    for (const [path, documentId] of [["1-projects/live.md", "doc-route-live"], ["1-projects/rates.md", "doc-private-live"]]) {
+      const { rows, objects } = homes.open("ws_presence").store;
+      await objects.put(`.context/collaboration/v1/heads/notes/${rows.byPath(path).noteId}.json`, new TextEncoder().encode(JSON.stringify({ status: "active", documentId })));
+    }
 
     /* -- the production room performs the whole live authorization path ---- */
 
@@ -269,7 +260,7 @@ export async function runPresenceRouteChecks(check) {
       documentId: "doc-private-live",
     });
     narrowedRuntime.open.push(narrowedSender);
-    bucket.fetched.length = 0;
+    homes.listen();
     await narrowedRoom.webSocketMessage(narrowedSender, JSON.stringify({
       t: "live",
       documentId: "doc-private-live",
@@ -279,7 +270,7 @@ export async function runPresenceRouteChecks(check) {
     check(
       "fresh privacy revocation closes the sender without fetching hidden note bytes",
       narrowedSender.closed.length === 1 &&
-        !bucket.fetched.includes("1-projects/rates.md"),
+        !(await homes.handed("ws_presence", "1-projects/rates.md")),
     );
 
     /* -- non-vacuity: the happy path actually reaches a room --------------- */
@@ -519,7 +510,7 @@ export async function runPresenceRouteChecks(check) {
       "a team connection cannot join a private note's room",
       privateNote.status === 404,
     );
-    bucket.fetched.length = 0;
+    homes.listen();
     const markerSizedPrivate = await presenceRequest(
       env,
       TEAM_TOKEN,
@@ -527,12 +518,16 @@ export async function runPresenceRouteChecks(check) {
     );
     check(
       "a hidden marker-sized note is refused without fetching its bytes",
-      markerSizedPrivate.status === 404 && !bucket.fetched.includes("1-projects/marker-sized.md"),
+      markerSizedPrivate.status === 404 && !(await homes.handed("ws_presence", "1-projects/marker-sized.md")),
     );
+    bucket.seed("1-projects/deleted.md", "# Gone\n");
+    await callTool(env, OWNER_TOKEN, "move_note", { source: "1-projects/deleted.md", destination: "1-projects/gone/deleted.md" });
+    await homes.pull("ws_presence");
+    check("(fixture) the moved note is gone from its name", homes.open("ws_presence").store.rows.byPath("1-projects/deleted.md") === null);
     const callsBeforeDeleted = rooms.calls.length;
     const deletedNote = await presenceRequest(env, OWNER_TOKEN, "?note=1-projects/deleted.md");
     check(
-      "an authorized caller still opens no room for a logical tombstone",
+      "an authorized caller still opens no room where a moved note was",
       deletedNote.status === 404 && rooms.calls.length === callsBeforeDeleted,
     );
     const missingNote = await presenceRequest(env, TEAM_TOKEN, "?note=1-projects/nothing.md");

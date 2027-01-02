@@ -111,7 +111,7 @@ export async function runMeetingFolderChecks(check, harness) {
     one window where a second folder could fork a meeting into two notes.
   */
   await openFor(SESSION_RECLAIMED, "Half written", "2026-09-06T11:00:00.000Z");
-  harness.failPut = (url) => (url.includes("/meet-recorder/meetings/") ? 500 : null);
+  harness.failNotes = true;
   const claimed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RECLAIMED}/finalize`, {
     body: { folder: "2-areas/archive" },
   });
@@ -119,7 +119,7 @@ export async function runMeetingFolderChecks(check, harness) {
     "a note write that fails under a chosen folder is retryable, like any other",
     claimed.status === 503 && claimed.body?.error === "meeting_unavailable"
   );
-  harness.failPut = null;
+  harness.failNotes = false;
   const reclaimed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RECLAIMED}/finalize`, {
     body: { folder: "3-resources/inbox" },
   });
@@ -153,13 +153,13 @@ export async function runMeetingFolderChecks(check, harness) {
     stopping it. Both notes would look correct, which is what makes it the trap.
   */
   await openFor(SESSION_RETITLED, "Standup", "2026-09-06T13:00:00.000Z");
-  harness.failPut = (url) => (url.includes("/meet-recorder/meetings/") ? 500 : null);
+  harness.failNotes = true;
   const halfNamed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RETITLED}/finalize`, {});
   check(
     "a finalize whose note write fails has claimed a path under the first title",
     halfNamed.status === 503 && halfNamed.body?.error === "meeting_unavailable"
   );
-  harness.failPut = null;
+  harness.failNotes = false;
   const inboxBeforeRetitle = keysIn(recorder, "meetings/").length;
   const renamed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RETITLED}/finalize`, {
     body: { title: "Quarterly planning with the whole team" },

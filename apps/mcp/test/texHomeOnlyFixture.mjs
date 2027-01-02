@@ -15,6 +15,7 @@
  * loadable here, so the pieces these checks need are set up directly.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { TexMcp } from "../src/index.js";
 import { createControlPlaneStub, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createS3Backend } from "./controlPlaneStub.mjs";
 import { BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
@@ -34,6 +35,8 @@ export const OTHER_HOME = "tex/groups/maple-stone-harbor";
 export const CHAT_KEY = "c".repeat(64);
 export const OTHER_KEY = "e".repeat(64);
 const ROW = "#00000000-0000-7000-8000-0000000000b2";
+/** The guide's row, held to view: no edit name. */
+const GUIDES_ROW = "#00000000-0000-7000-8000-0000000000b1";
 const OTHER_ROW = "#00000000-0000-7000-8000-0000000000b3";
 const S3_ENDPOINT = "https://s3.example-egress.test";
 
@@ -51,6 +54,11 @@ export function chatRulesFor(home, other) {
     notes: [],
     readOnly: { folders: ["guides"], notes: [] },
   };
+}
+
+/** The rules the workspace object keeps for guests and chats, each folder open to whoever holds its row's token. */
+export function guestRulesFor(rowOf) {
+  return { etag: "rules-guests", accessVersion: 1, folders: Object.entries(rowOf).map(([prefix, row]) => ({ prefix, visibility: `@${row}` })), notes: [] };
 }
 
 /** A workspace's storage binding, in a bucket of the test's own. */
@@ -87,21 +95,23 @@ export async function homeOnlyWorld() {
   const restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   const restoreControlPlane = controlPlane.install();
-  controlPlane.serveTreesFrom(null, { s3 }); // a write asks the tree whether the note exists
+  controlPlane.serveTreesFrom(null, { s3 });
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, TEX_STORE: texStoreNamespace().namespace, DAY_SUMMARIES: "off" };
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_egress_team", "egress-team", binding("tenant-egress-team"), { kind: "shared" });
   controlPlane.addWorkspace("ws_home_pin", "context-lc", binding("tenant-home-pin"), { kind: "shared" });
   const chatGrant = (accessToken, userId, row, chatHome, texChatId, extra = {}) =>
     controlPlane.addGrant({
       accessToken, workspaceId: "ws_home_pin", role: "editor", scopes: ["context:read", "context:write"],
       clientId: "context_texts_group", clientName: "Tex (group chats)", userId,
-      grantedNames: ["#reads-as-chat", row, `${row}!edit`], homeOnly: true, chatHome, texChatId, ...extra,
+      grantedNames: ["#reads-as-chat", GUIDES_ROW, row, `${row}!edit`], homeOnly: true, chatHome, texChatId, ...extra,
     });
   await chatGrant(TOKEN_HOME_CHAT, "user_egress", ROW, HOME, CHAT_KEY);
   await chatGrant(TOKEN_OTHER_CHAT, "user_other_sponsor", OTHER_ROW, OTHER_HOME, OTHER_KEY);
   await chatGrant(TOKEN_REACH_CHAT, "user_egress", REACH_ROW, REACH_HOME, REACH_KEY, { alsoMemberOf: [{ workspaceId: "ws_egress_team", role: "owner" }] });
   // The people's shared workspace: its notes are team's, so the chat that reaches it may write there.
   controlPlane.holdRules("ws_egress_team", { etag: "rules-team-notes-1", accessVersion: 1, folders: [{ prefix: "notes", visibility: "team" }], notes: [] });
+  controlPlane.holdGuestRules("ws_home_pin", guestRulesFor({ [HOME]: ROW, [OTHER_HOME]: OTHER_ROW, [REACH_HOME]: REACH_ROW, guides: GUIDES_ROW }));
   asHomeChat({ controlPlane });
   controlPlane.setBuiltinVerdict("ws_home_pin", BUILTIN_ALLOWED);
   const pin = s3.bucketFor("tenant-home-pin");

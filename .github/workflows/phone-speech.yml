@@ -11,6 +11,26 @@ permissions:
   contents: read
 
 jobs:
+  hears:
+    name: Parakeet hears a sentence in the simulator
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Speak a sentence
+        run: |
+          say -o /tmp/speech.wav --data-format=LEI16@16000 "Our next meeting is on Monday morning."
+          afinfo /tmp/speech.wav
+          xcodebuild -version
+      - name: Test on an iPhone simulator
+        working-directory: packages/recordings/phone
+        env:
+          TEST_RUNNER_SPEECH: /tmp/speech.wav
+        run: |
+          set -o pipefail
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -scheme Parakeet -destination "id=$phone" -skipMacroValidation 2>&1 | tee /tmp/test.log | grep -E "error:|decoded in|Test Case|TEST|failed" || { tail -60 /tmp/test.log; exit 1; }
+
   compiles:
     name: The iPhone app compiles
     runs-on: macos-latest
@@ -34,32 +54,18 @@ jobs:
         run: |
           pod install
           grep -A1 -E "^  - (FluidAudio|ContextRecordings)" Podfile.lock
-      - name: Build for the simulator and open it
+      - name: Build for a phone, unsigned
         working-directory: apps/mobile/ios
         env:
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
-          EXPO_PUBLIC_CONVEX_URL: https://example-otter-123.convex.cloud
         run: |
           set -o pipefail
           app=$(basename *.xcworkspace .xcworkspace)
-          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
-          xcrun simctl boot "$phone" || true
           xcodebuild build -workspace "$app.xcworkspace" -scheme "$app" -configuration Release \
-            -destination "id=$phone" -derivedDataPath /tmp/build CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
-            | tee /tmp/build.log | grep -E "error:|BUILD " | cut -c1-400 || { tail -80 /tmp/build.log | cut -c1-400; exit 1; }
+            -destination "generic/platform=iOS" -derivedDataPath /tmp/build \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee /tmp/build.log | grep -E "error:|BUILD " | cut -c1-400 || { tail -80 /tmp/build.log | cut -c1-400; exit 1; }
           built=$(find /tmp/build/Build/Products -maxdepth 2 -name "$app.app")
-          ls "$built/PlugIns"
-          id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$built/Info.plist")
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl install "$phone" "$built"
-          shot() { xcrun simctl io "$phone" screenshot /tmp/s.png >/dev/null 2>&1; sips -s format jpeg -s formatOptions 50 -Z 900 /tmp/s.png --out /tmp/s.jpg >/dev/null; echo "SHOT $1"; base64 -i /tmp/s.jpg | fold -w 2000 | sed 's/^/B64 /'; echo "ENDSHOT"; }
-          alive() { xcrun simctl spawn "$phone" launchctl list | grep -q "$id" && echo "ALIVE $1" || { echo "DEAD $1"; dead=1; }; }
-          dead=0
-          xcrun simctl launch "$phone" "$id"
-          sleep 30; alive first; shot first
-          xcrun simctl terminate "$phone" "$id"; sleep 2
-          xcrun simctl launch "$phone" "$id"; sleep 15; alive again
-          xcrun simctl openurl "$phone" "context://meetings" || true; sleep 8; alive link; shot link
-          xcrun simctl spawn "$phone" log show --last 2m --style compact --predicate "process == \"$app\" AND (messageType == error OR messageType == fault)" 2>/dev/null | grep -iE "exception|fatal|unhandled|cannot find native|ReactNativeJS" | cut -c1-300 | head -30 || true
-          find ~/Library/Logs/DiagnosticReports "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Logs" -name "*.ips" 2>/dev/null | head | while read -r f; do echo "CRASH $f"; head -c 3000 "$f"; done
-          exit $dead
+          du -sh "$built"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$built/Info.plist"
+          ls "$built/PlugIns"; du -sh "$built"/PlugIns/*
+          nm "$built/$app" 2>/dev/null | grep -c FluidAudio || true

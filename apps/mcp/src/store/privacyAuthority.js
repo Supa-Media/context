@@ -5,7 +5,7 @@
  * The rules are the tree's access rows (`docs/decisions/storage-and-credentials/notes-by-id.md`), so the store
  * answers `privacy.md` with the managed rules block rendered from them, and carries the rules already parsed
  * (`PRE_PARSED_RULES`). Nothing is read from the bucket's file, and nothing is written to it: a write of
- * `privacy.md` is refused, and a row's tier goes through the control plane's `setAccess`.
+ * `privacy.md` is refused, and a row's tier goes to the workspace's object (`objectAccess.js`).
  *
  * Only `privacy.md` itself is touched here. Every other key, and every listing, is the bucket's own.
  */
@@ -127,7 +127,7 @@ function sawTeam(held, path, tier) {
  */
 export function withPrivacyAuthority(store, authority, { names } = {}) {
   if (!authority) return store;
-  // An authority with no rules (an object-home workspace whose copy has stopped, where the object held none for this
+  // An authority with no rules (a workspace whose copy has stopped, where the object held none for this
   // reader) has nothing to judge by: refused, retryable, never a TypeError on the first read of `held.notes` (SUPA-93).
   if (!authority.rules || typeof authority.rules !== "object") throw new StorageUnavailable("privacy rules not held");
   /** @type {HeldRules} */
@@ -135,7 +135,7 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   const wrapped = Object.create(store);
 
   /**
-   * One row's tier through the control plane's `setAccess` from the version held. The held rules are then brought
+   * One row's tier through the authority's `setAccess` from the version held. The held rules are then brought
    * up to date, so a later check in this request sees the write. `base` is `inherit` when a note's tier is what it
    * would inherit anyway, and `tier` otherwise. `tier` goes with it, since the row's list answers to it too: the
    * built-in grants go and the people named stay, as with the app's own switch (`accessWrite.js` `tierChange`).

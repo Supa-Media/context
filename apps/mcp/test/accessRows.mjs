@@ -17,6 +17,12 @@ import { effectiveVisibility, parsePrivacyManifest, PrivacyOverrides } from "../
  * change to leave the rows alone must check the answer itself.
  */
 export function rowsFor(controlPlane, workspaceId, manifest) {
+  const held = controlPlane.objectRulesOf?.(workspaceId) ?? null;
+  if (held !== null) {
+    const overrides = new PrivacyOverrides();
+    for (const note of held.notes) overrides.set(note.path, note.visibility);
+    return { rules: held.folders.map(({ prefix, visibility }) => ({ prefix, vis: visibility })), overrides };
+  }
   const seeded = manifest ? parsePrivacyManifest(manifest) : { rules: [], overrides: new PrivacyOverrides() };
   let rules = seeded.rules.map((rule) => ({ ...rule }));
   const overrides = new PrivacyOverrides();

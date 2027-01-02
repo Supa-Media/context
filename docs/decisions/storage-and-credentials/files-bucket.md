@@ -14,9 +14,8 @@ The workspace's own bucket, the one it already has. Tenancy was already
 one bucket per workspace (non-negotiable #2), so the files bucket needs no
 second bucket per workspace and no copy: once a workspace's notes are read
 from its object, everything left in its bucket under `files/` and
-`.context/assets/` *is* its files bucket. Every `notesHome` setting (bucket,
-dual, object) sends those keys to the bucket and only there; the object never
-holds a picture. A workspace still on a bucket of its own gets its files moved
+`.context/assets/` *is* its files bucket. Those keys go to the bucket and
+only there; the object never holds a picture. A workspace still on a bucket of its own gets its files moved
 with the full export that comes before bring-your-own storage is turned off
 (the export thread), not by this one.
 

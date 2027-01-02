@@ -47,6 +47,7 @@ import {
 } from "../src/communications/messagesBackup.js";
 import { LIMITS, recordKey } from "../../../packages/communications/src/backup.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-messages-backup.test";
 const tok = (name) => `cat_msgbackup_${name}_`.padEnd(40, "0");
@@ -89,6 +90,7 @@ async function setUp() {
   const s3 = createS3Backend(S3_ENDPOINT);
   const controlPlane = createControlPlaneStub();
   const restores = [s3.install(), controlPlane.install()];
+  controlPlane.serveTreesFrom(null, { s3 });
   controlPlane.addWorkspace("ws_mb_mine", "mbmine", binding("mb-mine"));
   controlPlane.addWorkspace("ws_mb_shared", "mbshared", binding("mb-shared"), { kind: "shared" });
   controlPlane.addWorkspace("ws_mb_other", "mbother", binding("mb-other"));
@@ -102,6 +104,7 @@ async function setUp() {
   await grant(T.sharedOwner, "ws_mb_shared", "owner", all, "user_mine");
   await grant(T.other, "ws_mb_other", "owner", all, "user_other");
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+  notesOnObjects(controlPlane, env);
   return {
     env,
     keys: (name) => [...s3.bucketFor(name).keys()].filter((key) => key.startsWith(MESSAGES_BACKUP_LOG)).sort(),

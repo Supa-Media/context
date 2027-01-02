@@ -102,13 +102,14 @@ import { DataFolderPage, isDataPage } from "./data/DataFolderPageEntry";
 import { areaTitle } from "./folderPage/noteLines";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
 import { isArchiving, isCrossedOut } from "./crossedOut";
+import { withWaitingRows } from "../../offline/changes/WaitingRow";
 import { FolderRow } from "./FolderRow";
 import { NestedRows, useOpenRows, type RowNesting } from "./NestedRows";
 import { FolderSelectBar, useFolderSelection } from "./folderSelect";
 import { showSelectBar, type BulkActions } from "./selectActions";
 import { sortOfListing, useWorkspaceSort } from "./listingOrder";
 import { baseName, folderLabel } from "./paths";
-import type { SyncMark } from "./pendingMarks";
+import type { PendingMarks } from "./pendingMarks";
 import { useRightClick } from "./rightClick";
 import { aboutNoteOf, listedEntries } from "./tree";
 import { ContactsIndex } from "../communications/ContactsIndex";
@@ -252,7 +253,7 @@ export function FolderView({
    * Whether a note's latest edit has reached the bucket — see `pendingMarks`.
    * Absent on a console with no offline layer, which marks nothing.
    */
-  pendingStateFor?: (path: string) => SyncMark | null;
+  pendingStateFor?: PendingMarks["stateFor"];
   /**
    * Where the page reads and changes its children's properties, for the List
    * and Board views and a project's property line. Absent where this device
@@ -367,7 +368,7 @@ export function FolderView({
   // How wide the page is, for the one view allowed past the note's measure: a board.
   const [pageWidth, setPageWidth] = useState(0);
 
-  return (
+  return withWaitingRows(page, pendingStateFor?.fieldFor,
     <View
       style={[styles.folder, compact && styles.folderCompact, workTab && styles.folderTab]}
       ref={background.ref}

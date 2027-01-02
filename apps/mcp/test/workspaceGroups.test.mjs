@@ -17,6 +17,7 @@ import { toolManageMembers } from "../src/tools/members.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-workspace-groups.test";
 const OWNER = `cat_wsgroups_owner_${"0".repeat(22)}`;
@@ -57,9 +58,12 @@ let restoreS3;
 let restoreControlPlane;
 let previousFetch;
 before(async () => {
-  restoreS3 = createS3Backend(S3_ENDPOINT).install();
+  const s3 = createS3Backend(S3_ENDPOINT);
+  restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   previousFetch = globalThis.fetch;
   controlPlane.addWorkspace("ws_home", "homer", binding("wg-home"));
   controlPlane.addWorkspace("ws_team", "homer-team", binding("wg-team"), { kind: "shared" });

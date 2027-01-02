@@ -4,6 +4,7 @@
  * when mail is new for it. Format checks first, then through the worker.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -151,6 +152,7 @@ before(async () => {
   controlPlane.addWorkspace("ws_else", "elsewhere", binding("note-else", "MB"));
   // Each workspace's tree is copied from its bucket, so the notes and the privacy.md seeded below are what it serves.
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   bucket = s3.bucketFor("note-mail");
   bucket.set("privacy.md", { body: manifest(), etag: "p0" });
   bucket.set(PLAN, { body: "# Launch plan\n\nShip on Tuesday.\n", etag: "n0" });

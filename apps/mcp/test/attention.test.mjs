@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 /**
  * GETTING THE PERSON'S ATTENTION, CONTEXT'S SIDE (owner, 2026-10-17): the
  * `notify_me` tool (`send` action `notify`, `src/tools/attention.js`) is offered
@@ -83,6 +84,7 @@ before(async () => {
   await controlPlane.addGrant({ workspaceId: "ws_attention", role: "owner", userId: "user_pinged", accessToken: TOKEN_OWNER, scopes: owner, clientId: "mcp_client_attention", clientName: "Claude Code" });
   await controlPlane.addGrant({ workspaceId: "ws_attention", role: "editor", userId: "user_guest", accessToken: TOKEN_EDITOR, scopes: ["context:read", "context:write"], clientId: "mcp_client_attention_editor" });
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 });
 beforeEach(() => {
   controlPlane.dreams.attention.asks.length = 0;

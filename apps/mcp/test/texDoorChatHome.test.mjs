@@ -38,7 +38,8 @@ import { createControlPlaneStub, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createS3B
 import { BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
-import { chatRulesFor } from "./texHomeOnlyFixture.mjs";
+import { chatRulesFor, guestRulesFor } from "./texHomeOnlyFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-door-home.test";
 const TOKEN_CHAT = `cat_door_home_chat_${"0".repeat(21)}`;
@@ -77,10 +78,12 @@ before(async () => {
   restore = () => (restoreControlPlane(), restoreS3());
   controlPlane.serveTreesFrom(null, { s3 });
   env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, TEX_STORE: texStoreNamespace().namespace, DAY_SUMMARIES: "off" };
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_door_team", "door-team", storage("tenant-door-team"), { kind: "shared" });
   controlPlane.addWorkspace("ws_door_pin", "context-lc", storage("tenant-door-pin"), { kind: "shared" });
   controlPlane.holdRules("ws_door_pin", chatRulesFor(HOME, OTHER_HOME));
   controlPlane.holdSetupRules("ws_door_pin", chatRulesFor(HOME, OTHER_HOME));
+  controlPlane.holdGuestRules("ws_door_pin", guestRulesFor({ [HOME]: ROW }));
   controlPlane.setBuiltinVerdict("ws_door_pin", BUILTIN_ALLOWED);
   controlPlane.holdRules("ws_door_team", { etag: "rules-door-team-1", accessVersion: 1, folders: [{ prefix: "notes", visibility: "team" }], notes: [] });
   const team = s3.bucketFor("tenant-door-team");

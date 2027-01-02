@@ -32,6 +32,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const GPT = { client: "chatgpt" };
 const OPENAI = { client: "openai-mcp" };
@@ -603,11 +604,15 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
       V2SF_BUCKET: bucket,
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
     bucket.seed("privacy.md", MANIFEST);
     bucket.seed("index.md", "# Context\n");
     bucket.seed(PLAN, PLAN_TEXT);
     bucket.seed(SECRET, "# Secret\n\nPrivate to the owner.\n");
     bucket.seed(GROUP_HISTORY, GROUP_HISTORY_TEXT);
+    // A chat's home is sealed from everyone its rows don't name, the owner included: this reader is one they name.
+    const folders = [{ prefix: "1-projects", visibility: "team" }, { prefix: "index.md", visibility: "team" }, { prefix: "tex/groups", visibility: "private" }];
+    controlPlane.holdRules("ws_v2sf", { etag: "rules-v2sf-1", accessVersion: 1, folders, notes: [] });
     bucket.seed(HISTORY, '{"manifest":{"chat":"texts"},"view":{"shown":1,"older":false},"entries":[{"id":"a1","kind":"text","text":"hi"}]}\n');
   });
 
@@ -634,7 +639,7 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
 
   it("fetch pages through a long group chat history by the lines its more: line names, to the last one", async () => {
     const first = await call(env, OWNER_TOKEN, "fetch", { id: GROUP_HISTORY });
-    assert.equal(first.isError, false);
+    assert.equal(first.isError, false, first.text.slice(0, 400));
     const more = /^more: lines: "(\d+)-(\d+)"/m.exec(first.text);
     assert.ok(more, first.text.slice(0, 400));
     assert.doesNotMatch(first.text, /"seq": 4999/);

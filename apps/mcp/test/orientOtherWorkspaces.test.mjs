@@ -24,6 +24,7 @@ import { ORIENT_OTHER_WORKSPACE_WAIT_MS } from "../src/orient/tool.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-orient-others.test";
 const TOKEN = `cat_orient_others_${"0".repeat(22)}`;
@@ -105,6 +106,7 @@ before(async () => {
 
   // Each workspace's tree is copied from its bucket, so orient can draw its map.
   controlPlane.serveTreesFrom(undefined, { s3 });
+  notesOnObjects(controlPlane, env);
 
   controlPlane.addWorkspace("ws_mine", "mine-many", binding("others-mine", "AA"));
   controlPlane.addWorkspace("ws_pinned", "context-lc", binding("others-pinned", "BB"), { kind: "shared" });

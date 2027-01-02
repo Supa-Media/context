@@ -416,18 +416,17 @@ test("POST /files/copy refuses a body key it does not take with 400, and copies 
   assert.deepEqual(store.log.filter((entry) => entry.op === "put"), []);
 });
 
-test("a workspace not served by its object answers 409 not_object without touching the store", async () => {
-  for (const options of [{ home: "bucket" }, { home: "dual" }]) {
-    const store = routeStore({ "projects/a.md": "a\n" }, options);
-    const reads = [];
-    const get = store.get;
-    store.get = async (key) => (reads.push(key), get(key));
-    const response = await handleFileOp(post("/files/copy", { from: "projects/a.md", to: "projects/b.md" }), "/files/copy", store, TEAM);
-    assert.equal(response.status, 409, JSON.stringify(options));
-    assert.deepEqual(await response.json(), { error: "not_object" });
-    assert.deepEqual(reads, [], JSON.stringify(options));
-    assert.deepEqual(store.log, [], JSON.stringify(options));
-  }
+test("a request with no way to its object answers 409 not_object without touching the store", async () => {
+  const store = routeStore({ "projects/a.md": "a\n" });
+  store.objectReading.client = null;
+  const reads = [];
+  const get = store.get;
+  store.get = async (key) => (reads.push(key), get(key));
+  const response = await handleFileOp(post("/files/copy", { from: "projects/a.md", to: "projects/b.md" }), "/files/copy", store, TEAM);
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "not_object" });
+  assert.deepEqual(reads, []);
+  assert.deepEqual(store.log, []);
 });
 
 test("a copy's refusals keep the control plane's statuses: not_found 404, taken 409", async () => {

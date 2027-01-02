@@ -126,6 +126,11 @@ describe("a note with no title of its own shows its name above the body", () => 
     expect(app.find("note-inline-title")).toBeNull();
   });
 
+  test.each([390, 1440])("a note with a title and its own opening heading draws one header (%i)", (width) => {
+    const app = mountConsole(withText("---\ntitle: The plan\n---\n\n# The plan (PLAN-7)\n\nThe body.\n"), width);
+    expect(app.find("note-inline-title")).toBeNull();
+  });
+
   test("a note titled in its front matter keeps that title as text on a phone", () => {
     const app = mountConsole(withText(FILE), 390);
     const title = app.find("note-inline-title");

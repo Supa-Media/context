@@ -20,6 +20,7 @@
  *     answer, and an id from another context is not an oracle.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -244,7 +245,8 @@ export async function runLinkToolChecks(check) {
       LINKS_BUCKET: bucket,
       OTHER_BUCKET: otherBucket,
     };
-    controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
+    controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
     bucket.seed("privacy.md", MANIFEST);
     bucket.seed("index.md", "# Context\n");
     bucket.seed(NOTE, "# Plan\n");

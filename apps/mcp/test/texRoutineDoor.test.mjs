@@ -45,6 +45,7 @@
  *   `texModelAction` reading `background` for a routine → "…never as a job's…" fails.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -136,6 +137,7 @@ before(async () => {
   stub = createControlPlaneStub();
   restoreControlPlane = stub.install();
   stub.serveTreesFrom(null, { s3 });
+  notesOnObjects(stub, env);
   stub.addWorkspace("ws_rtdoor_ana", "rtdoorana", storage("rtdoor-ana"));
   stub.addWorkspace("ws_rtdoor_bee", "rtdoorbee", storage("rtdoor-bee"));
   const ana = s3.bucketFor("rtdoor-ana");

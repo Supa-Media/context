@@ -5,7 +5,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import worker from "../src/index.js";
-import { createPrivacyMethods } from "../src/controlPlane/privacy.js";
 import { setUpWorldPerson, setUpWorldWorkspace } from "../src/benchWorld/objects.js";
 import { benchBindingAnswer } from "../src/searchBench/world.js";
 import { WORLD_BUCKETS } from "../src/store/factory.js";
@@ -104,19 +103,10 @@ test("a shared workspace's folder named tex takes a team tier; a personal one's 
     const { ctx } = object();
     ctx.rows.put([{ id: "row-tex", path: "tex", kind: "folder", at: 1 }, { id: "row-list", noteId: "0190aaaa-0000-7000-8000-0000000000c1", path: "tex/list.md", kind: "file", at: 1 }]);
     const client = { write: { access: async (body) => writeAccess({ ...ctx, now: 20 }, body).answer } };
-    const set = objectFirstSetAccess(async () => assert.fail("the object decides"), { client, home: "object", role: "owner", userId: "user-owner", canWrite: true, workspaceId: "ws", workspaceKind });
+    const set = objectFirstSetAccess({ client, role: "owner", userId: "user-owner", canWrite: true, workspaceId: "ws", workspaceKind });
     // The gateway sends `inherit` where the folder gives the tier already.
     assert.equal((await set({ path: "tex/list.md", base: "inherit", tier: "team" })).ok, expected, `${workspaceKind}`);
   }
-});
-
-test("the control plane is sent the tier with its base", async () => {
-  const sent = [];
-  const authority = createPrivacyMethods({ post: async (_route, body) => (sent.push(body), { ok: true, version: 2 }) }).privacyAuthority({ accessToken: "token" }, CLUB, {});
-  await authority.setAccess({ path: "projects/plan.md", base: "inherit", tier: "team" });
-  assert.equal(sent[0].tier, "team");
-  await authority.setAccess({ path: "projects/plan.md", base: "inherit" });
-  assert.equal("tier" in sent[1], false);
 });
 
 test("an editor's tier changes no list", () => {

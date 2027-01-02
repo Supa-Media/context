@@ -1,3 +1,4 @@
+import { useWaitingChanges } from "../../../offline/changes/useWaitingChanges";
 /**
  * The queue's pending operations as rows see them, and answering one.
  *
@@ -21,7 +22,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { OpenNoteValues } from "./useOpenNote";
 
-type PendingOpsDeps =
+type PendingOpsDeps = { workspaceId: string | null }
   & Pick<BrowserStateValues, "selectedPathRef">
   & Pick<OfflineQueueValues, "kept" | "listingsRef" | "offline" | "offlineRef">
   & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
@@ -38,20 +39,25 @@ export function usePendingOps(deps: PendingOpsDeps) {
     the queue itself so a keystroke that does not touch the queue does not hand
     every row a new selector.
   */
+  const changes = useWaitingChanges(deps.workspaceId);
   const queuedMarks = useMemo(
     () =>
       pendingMarks(offline.outbox.writes, {
+        changes, workspaceId: deps.workspaceId,
         ops: opsOf(offline.outbox),
         localPathOf: (path) => localPathOf(offline.outbox, path),
         creates: new Set(
           offline.outbox.writes.filter((write) => write.baseEtag === null).map((write) => write.path),
         ),
       }),
-    [offline.outbox],
+    [offline.outbox, changes, deps.workspaceId],
   );
   // And the new notes only this device holds (`useKeptNewNotes`); a queued write's mark wins.
   const pending = useMemo(
-    () => (kept.rows.size === 0 ? queuedMarks : { ...queuedMarks, stateFor: (path: string) => queuedMarks.stateFor(path) ?? kept.rows.get(path) ?? null }),
+    () => (kept.rows.size === 0 ? queuedMarks : { ...queuedMarks, stateFor: Object.assign(
+      (path: string) => queuedMarks.stateFor(path) ?? kept.rows.get(path) ?? null,
+      { fieldFor: queuedMarks.fieldFor },
+    ) }),
     [queuedMarks, kept.rows],
   );
 

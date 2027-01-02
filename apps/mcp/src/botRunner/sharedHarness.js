@@ -35,7 +35,7 @@ import { vaultFor, withPayer } from "./workspaceEnvironments.js";
 import { providerSteps, savedLogins } from "../botOrder/chain.js";
 
 const { cardEnvironment, environmentPathOf, parseEnvironment } = botEnvironment;
-const { CLAUDE_SIGN_IN, ANTIGRAVITY_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, MODELS, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL } = botRunner;
+const { CLAUDE_SIGN_IN, ANTIGRAVITY_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, MODELS, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL, sharesAccounts } = botRunner;
 /** The Anthropic models every shared Claude plan can run (the same catalogue the gateway offers own sign-ins). */
 export const CLAUDE_PLAN_MODELS = Object.freeze(MODELS.filter((model) => model.provider === "anthropic").map((model) => model.id));
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -235,14 +235,16 @@ export function sharedRefusalWords({ provider, logins, person, operation }) {
   return { message: `Couldn\u2019t open a shared ${PROVIDER_PLAN[provider]} login. Check it in Environment and try again.` };
 }
 
-/** Whether the card has a `fallbacks:` line, even an empty one. */
+/**
+ * Whether the card's `fallbacks:` line names a provider. An empty line, or `none`, does not: naming one is what puts a
+ * bot on its environment's accounts (`sharesAccounts`), so a switch must never be what writes the first.
+ */
 export function hasFallbackLine(props) {
-  const raw = props?.fallbacks;
-  return raw !== undefined && raw !== null && !(typeof raw === "string" && raw.trim() === "");
+  return sharesAccounts(props);
 }
 
 /**
- * Whether the card's `fallbacks:` line changes on a switch: cards that have the line, and bots on shared logins only
+ * Whether the card's `fallbacks:` line changes on a switch: cards whose line names a provider, and bots on shared logins only
  * (no sign-in of their own for any provider). Other bots' cards keep their backup lines.
  */
 export function movesOldMainToBackup(props, sharedOnly) {

@@ -8,7 +8,7 @@
  * <file>.zip`, an existing read-only Convex entry that runs no function) and sends each workspace's whole set of live
  * shares, with only the sha256 of each token, to that workspace's object through the gateway's existing door
  * (`POST /internal/workspace-store`, `ws.shares.replace`). The door needs a ticket, minted through the existing
- * internal mutation `functions/texStoreTickets:mint` (the same one `consoleWorkspaceClient` uses). The object writes
+ * internal mutation `functions/texStoreTickets:mint` (the older, stored kind, which the door still reads). The object writes
  * the gateway's hash index (`share:<sha256>`) for each old link itself.
  *
  *   node scripts/share-token-copy.mjs --export <snapshot.zip | folder | noteShares/documents.jsonl>            # dry run

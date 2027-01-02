@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 /**
  * The Context.LC-wide note every `orient` carries: `guides/agents.md` in the
  * pinned `@context-lc` workspace, shown first, capped at fifty lines.
@@ -87,6 +88,7 @@ before(async () => {
   restoreControlPlane = controlPlane.install();
   // The access rules and the tree come from each workspace's own bucket, as the control plane serves them.
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
 
   controlPlane.addWorkspace("ws_mine", "mine", binding("global-mine", "AA"));
   controlPlane.addWorkspace("ws_pinned", "context-lc", binding("global-pinned", "BB"), { kind: "shared" });

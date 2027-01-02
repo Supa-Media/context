@@ -1,9 +1,7 @@
 import { clearReturns } from "../features/observability/timing/pagePerformance";
 import { Slot, useUnstableGlobalHref } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Text, View } from "react-native";
-import { requireOptionalNativeModule } from "expo";
-import { trial } from "../features/auth/AccountConnection";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
@@ -98,14 +96,6 @@ holdSplash();
   run at all.
 */
 keepAppShellOffline();
-
-function Trial() {
-  const { isAuthenticated, isLoading } = useConvexAuth();
-  const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
-  const found = ["ExpoSQLite", "ExpoShareIntentModule", "ExpoContacts"].map((name) => name + ":" + (requireOptionalNativeModule(name) !== null));
-  return <Text style={{ position: "absolute", top: 60, left: 8, right: 8, fontSize: 11, color: "#a00" }}>{JSON.stringify({ isLoading, isAuthenticated, keychain: trial.keychain, found })}</Text>;
-}
 
 export default function RootLayout() {
   return (
@@ -247,7 +237,6 @@ function AppGround() {
                 <RenderLanding />
                 {/* What an icon button does, while the pointer rests on it. See `features/design/hoverNames.ts`. */}
                 <HoverLabel />
-                <Trial />
               </>
             )}
           </ErrorBoundary>

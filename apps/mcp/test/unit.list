@@ -1,3 +1,4 @@
+test/gatewayObjectsOnly.test.mjs
 test/gatewaySourceGuards.test.mjs
 test/dataSyncStatusLine.test.mjs
 test/localTyping.test.mjs
@@ -457,3 +458,5 @@ test/deviceFirst.test.mjs
 test/formAsk.test.mjs
 test/alertPicture.test.mjs
 test/alertSender.test.mjs
+test/moveToTeam.test.mjs
+test/signedTicket.test.mjs

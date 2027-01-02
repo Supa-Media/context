@@ -26,8 +26,9 @@ import { handleWorkspaceStoreDoor } from "../../mcp/src/workspaceStore/door.js";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 import { withSession } from "./session.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -77,12 +78,7 @@ function objects(t: TestConvex) {
       },
     },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      return ((await response.json()) as { opened: { workspaceId: string; owners: string[] } | null }).opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   let writes = 0;
   let losing = false;
   vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);

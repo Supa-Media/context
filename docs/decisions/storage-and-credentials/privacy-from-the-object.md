@@ -33,7 +33,7 @@ before it takes it. Tests:
 1. For `home: object`, the workspace object renders the reader's rules (the same `{etag, folders, notes,
    accessVersion, readOnly?}` shape, per audience: member, guest, Tex chat names, Tex setup) from its own access
    rows. The gateway asks the object, with the request's own grant, and `/gateway/binding` stops sending `privacy`
-   for those workspaces. Workspaces on `bucket` or `dual` are unchanged.
+   for those workspaces. The gateway opens no workspace on any other home (2027-01-01).
 2. **The rules do not change.** The fold-only-narrows rule, the guest audience, the chat-folder rules and `readOnly`
    are the existing engine (`store/privacyAuthority.js`, `privacy/engine.js`) fed by a different source. No tier is
    widened by moving the source.

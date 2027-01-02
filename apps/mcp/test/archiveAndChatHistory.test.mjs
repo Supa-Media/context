@@ -3,18 +3,20 @@ import {
   call,
   succeeded,
   objects,
+  isGone,
   storedText,
   setEnforceOneUseBodies,
   controlPlane,
   contextStore,
   WORKSPACE_ID,
 } from "./harness.mjs";
-import { isLogicalDeleteMarker, withLogicalDelete } from "../src/store/logicalDelete.js";
+import { withLogicalDelete } from "../src/store/logicalDelete.js";
 
 export async function runArchiveAndChatHistoryChecks() {
   // The tree holds live notes, as the control plane's copy does: a delete leaves a marker in the bucket, which it never holds.
   controlPlane.serveTree(WORKSPACE_ID, withLogicalDelete(contextStore));
   // -- archive
+  await call("priv-token", "set_visibility", { path: "1-projects/togather/notes.md", visibility: "private" });
   const arch = await call("priv-token", "archive_note", { path: "1-projects/togather/notes.md" });
   const privateArchiveKey = [...objects.keys()].find((key) => key.endsWith("/1-projects/togather/notes.md"));
   check(
@@ -23,7 +25,7 @@ export async function runArchiveAndChatHistoryChecks() {
       privateArchiveKey?.startsWith("4-archive/") &&
       !privateArchiveKey.startsWith("4-archive/private/") &&
       (await call("team-token", "read_note", { path: privateArchiveKey }))?.isError &&
-      isLogicalDeleteMarker(storedText("1-projects/togather/notes.md"))
+      isGone("1-projects/togather/notes.md")
   );
   await call("pub-token", "write_note", { path: "1-projects/togather/probe.md", content: "temporary probe" });
   const probeRead = (await call("pub-token", "read_note", { path: "1-projects/togather/probe.md" }))?.content?.[0]?.text;
@@ -42,7 +44,7 @@ export async function runArchiveAndChatHistoryChecks() {
     !publicArchive.isError &&
       publicArchiveKey?.startsWith("4-archive/") &&
       !publicArchiveKey.startsWith("4-archive/team/") &&
-      isLogicalDeleteMarker(storedText("1-projects/togather/probe.md"))
+      isGone("1-projects/togather/probe.md")
   );
 
   // -- proposals were removed (the owner, 2026-11-03): no tool files, lists, reads or approves one
@@ -171,7 +173,7 @@ export async function runArchiveAndChatHistoryChecks() {
   check(
     "team move_note moves within team scope with a production one-use body",
     !moveNote.isError && objects.has("1-projects/portable/renamed.md") &&
-      isLogicalDeleteMarker(storedText("1-projects/portable/a.md"))
+      isGone("1-projects/portable/a.md")
   );
   const staleFetchAfterRename = await call("pub-token", "fetch", {
     id: "1-projects/portable/a.md",
@@ -186,39 +188,39 @@ export async function runArchiveAndChatHistoryChecks() {
     destination: "1-projects/portable/existing.md",
   });
   check("move_note refuses destination overwrite", moveConflict.isError && objects.has("1-projects/portable/renamed.md"));
-  // A team move_folder over a tree with a private island moves what the caller
-  // can see and leaves the island alone. It must NOT refuse: refusing reports
-  // that unreadable content is in there, which is a private-note existence
-  // oracle a team connection can walk the whole tree with (see the dry-run
-  // indistinguishability check below).
+  // A folder moves whole, as one change of rows, and a private island the caller
+  // cannot see travels inside it, still private (`moveWholeFolder.test.mjs`).
+  // The answer counts and names only what the caller could see: saying more
+  // would tell a team connection that something unreadable is in there.
   const mixedMove = await call("pub-token", "move_folder", {
     source: "1-projects/mixed",
     destination: "1-projects/mixed-dest",
   });
   check(
-    "team move_folder moves the visible half of a tree with a private island",
+    "team move_folder moves a tree with a private island whole, naming and counting nothing hidden",
     !mixedMove.isError &&
+      !/private|secret|hidden/.test(mixedMove.content[0].text) &&
+      mixedMove.content[0].text.includes("(1 objects)") &&
       objects.has("1-projects/mixed-dest/public.md") &&
-      isLogicalDeleteMarker(storedText("1-projects/mixed/public.md"))
+      isGone("1-projects/mixed/public.md")
   );
   check(
-    "team move_folder leaves the private island where it was",
-    objects.has("1-projects/mixed/private/secret.md") &&
-      !objects.has("1-projects/mixed-dest/private/secret.md")
+    "the private island travels with its folder",
+    objects.has("1-projects/mixed-dest/private/secret.md") && isGone("1-projects/mixed/private/secret.md")
   );
   check(
-    "the moved half stays team-readable and the island stays unreadable",
+    "the visible half stays team-readable and the island stays unreadable, at its old name and its new one",
     succeeded(await call("pub-token", "read_note", { path: "1-projects/mixed-dest/public.md" })) &&
-      (await call("pub-token", "read_note", { path: "1-projects/mixed/private/secret.md" }))?.isError
+      (await call("pub-token", "read_note", { path: "1-projects/mixed-dest/private/secret.md" }))?.isError === true &&
+      (await call("pub-token", "read_note", { path: "1-projects/mixed/private/secret.md" }))?.isError === true
   );
 
-  // The oracle itself. `1-projects/mixed/private` is private by folder default
-  // and, after the move above, is all that is left under `1-projects/mixed`. A
+  // The oracle itself. `1-projects/mixed-dest/private` is private, as it was. A
   // team caller must not be able to tell that folder apart from one that was
   // never created: both are "not found", byte for byte. dry_run makes the
   // question free to ask, so any difference is walkable across the whole tree.
   const onlyPrivateProbe = await call("pub-token", "move_folder", {
-    source: "1-projects/mixed/private",
+    source: "1-projects/mixed-dest/private",
     destination: "1-projects/probe-dest",
     dry_run: true,
   });
@@ -235,18 +237,18 @@ export async function runArchiveAndChatHistoryChecks() {
   );
   check(
     "the private-only probe changed nothing",
-    objects.has("1-projects/mixed/private/secret.md")
+    objects.has("1-projects/mixed-dest/private/secret.md")
   );
   // A personal connection still sees and moves the whole tree, islands included.
   const personalIslandMove = await call("priv-token", "move_folder", {
-    source: "1-projects/mixed",
+    source: "1-projects/mixed-dest",
     destination: "1-projects/mixed-personal",
   });
   check(
     "personal move_folder still moves a tree a team connection could only half-see",
     !personalIslandMove.isError &&
       objects.has("1-projects/mixed-personal/private/secret.md") &&
-      isLogicalDeleteMarker(storedText("1-projects/mixed/private/secret.md"))
+      isGone("1-projects/mixed-dest/private/secret.md")
   );
   const privateFolderMove = await call("priv-token", "move_folder", {
     source: "1-projects/private-folder",
@@ -256,7 +258,7 @@ export async function runArchiveAndChatHistoryChecks() {
     "personal move_folder moves a private tree without reducing privacy",
     !privateFolderMove.isError &&
       objects.has("1-projects/private-folder-renamed/a.md") &&
-      isLogicalDeleteMarker(storedText("1-projects/private-folder/a.md")) &&
+      isGone("1-projects/private-folder/a.md") &&
       (await call("team-token", "read_note", { path: "1-projects/private-folder-renamed/a.md" }))?.isError
   );
   check(

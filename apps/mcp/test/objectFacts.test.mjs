@@ -249,9 +249,8 @@ test("the gateway asks the object first for props, links and neighbors, and pass
   assert.equal(asked.length, 1);
 });
 
-test("no object reading where the notes do not live there, the binding says behind, or a chat has no names", () => {
+test("no object reading without a way there, or where a chat has no names", () => {
   const client = { facts: async () => ({ served: true }) };
-  assert.equal(objectFirstFacts(READING(client, { home: HOMES.DUAL })), null);
   assert.equal(objectFirstFacts(READING(null)), null);
   assert.equal(objectFirstFacts(READING(client, { names: [READS_AS_CHAT] })), null);
   assert.notEqual(objectFirstFacts(READING(client, { names: [READS_AS_CHAT], chatNames: ["+15550000000"] })), null);
@@ -281,7 +280,8 @@ test("store.treeFacts answers from the object, and asks the control plane only f
   assert.deepEqual(cp, ["chaos", "forwarding"]);
   const plain = {};
   attachLinkCalls(plain, { accessToken: "t", workspaceId: "ws_one" }, controlPlane, {});
-  assert.equal((await plain.treeFacts({ ask: "props", paths: [] })).from, "convex");
+  assert.deepEqual(await plain.treeFacts({ ask: "props", paths: [] }), { served: false }, "a store with no object reading is not served either");
+  assert.deepEqual(cp, ["chaos", "forwarding"]);
 });
 
 /* ------------------------- the control plane's readers ------------------------- */

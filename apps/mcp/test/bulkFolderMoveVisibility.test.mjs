@@ -1,50 +1,31 @@
 /**
- * A folder move past the logical threshold must not publish what it moves.
+ * A folder move must not publish what it moves, at any size.
  *
  * ## WHY THIS SUITE EXISTS
  *
- * `move_folder` had two implementations, chosen by size. Under
- * `LOGICAL_FOLDER_MOVE_THRESHOLD` objects it builds one `moves` entry per note
- * and writes, for each, the NARROWER of what the note was and what the
- * destination folder grants — the rule that stops a move widening, argued in
- * `toolMoveNote`'s own comment. Over the threshold it returns earlier, into
- * `createLogicalFolderMove`, which never computes that value: it calls
- * `persistPrivacyFolderMove`, which re-prefixes the manifest's RULES and
- * OVERRIDES from the source tree to the destination tree.
+ * `move_folder` once had two implementations, chosen by size, and only the
+ * small one worked out what each note may be seen as at the new place. A note
+ * that is private only because an ancestor that is not moving says so carries
+ * no rule of its own, so the large one landed it on the destination folder's
+ * rule: the same notes stayed private in a small folder and were published in
+ * a big one, and the owner was told the move had worked either way.
  *
- * That is complete for a folder holding its own rule, and for a note holding
- * its own exception. **It carries nothing for a note that is private only
- * because an ancestor that is not moving says so** — which is the ordinary
- * case, since `visibilityOf` is longest-prefix and a note under a private
- * folder needs no line in `privacy.md` at all.
+ * The workspace's own object makes every folder move now, in one step
+ * (decided by the owner, 2026-11-01), so there is one rule to hold at every
+ * size. What is proved here:
  *
- * So the same operation, on the same notes, gives two different answers
- * depending on how many objects the folder happens to hold: at the threshold
- * the notes stay private, and one above it they land on the destination folder's rule. The
- * owner is told `logical move active` either way.
- *
- * This is the shape the register already knows from the control plane's
- * `movePath`: the exception case was carried and the INHERITED case was not.
- * Fixed there; never checked here, because the comparison that found it read
- * `move_note` and stopped.
- *
- * Since 2026-10-13 the gateway has no logical path: a folder past the
- * threshold moves through the Convex move queue, which decides each moved
- * note's visibility in the control plane (and is tested there), or is
- * refused when the queue cannot take it. A job the old path left in a bucket
- * is still drained (1b), and the drain decides no visibility.
- *
- * What is proved here:
- *
- *  1. a folder of more than `LOGICAL_FOLDER_MOVE_THRESHOLD` notes, private only
- *     by inheritance, that the queue cannot take is refused and publishes
- *     nothing;
- *  2. the same move under the threshold already behaved that way, so the two
- *     paths agree rather than one being dragged to the other's answer;
- *  3. a note's own `team` exception still survives the bulk move, so the fix
- *     narrows nothing the owner deliberately widened.
+ *  1. a folder of hundreds of notes, private only by inheritance, moved into a
+ *     team folder publishes none of them;
+ *  2. a small folder answers the same;
+ *  3. a note's own `team` exception still survives the move, so nothing the
+ *     owner deliberately widened is narrowed;
+ *  4. a folder only a group could see is not opened to the workspace;
+ *  5. the links that follow a move never name a path their reader may not see.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
+import { repairLinks } from "./moveLinks.helpers.mjs";
+import { workspaceClient } from "../src/workspaceStore/api.js";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -69,7 +50,7 @@ const TOKEN_TEAM = `cat_bulkvis_team_${"0".repeat(24)}`;
 const PRIVACY_MANIFEST =
   "---\nrole: privacy-manifest\n---\n\n" +
   "<!-- BEGIN BRAIN PRIVACY RULES -->\n\n```yaml\ndefault_visibility: private\n\n" +
-  "folder_defaults:\n  1-projects: team\n  2-areas: private\n  2-areas/circle: @bulkvis-circle\n\n" +
+  "folder_defaults:\n  1-projects: team\n  2-areas: private\n\n" +
   "note_overrides:\n  # none\n```\n\n" +
   "<!-- END BRAIN PRIVACY RULES -->\n";
 
@@ -166,15 +147,15 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     userId: "user_bulkvis_team",
   });
 
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, CONTEXT_MOVE_LOG: "on" };
   controlPlane.serveTreesFrom(env, { s3 });
+  const homes = notesOnObjects(controlPlane, env);
 
   const primary = s3.bucketFor("bulk-visibility");
   primary.set("privacy.md", { body: PRIVACY_MANIFEST, etag: "pm1" });
 
   /* ---------- 1. over the threshold, private only by inheritance ---------- */
 
-  // 600 > LOGICAL_FOLDER_MOVE_THRESHOLD, so this takes the logical path.
   const BULK = 600;
   for (let n = 0; n < BULK; n += 1) {
     primary.set(`2-areas/deep/note-${String(n).padStart(4, "0")}.md`, {
@@ -191,53 +172,23 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     textOf(beforeTeam).includes("not found")
   );
 
-  /*
-    Past the threshold the gateway no longer moves a folder itself: the
-    Convex move queue does, and decides there what each moved note may be
-    seen as. With no queue (this harness) the move is refused, so nothing is
-    published by it. The checks that drove the gateway's own logical move here
-    ("cuts over logically", materialization, forwarding) are gone with it
-    (2026-10-13).
-  */
   const bulk = await callTool(env, TOKEN_OWNER, "move_folder", {
     source: "2-areas/deep",
     destination: "1-projects/deep",
   });
-  check(
-    "a folder past the threshold the queue cannot take is refused",
-    bulk?.isError === true && /could not queue this move/.test(textOf(bulk))
-  );
-  check(
-    "THE ROW: a refused bulk move publishes nothing it would have moved",
-    textOf(await callTool(env, TOKEN_TEAM, "read_note", { path: moved })).includes("not found") &&
-      primary.get(moved) === undefined &&
-      textOf(await callTool(env, TOKEN_TEAM, "read_note", { path: witness })).includes("not found")
-  );
-
-  /* ------- 1b. large materialization preserves collaboration history ----- */
-
-  const ACTIVE_BULK = 501;
-  for (let n = 0; n < ACTIVE_BULK; n += 1) {
-    primary.set(`2-areas/active/note-${String(n).padStart(4, "0")}.md`, {
-      body: `ACTIVE-${n}`,
-      etag: `a${n}`,
-    });
+  check("a folder of hundreds moves, every note of it",
+    !bulk?.isError && [...primary.keys()].filter((key) => key.startsWith("1-projects/deep/")).length === BULK);
+  const open = [];
+  for (const n of [0, 1, 299, 598, 599]) {
+    const note = `1-projects/deep/note-${String(n).padStart(4, "0")}.md`;
+    if (!textOf(await callTool(env, TOKEN_TEAM, "read_note", { path: note })).includes("not found")) open.push(note);
   }
-  const activeWitness = "2-areas/active/note-0000.md";
-  check(
-    "reading one note in a large folder gives it active collaboration history",
-    textOf(await callTool(env, TOKEN_OWNER, "read_note", { path: activeWitness })).includes("ACTIVE-0"),
-  );
-  for (let n = 0; n < 101; n += 1) {
-    primary.set(`2-areas/medium/note-${n}.md`, { body: `MEDIUM-${n}`, etag: `m${n}` });
-  }
-  const medium = await callTool(env, TOKEN_OWNER, "move_folder", {
-    source: "2-areas/medium",
-    destination: "1-projects/medium",
-  });
-  check("a 101-note folder is past the one-go threshold: the queue's, and refused without it",
-    medium?.isError === true && /could not queue this move/.test(textOf(medium)) &&
-      primary.get("1-projects/medium/note-0.md") === undefined);
+  check("THE ROW: a bulk move into a team folder publishes nothing it moved",
+    open.length === 0 && textOf(await callTool(env, TOKEN_TEAM, "read_note", { path: witness })).includes("not found"));
+  const teamLists = textOf(await callTool(env, TOKEN_TEAM, "list_notes", { prefix: "1-projects/" }));
+  check("...nor names it in a listing", !teamLists.includes("note-0000"));
+  check("...and the owner still reads each one, where it went",
+    /^visibility: private$/m.test(textOf(await callTool(env, TOKEN_OWNER, "read_note", { path: moved }))));
 
   /* ---------------- 2. the small path, for the same shape ----------------- */
 
@@ -250,19 +201,13 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     destination: "1-projects/small",
   });
   check("a folder under the threshold moves directly", !small?.isError);
-  check("a small folder also preserves a headed note on conditional-write-only storage",
-    [...primary.values()].some((value) => {
-      try {
-        const head = JSON.parse(value.body);
-        return head.path === "2-areas/small/note-0.md" && head.status === "moved" &&
-          head.destination === "1-projects/small/note-0.md";
-      } catch { return false; }
-    }));
+  check("a note read before its folder moved is the same note after, and its old place forwards to it",
+    textOf(await callTool(env, TOKEN_OWNER, "read_note", { path: "2-areas/small/note-0.md" })).includes("path: 1-projects/small/note-0.md"));
   const smallTeam = await callTool(env, TOKEN_TEAM, "read_note", {
     path: "1-projects/small/note-0.md",
   });
   check(
-    "...and the two paths agree: under the threshold it was already private",
+    "...and a small folder answers the same: its notes stay private",
     textOf(smallTeam).includes("not found")
   );
 
@@ -293,29 +238,14 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     textOf(sharedTeam).includes("SHARED-0")
   );
 
-  /* --------------- 4. a group folder keeps its group, not private -------- */
+  /* --------------- 4. a group folder is not opened to everybody --------- */
 
   /*
-    A folder held to a GROUP, moved into a team folder. The narrowing is real —
-    team is wider than one group — but the value that must land is the group,
-    not `private`. Writing the literal here would silently retier the owner's
-    own rule and hide the tree from the people they named, which `toolMoveNote`
-    already warns about in as many words for the small path.
-
-    The folder moved is `2-areas/circle/inner`, which declares NOTHING — it is
-    the group's by inheritance from `2-areas/circle`. That matters: a folder
-    holding its own group rule is carried by the re-prefix loop above and never
-    reaches the new branch at all, so the first draft of this case moved the
-    declaring folder and measured a **0** against a line it never executed.
-    Hazard #7 — the sabotage has to reach the shape the code matches — read
-    from the fixture's side.
-
-    Without this case, replacing the computed value with `"private"` fails
-    NOTHING: on two tiers the only branch that pushes always computes
-    `private`, so the literal is indistinguishable there.
+    `2-areas/circle/inner` declares nothing: it is the group's by inheritance
+    from `2-areas/circle`, which stays where it is. Landing on the team folder's
+    rule would open it to the whole workspace, so what moves is held to its
+    owners (`src/privacy/landing.js`).
   */
-  // Under the threshold, so the gateway moves it in one go (past it, the
-  // Convex move queue carries the group, and is tested there).
   const GROUP_BULK = 60;
   for (let n = 0; n < GROUP_BULK; n += 1) {
     primary.set(`2-areas/circle/inner/note-${String(n).padStart(4, "0")}.md`, {
@@ -323,13 +253,12 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
       etag: `c${n}`,
     });
   }
+  await homes.closeTo("ws_bulkvis", "2-areas/circle", [{ kind: "group", id: "bulkvis-circle", role: "view" }]);
   const groupMove = await callTool(env, TOKEN_OWNER, "move_folder", {
     source: "2-areas/circle/inner",
     destination: "1-projects/circle",
   });
   check("a group-held folder moves", !groupMove?.isError);
-  // In one go, each moved note carries its narrower value as its own row. The owner sees every note, so each
-  // one's read names the tier its row gives it.
   const groupNotes = [];
   for (let n = 0; n < GROUP_BULK; n += 1) {
     const read = textOf(
@@ -338,8 +267,8 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     groupNotes.push(read.match(/^visibility: (\S+)$/m)?.[1]);
   }
   check(
-    "...and each moved note carries the GROUP, not a retiering to private",
-    groupNotes.length === GROUP_BULK && groupNotes.every((value) => value === "@bulkvis-circle")
+    "...and not one of its notes lands at the team folder's tier",
+    groupNotes.length === GROUP_BULK && groupNotes.every((value) => value === "private")
   );
   check(
     "...and a team connection still cannot read it",
@@ -348,23 +277,15 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     ).includes("not found")
   );
 
-  /* ---- 4. a move must not publish the PATH of what it moves ------------- */
+  /* ---- 5. a move must not publish the PATH of what it moves ------------- */
 
   /*
-    The privacy engine answers `not found` for the moved note. The link sweep
-    then writes that note's new path into every note that referenced it — and
-    those notes keep their own, wider visibility. So a team reader who is
-    refused the note is handed its exact path by a note they may read.
-
-    `rewriteLinks` resolves a link, maps it through `renames`, and writes the
-    result back; nothing compares the destination's visibility with the
-    referrer's. The owner-only forwarding sweep widens the same write to every
-    earlier move in the ledger.
-
-    The third check below is the positive control, and it is not optional: the
-    sweep is skipped entirely past `LINK_SCAN_CAP`, and a skipped sweep writes
-    no path and would read as "no leak". It has to be proved that a rewrite
-    this move SHOULD make still happens.
+    The privacy engine answers `not found` for the moved note. The repair that
+    follows a move then writes the note's new path into the notes that linked to
+    it, and those keep their own, wider visibility: unchecked, a team reader who
+    is refused the note is handed its path by a note they may read. The last
+    check is the positive control, since a repair that did nothing would name no
+    path either.
   */
 
   primary.set("1-projects/linkhub/hub.md", {
@@ -394,6 +315,11 @@ export async function runBulkFolderMoveVisibilityChecks(check) {
     const moved = await callTool(env, TOKEN_OWNER, "move_note", { source: from, destination: to });
     check(`${from} moves to ${to}`, !moved?.isError);
   }
+
+  const raw = homes.open("ws_bulkvis").store;
+  const mirrored = () => raw.mirror.drop(raw.mirror.pending(5000).map((change) => change.seq));
+  mirrored();
+  await repairLinks({ client: workspaceClient(env, "ws_bulkvis"), raw, mirrored });
 
   const hubAsTeam = textOf(await callTool(env, TOKEN_TEAM, "read_note", { path: "1-projects/linkhub/hub.md" }));
 

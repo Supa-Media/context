@@ -36,9 +36,9 @@ export async function runMeetingTurnedOffChecks(check) {
     check("...and so do its typed notes", typed.status === 200);
 
     const notes = () => keysIn(recorder, "").filter((key) => key.endsWith(".md") && /budget/i.test(key));
-    harness.failPut = (url) => (/budget/i.test(url) ? 503 : null);
+    harness.failNotes = true;
     const failed = await send(`${ROUTE}/finalize`, { events: [{ type: "end", at: "2026-09-03T09:01:00.000Z" }] });
-    harness.failPut = null;
+    harness.failNotes = false;
     check("a finish that can't reach storage says to try again", failed.status === 503 && notes().length === 0);
     check("...and keeps every word", JSON.parse(recorder.get(`${MEETING_PREFIX}${ID}.json`).body).transcript.length === 2);
 

@@ -422,3 +422,24 @@ the native parts from JavaScript. So one build adds what later releases over the
 - Camera and audio both set the microphone sentence, and the last plugin to run won. They now share the full one.
 - New capabilities live on the App ID. Don't run `eas credentials` from a commit without them: EAS turns off what the
   commit doesn't declare, and the app's profile stops being valid.
+
+### A person picks the iPhone version (2027-01-01)
+
+The version is `version` in `apps/mobile/package.json`, three numbers written by hand. Raise it in a pull request after
+each App Store release, before the next build:
+
+- **First number:** a new kind of app.
+- **Second number:** new features. This is the usual one: 1.1.0, then 1.2.0.
+- **Third number:** only fixes, 1.1.1.
+
+Builds of one version share it until Apple approves one. EAS counts builds by itself (`autoIncrement`) and that number
+never starts again. This is how [Apple](https://developer.apple.com/help/glossary/version-number/) and
+[Expo](https://docs.expo.dev/build-reference/app-versions/) describe the two numbers.
+
+It used to be `1.0.<the workflow's run number>`. Run numbers started again at 1, so a build came out as 1.0.2 while
+TestFlight had 1.0.18. Each part compares as a number, so iPhones took the new build for the older one.
+
+`scripts/app-store-version.cjs` refuses a version that isn't above 1.0.18, and, before a build that will be submitted,
+one that isn't above the App Store's. It asks Apple's public lookup, which doesn't know a version that is approved and
+not out yet. Over-the-air updates follow `runtimeVersion`, never this number.
+Held by `__tests__/appStoreVersion.test.js`.

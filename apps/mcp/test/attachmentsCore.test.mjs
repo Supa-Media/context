@@ -1,4 +1,4 @@
-import { check, rpc, call, succeeded, contextStore, objects, controlPlane, modernFetch, env, accessTokenFor } from "./harness.mjs";
+import { check, rpc, call, succeeded, contextStore, objects, controlPlane, homes, modernFetch, env, accessTokenFor } from "./harness.mjs";
 import { fullToolList } from "./fullToolList.mjs";
 
 import {
@@ -14,11 +14,9 @@ import {
 } from "./attachmentsFixtures.mjs";
 
 export async function runAttachmentsCoreChecks() {
-  /** The bases the gateway asked the control plane to set on one row, oldest first (`setAccess`). */
-  const rowWritesFor = (path) =>
-    controlPlane.calls
-      .filter((entry) => entry.path === "/gateway/privacy" && entry.body?.op === "setAccess" && entry.body.path === path)
-      .map((entry) => entry.body.base);
+  /** What the workspace's object holds for one note on its own (`private` or `team`), or null where it says nothing. */
+  const ownSetting = (path) =>
+    homes.open("ws_primary").store.rows.rules("member").notes.find((note) => note.path === path)?.visibility ?? null;
 
   // -- images: resolve-by-reference over an opaque, unlistable store
   //
@@ -491,33 +489,31 @@ export async function runAttachmentsCoreChecks() {
   );
   // persistExactVisibility's delete branch: `Keep-Narrowing.md` inherits team, so
   // asking for team takes the delete. It must remove nothing.
-  const keepRowsBeforeTwin = rowWritesFor(exactDeleteKeep).length;
-  const twinRowsBeforeTwin = rowWritesFor(exactDeleteTwin).length;
-  await call("priv-token", "set_visibility", {
+  const twinAsked = await call("priv-token", "set_visibility", {
     path: exactDeleteTwin,
     visibility: "team",
     confirm_team_publish: true,
   });
   check(
     "changing a case-variant's visibility does not clear the original's narrowing",
-    rowWritesFor(exactDeleteTwin).length > twinRowsBeforeTwin &&
-      rowWritesFor(exactDeleteKeep).length === keepRowsBeforeTwin &&
+    twinAsked?.isError !== true &&
+      ownSetting(exactDeleteTwin) !== "private" &&
+      ownSetting(exactDeleteKeep) === "private" &&
       (await call("team-token", "read_note", { path: exactDeleteKeep }))?.isError === true
   );
   // clearExactVisibility, through the source of a move.
   const keepMoveEtag = (await call("priv-token", "read_note", { path: exactDeleteTwin }))
     ?.content?.[0]?.text?.match(/etag: (\S+)/)?.[1];
-  const keepRowsBeforeMove = rowWritesFor(exactDeleteKeep).length;
-  const twinRowsBeforeMove = rowWritesFor(exactDeleteTwin).length;
-  await call("priv-token", "move_note", {
+  const twinMoved = await call("priv-token", "move_note", {
     source: exactDeleteTwin,
     destination: "1-projects/portable/keep-moved.md",
     expected_source_etag: keepMoveEtag,
   });
   check(
     "moving a case-variant away does not clear the original's narrowing either",
-    rowWritesFor(exactDeleteTwin).length > twinRowsBeforeMove &&
-      rowWritesFor(exactDeleteKeep).length === keepRowsBeforeMove &&
+    twinMoved?.isError !== true &&
+      ownSetting(exactDeleteTwin) === null &&
+      ownSetting(exactDeleteKeep) === "private" &&
       (await call("team-token", "read_note", { path: exactDeleteKeep }))?.isError === true
   );
   // Clear the override against what the note inherits, then drop the objects.

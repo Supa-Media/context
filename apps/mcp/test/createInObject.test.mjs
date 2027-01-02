@@ -135,12 +135,10 @@ test("a key already held is never overwritten, and the gateway writes the note i
   assert.deepEqual(logged.map(([event, fields]) => [event, fields.reason]), [["workspace_object_create_not_served", "key_held"]]);
 });
 
-test("a workspace whose notes are not held in the object is never asked", async () => {
-  for (const options of [{ home: "dual" }, { backfilled: false }]) {
-    const { routed, calls } = started(options);
-    assert.equal(await routed.createInObject(create("1-projects/new.md")), null);
-    assert.deepEqual(calls, []);
-  }
+test("a workspace whose object does not hold every note yet is never asked", async () => {
+  const { routed, calls } = started({ backfilled: false });
+  assert.equal(await routed.createInObject(create("1-projects/new.md")), null);
+  assert.deepEqual(calls, []);
 });
 
 /** The routed store under the id layer: the tree has nothing at the path, and the control plane's adoption is counted. */

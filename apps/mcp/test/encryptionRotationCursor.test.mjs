@@ -45,6 +45,7 @@
  *   `wrote` not carried, so the catch-up re-reads the walk's own output      1
  */
 
+import { notesOnObjects, objectsAnswering } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { encryptNote } from "../src/encryption.js";
 import { R2Store } from "../src/store/r2.js";
@@ -93,6 +94,10 @@ async function fixture(id) {
   };
   // The walk names the tree's notes, never the bucket's listing: serve the tree from it.
   controlPlane.serveTreesFrom(env);
+  const homes = notesOnObjects(controlPlane, env);
+  // What a case does to the object's calls while it runs (`objectsAnswering`).
+  const controls = { answer: () => undefined };
+  env.WORKSPACE_STORE = objectsAnswering(env, (op, call, pass) => controls.answer(op, call, pass)).WORKSPACE_STORE;
   const logical = withLogicalDelete(new R2Store(a.bucket));
   let seq = 0;
   const call = async (name, args = {}) => {
@@ -116,7 +121,7 @@ async function fixture(id) {
     return entry ? entry.text() : undefined;
   };
   await a.bucket.put("privacy.md", PRIVACY);
-  return { a, call, read, readLogical, restore, controlPlane, workspaceId: `ws_${id}` };
+  return { a, call, controls, homes, read, readLogical, restore, controlPlane, workspaceId: `ws_${id}` };
 }
 
 /*
@@ -166,34 +171,32 @@ export async function runRotationCursorAdversarialChecks(check) {
       // The move lands immediately after the listing this call will work
       // from — the window a `move_note` racing the walk actually falls in,
       // and the one a boundary taken at the end of the call cannot cover.
-      const realList = f.a.bucket.list.bind(f.a.bucket);
       let moved = false;
-      f.a.bucket.list = async (options) => {
-        const page = await realList(options);
-        if (!moved) {
-          moved = true;
-          const from = `1-projects/adv-${String(ROTATION_BATCH_CAP + 4).padStart(5, "0")}.md`;
-          const entry = f.a.objects.get(from);
-          f.a.objects.delete(from);
-          f.a.objects.set("0-inbox/raced-behind-the-cursor.md", { ...entry, uploaded: new Date() });
-          /*
-            AND THE REST OF THIS CALL TAKES A SECOND, THE WAY A REAL ONE DOES.
+      f.controls.answer = async (op, call, pass) => {
+        if (moved || op !== "ws.rows.manifest") return undefined;
+        const page = await pass();
+        moved = true;
+        const from = `1-projects/adv-${String(ROTATION_BATCH_CAP + 4).padStart(5, "0")}.md`;
+        const entry = f.a.objects.get(from);
+        f.a.objects.delete(from);
+        f.a.objects.set("0-inbox/raced-behind-the-cursor.md", { ...entry, uploaded: new Date() });
+        /*
+          AND THE REST OF THIS CALL TAKES A SECOND, THE WAY A REAL ONE DOES.
 
-            A call that re-wraps two hundred notes over the network is not
-            instantaneous, and the whole question here is which side of that
-            span the boundary is taken on. Without the wait the in-memory
-            stub finishes inside a single second, an end-of-call boundary
-            lands in the same second as the move, and the whole-second
-            comparison this code deliberately uses rescues the wrong design
-            by accident — the check would pass against the bug it exists to
-            catch. One second of suite time buys a guard that actually holds.
-          */
-          await new Promise((resolve) => setTimeout(resolve, 1_100));
-        }
+          A call that re-wraps two hundred notes over the network is not
+          instantaneous, and the whole question here is which side of that
+          span the boundary is taken on. Without the wait the in-memory
+          stub finishes inside a single second, an end-of-call boundary
+          lands in the same second as the move, and the whole-second
+          comparison this code deliberately uses rescues the wrong design
+          by accident — the check would pass against the bug it exists to
+          catch. One second of suite time buys a guard that actually holds.
+        */
+        await new Promise((resolve) => setTimeout(resolve, 1_100));
         return page;
       };
       const done = await driveToCompletion(f);
-      f.a.bucket.list = realList;
+      check("...measured with a note that did move mid-call", moved);
       check(
         "a note moved behind the cursor WHILE a call was running is still re-wrapped, and the walk still completes",
         done && generationOf(f.read("0-inbox/raced-behind-the-cursor.md")) === "k2",
@@ -300,18 +303,12 @@ export async function runRotationCursorAdversarialChecks(check) {
       // the bucket for free on its way to them.
       const total = ROTATION_BATCH_CAP * 10;
       await seed(f, total, { encrypted: (i) => i >= total - ROTATION_BATCH_CAP });
-      const realGet = f.a.bucket.get.bind(f.a.bucket);
-      let reads = 0;
-      f.a.bucket.get = async (key) => {
-        reads += 1;
-        return realGet(key);
-      };
       await f.call("rotate_encryption_keys", {});
-      f.a.bucket.get = realGet;
+      const reads = f.homes.fetched.length;
       check(
         "a bucket whose notes are mostly NOT encrypted still bounds one call to about the batch " +
           "cap — the budget counts object reads, which is the quantity a subrequest budget counts",
-        reads <= ROTATION_BATCH_CAP + 5,
+        reads <= ROTATION_BATCH_CAP + 5 && reads >= ROTATION_BATCH_CAP,
       );
       check(
         "...measured on a bucket ten times the cap, so the bound is not the bucket",

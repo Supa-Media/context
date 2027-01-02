@@ -63,6 +63,7 @@
  *    rule that kept drawings out of that list.
  */
 
+import { notesOnObjects, objectsAnswering } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -223,6 +224,7 @@ export async function runContactsChecks(check) {
       CONTACTS_BUCKET: bucket,
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     bucket.seed("privacy.md", PRIVACY_MANIFEST);
     bucket.seed("index.md", "# The front page");
@@ -292,19 +294,13 @@ export async function runContactsChecks(check) {
       last activity, which live in the body and `read_contact` shows; those
       two checks are replaced by the read count below.
     */
-    const originalGet = bucket.get;
-    let opened = 0;
-    bucket.get = async function (key) {
-      if (key.startsWith("0-inbox/contacts/") && !controlPlane.treeReading()) opened += 1;
-      return await originalGet.call(this, key);
-    };
-    const ownerList = await callTool(env, OWNER_TOKEN, "list_contacts");
-    bucket.get = originalGet;
+    const asked = [];
+    const ownerList = await callTool(objectsAnswering(env, (op) => void asked.push(op)), OWNER_TOKEN, "list_contacts");
     check("list_contacts lists a generated contact page", ownerList.includes(adam));
     check("...under the person's name, not its filename slug", ownerList.includes("Adam Okonkwo"));
     check("...with the organization the page carries", ownerList.includes("Example Ltd"));
     check("...and when the page was last updated", ownerList.includes("Adam Okonkwo · Example Ltd · updated 2026-09-08"));
-    check("...and opens no contact page to list them", opened === 0);
+    check("...and opens no contact page to list them", asked.includes("ws.open") && !asked.some((op) => /^(get|ws\.read|ws\.collab)/.test(op)));
     check(
       "most recently touched first, not alphabetically by key",
       ownerList.indexOf(mine) < ownerList.indexOf(dara) &&

@@ -11,6 +11,7 @@
  * Nothing here asserts anything. The checks live in the suites that import it.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -22,7 +23,7 @@ import {
 } from "./controlPlaneStub.mjs";
 import { AI_GATEWAY_ENV, AI_GATEWAY_ORIGIN, BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
 import { PENDING_PREFIX, DONE_PREFIX } from "../src/tools/approvals.js";
-import { teamNow } from "./accessRows.mjs";
+import { effectiveVisibility } from "../src/privacy/engine.js";
 
 export const S3_ENDPOINT = "https://s3.example-egress.test";
 export const TOKEN_MCP = `cat_egress_mcp_${"0".repeat(24)}`;
@@ -143,7 +144,7 @@ export async function createEgressWorld() {
   const restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   const restoreControlPlane = controlPlane.install();
-  controlPlane.serveTreesFrom(null, { s3 }); // write_note asks the tree whether the note exists
+  controlPlane.serveTreesFrom(null, { s3 });
   const model = fakeModel();
   const withStubs = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -256,10 +257,15 @@ export async function createEgressWorld() {
     // The gateway's own Tex-store objects (`texStore.js`), as the gateway keeps them.
     const tex = texStoreNamespace();
     const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, SITE_SHOTS: browser, TEX_STORE: tex.namespace, ...AI_GATEWAY_ENV };
+    const homes = notesOnObjects(controlPlane, env);
 
-    // Access is the control plane's rows: the seeded rules with every row change the gateway sent applied.
+    // The gateway changes access on the workspace object.
     const privacyText = () => bucket.get("privacy.md")?.body ?? "";
-    const teamVisible = (path) => teamNow(controlPlane, "ws_egress", privacyText(), path);
+    const teamVisible = (path) => {
+      const rules = homes.open("ws_egress").store.rows.rules("member");
+      return effectiveVisibility(path, rules.folders.map(({ prefix, visibility }) => ({ prefix, vis: visibility })),
+        new Map(rules.notes.map((note) => [note.path, note.visibility]))) === "team";
+    };
     // The store deletes by tombstone (`store/logicalDelete.js`), so a key in
     // the raw bucket is live only while its body is not a marker.
     const objectsUnder = (prefix) =>

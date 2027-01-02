@@ -25,6 +25,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 import { isHeld, releaseNewest } from "./egressApproval.mjs";
 import { BUILTIN_ALLOWED } from "./agentModelFixture.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-manage-username.test";
 const TEXTS = `cat_username_texts_${"0".repeat(22)}`;
@@ -69,9 +70,12 @@ let restoreS3;
 let restoreControlPlane;
 let previousFetch;
 before(async () => {
-  restoreS3 = createS3Backend(S3_ENDPOINT).install();
+  const s3 = createS3Backend(S3_ENDPOINT);
+  restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   previousFetch = globalThis.fetch;
   controlPlane.addWorkspace("ws_home", "homer", binding("un-home"));
   controlPlane.addWorkspace("ws_bart", "bart", binding("un-bart"));

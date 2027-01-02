@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleEmail, type Env, type InboundMessage } from "./index";
 import { REFUSAL } from "./refusal";
 import { AUTHSERV, rawMessage, streamOf } from "./fixtures.test-helpers";
-import { controlPlaneStub } from "./workerHarness.test-helpers";
+import { workspaceObject } from "./__tests__/objectWorld";
 
 const ENV: Env = {
   CONTROL_PLANE_URL: "https://control-plane.test",
@@ -80,7 +80,7 @@ async function deliver(
     },
     async forward() {},
   };
-  const ids = controlPlaneStub();
+  const world = await workspaceObject({});
   const controlPlane = {
     async resolveIngestion() {
       return {
@@ -95,6 +95,7 @@ async function deliver(
     async getBinding() {
       return {
         binding: {
+          notesHome: "object",
           workspaceId: "ws-1",
           provider: "r2-binding",
           bindingName: "TEST_BUCKET",
@@ -107,13 +108,12 @@ async function deliver(
     },
     async record() {},
   };
-  await handleEmail(message, { ...ENV, TEST_BUCKET: bucket } as unknown as Env, {
+  await handleEmail(message, { ...ENV, ...world.env, TEST_BUCKET: bucket } as unknown as Env, {
     controlPlane: controlPlane as never,
-    notes: () => ids.notes,
     now: () => new Date("2026-08-26T09:00:00.000Z"),
     nonce: () => "0123456789abcdef",
   });
-  lastRows = ids.rows;
+  lastRows = new Map(world.notes().map((row) => [row.path, row]));
   return rejected;
 }
 

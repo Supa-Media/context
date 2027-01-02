@@ -7,6 +7,7 @@
  * sabotage-testing record.
  */
 
+import { FTS_TABLE } from "../../src/search/d1/project.js";
 import {
   FENCE_LANGUAGE,
   KEY_A,
@@ -18,7 +19,7 @@ import {
 } from "./fixtures.mjs";
 
 export async function runEncryptionGatewayCoreChecks(check, harness) {
-  const { a, call, KEYLESS, OWNER_A, OWNER_B, readA, storeA, storeB, textOf, TEAM_A } = harness;
+  const { a, homes, controls, historyA, followLinksA, storedA, call, KEYLESS, OWNER_A, OWNER_B, readA, storeA, storeB, textOf, TEAM_A } = harness;
 
     /* -- (1) turning it on -------------------------------------------------- */
 
@@ -76,16 +77,14 @@ export async function runEncryptionGatewayCoreChecks(check, harness) {
     );
 
     await storeA.put("1-projects/crash-retry.md", "# crash retry\n\nplaintext history\n");
-    a.controls.crashAfterEncryptedWrite = "1-projects/crash-retry.md";
+    controls.crashAfterEncryptedWrite = true;
     const crashedSeal = await call(OWNER_A, "set_encryption", {
       path: "1-projects/crash-retry.md",
       encrypted: true,
     });
-    const strandedEnvelope = readA("1-projects/crash-retry.md");
-    const sealingHead = [...a.objects]
-      .filter(([key]) => key.startsWith(".context/collaboration/v1/heads/"))
-      .map(([, value]) => JSON.parse(new TextDecoder().decode(value.bytes)))
-      .find((head) => head.status === "sealing");
+    const strandedEnvelope = await storedA("1-projects/crash-retry.md");
+    const headsA = async () => (await historyA()).filter(({ key }) => key.includes("/heads/")).map(({ text }) => JSON.parse(text));
+    const sealingHead = (await headsA()).find((head) => head.status === "sealing");
     check("a crash can land ciphertext while the collaboration seal is still pending",
       crashedSeal?.isError === true && isEncryptedNote(strandedEnvelope) &&
       typeof sealingHead?.documentId === "string");
@@ -94,17 +93,9 @@ export async function runEncryptionGatewayCoreChecks(check, harness) {
       path: "1-projects/crash-retry.md",
       encrypted: true,
     });
-    const recoveredHead = [...a.objects]
-      .filter(([key]) => key.startsWith(".context/collaboration/v1/heads/"))
-      .map(([, value]) => JSON.parse(new TextDecoder().decode(value.bytes)))
-      .find((head) => head.documentId === sealingHead?.documentId);
-    const recoveredPlaintextKeys = [...a.objects.keys()].filter((key) =>
-      sealingHead?.documentId &&
-      (key.includes(`/documents/${sealingHead.documentId}`) ||
-        key.includes(`/revisions/${sealingHead.documentId}/`)));
-    const purgedPlaintext = (await Promise.all(
-      recoveredPlaintextKeys.map((key) => storeA.get(key)),
-    )).every((value) => value === null);
+    const recoveredHead = (await headsA()).find((head) => head.documentId === sealingHead?.documentId);
+    const purgedPlaintext = (await historyA()).every(({ key, text }) =>
+      !text.includes("plaintext history") && !key.includes(`/revisions/${sealingHead?.documentId}/`));
     check("retrying already-written ciphertext finishes the seal and purges plaintext history",
       !resumedSeal?.isError && /already encrypted/.test(textOf(resumedSeal)) &&
       recoveredHead?.status === "sealed" &&
@@ -247,6 +238,7 @@ export async function runEncryptionGatewayCoreChecks(check, harness) {
       destination: "1-projects/renamed.md",
     });
     check("the neighbour's rename succeeds", !renamed?.isError);
+    await followLinksA();
     check(
       "a plaintext note pointing at it was rewritten",
       readA("1-projects/pointer.md") === "# pointer\n\npoints at [[1-projects/renamed]]\n",
@@ -326,16 +318,17 @@ export async function runEncryptionGatewayCoreChecks(check, harness) {
       headline === "(no matches)" ? shown === 0 : claimed === shown,
     );
     check(
-      "...and the one hit shown is the plaintext note that legitimately links to it",
+      "...the encrypted note is found by its name alone, and nothing from inside it is shown",
       /*
-        NOT "the encrypted note is never named". That assertion was written
-        first and was false for a good reason: `1-projects/renamed.md` is a
-        plaintext note whose body holds `[[1-projects/moved-secret]]`, and a
-        search quoting its own body is correct. What must not appear is the
-        encrypted note as a HIT of its own.
+        A workspace object's index holds an encrypted note as its name over an
+        empty body (`indexableText`), so a word in the name finds it for a caller
+        who may see it, as listing the folder does. The plaintext note that
+        links to it is found by its body.
       */
       countedText.includes("1-projects/renamed.md") &&
-        !/^1-projects\/moved-secret\.md$/m.test(countedText),
+        !countedText.includes("context-encrypted") &&
+        !countedText.includes("A256GCM") &&
+        !countedText.includes("forty-two"),
     );
 
     const fetched = await call(OWNER_A, "fetch", { id: "1-projects/moved-secret.md" });
@@ -357,29 +350,14 @@ export async function runEncryptionGatewayCoreChecks(check, harness) {
     /*
      * AND THE INDEX THAT WAS ACTUALLY BUILT HOLDS NONE OF IT.
      *
-     * The line above is a unit assertion about `indexableText`, and it was the
-     * whole of the evidence for "nothing of an encrypted note reaches the
-     * index". MEASURED: it was not true. `syncShardedIndex` — the pass every
-     * search and every scheduled sweep actually runs — read note bodies with a
-     * bare `object.text()`, so an envelope's own terms (`a256gcm`,
-     * `context-encrypted`, the callout's words, the base64url of `ct`) were
-     * tokenised into `.context/search/v2/shard-*.json`, an object that lives **in the
-     * customer's own bucket under the same credential as the note**. The
-     * `indexableText` call the decision file points at lived in `syncIndex`,
-     * which nothing has called since the v2 index landed.
-     *
-     * That is not a plaintext leak — the terms come from the ciphertext the
-     * bucket already holds — and it is exactly the shape `testing.md` calls a
-     * guard nobody has checked: the assertion above passes for an
-     * implementation that never calls the function it asserts about.
-     *
-     * So this asks the index itself, in both directions, because an assertion
-     * that only checks for absence passes just as well against an index that
-     * was never built.
+     * The line above is a unit assertion about `indexableText`, and passes for an implementation that never calls it.
+     * So this asks the word index the searches above were answered from, in the workspace's own object, in both
+     * directions: an assertion that only checks for absence passes just as well against an index that was never built.
      */
-    const indexObjects = [...a.objects.keys()]
-      .filter((key) => key.startsWith(".context/search/"))
-      .map((key) => new TextDecoder().decode(a.objects.get(key).bytes))
+    const { sql } = homes.open("ws_enc_a").store;
+    const indexObjects = Object.values(FTS_TABLE)
+      .flatMap((table) => sql.exec(`SELECT path, title, headings, tags, body FROM ${table}`).toArray())
+      .map((row) => JSON.stringify(row))
       .join("\n");
     check(
       "the index that was really built holds the plaintext notes it should",

@@ -116,7 +116,7 @@ export async function handleFileOp(request, path, store, session) {
   }
 
   const reading = store?.objectReading ?? null;
-  if (reading === null || reading.client === null || reading.home !== "object") {
+  if (!reading?.client) {
     return json({ error: "not_object" }, 409);
   }
   // A bot's run changes nothing in its own private folder, so each of these is judged without it (`withoutOwnFolder`).

@@ -10,7 +10,7 @@ The mark is the row's key: `tex/<owner>/notes/<noteId>.md`, where the owner is `
 
 Notes Tex writes for the person (a packing list, a meeting's notes) are ordinary notes in their bucket.
 
-The control plane reaches the objects only through the gateway's door, with the gateway secret plus a five-minute ticket minted for one workspace's own objects. The secret alone opens nothing.
+The control plane reaches the objects only through the gateway's door, with the gateway secret plus a five-minute ticket signed for one workspace's own objects ([signed tickets](../storage-and-credentials/credential-basics.md)). The secret alone opens nothing.
 
 ## One object for a person's workspace and their Tex
 

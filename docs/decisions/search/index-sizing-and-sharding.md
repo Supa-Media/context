@@ -290,8 +290,8 @@ answer — plus the `isVisible` filter proved with a real scoped predicate
 (every other check in that file passes `() => true`, which cannot catch a
 dropped filter) and a rebuild-from-files round trip. `apps/mcp/test/
 searchIntegration.test.mjs` proves the *rendered* tool text, not only the
-object underneath it. `apps/mcp/test/orientation.test.mjs` proves `orient`'s
-own privacy split. A control plane test (removed 2026-12-31 with the control plane's own search) proved the
+object underneath it. `orient` no longer reports shed notes: every workspace's
+search is answered by its object, which sheds nothing (2027-01-01). A control plane test (removed 2026-12-31 with the control plane's own search) proved the
 plumbing through `searchNotes` and `maintainSearchIndex`, including a real
 shed produced through a test-only `shardByteCap` injection (the same pattern
 `syncShardedIndex` itself already documents) rather than a stubbed number.

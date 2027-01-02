@@ -29,6 +29,7 @@ import { BATCH_METHOD, STREAM_CONTENT_TYPE } from "../../../packages/shared/src/
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-tex-stream.test";
 const DEV_TOKEN = `cat_texstream_dev_${"0".repeat(21)}`;
@@ -58,6 +59,7 @@ before(async () => {
   stub = createControlPlaneStub();
   stub.install();
   stub.serveTreesFrom(null, { s3 });
+  notesOnObjects(stub, baseEnv);
   stub.addWorkspace("ws_texstream_dev", "texstreamdev", storage("texstream-dev"));
   stub.addWorkspace("ws_texstream_eve", "texstreameve", storage("texstream-eve"));
   s3.bucketFor("texstream-dev").set("index.md", { body: "# Dev", etag: "d0" });

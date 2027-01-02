@@ -2,10 +2,11 @@
  * Gateway job tickets: create, open and report the result of a job the
  * control plane runs on the gateway's behalf.
  */
-import { ControlPlaneError, sha256Hex } from "./client.js";
+import { ControlPlaneError, controlPlaneBase, sha256Hex } from "./client.js";
+import { isSignedTicket, openSignedTicket } from "../texStore/signedTicket.js";
 import { rememberTicketShared, rememberedTicketShared } from "../texStore/ticketCache.js";
 
-export function createJobMethods({ post, required }) {
+export function createJobMethods({ post, required, env, fetchImpl }) {
   return {
     async createGatewayJob(accessToken, expectedWorkspaceId, job) {
       const parsed = await post("/gateway/jobs/create", {
@@ -50,10 +51,12 @@ export function createJobMethods({ post, required }) {
     /**
      * Open a Tex store ticket (`texStore/door.js`): which workspace's control
      * plane call it is, and the owners whose objects it may reach. `null`
-     * when it is unknown or expired.
+     * when it is unknown or expired. A signed one (`texStore/signedTicket.js`)
+     * is read here; only the older kind is asked about.
      */
     async openTexStoreTicket(ticket) {
       const now = Date.now();
+      if (isSignedTicket(ticket)) return await openSignedTicket(ticket, { base: controlPlaneBase(env), now, fetchImpl });
       // The hash is the cache key. The ticket itself is not kept.
       const hash = await sha256Hex(ticket);
       const cached = await rememberedTicketShared(hash, now);

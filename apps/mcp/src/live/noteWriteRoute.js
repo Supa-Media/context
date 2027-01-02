@@ -231,7 +231,7 @@ async function settle(store, session, asked, seen) {
   const mockRefusal = isNotePath(path) ? inlineMockRefusal(text) : null;
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   const reading = store?.objectReading ?? null;
-  if (reading === null || reading.client === null || reading.home !== "object") return notServed(store);
+  if (!reading?.client) return notServed(store);
   // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
   // (`positionMemorySave.js`, SUPA-235).
   const memory = await positionMemoryEdit(store, path, text);

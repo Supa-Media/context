@@ -23,6 +23,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects, versionOf } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-stale-etag.test";
 const AGENT = `cat_stale_etag_agent_${"0".repeat(19)}`;
@@ -65,6 +66,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_site", "site", {
     provider: "s3",
     endpoint: S3_ENDPOINT,
@@ -95,7 +97,7 @@ test("an agent's write from before the owner's edit is a conflict, and the owner
   const agentRead = await read();
   // Nothing has edited it together yet, so a read hands out the Markdown's etag, and the
   // owner's save below starts its document from that version (`notes/version.js`).
-  assert.equal(agentRead.etag, etagOf(created.text));
+  assert.equal(versionOf(agentRead.etag), versionOf(etagOf(created.text)));
 
   // The owner's save lands after the agent read the note.
   const owner = await write({ path: PATH, content: OWNER_EDIT, expected_etag: agentRead.etag });
@@ -110,7 +112,7 @@ test("an agent's write from before the owner's edit is a conflict, and the owner
   assert.ok(stale.text.includes("there is a quiet place"), "the conflict carries the text to merge into");
 
   const after = await read();
-  assert.equal(after.etag, ownerEtag);
+  assert.equal(versionOf(after.etag), versionOf(ownerEtag));
   assert.ok(after.body.includes("there is a quiet place\nthat waits for me, still"), after.body);
 });
 

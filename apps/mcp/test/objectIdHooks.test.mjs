@@ -123,8 +123,7 @@ test("the gateway: a guest who may not write records nothing, and a reader nobod
   await assert.rejects(gateway(behind, {}).lookup(["plans/new.md"]), WorkspaceBusy);
 });
 
-test("notes not at home in the object have no second ask there", () => {
-  assert.equal(objectSecondAsk({ client: {}, home: "bucket", scope: "team", names: [] }), null);
+test("with no way to the object there is no second ask", () => {
   assert.equal(objectSecondAsk({ client: null, home: "object", scope: "team", names: [] }), null);
 });
 

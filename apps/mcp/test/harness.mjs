@@ -13,9 +13,11 @@
  * comment below for why that discipline is deliberate for the checks that
  * come after it, not for this.
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { approving } from "./egressApproval.mjs";
 import { R2Store } from "../src/store/r2.js";
+import { isLogicalDeleteMarker } from "../src/store/logicalDelete.js";
 import {
   CONTROL_PLANE_ORIGIN,
   GATEWAY_SECRET,
@@ -66,13 +68,6 @@ const bucket = {
     if (expected && objects.get(key)?.etag !== expected) return null;
     const createOnly =
       options?.onlyIf?.absent === true || options?.onlyIf?.etagDoesNotMatch === "*";
-    if (createOnly && concurrentCreateOnAbsent?.key === key) {
-      const winner = concurrentCreateOnAbsent;
-      concurrentCreateOnAbsent = null;
-      if (!objects.has(key)) {
-        objects.set(key, { bytes: encoder.encode(winner.text), etag: `e${++etagCounter}` });
-      }
-    }
     if (
       createOnly &&
       objects.has(key)
@@ -139,6 +134,11 @@ const bucket = {
 function storedText(key) {
   const entry = objects.get(key);
   return entry ? new TextDecoder().decode(entry.bytes) : undefined;
+}
+
+/** Nothing is left at `key`: no object, or only the marker a plain bucket's delete leaves. */
+function isGone(key) {
+  return !objects.has(key) || isLogicalDeleteMarker(storedText(key));
 }
 
 // Seeds and assertions go through the ContextStore, so the suite exercises the
@@ -316,6 +316,27 @@ const env = {
   // answer. Anything else is refused even if it exists on `env`.
   NATIVE_BINDINGS: "CONTEXT_BUCKET",
   CONTEXT_BUCKET: bucket,
+};
+/** The objects the workspaces' notes live in, for a case about what an object holds. */
+export const homes = notesOnObjects(controlPlane, env);
+
+// Somebody else's note at `concurrentCreateOnAbsent`'s path lands just before the gateway's own create reaches the object.
+const objectsOf = env.WORKSPACE_STORE;
+env.WORKSPACE_STORE = {
+  ...objectsOf,
+  get(id) {
+    const object = objectsOf.get(id);
+    return {
+      async fetch(request) {
+        const winner = concurrentCreateOnAbsent;
+        if (winner !== null && /ws\.create/.test(decodeURIComponent(request.headers.get("x-tex-call") ?? ""))) {
+          concurrentCreateOnAbsent = null;
+          objects.set(winner.key, { bytes: encoder.encode(winner.text), etag: `e${++etagCounter}` });
+        }
+        return await object.fetch(request);
+      },
+    };
+  },
 };
 
 // seed
@@ -533,6 +554,7 @@ export {
   bucket,
   objects,
   storedText,
+  isGone,
   contextStore,
   controlPlane,
   WORKSPACE_ID,

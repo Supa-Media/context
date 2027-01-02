@@ -67,7 +67,7 @@ export function runMockPinFormatChecks(check) {
   check("mock pins: the hash tells an edited page from the same page", mockHash(MOCK) === mockHash(`${MOCK}`) && mockHash(MOCK) !== mockHash(MOCK.replace("Team", "Pro")) && /^[0-9a-f]{8}$/.test(mockHash("")));
 }
 
-export async function runMockPinToolChecks(check, { call, contextStore, storedText }) {
+export async function runMockPinToolChecks(check, { call, contextStore, storedText, homes }) {
   const CODEX = "cat_test_comments_codex_00000000000";
   const path = "1-projects/comments/checkout.md";
   const mockPath = "1-projects/comments/checkout.html";
@@ -100,6 +100,8 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
   check("mock pins via MCP: read_note says which pins were made on Mobile", /^  pin 2 \(thread [a-z0-9]+, open\) at x 0\.5, y 0\.9 on mobile by An agent: "Phone one"$/m.test(head));
 
   // An agent's pin keeps the names it mentions, tagged into its words as any comment's are (2026-12-05 they were dropped).
+  // Nora is the person this personal workspace belongs to, as its object is told at sign-in.
+  homes.open("ws_primary").store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   const tagged = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "inline:1", x: 0.3, y: 0.3 }, text: "Who made this?", mention: ["nora"] } });
   check("mock pins via MCP: a pin keeps its mention", !tagged?.isError && parsePins(await storedText(path)).some((one) => one.thread.events[0]?.text === "Who made this? @nora"));
   await contextStore.put(mockPath, MOCK.replace("Team", "Pro"));

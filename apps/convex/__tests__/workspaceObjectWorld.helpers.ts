@@ -17,8 +17,9 @@ import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 import { fillObject } from "./standIn/fillObject.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 export { fillObject };
 
@@ -88,13 +89,7 @@ export async function world() {
       },
     },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      const { opened } = (await response.json()) as { opened: { workspaceId: string; owners: string[] } | null };
-      return opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   let calls = 0;
   let held = false;
   const seen: string[] = [];

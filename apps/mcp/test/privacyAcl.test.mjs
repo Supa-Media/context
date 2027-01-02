@@ -1,5 +1,4 @@
-import { callUnapproved, check, call, lacks, succeeded, objects, storedText, setConcurrentCreateOnAbsent } from "./harness.mjs";
-import { isLogicalDeleteMarker } from "../src/store/logicalDelete.js";
+import { callUnapproved, check, call, lacks, succeeded, objects, isGone, storedText, setConcurrentCreateOnAbsent } from "./harness.mjs";
 
 export async function runPrivacyAclChecks() {
   // -- list/read scoping
@@ -95,14 +94,13 @@ export async function runPrivacyAclChecks() {
     visibility: "private",
     expected_privacy_etag: folderPrivacyEtag,
   });
-  const makeFolderPrivateText = makeFolderPrivate.content[0].text;
-  const privateFolderPrivacyEtag = makeFolderPrivateText.match(/new_privacy_etag: (\S+)/)?.[1];
   // The folder's row now reads private: a dry run reports the default the rows give the folder.
   const privacyAfterFolderPrivate = await call("priv-token", "set_folder_visibility", {
     path: managedFolder,
     visibility: "private",
     dry_run: true,
   });
+  const privateFolderPrivacyEtag = privacyAfterFolderPrivate.content[0].text.match(/privacy_etag: (\S+)/)?.[1];
   check(
     "personal MCP atomically makes a folder private and hides every inherited note from team",
     !makeFolderPrivate.isError &&
@@ -400,7 +398,7 @@ export async function runPrivacyAclChecks() {
     "moving a private note within a team folder preserves its ACL",
     !movePrivateMeeting.isError &&
       objects.has(movedPrivateMeetingPath) &&
-      isLogicalDeleteMarker(storedText(privateMeetingPath)) &&
+      isGone(privateMeetingPath) &&
       (await call("team-token", "read_note", { path: movedPrivateMeetingPath }))?.isError
   );
   const archivePrivateMeeting = await call("priv-token", "archive_note", {
@@ -412,7 +410,7 @@ export async function runPrivacyAclChecks() {
     !archivePrivateMeeting.isError &&
       archivedPrivateMeetingPath &&
       objects.has(archivedPrivateMeetingPath) &&
-      isLogicalDeleteMarker(storedText(movedPrivateMeetingPath)) &&
+      isGone(movedPrivateMeetingPath) &&
       (await call("team-token", "read_note", { path: archivedPrivateMeetingPath }))?.isError
   );
 

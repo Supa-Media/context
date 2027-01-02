@@ -25,6 +25,7 @@
  *   console reads recorded as an AI's                                      5
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { READ_LOG_MAX_SPAN_MS, readsBetween, storageBudget } from "../src/live/readLog.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { activityRequest, callTool, createBucket, createLiveNamespace } from "./agentActivityFixtures.mjs";
@@ -191,6 +192,7 @@ export async function runStoredReadsChecks(check) {
     };
     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
     const started = Date.now() - 1000;
     const ask = async (token, params = {}) =>
       (await activityRequest(env, token, {

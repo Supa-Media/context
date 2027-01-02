@@ -11,6 +11,7 @@
  * wipe runs even while the search split is off, because deleted text must never stay behind.
  */
 
+import { TICKET_MAX_LENGTH } from "./texStore/signedTicket.js";
 import { createControlPlane } from "./controlPlane.js";
 import { json } from "./http/responses.js";
 import { carriesGatewaySecret } from "./moves/mover.js";
@@ -30,7 +31,7 @@ async function provenWorkspace(request, env, controlPlane) {
   if (request.method !== "POST") return { refused: json({ error: "method_not_allowed" }, 405) };
   if (!(await carriesGatewaySecret(request, env))) return { refused: json({ error: "unauthorized" }, 401) };
   const ticket = request.headers.get("x-search-ticket") ?? "";
-  if (ticket === "" || ticket.length > 256) return { refused: json({ error: "bad_request" }, 400) };
+  if (ticket === "" || ticket.length > TICKET_MAX_LENGTH) return { refused: json({ error: "bad_request" }, 400) };
   let opened;
   try {
     opened = await (controlPlane ?? createControlPlane(env)).openTexStoreTicket(ticket);

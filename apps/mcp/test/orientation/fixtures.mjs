@@ -4,6 +4,7 @@
  * overview and the sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "../controlPlaneStub.mjs";
 import { createWorkerCtx } from "../workerCtx.mjs";
@@ -215,6 +216,7 @@ export async function createOrientationHarness() {
     WIDE_BUCKET: wide,
   };
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 
   return { controlPlane, restore, bucket, dead, wide, env };
 }

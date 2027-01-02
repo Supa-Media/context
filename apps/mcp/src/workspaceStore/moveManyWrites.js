@@ -12,6 +12,7 @@
  * would move what the first already took.
  */
 
+import { sayingWhoSees } from "./moveToTeam.js";
 import { move } from "./moveWrites.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 
@@ -65,4 +66,4 @@ function moveMany(ctx, body) {
 }
 
 /** The batch op by name, merged into `WRITE_OPS` (`writeOps.js`). */
-export const MOVE_MANY_WRITE_OPS = Object.freeze({ "ws.write.moveMany": moveMany });
+export const MOVE_MANY_WRITE_OPS = Object.freeze({ "ws.write.moveMany": sayingWhoSees(moveMany) });

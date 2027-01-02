@@ -13,6 +13,7 @@ import { TOOL_NEWS, TOOL_SHAPE, toolNewsSection, toolShape } from "../src/tools/
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -93,6 +94,8 @@ before(async () => {
   restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_news", "news", {
     provider: "s3",
     endpoint: S3_ENDPOINT,

@@ -1,3 +1,4 @@
+import { useWaitingLists } from "./changes/useWaitingLists";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
@@ -113,7 +114,7 @@ export function useFolderLists(
   const canEdit = capabilitiesForRole(role).canEdit;
   const convex = useConvex();
   const queueOn = useFolderReadQueueOn(convex);
-  return useMemo(() => {
+  const lists = useMemo(() => {
     if (workspaceId == null || tier === "unknown") return undefined;
     const id = workspaceId as Id<"workspaces">;
     const queue = createFolderReadQueue({ enabled: queueOn });
@@ -335,4 +336,5 @@ export function useFolderLists(
         )?.value ?? null,
     };
   }, [workspaceId, tier, canEdit, readNote, readNoteImage, readNotes, folderNotes, writeNote, convex, queueOn]);
+  return useWaitingLists(lists, workspaceId, tier, reachability, readNote, writeNote);
 }

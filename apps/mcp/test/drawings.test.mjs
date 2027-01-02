@@ -62,6 +62,7 @@
  * rather than through a query that would pass either way.
  */
 
+import { notesOnObjects, versionOf } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { compressToBase64 } from "../../../packages/drawings/src/lzstring.js";
 import { extractFields } from "../src/search/indexer.js";
@@ -222,7 +223,8 @@ export async function runDrawingChecks(check) {
       NATIVE_BINDINGS: "DRAW_BUCKET",
       DRAW_BUCKET: bucket,
     };
-    controlPlane.serveTreesFrom(env); // write_note asks the tree whether the note exists
+    controlPlane.serveTreesFrom(env);
+    const homes = notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
 
     const DRAWING = "1-projects/plan.excalidraw.md";
     const BIG_DRAWING = "1-projects/big.excalidraw.md";
@@ -272,7 +274,7 @@ export async function runDrawingChecks(check) {
     check("its labels come back", read.includes("Cassowary") && read.includes("Quoll"));
     check("its connections come back", read.includes("Cassowary → Quoll"));
     check("its inventory comes back", read.includes("2 rectangles"));
-    check("the etag is still the file's", /\netag: (?:@[a-z0-9-]+(?:\/[\w-]+)?:)?e\d+\n/.test(`\n${read}`));
+    check("the etag is still the file's", versionOf(/^etag: (\S+)$/m.exec(read)?.[1] ?? "") === homes.open("ws_draw").store.rows.byPath(DRAWING).etag);
 
     const payloadHead = compressToBase64(
       JSON.stringify({ type: "excalidraw", version: 2, source: "https://excalidraw.com", elements: ELEMENTS })

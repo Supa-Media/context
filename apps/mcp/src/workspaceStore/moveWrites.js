@@ -35,6 +35,7 @@
 
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { narrowForMoves, pinCarriedAccess, pinFoldCoveredBy } from "./accessMove.js";
+import { sayingWhoSees } from "./moveToTeam.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
 import { moveLogKept, stateOf, updateMoveVis } from "./moveLog.js";
@@ -696,4 +697,4 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
 }
 
 /** The move op by name, merged into `WRITE_OPS` (`writeOps.js`). */
-export const MOVE_WRITE_OPS = Object.freeze({ "ws.write.move": move });
+export const MOVE_WRITE_OPS = Object.freeze({ "ws.write.move": sayingWhoSees(move) });

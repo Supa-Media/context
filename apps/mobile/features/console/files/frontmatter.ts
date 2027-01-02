@@ -298,13 +298,15 @@ export function noteHeadingSource(source: string, path?: string | null): Heading
   const drawn = typeof path === "string" && isDrawingPath(path);
   if (stated !== null) {
     /*
-      A stated title that says exactly what the body's own `# H1` says is the
-      same name twice on the first screen (N-P3, phone audit 2026-12-08:
-      a project's `name:` above its `# Name`). The title steps aside for the
-      heading, as it does for an untitled note; the words differ, it stays.
+      One header on a page (Seyi, 2027-01-02: "its annoying some pages have 2
+      headers"). A body that opens with its own `# H1` already has its header,
+      whether or not it says what the stated title says: "Launch plan" over
+      "Launch plan (SUPA-93)" is one name drawn twice. The stated title stays in
+      the properties and still names it in search. Under other words, only a heading
+      that repeats the title makes it step aside; any other is a section.
     */
-    const heading = drawn ? null : firstHeading(body);
-    if (heading !== null && sameWords(heading, stated)) return "heading";
+    const heading = drawn ? null : scanFirstHeading(body);
+    if (heading !== null && (heading.opens || sameWords(heading.text, stated))) return "heading";
     return "frontmatter";
   }
   if (drawn) return "filename";
@@ -337,10 +339,10 @@ function firstHeading(body: string): string | null {
 }
 
 /**
- * One scan, two callers — so the title and the line it came from can never
- * disagree about which heading won.
+ * One scan, two callers — so the title and where it sits can never disagree
+ * about which heading won. `opens` is whether nothing is written above it.
  */
-function scanFirstHeading(body: string): { text: string; index: number } | null {
+function scanFirstHeading(body: string): { text: string; opens: boolean } | null {
   let inFence = false;
   const lines = body.split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
@@ -353,7 +355,7 @@ function scanFirstHeading(body: string): { text: string; index: number } | null 
     const match = /^\s*#(?:\s+(.*))?$/.exec(line);
     if (match === null) continue;
     const text = withoutAnchors(match[1] ?? "").replace(/\s+#+\s*$/, "").trim();
-    if (text !== "") return { text, index };
+    if (text !== "") return { text, opens: lines.slice(0, index).every((above) => above.trim() === "") };
   }
   return null;
 }

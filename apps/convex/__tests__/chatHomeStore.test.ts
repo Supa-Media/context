@@ -19,11 +19,12 @@ import { serveTexStore } from "../../mcp/src/texStore/wire.js";
 import { visibleGrantedPaths } from "./standIn/outsider.helpers";
 import { homeGiven } from "./standIn/chatHomeRows.helpers";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { asUser, addMember, copyTree, createUser, createWorkspace, drainScheduled, gatewayPost, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
+import { asUser, addMember, copyTree, createUser, createWorkspace, drainScheduled, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { liveFileAt, liveFilesUnder } from "./contextMove.helpers";
 import { migrate, pinnedWorld, visibleTo, clearanceOf, type PinnedWorld } from "./pinnedReaders.helpers";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { memoryS3 } from "./storeStub.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
@@ -91,13 +92,7 @@ async function world(): Promise<World> {
       },
     },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(w.t, "/gateway/tex-store/open", { ticket });
-      const { opened } = (await response.json()) as { opened: { workspaceId: string; owners: string[] } | null };
-      return opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   const buckets = [w.backend, source];
   vi.stubGlobal("fetch", async (input: URL | RequestInfo, init: RequestInit = {}): Promise<Response> => {
     const url = String(input instanceof Request ? input.url : input);

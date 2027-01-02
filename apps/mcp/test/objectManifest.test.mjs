@@ -156,15 +156,6 @@ test("a guest is listed by the guest rules alone: none held means not served", {
 
 /* ------------------------------ the gateway side ------------------------------ */
 
-function controlRead() {
-  const asked = [];
-  const read = async (page, options) => {
-    asked.push({ page, options });
-    return { served: true, entries: [{ path: "from/control.md", etag: "c" }], cursor: null };
-  };
-  return { asked, read };
-}
-
 function objectClient(answer) {
   const asked = [];
   return {
@@ -184,56 +175,42 @@ function objectClient(answer) {
 const OBJECT_PAGE = { served: true, entries: [{ path: "from/object.md", etag: "o" }], cursor: null };
 const reading = (client, extra = {}) => ({ client, home: "object", scope: "team", names: ["@design"], workspaceId: "w1", userId: "u1", ...extra });
 
-test("an object-home member's listing is the object's, with the reader judged as its reads are; nothing goes to the control plane", async () => {
-  const cp = controlRead();
+test("an object-home member's listing is the object's, with the reader judged as its reads are", async () => {
   const ob = objectClient(OBJECT_PAGE);
-  const manifest = objectFirstManifest(cp.read, reading(ob.client));
+  const manifest = objectFirstManifest(reading(ob.client));
   assert.deepEqual(await manifest({ folder: "plans" }), OBJECT_PAGE);
   assert.deepEqual(ob.asked, [{ folder: "plans", scope: "team", groups: ["@design"], audience: "member", userId: "u1" }]);
-  assert.deepEqual(cp.asked, []);
 });
 
-test("a workspace whose notes are not at home in its object lists from the control plane", async () => {
-  for (const extra of [{ home: "bucket" }, { home: "dual" }]) {
-    const cp = controlRead();
-    const ob = objectClient(OBJECT_PAGE);
-    const manifest = objectFirstManifest(cp.read, reading(ob.client, extra));
-    assert.equal(manifest, cp.read, JSON.stringify(extra));
-  }
+test("with no way to the object the listing is not served, rather than empty", async () => {
+  for (const options of [reading(null), {}]) assert.deepEqual(await objectFirstManifest(options)({}), { served: false });
 });
 
 test("a share taken back and not yet pushed: the object's own behind makes the listing busy", async () => {
-  const cp = controlRead();
   const ob = objectClient({ ...OBJECT_PAGE, behind: true });
   const logged = [];
-  const manifest = objectFirstManifest(cp.read, reading(ob.client, { log: (event) => logged.push(event) }));
+  const manifest = objectFirstManifest(reading(ob.client, { log: (event) => logged.push(event) }));
   await assert.rejects(manifest({}), WorkspaceBusy);
-  assert.equal(cp.asked.length, 0, "never the control plane instead (the owner, 2026-11-06)");
   assert.ok(logged.includes("workspace_object_behind"));
 });
 
-test("an unserved answer is not served, and never the control plane's; an object failure is busy", async () => {
-  const down = objectFirstManifest(controlRead().read, reading(objectClient(new Error("object down")).client));
+test("an unserved answer is not served; an object failure is busy", async () => {
+  const down = objectFirstManifest(reading(objectClient(new Error("object down")).client));
   await assert.rejects(down({}, { timeoutMs: 9 }), WorkspaceBusy);
   for (const answer of [{ served: false }, { served: true, entries: "nope", cursor: null }]) {
-    const cp = controlRead();
     const ob = objectClient(answer);
-    const manifest = objectFirstManifest(cp.read, reading(ob.client));
+    const manifest = objectFirstManifest(reading(ob.client));
     assert.deepEqual(await manifest({}, { timeoutMs: 9 }), { served: false });
-    assert.deepEqual(cp.asked, []);
   }
   // A chat whose names are not known cannot be judged, by the object or by anybody.
-  const cp = controlRead();
-  const chat = objectFirstManifest(cp.read, reading(objectClient(OBJECT_PAGE).client, { names: ["@#reads-as-chat"] }));
+  const chat = objectFirstManifest(reading(objectClient(OBJECT_PAGE).client, { names: ["@#reads-as-chat"] }));
   assert.deepEqual(await chat({}), { served: false });
-  assert.deepEqual(cp.asked, []);
 });
 
-test("a page the object serves is never read from the control plane, even when the control plane would fail", async () => {
-  const failing = async () => { throw new Error("timed out"); };
+test("each page the object serves is logged once", async () => {
   const lines = [];
   const ob = objectClient({ served: true, entries: [{ path: "a.md", etag: "1" }], cursor: "a.md" });
-  const manifest = objectFirstManifest(failing, reading(ob.client, { log: (event, fields) => lines.push({ event, ...fields }) }));
+  const manifest = objectFirstManifest(reading(ob.client, { log: (event, fields) => lines.push({ event, ...fields }) }));
   for (const page of [{}, { cursor: "a.md" }, { folder: "1-projects" }]) {
     assert.deepEqual(await manifest(page), { served: true, entries: [{ path: "a.md", etag: "1" }], cursor: "a.md" });
   }
@@ -243,13 +220,11 @@ test("a page the object serves is never read from the control plane, even when t
   assert.ok(lines.every((line) => !String(line.event).startsWith("tree_manifest_parity")), "no parity line is logged");
 });
 
-test("a served page's listing is a plain copy of the object's answer, with no control-plane read scheduled after it", async () => {
-  const cp = controlRead();
+test("a served page's listing is a plain copy of the object's answer", async () => {
   const ob = objectClient({ served: true, entries: [{ path: "a.md", etag: "1" }, { path: "b.md", etag: "2" }], cursor: null });
-  const manifest = objectFirstManifest(cp.read, reading(ob.client));
+  const manifest = objectFirstManifest(reading(ob.client));
   assert.deepEqual(paths(await manifest({})), ["a.md", "b.md"]);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(cp.asked, []);
 });
 
 // Dev2, 2026-12-16: a folder page lists one folder's levels, not its subtree (`manifest.js` `withinDepth`).

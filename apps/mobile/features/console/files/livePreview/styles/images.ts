@@ -1,5 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
-import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
+import { pointerType as typeScale, touchType } from "../../../../design/tokens/typeScale";
 /**
  * Images in a note: the row, the selected image, its handles and its bar.
  *
@@ -124,26 +124,35 @@ export const imageStyles = `
   font-family: var(--lp-mono);
   font-size: ${typeScale.label}px;
   color: var(--lp-content);
-  background: var(--lp-code-bg);
+  background: var(--lp-menu);
 }
 /*
-  The bar floats above the image it belongs to, which is where the hand already
-  is. It is absolutely positioned so it cannot change the row's height and make
-  the note jump as an image is selected and deselected.
+  The bar floats over the top of the image it belongs to (barPlace.ts), which is
+  where the hand already is. It is absolutely positioned so it cannot change the
+  row's height and make the note jump as an image is selected and deselected.
+
+  Everything that floats here is on the menus' paper. --lp-code-bg is ink at 5%,
+  so whatever was under the bar was read through it.
 */
 .cm-lp-image-bar {
   position: absolute;
-  left: 0;
-  bottom: calc(100% + 12px);
-  z-index: 2;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--image-row-width, none);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 5px 6px;
-  border: 1px solid var(--lp-line-strong);
   border-radius: ${radii.card}px;
-  background: var(--lp-code-bg);
+  background: var(--lp-menu);
+  box-shadow: var(--lp-bubble-shadow);
+  font-family: var(--lp-ui);
   white-space: nowrap;
+  cursor: default;
 }
 .cm-lp-image-chip,
 .cm-lp-image-tool {
@@ -164,7 +173,7 @@ export const imageStyles = `
 .cm-lp-image-chip-on,
 .cm-lp-image-tool-on {
   background: var(--lp-link);
-  color: var(--lp-code-bg);
+  color: var(--lp-bg);
   font-weight: 600;
 }
 .cm-lp-image-tool-text {
@@ -182,17 +191,20 @@ export const imageStyles = `
 /* Alt text, in a field that opens under the bar and closes when it is done. */
 .cm-lp-image-alt {
   position: absolute;
-  left: 0;
-  top: calc(100% + 10px);
+  --image-alt-width: min(420px, var(--image-row-width, 100%));
+  left: min(0px, calc(var(--image-row-left, 0px) + var(--image-row-width, 100%) - var(--image-alt-width)));
+  top: calc(100% + 10px + var(--image-bar-under, 0px));
   z-index: 2;
-  width: min(420px, 100%);
+  box-sizing: border-box;
+  width: var(--image-alt-width);
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 12px 14px;
-  border: 1px solid var(--lp-line-strong);
   border-radius: ${radii.card}px;
-  background: var(--lp-code-bg);
+  background: var(--lp-menu);
+  font-family: var(--lp-ui);
+  box-shadow: var(--lp-menu-shadow);
 }
 .cm-lp-image-alt-label {
   display: flex;
@@ -214,6 +226,15 @@ export const imageStyles = `
   font-size: ${typeScale.meta}px;
   line-height: 1.45;
   color: var(--lp-muted);
+}
+/* Under a finger the keys are taller, and the words take a line of their own. */
+@media (pointer: coarse) {
+  .cm-lp-image-bar { max-width: min(312px, var(--image-row-width, 100vw)); }
+  .cm-lp-image-chip,
+  .cm-lp-image-tool { min-width: 36px; height: 36px; }
+  /* Under 16 an iPhone zooms the whole page into the field. */
+  .cm-lp-image-alt-field { font-size: ${touchType.ui}px; }
+  .cm-lp-image-divider-turn { flex-basis: 100%; width: 100%; height: 0; margin: 0; }
 }
 /*
   Where the line will land. Drawn in the scroller rather than in the row,

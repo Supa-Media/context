@@ -114,7 +114,9 @@ export async function toolSaveContext(store, scope, rules, overrides, args) {
     await clearExactVisibilityIfAbsent(store, path).catch(() => {});
     return toolError("conflict: archive path was created concurrently; retry");
   }
-  if (visibility === "team") {
+  // A folder that is the team's already gives the note its tier, and only an owner may clear a row's own setting: asked
+  // for anyway, an editor was told the archive's visibility could not be recorded when it was right all along.
+  if (visibility === "team" && visibilityOf(path, rules) !== "team") {
     try {
       await persistExactVisibility(store, path, "team", rules);
     } catch {

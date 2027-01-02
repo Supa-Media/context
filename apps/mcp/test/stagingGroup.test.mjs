@@ -31,6 +31,7 @@ import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { stagingGroupCheckFailed } from "../src/http/stagingGroup.js";
 import { normalizeSession } from "../src/sessionPayload.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { withNotesOnObjects } from "./objectHomes.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 
 const SIM_GROUP_TOKEN = `cat_staging_simgroup_${"1".repeat(21)}`;
@@ -48,10 +49,11 @@ const OTHER_HOME_TOKEN = `cat_staging_otherhome_${"6".repeat(20)}`;
 
 let restoreS3;
 let restoreControlPlane;
+let controlPlane;
 before(async () => {
   const s3 = createS3Backend(S3_ENDPOINT);
   restoreS3 = s3.install();
-  const controlPlane = createControlPlaneStub();
+  controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
   for (const [workspaceId, slug, bucket] of [["ws_staging_persona", "stagingpersona", "staging-persona"], ["ws_staging_pin", "stagingpin", "staging-pin"], ["ws_staging_other", "stagingother", "staging-other"]]) {
@@ -87,7 +89,7 @@ after(() => {
   restoreS3?.();
 });
 
-const env = (extra = {}) => ({ CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_PERSONA: PERSONA, ...extra });
+const env = (extra = {}) => withNotesOnObjects(controlPlane, { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_PERSONA: PERSONA, ...extra });
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const agent = (token) => new Request("https://context-mcp.binding/agent", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
 

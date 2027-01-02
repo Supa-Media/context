@@ -25,6 +25,7 @@
  *   the request leaving out the names section (2026-10-17)                    2
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { createControlPlaneStub, createS3Backend, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET } from "./controlPlaneStub.mjs";
@@ -138,8 +139,9 @@ export async function runMeetingSummaryChecks(check) {
   // A fixture that rewrites the file behind the gateway also drops the note's
   // editing history, as a fresh note would have none: the gateway otherwise
   // (rightly) keeps reading the history it already holds.
-  const put = (text, etag) => {
-    for (const key of [...bucket().keys()]) if (key.startsWith(".context/collaboration/")) bucket().delete(key);
+  let homes = null;
+  const put = async (text, etag) => {
+    await homes.forgetHistory("ws_summary");
     bucket().set(PATH, { body: text, etag });
   };
   const stored = () => bucket().get(PATH)?.body ?? "";
@@ -182,10 +184,12 @@ export async function runMeetingSummaryChecks(check) {
       AI_GATEWAY_ID: "context-gw",
       AI_GATEWAY_TOKEN: "gateway-token-fixture-0000000000",
     };
+    controlPlane.serveTreesFrom(null, { s3 });
+    homes = notesOnObjects(controlPlane, env);
 
     /* ---------------- refused or skipped before anything is spent ---------------- */
 
-    put(meeting(), "m1");
+    await put(meeting(), "m1");
     const reader = await summarize(env, TOKEN_READER, { path: PATH });
     check("a read-only grant cannot summarize, and the model is never called", reader.status === 403 && gatewayCalls.length === 0);
     check("a body no app sends is a 400", (await summarize(env, TOKEN, { path: 7 })).status === 400);
@@ -194,18 +198,18 @@ export async function runMeetingSummaryChecks(check) {
     const plain = await summarize(env, TOKEN, { path: "1-projects/plan.md", force: true });
     check("an ordinary note is not a meeting", plain.body?.status === "skipped" && gatewayCalls.length === 0);
 
-    put(meeting({ status: "recording" }), "m2");
+    await put(meeting({ status: "recording" }), "m2");
     const live = await summarize(env, TOKEN, { path: PATH });
     check("a meeting still recording waits until it ends", live.body?.status === "recording" && gatewayCalls.length === 0 && summaryOf(stored()).includes(SUMMARY_PLACEHOLDER));
 
-    put(meeting({ transcript: "**[00:00:01] Shay** — hi, see you Sunday" }), "m3");
+    await put(meeting({ transcript: "**[00:00:01] Shay** — hi, see you Sunday" }), "m3");
     const short = await summarize(env, TOKEN, { path: PATH });
     check(
       "a hallway hello gets its one line, with no model call and no allowance spent",
       short.body?.status === "too_short" && gatewayCalls.length === 0 && summaryOf(stored()).includes(SUMMARY_TOO_SHORT),
     );
 
-    put(meeting(), "m4");
+    await put(meeting(), "m4");
     const unconfigured = await summarize({ ...env, AI_GATEWAY_TOKEN: undefined }, TOKEN, { path: PATH });
     check("a deployment with no AI gateway says unavailable and writes nothing", unconfigured.body?.status === "unavailable" && stored() === meeting());
 
@@ -219,7 +223,7 @@ export async function runMeetingSummaryChecks(check) {
 
     // One yes covers transcripts and summaries (docs/decisions/meetings/transcription-consent.md).
     controlPlane.transcription.state.everyone = false;
-    put(meeting(), "m4b");
+    await put(meeting(), "m4b");
     const asksBefore = controlPlane.transcription.asks.length;
     const unconsented = await summarize(env, TOKEN, { path: PATH, force: true });
     check(
@@ -231,7 +235,7 @@ export async function runMeetingSummaryChecks(check) {
 
     /* ---------------- a summary ---------------- */
 
-    put(meeting(), "m5");
+    await put(meeting(), "m5");
     gatewayReplies = [toolAnswer(DRAFT), toolAnswer(CHECKED, { input: 1200, output: 150 })];
     const written = await summarize(env, TOKEN, { path: PATH });
     const after = stored();
@@ -270,7 +274,7 @@ export async function runMeetingSummaryChecks(check) {
 
     /* ---------------- failure and recovery ---------------- */
 
-    put(meeting(), "m6");
+    await put(meeting(), "m6");
     gatewayReplies = [() => new Response("{}", { status: 500 })];
     const failed = await summarize(env, TOKEN, { path: PATH });
     check("an empty section that failed says so, for the next open to retry", failed.body?.status === "failed" && summaryOf(stored()).includes(SUMMARY_FAILED));
@@ -281,11 +285,11 @@ export async function runMeetingSummaryChecks(check) {
 
     /* ---------------- somebody typing meanwhile ---------------- */
 
-    put(meeting(), "m7");
+    await put(meeting(), "m7");
     const typed = meeting({ notes: "ask about budget\nand the venue, typed during the summary" });
     gatewayReplies = [
-      () => {
-        put(typed, "m8");
+      async () => {
+        await put(typed, "m8");
         return new Response(JSON.stringify(toolAnswer(DRAFT)), { status: 200 });
       },
       toolAnswer(CHECKED),
@@ -298,10 +302,10 @@ export async function runMeetingSummaryChecks(check) {
     );
 
     const personal = meeting({ summary: "We agreed on Tuesday." });
-    put(meeting(), "m9");
+    await put(meeting(), "m9");
     gatewayReplies = [
-      () => {
-        put(personal, "m10");
+      async () => {
+        await put(personal, "m10");
         return new Response(JSON.stringify(toolAnswer(DRAFT)), { status: 200 });
       },
       toolAnswer(CHECKED),
@@ -348,7 +352,7 @@ export async function runMeetingSummaryChecks(check) {
       userId: "user_member",
       alsoMemberOf: [{ workspaceId: "ws_pinned", role: "member" }],
     });
-    put(meeting(), "n1");
+    await put(meeting(), "n1");
     gatewayReplies = [toolAnswer(DRAFT), toolAnswer(CHECKED)];
     const noted = await summarize(env, TOKEN_MEMBER, { path: PATH });
     const [writeCall, checkCall] = gatewayCalls.slice(-2);
@@ -392,7 +396,7 @@ export async function runMeetingSummaryChecks(check) {
       userId: "user_team",
     });
     const named = (calls) => calls.map((call) => JSON.stringify(call.body.messages));
-    put(meeting(), "nm1");
+    await put(meeting(), "nm1");
     gatewayReplies = [toolAnswer(DRAFT), toolAnswer(CHECKED)];
     const ownerNamed = await summarize(env, TOKEN, { path: PATH, force: true });
     const ownerCalls = named(gatewayCalls.slice(-2));
@@ -402,7 +406,7 @@ export async function runMeetingSummaryChecks(check) {
         ownerCalls.every((text) => text.includes("## Names they use") && text.includes("Tex (the texting assistant)") && text.includes("togather launch")),
     );
     check("a generic folder is not offered as a name", ownerCalls.every((text) => !/Names they use[^#]*\bprojects\b/.test(text)));
-    put(meeting(), "nm2");
+    await put(meeting(), "nm2");
     gatewayReplies = [toolAnswer(DRAFT), toolAnswer(CHECKED)];
     const teamNamed = await summarize(env, TOKEN_TEAM, { path: PATH, force: true });
     const teamCalls = named(gatewayCalls.slice(-2));

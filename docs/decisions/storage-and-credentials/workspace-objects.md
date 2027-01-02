@@ -55,9 +55,10 @@ rules and the text in one place that answers both in one call.
 - **A backup copy**: every save is also written behind to the workspace's
   managed bucket in the customer-data account. Nothing on a request ever reads
   it; it is what a lost object is rebuilt from, and the export's check.
-- **The home**: each workspace records a `home` (`store/workspaceRouting.js`),
+- **The home**: each workspace records a `home` (`store/factory.js`, `sessionStore.js`),
   and it is `object` from its first storage (below). `bucket` and `dual` are
-  what the older workspaces moved through; none is on either now.
+  what the older workspaces moved through; none is on either now, and the
+  gateway refuses to open a workspace on one (2027-01-01).
 - **Bring your own bucket is retired for new connections.** Nobody new can
   connect one. A workspace already on one stays supported and moves onto its
   object like any other (below, "A bucket of the workspace's own").
@@ -311,8 +312,8 @@ or saved went to the bucket alone. The gateway reads the object, never the bucke
 the note and the app showed it read-only.
 
 **Decision.** `consoleWorkspaceRouting` puts the workspace, its home and its backfill time on the credential, and the
-factory refuses (`StorageUnavailable`) a binding whose home is `dual` or `object` when it names no workspace or its
-object cannot be reached: refused, never built over the bucket. Notes already
+factory refuses (`StorageUnavailable`) a binding that names no workspace, whose home is not `object` (2027-01-01), or
+whose object cannot be reached: refused, never built over the bucket. Notes already
 written to the bucket alone were put back by a repair job, removed 2026-12-31 with its workflow.
 
 **What a simplification would cost.** Letting the factory fall back to the bucket store again brings the silent

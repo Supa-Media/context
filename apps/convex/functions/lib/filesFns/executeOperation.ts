@@ -394,7 +394,7 @@ export async function executeOperation(
         return { kind: "vaultImported", ...imported };
       }
       case "readPublishedImages":
-        return { kind: "publishedImages", pictures: await publishedImageBatch(store, operation.leaves) };
+        return { kind: "publishedImages", pictures: await publishedImageBatch(store, operation.leaves, operation.forPage) };
       case "readPublishedFile":
         return { kind: "image", bytes: await publishedFile(store, operation.leaf) };
       case "readImage": {

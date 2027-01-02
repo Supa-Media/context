@@ -44,7 +44,7 @@
 import { propsOf } from "../../src/tree/props.js";
 import { isLogicalDeleteMarker } from "../../src/store/logicalDelete.js";
 import { addForwarding } from "../../src/forwarding.js";
-import { PrivacyOverrides, parsePrivacyManifest, spliceRulesBlock } from "../../src/privacy/engine.js";
+import { PrivacyOverrides, parsePrivacyManifest } from "../../src/privacy/engine.js";
 
 const NOT_SERVED = { served: false };
 
@@ -136,8 +136,6 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
   const ledgers = new Map();
   /** Icon moves the gateway recorded, `{ workspaceId, from, to }`, oldest first. */
   const iconMoves = [];
-  /** The member directory `addGrantees` resolves a handle through: a test adds the names it needs. */
-  const knownHandles = new Map();
 
   function touch(body) {
     const workspaceId = typeof body?.workspaceId === "string" ? body.workspaceId : null;
@@ -238,22 +236,15 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
 
   /*
     Access rules. The real control plane renders them from the tree's rows and sends them beside the binding
-    (`privacy`), and `/gateway/privacy` changes one row. A test seeds them the way it always wrote them, as a
+    (`privacy`). A test seeds them the way it always wrote them, as a
     `privacy.md` in the bucket it serves: that text is read here as the fixture's record, turned into the rules
-    the binding carries, and a row change is written back into it. The gateway never reads the file itself.
+    the binding carries. The gateway never reads the file itself.
   */
-  /** workspaceId → `{ from, text }`: the rules text after a row change, and the bucket version it was made over. */
-  const changed = new Map();
-  const versions = new Map();
   const PRIVACY = "privacy.md";
 
   async function rulesText(workspaceId) {
     const source = sources.has(workspaceId) ? sources.get(workspaceId) : boundSource(workspaceId);
     const object = source ? await source.get(PRIVACY) : null;
-    const etag = object?.etag ?? null;
-    const held = changed.get(workspaceId);
-    if (held && held.from === etag) return held.text;
-    changed.delete(workspaceId);
     return object ? await object.text() : null;
   }
 
@@ -271,106 +262,22 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
   /** The rules the binding carries for a workspace, as the control plane renders them. */
   async function rulesFor(workspaceId) {
     const { text, rules, overrides } = await parsedRules(workspaceId);
-    const version = versions.get(workspaceId) ?? 1;
     return {
-      etag: `rules-${version}-${text === null ? 0 : text.length}`,
-      accessVersion: version,
+      etag: `rules-1-${text === null ? 0 : text.length}`,
+      accessVersion: 1,
       folders: rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })),
       notes: [...overrides.entries()].map(([path, visibility]) => ({ path, visibility })),
     };
   }
 
-  /** workspaceId → path → who → `{kind, id, role}`: the people `addGrantees` added to a row's list. */
-  const granted = new Map();
-  /** The role the grant holds in the workspace it reaches, or null. */
-  function roleIn(grant, workspaceId) {
-    if (grant.workspaceId === workspaceId) return grant.role;
-    return (grant.alsoMemberOf || []).find((entry) => entry.workspaceId === workspaceId)?.role ?? null;
-  }
-
-  /** `/gateway/privacy`: one row's base (`setAccess`), written back into the workspace's rules text. */
-  async function privacy(body) {
-    let workspaceId = null;
-    let role = null;
-    if (typeof body.ticket === "string") workspaceId = jobWorkspace(body.ticket);
-    else {
-      const grant = await grantForAccessToken(body.accessToken);
-      if (grant?.scopes?.includes("context:write")) {
-        workspaceId = await reached(body);
-        role = workspaceId === null ? null : roleIn(grant, workspaceId);
-      }
-    }
-    if (workspaceId === null || workspaceId !== body.expectedWorkspaceId) return { ok: false, code: "FORBIDDEN" };
-    if (body.op === "addGrantees") return await addGrantees(body, workspaceId, role);
-    if (body.op !== "setAccess") return { ok: false, code: "NOT_SUPPORTED" };
-    const version = versions.get(workspaceId) ?? 1;
-    if (Number.isFinite(body.expectedVersion) && body.expectedVersion !== version) return { ok: false, code: "CONFLICT" };
-    const { rules, overrides } = await parsedRules(workspaceId);
-    const path = String(body.path ?? "");
-    const folder = body.kind === "folder" || rules.some((rule) => rule.prefix === path);
-    const kept = rules.filter((rule) => rule.prefix !== path);
-    if (folder) {
-      if (body.base !== "inherit") kept.push({ prefix: path, vis: body.base });
-    } else if (body.base === "inherit") overrides.delete(path);
-    else overrides.set(path, body.base);
-    const source = sources.has(workspaceId) ? sources.get(workspaceId) : boundSource(workspaceId);
-    const object = source ? await source.get(PRIVACY) : null;
-    const base = (await rulesText(workspaceId)) ?? "# Privacy\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n<!-- END BRAIN PRIVACY RULES -->\n";
-    changed.set(workspaceId, { from: object?.etag ?? null, text: spliceRulesBlock(base, kept, overrides) });
-    versions.set(workspaceId, version + 1);
-    return { ok: true, version: version + 1, etag: (await rulesFor(workspaceId)).etag };
-  }
-
   /**
-   * `addGrantees` (`apps/convex/functions/lib/gatewayRoutes/privacySetAccess.ts`, `lib/nodes/addGrantees.ts`): owner
-   * only (an editor is FORBIDDEN; a ticket or a lesser grant is refused bare, as the route refuses it). Each entry
-   * names one `handle` (a name in `knownHandles`, the stub's member directory) or one `email` (well formed, lower-cased);
-   * a name that resolves to nobody is GRANTEE_NOT_FOUND and nothing is held. The people join the list already there,
-   * a person already listed takes the role named, the row's base is untouched, and the access version moves on.
-   * The stub's rules carry bases only, as `setAccess` does, so the list is kept for a test to read (`granteesOf`).
+   * `/gateway/privacy`: a workspace's own object decides its access rules, so nothing here changes one
+   * (`src/store/objectAccess.js`). A test that needs names resolved stubs `resolveHandles` itself.
    */
-  async function addGrantees(body, workspaceId, role) {
-    if (role === null) return { ok: false };
-    if (role !== "owner") return role === "editor" ? { ok: false, code: "FORBIDDEN" } : { ok: false };
-    const path = typeof body.path === "string" ? body.path : "";
-    if (path === "" || path.length > 1_024) return { ok: false, code: "INVALID" };
-    if (!Array.isArray(body.entries) || body.entries.length === 0 || body.entries.length > 100) return { ok: false, code: "INVALID" };
-    const source = sources.has(workspaceId) ? sources.get(workspaceId) : boundSource(workspaceId);
-    if (!source) return { ok: false, code: "NOT_FOUND" };
-    const isNote = (await source.get(path)) !== null;
-    if (!isNote && (await allKeys(source, `${path}/`)).length === 0) return { ok: false, code: "NOT_FOUND" };
-    const additions = [];
-    for (const entry of body.entries) {
-      const named = [entry?.handle, entry?.email].filter((field) => typeof field === "string");
-      if (named.length !== 1 || (entry.role !== "view" && entry.role !== "edit")) return { ok: false, code: "INVALID" };
-      if (entry.handle !== undefined) {
-        const who = knownHandles.get(entry.handle);
-        if (!who) return { ok: false, code: "GRANTEE_NOT_FOUND" };
-        additions.push({ ...who, role: entry.role });
-      } else {
-        const email = entry.email.trim().toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 1_024) return { ok: false, code: "GRANTEE_NOT_FOUND" };
-        additions.push({ kind: "email", id: email, role: entry.role });
-      }
-    }
-    if (!granted.has(workspaceId)) granted.set(workspaceId, new Map());
-    const byPath = granted.get(workspaceId);
-    if (!byPath.has(path)) byPath.set(path, new Map());
-    const list = byPath.get(path);
-    for (const grantee of additions) list.set(`${grantee.kind}:${grantee.id}`, grantee);
-    const version = (versions.get(workspaceId) ?? 1) + 1;
-    versions.set(workspaceId, version);
-    return { ok: true, version };
-  }
+  const privacy = () => ({ ok: false, code: "NOT_SUPPORTED" });
 
   const routes = {
     requests,
-    /** handle → `{kind, id}`: the names `addGrantees` resolves, as the control plane's directory would. */
-    knownHandles,
-    /** The people `addGrantees` added to one row's list, in the order they were added: `{kind, id, role}`. */
-    granteesOf(workspaceId, path) {
-      return [...(granted.get(workspaceId)?.get(path)?.values() ?? [])];
-    },
     rulesFor,
     iconMoves,
     /** The ledger the control plane holds for a workspace, oldest first. */
@@ -403,7 +310,7 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
     /** The answer for a tree route, or undefined for any other path. */
     async handle(path, body) {
       if (path === "/gateway/tree/touch") return touch(body);
-      if (path === "/gateway/privacy") return await privacy(body);
+      if (path === "/gateway/privacy") return privacy();
       if (path !== "/gateway/tree/manifest" && path !== "/gateway/tree/facts") return undefined;
       requests.push({ path, body });
       reading += 1;
@@ -415,9 +322,38 @@ export function createTreeRoutes(grantForAccessToken, bindings, gatewayJobs = ne
     },
   };
   /** What the stub hands a test: serving trees, and the small data held. */
+  /** The notes a test keeps by name, for `objectHomes.mjs`: listed, read and written without counting as a request. */
+  function ledgerOfNotes(workspaceId) {
+    if (sources.has(workspaceId) && sources.get(workspaceId) === null) return null;
+    const binding = bindings.get(workspaceId);
+    const source = sources.get(workspaceId) ?? boundSource(workspaceId);
+    if (!source) return null;
+    const backend = binding?.provider === "s3" ? backends.find((candidate) => binding.endpoint === candidate.endpoint) : null;
+    const map = backend?.bucketFor(binding.bucket) ?? null;
+    const strip = binding?.rootPrefix ?? "";
+    const bytesOf = (body) => (typeof body === "string" ? new TextEncoder().encode(body) : new Uint8Array(body));
+    return {
+      list: async () => (await allKeys(source)).map((object) => ({ key: object.key, etag: object.etag, uploaded: object.uploaded instanceof Date ? object.uploaded.valueOf() : undefined })),
+      read: async (path) => {
+        if (map !== null) return bytesOf(map.get(`${strip}${path}`).body);
+        const object = await source.get(path);
+        return typeof object.arrayBuffer === "function" ? new Uint8Array(await object.arrayBuffer()) : bytesOf(await object.text());
+      },
+      write: async (path, bytes) => {
+        if (map === null) return (await source.put(path, bytes)).etag;
+        const etag = `mirror-${(mirrored += 1)}`;
+        map.set(`${strip}${path}`, { body: isText(path) ? new TextDecoder().decode(bytes) : bytes, etag, lastModified: new Date().toISOString() });
+        return etag;
+      },
+      remove: async (path) => void (map !== null ? map.delete(`${strip}${path}`) : await source.delete(path)),
+    };
+  }
+  let mirrored = 0;
+  const isText = (path) => /\.(?:md|csv|json|txt|html)$/i.test(path);
+
   routes.controls = {
-    knownHandles,
-    granteesOf: routes.granteesOf,
+    ledgerOfNotes,
+    rulesOf: rulesFor,
     serveTree: routes.serveTree,
     serveTreesFrom: routes.serveTreesFrom,
     stopServing: routes.stopServing,

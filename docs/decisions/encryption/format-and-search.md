@@ -162,7 +162,10 @@ But it lives **under the same credential as the note**. Index the plaintext of
 an encrypted note into the shard and a leaked bucket key reads the content
 straight out of the index, which is the precise attack this feature exists to
 stop. So: off by default, and the honest consequence is stated rather than
-discovered — **search does not find encrypted notes.**
+discovered — **search does not find encrypted notes.** Word search now runs in
+the workspace's object, which keeps an encrypted note's name with an empty body:
+it is found by its name and by nothing written in it (2027-01-01;
+`apps/mcp/test/encryptionGateway.test.mjs`).
 
 **The opt-in has a shape, and it is graded.** The setting is owner-only, per
 context, stored in the control plane beside the fast-search opt-in and never in

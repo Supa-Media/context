@@ -47,31 +47,16 @@ export async function runMeetingTitleCollisionChecks(check, harness) {
     recorder.set(movedPath, { body: originalObject.body, etag: originalObject.etag });
     recorder.delete(originalPath);
 
-    const beforeIndexed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_MOVED}`, {
+    const afterMove = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_MOVED}`, {
       method: "GET",
     });
     check(
-      "before the search index has ever run, the (now stale) stored path is reported honestly rather than guessed",
-      beforeIndexed.status === 200 && beforeIndexed.body?.session?.notePath === originalPath
-    );
-
-    // Behind a response, exactly like an ordinary search — never in front of
-    // one. A handful of notes converges in one pass; several are run so this
-    // is not timing-fragile against the shard-count/budget arithmetic.
-    for (let pass = 0; pass < 12; pass += 1) {
-      await callTool(env, TOKEN_OWNER, "search_notes", { query: "filed" });
-    }
-
-    const afterIndexed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_MOVED}`, {
-      method: "GET",
-    });
-    check(
-      "M1: once the index has caught up, notePath resolves to where the note actually is now",
-      afterIndexed.status === 200 && afterIndexed.body?.session?.notePath === movedPath
+      "M1: notePath resolves at once, with no search first, to where the note actually is now",
+      afterMove.status === 200 && afterMove.body?.session?.notePath === movedPath
     );
     check(
       "...and that path is genuinely readable — the note is reachable from its pointer again",
-      recorder.get(afterIndexed.body?.session?.notePath ?? "")?.body === originalObject.body
+      recorder.get(afterMove.body?.session?.notePath ?? "")?.body === originalObject.body
     );
 
     check(

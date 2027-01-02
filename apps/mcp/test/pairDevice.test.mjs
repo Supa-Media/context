@@ -25,6 +25,7 @@ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3B
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { fullToolList } from "./fullToolList.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-pair-device.test";
 const TOKEN = `cat_pairdevice_owner_${"0".repeat(19)}`;
@@ -70,6 +71,8 @@ before(async () => {
   restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_vm", "vmowner", binding("vm-bucket"));
   s3.bucketFor("vm-bucket").set("index.md", { body: "# Front page", etag: "i0" });
   s3.bucketFor("vm-bucket").set("projects/a.md", { body: "# Plan\n", etag: "a0" });

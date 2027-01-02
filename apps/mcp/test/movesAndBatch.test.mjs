@@ -1,7 +1,6 @@
-import { check, rpc, call, lacks, succeeded, contextStore, objects, controlPlane, env, worker, storedText, WORKSPACE_ID, accessTokenFor } from "./harness.mjs";
+import { check, rpc, call, lacks, succeeded, contextStore, objects, controlPlane, env, worker, storedText, isGone, WORKSPACE_ID, accessTokenFor } from "./harness.mjs";
 import { fullToolList } from "./fullToolList.mjs";
 
-import { isLogicalDeleteMarker } from "../src/store/logicalDelete.js";
 import { readDocument as readCollaborationDocument } from "@context/collaboration";
 
 export async function runMovesAndBatchChecks() {
@@ -74,8 +73,8 @@ export async function runMovesAndBatchChecks() {
   check(
     "batch apply moves every note once every destination is unclaimed",
     !batchApply.isError &&
-      isLogicalDeleteMarker(storedText("1-projects/portable/batch-a.md")) &&
-      isLogicalDeleteMarker(storedText("1-projects/portable/batch-b.md")) &&
+      isGone("1-projects/portable/batch-a.md") &&
+      isGone("1-projects/portable/batch-b.md") &&
       objects.has("1-projects/portable-moved/batch-a.md") &&
       objects.has("1-projects/portable-moved/batch-b.md")
   );
@@ -90,13 +89,13 @@ export async function runMovesAndBatchChecks() {
       folderDryRun.content[0].text.includes("preflight ok") &&
       objects.has("1-projects/portable-moved/batch-a.md")
   );
-  // The folder playing each built-in role cannot be renamed or moved, by
-  // owner or team, under any number (a duplicate of it can: tree/twins.js).
+  // The folder playing a built-in role is renamed and moved like any other
+  // (`keyedFolder.js`), but never archived, by owner or team.
   for (const [token, source] of [["priv-token", "1-projects"], ["pub-token", "1-projects/"]]) {
-    const refused = await call(token, "move_folder", { source, destination: "renamed-main-folder", dry_run: true });
+    const refused = await call(token, "move_folder", { source, destination: "4-archive/renamed-main-folder", dry_run: true });
     check(
-      `move_folder refuses the built-in folder ${source}`,
-      refused.isError && /is a built-in folder/.test(refused.content[0].text) && !objects.has("renamed-main-folder/batch-a.md")
+      `move_folder refuses to archive the built-in folder ${source}`,
+      refused.isError && /is a built-in folder/.test(refused.content[0].text) && !objects.has("4-archive/renamed-main-folder/batch-a.md")
     );
   }
   const insideMain = await call("pub-token", "move_folder", {
@@ -149,48 +148,46 @@ export async function runMovesAndBatchChecks() {
   });
   const teamBigMove = await call("pub-token", "move_folder", {
     source: "1-projects/big-move",
-    destination: "1-projects/big-moved",
+    destination: "1-projects/big-team",
   });
   check(
-    "team move_folder still refuses too-large trees instead of logically moving hidden content",
-    teamBigMove.isError && teamBigMove.content[0].text.includes("large logical folder moves require owner access")
+    "team move_folder moves a large tree holding a note it cannot see, counting only what it can",
+    !teamBigMove.isError &&
+      teamBigMove.content[0].text.includes("(501 objects)") &&
+      !/private|hidden|note-501/.test(teamBigMove.content[0].text) &&
+      objects.has("1-projects/big-team/note-000.md") &&
+      (await call("team-token", "read_note", { path: "1-projects/big-team/note-501.md" }))?.isError === true
   );
   const bigDryRun = await call("priv-token", "move_folder", {
-    source: "1-projects/big-move",
+    source: "1-projects/big-team",
     destination: "1-projects/big-moved",
     dry_run: true,
   });
   check(
-    "owner move_folder dry-run reports a large logical move without changing storage",
+    "owner move_folder dry-run reports a large move without changing storage",
     !bigDryRun.isError &&
-      bigDryRun.content[0].text.includes("large folder") &&
-      objects.has("1-projects/big-move/note-000.md") &&
+      bigDryRun.content[0].text.includes("502 objects") &&
+      objects.has("1-projects/big-team/note-000.md") &&
       !objects.has("1-projects/big-moved/note-000.md")
   );
-  /*
-    Past the one-go threshold a folder moves through the Convex move queue
-    (`keyedMoves.js`); this harness's control plane has no queue, which is
-    what a workspace whose queue is not taking moves looks like. The move is refused and nothing
-    changes: no `.context/moves/` job is written any more (2026-10-13), because
-    nothing on the way to a note reads one. These checks replace "owner
-    move_folder creates a logical move for a too-large tree" and the overlay
-    checks after it (destination readable before the copy, the source listed
-    and searched at its new name), which tested reading jobs.
-  */
+  // However large, a folder moves as one change of rows in the workspace's object: no queue, and no move job.
   const jobsBefore = [...objects.keys()].filter((key) => key.startsWith(".context/moves/")).length;
-  const refusedBigMove = await call("priv-token", "move_folder", {
-    source: "1-projects/big-move",
+  const bigMove = await call("priv-token", "move_folder", {
+    source: "1-projects/big-team",
     destination: "1-projects/big-moved",
   });
   check(
-    "a folder too large to move in one go is refused when the queue cannot take it",
-    refusedBigMove.isError && refusedBigMove.content[0].text.includes("could not queue this move")
+    "a large folder moves in one go, and no move job is written",
+    !bigMove.isError &&
+      isGone("1-projects/big-team/note-000.md") &&
+      objects.has("1-projects/big-moved/note-000.md") &&
+      objects.has("1-projects/big-moved/note-501.md") &&
+      [...objects.keys()].filter((key) => key.startsWith(".context/moves/")).length === jobsBefore
   );
   check(
-    "...and nothing moved, and no move job was written",
-    objects.has("1-projects/big-move/note-000.md") &&
-      !objects.has("1-projects/big-moved/note-000.md") &&
-      [...objects.keys()].filter((key) => key.startsWith(".context/moves/")).length === jobsBefore
+    "...and the private note in it is still private where it landed",
+    (await call("team-token", "read_note", { path: "1-projects/big-moved/note-501.md" }))?.isError === true &&
+      succeeded(await call("team-token", "read_note", { path: "1-projects/big-moved/note-000.md" }))
   );
   // Archive-to-archive relocations already retain a recoverable destination, so
   // they avoid creating a redundant history copy when visibility is unchanged.
@@ -210,7 +207,7 @@ export async function runMovesAndBatchChecks() {
   check(
     "archive relocation moves the note",
     !archiveRelocation.isError &&
-      isLogicalDeleteMarker(storedText("4-archive/old-layout/a.md")) &&
+      isGone("4-archive/old-layout/a.md") &&
       objects.has("4-archive/new-layout/a.md")
   );
 
@@ -298,7 +295,7 @@ export async function runMovesAndBatchChecks() {
   */
   check("a move beyond the scan cap leaves its links to forwarding and queues nothing",
     !queuedLinks.isError &&
-      queuedLinks.content[0].text.includes("links to the old path forward to the new one") &&
+      queuedLinks.content[0].text.includes("old links forward to the new path meanwhile") &&
       [...objects.keys()].filter((key) => key.startsWith(".context/moves/")).length === jobFilesBefore);
   // Fixtures of the scan-cap case, so later checks in this run see the bucket they expect.
   for (const key of [...objects.keys()]) {

@@ -163,6 +163,9 @@ export function createControlPlaneStub(options = {}) {
     };
   }
 
+  /** Whether every workspace here keeps its notes in its own object (`objectHomes.mjs`). */
+  let onObjects = false;
+
   /** Every call the worker made, for assertions about what was sent. */
   const calls = [];
 
@@ -460,9 +463,10 @@ export function createControlPlaneStub(options = {}) {
         // here for the reason above: a fixture may nest it, the wire never does.
         // So is the owner's zone (`credentials.ts`).
         const { encryptionKey, noteCap, ownerTimeZone, ...storage } = binding;
-        const privacy = (setupRead ? setupRules.get(served) : heldRules.get(served)) ?? (await tree.rulesFor(served));
+        const privacy = (setupRead ? setupRules.get(served) : (objectRules.get(served) ?? heldRules.get(served))) ?? (await tree.rulesFor(served));
         const envelope = (workspaceId) => ({
-          binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage },
+          binding: workspaceId === null ? { ...storage } : { workspaceId, ...storage, ...(onObjects ? { notesHome: "object", notesBackfilledAt: 1 } : {}) },
+          ...(onObjects ? { idLayout: "keys" } : {}),
           ...(noteCap ? { noteCap } : {}), ...(ownerTimeZone !== undefined ? { ownerTimeZone } : {}),
           ...(encryptionKey ? { encryptionKey } : {}),
           ...(rotation ? { rotation } : {}),
@@ -652,7 +656,7 @@ export function createControlPlaneStub(options = {}) {
               moveId: job.moveId,
               ...(job.kind === "image_upload" ? { imageSha256: job.imageSha256, imageBytes: job.imageBytes } : {}),
             },
-            binding: { workspaceId: job.workspaceId, ...storage, status: "active" },
+            binding: { workspaceId: job.workspaceId, ...storage, ...(onObjects ? { notesHome: "object", notesBackfilledAt: 1 } : {}), status: "active" },
             ...(encryptionKey ? { encryptionKey } : {}),
           },
         });
@@ -901,7 +905,12 @@ export function createControlPlaneStub(options = {}) {
   const heldRules = new Map();
   function holdRules(workspaceId, held) {
     heldRules.set(workspaceId, held);
+    objectRules.delete(workspaceId);
   }
+  /** The rules guests and group chats are read by in the object: each row shared with a chat names its token (`chatRules.js`). */
+  const guestRules = new Map();
+  /** The rules a workspace's own object keeps, once it has changed them (`objectHomes.mjs`). */
+  const objectRules = new Map();
 
   /** The rules a Tex setup read of the pin carries, as given (the real route narrows a member's: `texSetupRead.ts`). */
   const setupRules = new Map();
@@ -920,6 +929,15 @@ export function createControlPlaneStub(options = {}) {
     gatewayCalls,
     // serveTree, serveTreesFrom, stopServing, resumeServing, and the ledger and icon moves held.
     ...tree.controls,
+    onObjects: () => { onObjects = true; },
+    /** The rules the test gave the workspace, `held` when as they are to be served; and the object's, from then on. */
+    rulesOf: async (workspaceId) => (heldRules.has(workspaceId) ? { ...heldRules.get(workspaceId), held: true } : await tree.rulesFor(workspaceId)),
+    holdGuestRules: (workspaceId, rules) => void guestRules.set(workspaceId, rules),
+    guestRulesOf: (workspaceId) => guestRules.get(workspaceId) ?? null,
+    keepObjectRules: (workspaceId, rules) => void objectRules.set(workspaceId, rules),
+    /** The member rules its object last rendered, or null where no access has changed there. */
+    objectRulesOf: (workspaceId) => objectRules.get(workspaceId) ?? null,
+    kindOf: (workspaceId) => workspaces.get(workspaceId)?.kind ?? null,
     treeRequests: tree.requests,
     /** Whether the stub's tree routes are reading the bucket right now (so a test counting the gateway's reads can leave them out). */
     treeReading: () => tree.reading > 0,

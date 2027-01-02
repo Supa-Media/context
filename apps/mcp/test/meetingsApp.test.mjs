@@ -99,8 +99,8 @@ test("a workspace of 70,000 notes still lists its meetings within what one app c
   assert.ok(!answer.isError && answer.content[0].text.includes(FIRST), answer.content[0].text.slice(0, 200));
 });
 
-test("a workspace still kept in its bucket reads its meetings while its object can't answer", async () => {
-  const at = (home) => ({ objectReading: { home, client: { facts: async () => { throw new Error("reset"); } } } });
-  assert.equal(await admitAppAction(at("bucket"), { app: "meetings", action: "read" }), true);
-  assert.equal(await admitAppAction(at("object"), { app: "meetings", action: "read" }), false);
+test("an object that can't answer, or can't be reached, admits no app action", async () => {
+  for (const client of [{ facts: async () => { throw new Error("reset"); } }, null]) {
+    assert.equal(await admitAppAction({ objectReading: { client } }, { app: "meetings", action: "read" }), false);
+  }
 });

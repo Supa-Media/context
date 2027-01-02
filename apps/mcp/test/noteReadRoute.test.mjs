@@ -493,16 +493,15 @@ test("a password-encrypted note is its ciphertext, read-only", async () => {
   assert.deepEqual([body.text, body.etag, body.readOnly, body.encrypted], [text, "raw", true, true]);
 });
 
-test("a workspace whose notes are not in its object yet is read from its own store, its object never asked", async () => {
-  for (const home of ["bucket", "dual"]) {
-    let asked = false;
-    const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }, home);
-    const view = store.oneRead(store);
-    store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
-    const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
-    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], home);
-    assert.equal(asked, false, home);
-  }
+test("a request with no way to its object is never read inside it", async () => {
+  let asked = false;
+  const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null });
+  store.objectReading.client = null;
+  const view = store.oneRead(store);
+  store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
+  const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }]);
+  assert.equal(asked, false);
 });
 
 // The object's one call leaves a Tex note (`readInObject` answers `null`): its text is behind the store's own routing.
@@ -704,18 +703,17 @@ test("a batch says which files are not there, path by path, and refuses what it 
   }
 });
 
-test("a batch a workspace's object cannot answer is read from its own store, its object never asked", async () => {
-  for (const home of ["bucket", "dual"]) {
-    let asked = false;
-    const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }, home);
-    const view = store.oneRead(store);
-    store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
-    const response = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, TEAM);
-    assert.deepEqual([response.status, await response.json()], [200, { results: [{ path: PLAN, ...MISSING }] }], home);
-    assert.equal(asked, false, home);
-  }
+test("a batch with no way to its object is never read inside it", async () => {
+  let asked = false;
   const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null });
-  const refused = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, { scope: "team", scopes: [], grantedGroups: new Set() });
+  store.objectReading.client = null;
+  const view = store.oneRead(store);
+  store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
+  const response = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [200, { results: [{ path: PLAN, ...MISSING }] }]);
+  assert.equal(asked, false);
+  const reading = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null });
+  const refused = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), reading, { scope: "team", scopes: [], grantedGroups: new Set() });
   assert.equal(refused.status, 403, "no read access, nothing looked up");
 });
 

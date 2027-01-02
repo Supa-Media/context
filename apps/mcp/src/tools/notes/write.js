@@ -54,7 +54,7 @@ import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { sheetWriteProblem } from "./sheetWriteProblem.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
-import { followMovedFolder } from "./movedFolderWrite.js";
+import { followMovedFolder, movedFolderWritePath } from "./movedFolderWrite.js";
 import { ownFolderSave } from "./ownFolderWrite.js";
 import { SHARE_REQUESTS, mayLeaveChecks } from "./writeSpeculation.js";
 
@@ -251,6 +251,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (!exists && inheritedVisibility !== "team") ||
       (exists && existingVisibility !== "team"))
   ) {
+    // A note that isn't there was just looked for where its folder went; one that is there asks the same.
+    if (exists) await movedFolderWritePath(store, path);
     return writePermissionError("write destination");
   }
 

@@ -13,7 +13,8 @@ import * as operations from "../functions/lib/filesFns/executeOperation";
 import { api } from "../_generated/api";
 import { memoryStore } from "./storeStub.helpers";
 import { publishedImageBatch } from "../functions/lib/fileOps/publishedImages";
-import { MAX_PUBLISHED_IMAGE_BYTES } from "../functions/lib/websites/images";
+import { MAX_PUBLISHED_IMAGE_BYTES, picturesThatFit } from "../functions/lib/websites/images";
+import { heavyPages } from "../functions/lib/websites/siteCheck";
 import { fixture, publish, type Fixture } from "./website.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
@@ -90,6 +91,41 @@ describe("a published page's pasted pictures", () => {
     expect(get).toHaveBeenCalledTimes(24);
   });
 
+  // 2027-01-01: one more photo took a page of 25 past 4 MB, and ten of the others turned into words.
+  test("a page shows 40 pictures and 7 MB of them, more than other answers", async () => {
+    const photos = Array.from({ length: 25 }, (_, i) => `paste-${String(i).padStart(16, "0")}.jpg`);
+    const f = await site({
+      ...Object.fromEntries(photos.map((photo) => [IMAGES + photo, new Uint8Array(240_000)])),
+      "website/photos.md": ["---\ntitle: Photos\nfavicon: paste-be3b688afc175efb.png\n---\n", ...photos.map((photo) => `![a photo](${photo})`), ""].join("\n"),
+    });
+    const answer = await f.t.action(api.functions.websites.resolvePage, { handle: "atlas", routePath: "/photos" });
+    expect(Object.keys((answer.kind === "page" && answer.images) || {})).toHaveLength(26);
+
+    const store = memoryStore();
+    const many = Array.from({ length: 41 }, (_, i) => `leaf-${i}.png`);
+    for (const leaf of many) store.seed(IMAGES + leaf, PNG);
+    expect(await publishedImageBatch(store, many, true)).toHaveLength(40);
+    for (const leaf of many.slice(0, 4)) store.seed(IMAGES + leaf, new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES));
+    const heavy = await publishedImageBatch(store, many.slice(0, 4), true);
+    expect(heavy).toHaveLength(3);
+  });
+
+  test("a heavy design leaves out the page's last pictures instead of taking the answer over", () => {
+    const images = { "icon.png": "x".repeat(50), "a.png": "x".repeat(400), "b.png": "x".repeat(400) };
+    expect(Object.keys(picturesThatFit({ images }, "", 1_000).images!)).toEqual(["icon.png", "a.png", "b.png"]);
+    expect(Object.keys(picturesThatFit({ images }, "y".repeat(300), 1_000).images!)).toEqual(["icon.png", "a.png"]);
+    expect(picturesThatFit({ images }, "y".repeat(1_000), 1_000)).toEqual({});
+  });
+
+  test("the site check names a page whose pictures come to more than it draws", () => {
+    const names = ["a.png", "b.png", "c.png", "d.png"];
+    const pictures = names.map((name) => ({ name, bytes: MAX_PUBLISHED_IMAGE_BYTES, usedBy: [], labels: [], problem: null }));
+    const page = (objectKey: string, leaves: string[]) => ({ objectKey, markdown: leaves.map((leaf) => `![[${leaf}]]`).join("\n") });
+    const warnings = heavyPages([page("website/full.md", names), page("website/fits.md", names.slice(0, 3))], pictures);
+    expect(warnings.map((warning) => warning.path)).toEqual(["website/full.md"]);
+    expect(warnings[0]!.why).toContain("8.0 MB");
+  });
+
   test("one scoped store open for the page, even with missing and oversized pictures", async () => {
     const f = await site();
     const spy = vi.spyOn(operations, "executeOperation");
@@ -101,6 +137,7 @@ describe("a published page's pasted pictures", () => {
       expect(reads[0]![2]).toEqual({
         kind: "readPublishedImages",
         leaves: ["paste-be3b688afc175efb.png", "paste-4444444444444444.png", "paste-9999999999999999.png", "paste-0123456789abcdef.jpg"],
+        forPage: true,
       });
     } finally {
       spy.mockRestore();
@@ -109,13 +146,13 @@ describe("a published page's pasted pictures", () => {
 
   // 2027-01-01: a page of photos near the limit lost its tab icon, and nothing said so.
   test("the page's own icon is counted before its photos, so they never push it out", async () => {
-    const photos = ["paste-1111111111111111.jpg", "paste-2222222222222222.jpg"];
+    const photos = ["1", "2", "3", "4"].map((digit) => `paste-${digit.repeat(16)}.jpg`);
     const f = await site({
       ...Object.fromEntries(photos.map((photo) => [IMAGES + photo, new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES)])),
       "website/photos.md": ["---\ntitle: Photos\nfavicon: paste-be3b688afc175efb.png\n---\n", ...photos.map((photo) => `![a photo](${photo})`), ""].join("\n"),
     });
     const answer = await f.t.action(api.functions.websites.resolvePage, { handle: "atlas", routePath: "/photos" });
-    expect(Object.keys((answer.kind === "page" && answer.images) || {}).sort()).toEqual([photos[0], "paste-be3b688afc175efb.png"]);
+    expect(Object.keys((answer.kind === "page" && answer.images) || {}).sort()).toEqual([...photos.slice(0, 3), "paste-be3b688afc175efb.png"]);
   });
 
   test("travel with the page, and only the ones it embeds outside code", async () => {

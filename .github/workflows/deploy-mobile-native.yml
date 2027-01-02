@@ -215,6 +215,11 @@ jobs:
             fi
           fi
 
+          # Apple closes a version once one of its builds is approved and refuses every later build of it
+          # (ITMS-90186, ITMS-90062), so find out now rather than after the build. Apple's public lookup knows released
+          # versions only: one approved and still waiting to go out is refused after the build, as before.
+          node scripts/app-store-version.cjs --unreleased
+
           node -e '
             const fs = require("node:fs");
             const eas = JSON.parse(fs.readFileSync("apps/mobile/eas.json", "utf8"));
@@ -265,12 +270,11 @@ jobs:
           ASC_APP_ID: ${{ vars.ASC_APP_ID || secrets.ASC_APP_ID }}
           PROFILE: ${{ inputs.profile }}
           SUBMIT: ${{ inputs.submit }}
-          # The version people and App Store Connect see, one higher on every dispatch (`app.config.js` `appVersion`).
-          # Apple closes a version once one of its builds is approved and refuses every later build of it
-          # (ITMS-90186 / ITMS-90062, build 18 at 1.0.0 on 2026-11-27); this run's number never repeats.
-          APP_VERSION: 1.0.${{ github.run_number }}
         run: |
           set -euo pipefail
+          # The version people and App Store Connect see (`app.config.js` `appVersion`).
+          APP_VERSION=$(node ../../scripts/app-store-version.cjs)
+          export APP_VERSION
           echo "App version: $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
           node -e '
             const fs = require("node:fs");

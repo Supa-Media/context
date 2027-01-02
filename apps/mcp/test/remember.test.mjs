@@ -34,6 +34,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 import { approving } from "./egressApproval.mjs";
 import { fullToolList } from "./fullToolList.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-remember.test";
 const OWNER = `cat_remember_owner_${"0".repeat(21)}`;
@@ -112,6 +113,7 @@ before(async () => {
   restore.push(controlPlane.install());
   // Each workspace's tree, copied from its bucket: write_note asks it whether the note exists.
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_me", "me", binding("remember-me"));
   controlPlane.addWorkspace("ws_team", "team", binding("remember-team"));
   controlPlane.addWorkspace("ws_other", "other", binding("remember-other"));
@@ -292,32 +294,35 @@ test("the note never carries provenance, and Activity never carries the fact", a
 });
 
 test("a write that loses a race is retried once on the newer text, never overwriting it", async () => {
-  // Storage without live editing: another writer's edit lands through the
-  // gateway just as remember's write goes out, so the store refuses that
-  // write; remember re-reads once and lands on top. On storage with live
-  // editing the collaboration engine merges instead (packages/collaboration).
+  // Another writer's edit lands through the gateway just as remember's write
+  // goes out to the workspace's object, which never keeps it over that edit:
+  // both lines are in the note afterwards.
   const seeded = await call(RAW, "write_note", { path: PREFS, content: PREFS_TEXT });
   assert.equal(seeded.isError, false, seeded.text);
-  const original = s3.handle;
+  const objects = env.WORKSPACE_STORE;
   let interfered = false;
-  s3.handle = async (url, init = {}) => {
-    const method = (init.method || "GET").toUpperCase();
-    const key = decodeURIComponent(new URL(url).pathname);
-    if (!interfered && method === "PUT" && key === `/remember-raw/${PREFS}`) {
-      interfered = true;
-      const other = await call(RAW, "write_note", {
-        path: PREFS,
-        content: `${PREFS_TEXT}- Added by someone else.\n`,
-      });
-      assert.equal(other.isError, false, other.text);
-    }
-    return original(url, init);
+  const isSave = (request) => /collab|put|commit|replace/i.test(decodeURIComponent(request.headers.get("x-tex-call") ?? "")) && !/read|lookup/i.test(decodeURIComponent(request.headers.get("x-tex-call") ?? ""));
+  env.WORKSPACE_STORE = {
+    ...objects,
+    get(id) {
+      const object = objects.get(id);
+      return {
+        async fetch(request) {
+          if (!interfered && isSave(request)) {
+            interfered = true;
+            const other = await call(RAW, "write_note", { path: PREFS, content: `${PREFS_TEXT}- Added by someone else.\n` });
+            assert.equal(other.isError, false, other.text);
+          }
+          return await object.fetch(request);
+        },
+      };
+    },
   };
   let answer;
   try {
     answer = await remember({ fact: "Prefers short replies.", kind: "stated", note: PREFS }, RAW);
   } finally {
-    s3.handle = original;
+    env.WORKSPACE_STORE = objects;
   }
   assert.equal(interfered, true, "the race was never staged");
   assert.equal(answer.isError, false, answer.text);
