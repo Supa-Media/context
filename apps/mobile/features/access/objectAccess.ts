@@ -267,6 +267,9 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
   return {
     subscribe(next) {
       topics = [...new Set(next)];
+      // A topic nobody watches any more must not keep the wait running for the next drop.
+      for (const topic of [...standing]) if (!topics.includes(topic)) standing.delete(topic);
+      if (standing.size === 0) endGrace();
       if (socket?.readyState === OPEN) socket.send(subFrame(topics));
     },
     run(op, args = {}) {

@@ -288,6 +288,23 @@ describe("the access socket to the object", () => {
     expect(h.topics).toEqual([["my_invites", undefined], ["reach", undefined]]);
   });
 
+  test("drops in a row share one wait, and closing the access ends it", async () => {
+    const h = await dropped(1006);
+    await h.fire(500);
+    h.opened(h.sockets[1]!);
+    h.sockets[1]!.onclose?.({ code: 1006 });
+    expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(1);
+    h.access.close();
+    expect(h.topics).toContainEqual(["reach", undefined]);
+    expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(0);
+  });
+
+  test("a topic nobody watches any more ends its wait", async () => {
+    const h = await dropped(1006);
+    h.access.subscribe(["my_invites"]);
+    expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(0);
+  });
+
   test("an access taken away clears what it showed as soon as it is refused, not when the wait ends", async () => {
     const ticket = await dropped(4001);
     ticket.refusedTickets.push(true);

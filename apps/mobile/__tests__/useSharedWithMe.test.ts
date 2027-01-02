@@ -327,7 +327,7 @@ describe("Shared with me from the person's object (flag)", () => {
     expect(mockObjectIds).toContain("ws_me");
   });
 
-  test("a change to the object's rows asks once more; the same rows ask nothing", async () => {
+  test("a change to the object's rows asks once more; a reconnect's same rows ask again behind the list, and a render asks nothing", async () => {
     arrange(["r1"]);
     const rerender = mount();
     await settle();
@@ -338,11 +338,19 @@ describe("Shared with me from the person's object (flag)", () => {
     await settle();
     expect(mockOneShots).toBe(2);
 
-    mockObject = { served: true, rows: ["r2"] };
     rerender();
     await settle();
     expect(mockOneShots).toBe(2);
+
+    // A grant on a note's own list was taken back: the object's rows never say so, and the next answer finds out.
+    mockOneShotAnswers.set(LIST, []);
+    mockObject = { served: true, rows: ["r2"] };
+    rerender();
     expect(titlesOf()).toEqual(["Shot"]);
+    await settle();
+    expect(mockOneShots).toBe(3);
+    expect(titlesOf()).toEqual([]);
+    expect(mockLiveArgs).toEqual([]);
   });
 
   test("an identical signal in a different personal workspace cannot reuse the previous result", async () => {
