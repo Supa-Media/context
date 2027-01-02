@@ -8,7 +8,7 @@ export const botsPresentation = {
   ui: {
     // On where nobody has chosen (Seyi, 2027-01-02). Off hides its pages and pauses every bot, and never touches a note.
     description: "Bots that work here, and their runs",
-    offMeans: "Every bot stops, with any run going now. Their cards show as ordinary notes. Nothing is deleted, and mail to them waits.",
+    offMeans: "Every bot is paused, and any run ends. Their cards show as ordinary notes. Nothing is deleted, and mail to them waits.",
     surfaces: [{ id: "bots", view: "bots" }],
   },
 };

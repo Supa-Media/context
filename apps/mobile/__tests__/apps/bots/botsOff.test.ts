@@ -41,8 +41,8 @@ test("it is on until the switches are read, and where they can't be", () => {
 test("its page is drawn while it is on, and its folder is ordinary files while it is off", async () => {
   windowOf(1440);
   const queryNotes = jest.fn(async () => ({ kind: "noteQuery" as const, rows: [], nextCursor: null }));
-  const page = host([], {});
-  const live = { ...page, botsByOwner: true, botOwnerHandle: "nora", source: { ...page.source, loadFront: async () => [], queryNotes } };
+  const page = host([], { files: [], notes: [], reads: [] });
+  const live = { ...page, botsByOwner: true, botOwnerHandle: "nora", source: { ...page.source, loadFront: async () => [], queryNotes }, tasks: { ...page.tasks!, io: { ...page.tasks!.io, makeFolder: async () => {} } } };
   const shown = async (enabled: boolean) => {
     mockView = switched(enabled);
     await mount(live as never, listing("bots", "nora"));
@@ -56,5 +56,5 @@ test("its page is drawn while it is on, and its folder is ordinary files while i
 test("the Apps page has a row for it, which says what stops and what stays", () => {
   const row = appViews.settings.find(({ id }) => id === "context-app-bots" || id === "app-bots")!;
   expect(row.defaultEnabled).toBe(true);
-  expect(row.offMeans).toMatch(/Every bot stops.*Nothing is deleted/);
+  expect(row.offMeans).toMatch(/Every bot is paused.*Nothing is deleted/);
 });

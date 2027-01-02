@@ -443,7 +443,8 @@ export function botComputers(sql, deps) {
 
     /** Bots is on again (`workspaceStore/botsSwitch.js`): a bot that waited because it was off is tried now. */
     resume() {
-      sql.exec("UPDATE ws_bot_computer SET try_at = 0, hold = 0, tries = 0 WHERE state = 'waiting' AND reason = 'paused'");
+      // full-scan-ok: one row for each bot that runs on a computer, when a person turns Bots on.
+      sql.exec("UPDATE ws_bot_computer SET try_at = 0, hold = 0, tries = 0, last_at = ? WHERE state = 'waiting' AND reason = 'paused'", now());
       retry();
       arm();
     },
