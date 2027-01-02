@@ -5,7 +5,7 @@
  *
  * A name on a note is one connection's, so both are asked before a name is given out. A mailbox joined before the
  * move is carried over the first time its connection uses it: the object keeps it under the same id, and only then
- * does the control plane mark its row moved, so a carry cut short is still a join there and is done again.
+ * does the control plane mark its row moved, so a carry cut short frees the name for nobody.
  *
  * A mailbox is passed on any call, in any workspace (`mail/footer.js`), so an id says which workspace it is in: in
  * itself (`mb_<random>_<workspace>`), or for an older one by its row in the control plane. It is then asked of that
@@ -88,13 +88,9 @@ export function mailboxesFor(store, session, controlPlane, { env = null, clientO
     const claim = own === null ? { mailboxId: newMailboxId(workspaceId), readThrough: new Date().toISOString() } : { mailboxId: own.mailboxId, readThrough: own.readThrough ?? null };
     const kept = await ask("join", { path, name, claim });
     if (!kept?.mailbox) return { error: kept?.taken === true ? "name_taken" : "refused" };
-    if (own === null) return { mailbox: mine(kept.mailbox) };
-    // One home at a time: a join the control plane could not mark moved is still its own, and is carried another time.
-    const marked = await moved().catch(() => null);
-    if (marked?.mailbox?.moved !== true) {
-      await ask("unjoin", { path, name });
-      return answer;
-    }
+    // Tried twice, and never undone: another call may be carrying the same mailbox, and the object's row is the join from
+    // here on. Left unmarked, the name is still this connection's in both.
+    if (own !== null) await moved().catch(() => moved()).catch(() => null);
     return { mailbox: mine(kept.mailbox) };
   }
 
