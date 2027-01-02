@@ -27,6 +27,7 @@ jest.mock("@context/convex/_generated/api", () => ({
   api: { functions: { websites: { resolveAddress: "resolveAddress", siteRevision: "siteRevision" } } },
 }));
 jest.mock("../features/site/edgeAddress", () => ({
+  edgeOrigin: () => null,
   fetchEdgeAddress: (args: { handle: string; routePath: string }) => mockEdge(args).then((address) => (address === null ? null : { address })),
 }));
 
