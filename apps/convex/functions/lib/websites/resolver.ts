@@ -34,7 +34,7 @@ import { renderPublicWebsiteLists } from "./lists";
 import { probeWebsitePage } from "./probe";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { readPublishedEmoji } from "./emoji";
-import { pagePictures } from "./images";
+import { pagePictures, picturesThatFit } from "./images";
 import { readableSharePaths } from "./shareReadability";
 import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
 import { pageDesign } from "./bakedDesign";
@@ -692,7 +692,7 @@ export async function renderWebsitePage(
     ...args.page,
     markdown,
     ...(Object.keys(emoji).length > 0 ? { emoji } : {}),
-    ...assets,
+    ...picturesThatFit(assets, [args.page, markdown, emoji, design]),
     ...(design === null ? {} : { design }),
     ...(drawn === "failed" ? { incomplete: true as const } : {}),
   };

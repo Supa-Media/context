@@ -98,6 +98,8 @@ describe("a page's pictures at their own addresses", () => {
     expect(second.headers.get("Content-Type")).toBe("image/jpeg");
     expect(new Uint8Array(await second.arrayBuffer())).toEqual(bytes(9));
     expect(pageReads).toBe(1);
+    // Kept when the page was answered, so no picture reads the page's whole answer again.
+    expect([...stored.keys()].filter((key) => key.startsWith("https://site-picture.invalid/"))).toHaveLength(2);
     // And again from the picture's own kept copy.
     expect(new Uint8Array(await (await visit(photo)).arrayBuffer())).toEqual(bytes(7));
   });

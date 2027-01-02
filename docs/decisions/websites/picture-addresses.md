@@ -36,7 +36,9 @@ returning bytes. No public operation accepts a list of leaves.
 A website page carries up to 40 pictures and 7 MB of them, its icon included.
 It was 24 and 4 MB until 2027-01-01, when one more photo on a page of 25 took
 it past 4 MB and ten others turned into their alt text, with nothing said.
-The homepage snapshot and a design's own pictures keep 24 and 4 MB. A page and
-its design together stay under Convex's 16 MiB answer as base64 and under the
-router's `MAX_ANSWER`, so the numbers move together. The site check names a
-page that is over either limit.
+The homepage snapshot and a design's own pictures keep 24 and 4 MB. A design
+repeats a picture wherever it is used, so once it is drawn the page's last
+pictures are left out if the whole answer would pass 15 MB, under Convex's
+16 MiB and the router's `MAX_ANSWER`. The router keeps every picture at its
+address before it answers the page. The site check names a page over either
+limit, from the sizes of the first 40 pictures it reads.

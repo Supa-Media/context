@@ -13,7 +13,7 @@ import * as operations from "../functions/lib/filesFns/executeOperation";
 import { api } from "../_generated/api";
 import { memoryStore } from "./storeStub.helpers";
 import { publishedImageBatch } from "../functions/lib/fileOps/publishedImages";
-import { MAX_PUBLISHED_IMAGE_BYTES } from "../functions/lib/websites/images";
+import { MAX_PUBLISHED_IMAGE_BYTES, picturesThatFit } from "../functions/lib/websites/images";
 import { heavyPages } from "../functions/lib/websites/siteCheck";
 import { fixture, publish, type Fixture } from "./website.helpers";
 
@@ -108,6 +108,13 @@ describe("a published page's pasted pictures", () => {
     for (const leaf of many.slice(0, 4)) store.seed(IMAGES + leaf, new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES));
     const heavy = await publishedImageBatch(store, many.slice(0, 4), true);
     expect(heavy).toHaveLength(3);
+  });
+
+  test("a heavy design leaves out the page's last pictures instead of taking the answer over", () => {
+    const images = { "icon.png": "x".repeat(50), "a.png": "x".repeat(400), "b.png": "x".repeat(400) };
+    expect(Object.keys(picturesThatFit({ images }, "", 1_000).images!)).toEqual(["icon.png", "a.png", "b.png"]);
+    expect(Object.keys(picturesThatFit({ images }, "y".repeat(300), 1_000).images!)).toEqual(["icon.png", "a.png"]);
+    expect(picturesThatFit({ images }, "y".repeat(1_000), 1_000)).toEqual({});
   });
 
   test("the site check names a page whose pictures come to more than it draws", () => {

@@ -242,8 +242,6 @@ async function finish(
   const view = await linkedAddress(ask, await page.read(), (pictures) => {
     if (cache !== null && page.copy !== null) keeping = keepPictures(cache, page.copy, pictures);
   });
-  // Kept before the document names them: a browser asks for them all at once, and each one not kept yet reads the whole
-  // page's answer (up to 15 MB) into memory again.
   await keeping;
   const html = finishedHtml(view as unknown as Page, ask, keptUnder, host);
   if (html === null) return leaveToApp(keptUnder);

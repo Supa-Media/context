@@ -30,6 +30,7 @@ import {
   rawHtmlShown,
   resolveLink,
   indexByName,
+  previewImageField,
   sanitizeSiteCss,
   sanitizeSiteHtml,
   websiteCodeBlock,
@@ -373,6 +374,8 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
     if (markdown === undefined) continue;
     const leaves = publishedImageLeaves(markdown);
     for (const leaf of leaves) usePicture(leaf, page.objectKey);
+    const icon = previewImageField(markdown).favicon;
+    if (icon !== undefined) usePicture(icon, page.objectKey);
     for (const match of markdown.matchAll(PICTURE_TITLE)) {
       const label = (match[2] ?? match[3] ?? "").trim();
       if (label !== "" && leaves.includes(match[1]!)) labelPicture(match[1]!, label);
@@ -493,7 +496,7 @@ export function heavyPages(pages: readonly Page[], pictures: readonly SiteCheckP
   const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
   return pages.flatMap(({ objectKey, markdown }) => {
     if (websiteCodeLanguage(objectKey) !== null) return [];
-    const total = publishedImageLeaves(markdown).reduce((sum, leaf) => sum + (size.get(leaf) ?? 0), 0);
+    const total = [...new Set([...publishedImageLeaves(markdown), previewImageField(markdown).favicon ?? ""])].reduce((sum, leaf) => sum + (size.get(leaf) ?? 0), 0);
     if (total <= MAX_PAGE_IMAGES_TOTAL) return [];
     return [{
       path: objectKey,

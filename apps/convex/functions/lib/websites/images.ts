@@ -71,3 +71,18 @@ export async function pagePictures(
   const images = await readPublishedImages(ctx, workspaceId, [...icon, markdown], true).catch(() => ({}));
   return Object.keys(images).length ? { images } : {};
 }
+
+/** One page's whole answer, as text: under Convex's 16 MiB and the router's `MAX_ANSWER`. */
+export const MAX_PAGE_ANSWER = 15_000_000;
+
+/** `images` without the last ones that would take the answer over: a design repeats a picture wherever it is used, so its size is known only once drawn. */
+export function picturesThatFit(assets: { images?: Record<string, string> }, rest: unknown, most = MAX_PAGE_ANSWER): typeof assets {
+  let left = most - JSON.stringify(rest).length;
+  const images = Object.fromEntries(Object.entries(assets.images ?? {}).filter(([leaf, url]) => {
+    const size = leaf.length + url.length + 8;
+    if (size > left) return false;
+    left -= size;
+    return true;
+  }));
+  return Object.keys(images).length ? { images } : {};
+}

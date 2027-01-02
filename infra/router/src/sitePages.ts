@@ -49,9 +49,8 @@ const CHECKED_SECONDS = 300;
  */
 const KEPT_SECONDS = 86_400;
 /**
- * A page's words plus the pictures it carries: Convex caps those at 7 MB of
- * bytes, and its design's at 4 MB (`lib/fileOps/publishedImages.ts`), which
- * is under 15.4 MB as base64.
+ * A page's words plus the pictures it carries. Convex leaves out a page's
+ * last pictures past 15 MB of answer (`MAX_PAGE_ANSWER`, `lib/websites/images.ts`).
  */
 const MAX_ANSWER = 16_000_000;
 
@@ -371,7 +370,7 @@ export async function sitePageResponse(
     const page = await readSitePage(ask, convexOrigin, ctx, revision, stands);
     if (page === null) return answer(503, "{}");
     const linked = url.searchParams.get("pictures") === "linked" && page.keptUnder !== null;
-    return answer(200, linked ? await linkPictures(ask, await page.read()) : await page.read(), revision);
+    return answer(200, linked ? await linkPictures(ask, await page.read(), page.copy) : await page.read(), revision);
   } catch {
     return answer(503, "{}");
   }
