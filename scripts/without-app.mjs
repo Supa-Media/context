@@ -17,6 +17,7 @@ import { writeContracts } from "./app-contracts.mjs";
 const PLUGINS = "apps/mobile/features/console/plugins";
 const CONSOLE = "apps/mobile/package.json";
 const FOLDER_PAGE = "apps/mobile/features/console/files/folderPage";
+const ORG_DOORS = "apps/mobile/features/console/appDoors/organization";
 const FIXTURES = "apps/mobile/features/e2e";
 /** Where the gateway registers apps. Every file there has a plain version in `noApps.js`. */
 export const BINDINGS = "apps/mcp/src/apps/bindings";
@@ -28,12 +29,25 @@ export const BINDINGS = "apps/mcp/src/apps/bindings";
 export const REMOVALS = {
   areas: {
     package: "@context/areas",
-    folders: ["packages/areas", "apps/mcp/src/areas", `${FOLDER_PAGE}/areas`, `${FIXTURES}/areas`, "apps/mobile/__tests__/apps/areas"],
+    folders: ["packages/areas", "apps/mcp/src/areas", `${FOLDER_PAGE}/areas`, `${FIXTURES}/areas`, "apps/mobile/__tests__/apps/areas",
+      // This Organization test uses the Areas chart metrics fixture.
+      "apps/mobile/__tests__/apps/organization/orgAppAreasRoot.test.ts"],
     registers: { [`${PLUGINS}/bundledApps.ts`]: "./noApps" },
     handedOver: {
       [`${FOLDER_PAGE}/areasHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areaChartHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areaChoicesHere.ts`]: "./noAreas",
       [`${FOLDER_PAGE}/areaPreloadHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areasSlotHere.ts`]: "./noAreas",
       [`${FOLDER_PAGE}/AreasPage.tsx`]: "./noAreasPage", [`${FIXTURES}/areaPieces.ts`]: "./noAreaPieces",
+    },
+  },
+  organization: {
+    package: "@context/organization",
+    folders: ["packages/organization", "apps/mcp/src/organization", "apps/mobile/features/console/appHosts/organization",
+      `${FIXTURES}/organization`, "apps/mobile/__tests__/apps/organization"],
+    registers: {},
+    handedOver: {
+      ...Object.fromEntries(["address", "draft", "entries", "folder", "opened", "people", "seatFields", "seats", "settings", "workspace"]
+        .map(door => [`${ORG_DOORS}/${door}.ts`, "../noOrganization"])),
+      [`${FIXTURES}/organizationPieces.ts`]: "./noOrganizationPieces",
     },
   },
   projects: {

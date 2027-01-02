@@ -20,11 +20,10 @@
     "at": "2027-01-02T05:41:19.818Z"
   },
   "taken-out": {
-    "state": "open",
-    "tries": 0,
     "again": "The screens contracts are now on this branch and their combined proof passed.",
-    "parkedFor": "Eleven Organization host declarations still import console files until the screens branch is joined.",
-    "at": "2027-01-02T06:47:06.641Z"
+    "state": "done",
+    "tries": 0,
+    "at": "2027-01-02T06:49:11.469Z"
   },
   "join-screens": {
     "state": "done",
