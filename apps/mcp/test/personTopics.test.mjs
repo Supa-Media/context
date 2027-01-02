@@ -438,3 +438,22 @@ test("the personal object keeps complete workspaces when one list overflows", { 
     connection("many" + i, { workspaceId: "w" + i, machine: true })));
   assert.deepEqual(topic.rows(alice), { complete: false, grants: [] });
 });
+
+test("a partial connection list says why once, in counts and never a name or an id", { skip }, (t) => {
+  const store = aliceObject();
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(JSON.parse(line)));
+  const rows = () => personAccessTopics(store, { now: () => NOW }).topics.grant_list.rows(reader("uAlice"));
+  const topic = personAccessTopics(store, { now: () => NOW }).topics.grant_list;
+  topic.rows(reader("uAlice"));
+  topic.rows(reader("uAlice"));
+  assert.deepEqual(lines, [{ event: "grant_list_partial", active: 2, botRuns: 0, unmarked: 1, tooMany: 0 }]);
+  store.person.revoke("g1", 5);
+  store.person.revoke("g3", 5);
+  store.person.put("connections", Array.from({ length: 201 }, (_, i) => connection("run" + i, { clientId: "context_bot_runner_ada", machine: false })));
+  rows();
+  assert.deepEqual(lines[1], { event: "grant_list_partial", active: 201, botRuns: 201, unmarked: 0, tooMany: 1 });
+  store.person.revoke("run0", 6);
+  assert.equal(rows().complete, true);
+  assert.equal(lines.length, 2, "a whole list says nothing");
+});
