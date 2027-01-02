@@ -15,6 +15,7 @@ import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { looksObject } from "./standIn/looksObject.helpers";
 
 const LONG = "x".repeat(1025);
 
@@ -72,7 +73,7 @@ describe("POST /gateway/tree/touch: forwarding and icons", () => {
 
   test("a move's forwarding and icons are recorded before the answer, and a gone context records nothing", async () => {
     const { t, workspaceId } = await owned();
-    await t.mutation(internal.functions.smallData.setIcon, { workspaceId, path: "1-projects/q3", icon: "📦" });
+    looksObject(workspaceId).carry({ icons: { "1-projects/q3": "📦" }, emoji: {} });
     const response = await gatewayPost(t, "/gateway/tree/touch", {
       workspaceId,
       forwarding: [{ from: "1-projects/q3", to: "4-archive/q3", kind: "folder" }],
@@ -81,7 +82,7 @@ describe("POST /gateway/tree/touch: forwarding and icons", () => {
     expect(response.status).toBe(200);
     const ledger = await t.query(internal.functions.smallData.ledger, { workspaceId });
     expect(ledger.map(({ from, to, kind }) => ({ from, to, kind }))).toEqual([{ from: "1-projects/q3", to: "4-archive/q3", kind: "folder" }]);
-    expect(await t.query(internal.functions.smallData.icons, { workspaceId })).toEqual([{ path: "4-archive/q3", icon: "📦" }]);
+    expect(looksObject(workspaceId).get()).toMatchObject({ icons: { "4-archive/q3": "📦" } });
 
     const gone = (await createWorkspace(t, await createUser(t, "gone2@example.invalid"), "gone-two")) as Id<"workspaces">;
     await t.run(async (ctx) => ctx.db.delete(gone));

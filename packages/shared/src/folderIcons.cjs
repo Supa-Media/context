@@ -22,20 +22,19 @@
  * it is still the customer's (in their bucket, exported with everything else),
  * and it is plumbing (`.context/`), so no note and no AI client ever sees it.
  *
- * ## Held in the control plane, and the file is the export
+ * ## Held in the workspace's object, and the file is the export
  *
- * Since 2026-10-14 (the owner's "Names only") the icons are rows in Convex
- * (`folderIcons`, `apps/convex/functions/lib/schema/smallData.ts`), and every
- * reader reads those. This file is still written, in this format, from the
- * rows after every change, so the customer's export and their own bucket keep
- * the icons; nothing on a request path reads it back. It is read once more,
- * to import a workspace (`lib/smallData/sync.ts`).
+ * The icons are rows in the workspace's object (`ws_looks`,
+ * `apps/mcp/src/workspaceStore/looksRows.js`), and every reader asks it. This
+ * file is still written, in this format, after every change, so the
+ * customer's export and their own bucket keep the icons; nothing on a request
+ * path reads it back. It is read once more, to import a workspace
+ * (`apps/convex/functions/lib/smallData/sync.ts`).
  *
  * A store opened by the console's barrier or the gateway's session carries
- * the rows as `store.folderIconsHeld` (`remap`, `drop`), and the helpers
- * below change the rows through it. Only a store with no control plane at
- * all (the gateway's in-memory test stub, a self-hosted gateway without one)
- * keeps the file as the record, read and written here.
+ * the icons as `store.folderIconsHeld` (`remap`, `drop`), and the helpers
+ * below change them through it. Only a store with neither (the gateway's
+ * in-memory test stub) keeps the file as the record, read and written here.
  *
  * ## Paths, not ids
  *

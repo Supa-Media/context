@@ -71,7 +71,7 @@ describe("the small data cron", () => {
     await t.run(async (ctx) => {
       await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: 1 });
       await ctx.db.insert("smallDataState", {
-        workspaceId, importedAt: 1, iconsVersion: 2, iconsExported: 2, forwardingVersion: 1, forwardingExported: 1,
+        workspaceId, importedAt: 1, looksCarriedAt: 1, iconsVersion: 2, iconsExported: 1, forwardingVersion: 1, forwardingExported: 1,
       });
     });
     const accounts = vi.spyOn(archived, "workspaceArchived");
@@ -95,7 +95,7 @@ describe("the small data cron", () => {
       await ctx.db.insert("archivedAccounts", { userId: creator, archivedBy: admin, archivedAt: Date.now() });
       for (const workspaceId of [busy, retry]) {
         await ctx.db.insert("smallDataState", {
-          workspaceId, importedAt: 1, iconsVersion: 2, iconsExported: 1, forwardingVersion: 1, forwardingExported: 1,
+          workspaceId, importedAt: 1, iconsVersion: 2, iconsExported: 2, forwardingVersion: 2, forwardingExported: 1,
           syncAt: workspaceId === busy ? Date.now() : 1,
         });
       }

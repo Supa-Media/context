@@ -2,9 +2,9 @@
  * A workspace's own emoji's pictures, in its bucket.
  *
  * Each one is a single object in the opaque image store, `emoji-<name>.<ext>`.
- * Since 2026-10-14 their names, and the leaf each is under, are held in
- * Convex (`customEmoji`, `functions/emoji.ts`), which every list and every
- * "does this emoji exist" reads; the image store is listed only to import a
+ * Their names, and the leaf each is under, are held by the workspace's object
+ * (`lib/smallData/looks.ts`), which every list and every "does this emoji
+ * exist" asks; the image store is listed only to import a
  * workspace (`listCustomEmoji`, `lib/smallData/sync.ts`). Everything here goes
  * through `writeImage` and `readImage`, so the store's own leaf rule, type
  * allow-list and size cap still decide what may land.
@@ -67,7 +67,7 @@ function assertName(name: string): void {
 }
 
 /**
- * The leaf Convex holds for `name`, checked: an emoji's own leaf and nothing
+ * The leaf the workspace holds for `name`, checked: an emoji's own leaf and nothing
  * else in the image store, whatever a row says.
  */
 function leafOf(name: string, leaf: string): string {
@@ -79,7 +79,7 @@ function leafOf(name: string, leaf: string): string {
  * Store an emoji. The bytes decide the type, never the caller.
  *
  * Whether the name is free, or is being replaced, is the caller's to decide
- * from the names Convex holds (`functions/emoji.ts`); `previous` is the leaf
+ * from the names the workspace holds (`functions/emoji.ts`); `previous` is the leaf
  * the name was stored under, removed afterwards when the new picture is of
  * another type, so a name never ends up meaning two pictures. Written before
  * anything is removed: a failure part-way leaves the old picture, not none.
@@ -103,7 +103,7 @@ export async function storeCustomEmoji(
   return { name: options.name, leaf };
 }
 
-/** An emoji's bytes and type, by the leaf Convex holds for its name. Missing is `FILE_NOT_FOUND`. */
+/** An emoji's bytes and type, by the leaf the workspace holds for its name. Missing is `FILE_NOT_FOUND`. */
 export async function readCustomEmoji(
   store: FileStore,
   options: { name: string; leaf: string },
@@ -122,7 +122,7 @@ export async function removeCustomEmoji(store: FileStore, options: { name: strin
 
 /**
  * Rename an emoji: a copy under the new name, then the old one removed.
- * Whether the new name is free is the caller's to decide from Convex. Notes
+ * Whether the new name is free is the caller's to decide. Notes
  * keep the old `:name:`, which then shows as text.
  */
 export async function renameCustomEmoji(

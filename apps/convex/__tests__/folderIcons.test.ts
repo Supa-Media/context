@@ -1,6 +1,6 @@
 /**
- * Folder icons (`lib/fileOps/folderIcons.ts`, `lib/smallData/icons.ts`,
- * `@context/shared`'s `folderIcons.cjs`): held in Convex since 2026-10-14,
+ * Folder icons (`lib/fileOps/folderIcons.ts`, `lib/smallData/looks.ts`,
+ * `@context/shared`'s `folderIcons.cjs`): held by the workspace's object since 2027-01-02,
  * read back only for folders the reader can see, carried along when a folder
  * moves, and written to the bucket's file without it ever being read back.
  * The actions end to end are `files/smallData.test.ts`.
@@ -12,19 +12,19 @@
  *
  * Sabotage, each confirmed to fail a case here:
  *  - `remapIcons` ignoring `store.folderIconsHeld` (the file is read and
- *    written instead): "a move changes the rows and never reads the file";
+ *    written instead): "a move changes the object's icons and never reads the file";
  *  - `folderVisibleAtScope` swapped for "every icon": "a member never learns
  *    a private folder's name from its icon".
  */
 
 import { describe, expect, test } from "vitest";
-import { internal } from "../_generated/api";
 import { clearanceOf } from "../functions/lib/clearance";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
 import { FileOpError, type FileStore, loadPrivacyState } from "../functions/lib/fileOps";
 import { checkFolderIcon, visibleFolderIcons } from "../functions/lib/fileOps/folderIcons";
-import { FOLDER_ICONS_KEY, parseFolderIcons, serializeFolderIcons } from "@context/shared/src/folderIcons.cjs";
+import { dropFolderIcons, FOLDER_ICONS_KEY, parseFolderIcons, remapIcons, serializeFolderIcons } from "@context/shared/src/folderIcons.cjs";
 import { attachSmallData } from "../functions/lib/smallData/attach";
+import { looksObject } from "./standIn/looksObject.helpers";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 // A workspace laid out before the numbers were dropped (2026-10-21): its folders keep them.
 import { LEGACY_PARA_FOLDERS } from "../functions/lib/scaffold";
@@ -167,8 +167,8 @@ describe("a reader sees only the icons of folders they can see", () => {
   });
 });
 
-describe("with the control plane, the rows are the record and the file is never read", () => {
-  /** A keyed workspace (`keyedFixture`) with icons held in rows; the icons file says something else, and a read of it fails the test. */
+describe("with the control plane, the object is the record and the file is never read", () => {
+  /** A keyed workspace (`keyedFixture`) with icons held by its object; the icons file says something else, and a read of it fails the test. */
   async function held() {
     const f = await keyedFixture();
     attachSmallData(f.ctx, f.ws, f.store);
@@ -178,29 +178,28 @@ describe("with the control plane, the rows are the record and the file is never 
       if (key === FOLDER_ICONS_KEY) throw new Error("the icons file was read back");
       return await (get as (...args: unknown[]) => unknown)(key, ...rest);
     }) as typeof f.store.get;
-    const rows = async () =>
-      Object.fromEntries(
-        (await f.t.query(internal.functions.smallData.icons, { workspaceId: f.ws })).map(({ path, icon }) => [path, icon]),
-      );
-    const setIcon = (path: string, icon: string) =>
-      f.t.mutation(internal.functions.smallData.setIcon, { workspaceId: f.ws, path, icon });
-    return { ...f, rows, setIcon };
+    const looks = looksObject(f.ws);
+    looks.carry({ icons: {}, emoji: {} });
+    const icons = () => (looks.get() as { icons: Record<string, string> }).icons;
+    const setIcon = (path: string, icon: string) => looks.change({ kind: "icon", path, icon });
+    return { ...f, icons, setIcon };
   }
 
-  test("a move changes the rows and never reads the file", async () => {
+  test("a move changes the object's icons and never reads the file", async () => {
     const h = await held();
-    await h.setIcon("1-projects/launch", "🚀");
-    await h.setIcon("1-projects/launch/sub/deep.md", "🥬");
-    await h.t.mutation(internal.functions.smallData.remapIcons, { workspaceId: h.ws, moves: [{ from: "1-projects/launch", to: "3-resources/launch" }] });
-    expect(await h.rows()).toEqual({ "3-resources/launch": "🚀", "3-resources/launch/sub/deep.md": "🥬" });
+    h.setIcon("1-projects/launch", "🚀");
+    h.setIcon("1-projects/launch/sub/deep.md", "🥬");
+    await remapIcons(h.store as never, [{ from: "1-projects/launch", to: "3-resources/launch" }]);
+    expect(h.icons()).toEqual({ "3-resources/launch": "🚀", "3-resources/launch/sub/deep.md": "🥬" });
     // The file is the sync's to write; the move left it alone.
     expect(stored(h.store)).toEqual({ "1-projects/launch": "🧨" });
   });
 
-  test("a change to the rows owes the file a write", async () => {
+  test("a folder deleted for good takes its icons", async () => {
     const h = await held();
-    await h.setIcon("1-projects/launch", "🚀");
-    const snapshot = await h.t.query(internal.functions.smallData.snapshot, { workspaceId: h.ws });
-    expect(snapshot.icons?.icons).toEqual([{ path: "1-projects/launch", icon: "🚀" }]);
+    h.setIcon("1-projects/launch", "🚀");
+    h.setIcon("2-areas", "🌲");
+    await dropFolderIcons(h.store as never, "1-projects/launch");
+    expect(h.icons()).toEqual({ "2-areas": "🌲" });
   });
 });

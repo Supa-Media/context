@@ -16,6 +16,10 @@ import { v } from "convex/values";
  * holding all three. An emoji's picture is still its object in the bucket;
  * only its name and the leaf it is stored under are here.
  *
+ * Since 2027-01-02 the icons and emoji names belong to the workspace's object
+ * (`docs/decisions/app-and-console/looks-in-objects.md`): their rows here wait
+ * only to be carried there, and the icons' versions say nothing any more.
+ *
  * Names and paths only, never note text. Who may see a row is decided when
  * served, by `canSee` over the workspace's rules, and never stored on it.
  * See `docs/decisions/app-and-console/convex-small-data.md`.
@@ -74,5 +78,7 @@ export const smallDataTables = {
     iconsVersion: v.number(),
     iconsExported: v.number(),
     syncAt: v.optional(v.number()),
+    /** When the icons and emoji names went to the workspace's object (`lib/smallData/looks.ts`). From then on this file's `folderIcons` and `customEmoji` rows are read and written by nothing. */
+    looksCarriedAt: v.optional(v.number()),
   }).index("by_workspace", ["workspaceId"]),
 };

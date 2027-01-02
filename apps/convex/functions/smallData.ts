@@ -1,26 +1,25 @@
 /**
  * A workspace's small data in the control plane (`lib/schema/smallData.ts`):
- * folder and note icons, the names of its own emoji, and the forwarding
- * ledger. Internal only. People reach the icons and emoji through
- * `folderIcons.ts` and `emoji.ts`, which decide who may see what; the
- * gateway reaches the ledger through `/gateway/tree/facts` and records
- * through `/gateway/tree/touch`; the console's file operations through the
- * store the credential barrier opens (`lib/smallData/attach.ts`).
+ * the forwarding ledger, and the import and exit of its bucket files. Internal
+ * only. The gateway reaches the ledger through `/gateway/tree/facts` and
+ * records through `/gateway/tree/touch`; the console's file operations through
+ * the store the credential barrier opens (`lib/smallData/attach.ts`).
  *
- * Every change asks for a sync (`lib/smallData/sync.ts`), which imports the
- * workspace's bucket files once and then writes the files from these rows,
- * never reading them back. See
- * `docs/decisions/app-and-console/convex-small-data.md`.
+ * Folder and note icons and the workspace's own emoji names were here too; the
+ * workspace's object owns them now (`lib/smallData/looks.ts`).
+ *
+ * Every change asks for a sync (`lib/smallData/sync.ts`). See
+ * `docs/decisions/app-and-console/convex-small-data.md` and
+ * `docs/decisions/app-and-console/looks-in-objects.md`.
  */
 
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { forwardedSince, ledgerOf, ledgerRows, recordForwardingMoves } from "./lib/smallData/forwarding";
-import { dropIconRows, iconRows, iconsOf, remapIconRows, setIconRow } from "./lib/smallData/icons";
 import { importSmallData } from "./lib/smallData/importing";
-import { emojiRows } from "./lib/smallData/emoji";
-import { exportOwed, requestSmallDataSync, smallDataStateOf } from "./lib/smallData/state";
+import { emojiRows, iconRows } from "./lib/smallData/looksRows";
+import { ensureSmallDataState, exportOwed, requestSmallDataSync, smallDataStateOf } from "./lib/smallData/state";
 import { sendLedgerToObject } from "./lib/smallData/objectLedger";
 
 const kind = v.union(v.literal("note"), v.literal("folder"));
@@ -51,35 +50,6 @@ export const forward = internalQuery({
   },
 });
 
-/** Every icon held, removals left out. Unfiltered: `folderIcons.list` filters. */
-export const icons = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.array(icon),
-  handler: async (ctx, { workspaceId }) =>
-    Object.entries(iconsOf(await iconRows(ctx.db, workspaceId))).map(([path, glyph]) => ({ path, icon: glyph })),
-});
-
-/** Every emoji, by name. Every member sees every emoji (`emoji.ts`). */
-export const emojiList = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.array(emoji),
-  handler: async (ctx, { workspaceId }) =>
-    (await emojiRows(ctx.db, workspaceId)).map((row) => ({ name: row.name, leaf: row.leaf })),
-});
-
-/** The leaf one emoji is stored under, or `null` for a name the workspace has none of. */
-export const emojiLeaf = internalQuery({
-  args: { workspaceId: v.id("workspaces"), name: v.string() },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, { workspaceId, name }) => {
-    const row = await ctx.db
-      .query("customEmoji")
-      .withIndex("by_workspace_name", (q) => q.eq("workspaceId", workspaceId).eq("name", name))
-      .unique();
-    return row?.leaf ?? null;
-  },
-});
-
 /* --------------------------------- writes -------------------------------- */
 
 /** Moves recorded in the ledger, collapsed and capped by the engine. */
@@ -92,90 +62,33 @@ export const recordForwarding = internalMutation({
   },
 });
 
-/** One icon set, or removed with `null`. The caller has decided the caller may. */
-export const setIcon = internalMutation({
-  args: { workspaceId: v.id("workspaces"), path: v.string(), icon: v.union(v.string(), v.null()) },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
-    await setIconRow(ctx, args.workspaceId, args.path, args.icon);
-    return null;
-  },
-});
-
-/** Icons carried along with moves. */
-export const remapIcons = internalMutation({
-  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string() })) },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, moves }): Promise<null> => {
-    await remapIconRows(ctx, workspaceId, moves);
-    return null;
-  },
-});
-
-/** The icons of a path deleted for good, and of everything beneath it. */
-export const dropIcons = internalMutation({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, path }): Promise<null> => {
-    await dropIconRows(ctx, workspaceId, path);
-    return null;
-  },
-});
-
-/** An emoji's name now stored under `leaf` (added, or replaced). */
-export const putEmoji = internalMutation({
-  args: { workspaceId: v.id("workspaces"), name: v.string(), leaf: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, name, leaf }): Promise<null> => {
-    const row = await ctx.db
-      .query("customEmoji")
-      .withIndex("by_workspace_name", (q) => q.eq("workspaceId", workspaceId).eq("name", name))
-      .unique();
-    if (row === null) await ctx.db.insert("customEmoji", { workspaceId, name, leaf });
-    else if (row.leaf !== leaf) await ctx.db.patch(row._id, { leaf });
-    return null;
-  },
-});
-
-/** An emoji's name gone. */
-export const removeEmoji = internalMutation({
-  args: { workspaceId: v.id("workspaces"), name: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, name }): Promise<null> => {
-    const rows = await ctx.db
-      .query("customEmoji")
-      .withIndex("by_workspace_name", (q) => q.eq("workspaceId", workspaceId).eq("name", name))
-      .collect();
-    for (const row of rows) await ctx.db.delete(row._id);
-    return null;
-  },
-});
-
 /* ------------------------------- the sync -------------------------------- */
 
-/** What the sync needs: whether the import ran, and the rows with their versions when a file is owed. */
+/**
+ * What the sync needs: the ledger with its version when its file is owed, and where the icons and emoji names stand:
+ * whether the bucket's own were imported, whether the workspace's object was given them, and the rows still to give it
+ * (`lib/smallData/looks.ts`), empty once it was.
+ */
 export const snapshot = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   returns: v.object({
-    imported: v.boolean(),
     forwarding: v.union(v.null(), v.object({ version: v.number(), entries: v.array(entry) })),
-    icons: v.union(v.null(), v.object({ version: v.number(), icons: v.array(icon) })),
+    looks: v.object({ imported: v.boolean(), carried: v.boolean(), icons: v.array(icon), emoji: v.array(emoji) }),
   }),
   handler: async (ctx, { workspaceId }) => {
     const state = await smallDataStateOf(ctx.db, workspaceId);
-    const owedForwarding = state !== null && state.forwardingExported < state.forwardingVersion;
-    const owedIcons = state !== null && state.iconsExported < state.iconsVersion;
+    const carried = state?.looksCarriedAt !== undefined;
     return {
-      imported: state?.importedAt !== undefined,
-      forwarding: owedForwarding
-        ? { version: state.forwardingVersion, entries: ledgerOf(await ledgerRows(ctx.db, workspaceId)).entries }
-        : null,
-      icons: owedIcons
-        ? {
-            version: state.iconsVersion,
-            icons: Object.entries(iconsOf(await iconRows(ctx.db, workspaceId))).map(([path, glyph]) => ({ path, icon: glyph })),
-          }
-        : null,
+      forwarding:
+        state !== null && exportOwed(state)
+          ? { version: state.forwardingVersion, entries: ledgerOf(await ledgerRows(ctx.db, workspaceId)).entries }
+          : null,
+      looks: {
+        imported: state?.importedAt !== undefined,
+        carried,
+        icons: carried ? [] : (await iconRows(ctx.db, workspaceId)).flatMap((row) => (row.icon === null ? [] : [{ path: row.path, icon: row.icon }])),
+        emoji: carried ? [] : (await emojiRows(ctx.db, workspaceId)).map(({ name, leaf }) => ({ name, leaf })),
+      },
     };
   },
 });
@@ -194,25 +107,17 @@ export const imported = internalMutation({
 });
 
 /**
- * The files were written from these versions. Releases the lease, or, when a
+ * The ledger's file was written from this version. Releases the lease, or, when a
  * change moved a version since, keeps it and schedules the next round.
  */
 export const exported = internalMutation({
-  args: { workspaceId: v.id("workspaces"), forwarding: v.optional(v.number()), icons: v.optional(v.number()) },
+  args: { workspaceId: v.id("workspaces"), forwarding: v.optional(v.number()) },
   returns: v.object({ again: v.boolean() }),
-  handler: async (ctx, { workspaceId, forwarding, icons }) => {
+  handler: async (ctx, { workspaceId, forwarding }) => {
     const state = await smallDataStateOf(ctx.db, workspaceId);
     if (state === null) return { again: false };
-    const next = {
-      ...state,
-      forwardingExported: Math.max(state.forwardingExported, forwarding ?? 0),
-      iconsExported: Math.max(state.iconsExported, icons ?? 0),
-    };
-    await ctx.db.patch(state._id, {
-      forwardingExported: next.forwardingExported,
-      iconsExported: next.iconsExported,
-      syncAt: undefined,
-    });
+    const next = { ...state, forwardingExported: Math.max(state.forwardingExported, forwarding ?? 0) };
+    await ctx.db.patch(state._id, { forwardingExported: next.forwardingExported, syncAt: undefined });
     if (!exportOwed(next) || next.importedAt === undefined) return { again: false };
     return { again: await requestSmallDataSync(ctx, workspaceId) };
   },
@@ -233,9 +138,15 @@ export const released = internalMutation({
 export const request = internalMutation({
   // `objectLedger`: the gateway asked here for a ledger its workspace object did not answer, so the object is sent
   // the whole ledger (`lib/smallData/objectLedger.ts`): the first send is how a workspace's ledger moves there.
-  args: { workspaceId: v.id("workspaces"), objectLedger: v.optional(v.boolean()) },
+  // `looksCarried`: the workspace's object now owns the icons and emoji names (`lib/smallData/looks.ts`).
+  args: { workspaceId: v.id("workspaces"), objectLedger: v.optional(v.boolean()), looksCarried: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, objectLedger }): Promise<null> => {
+  handler: async (ctx, { workspaceId, objectLedger, looksCarried }): Promise<null> => {
+    if (looksCarried === true) {
+      const state = await ensureSmallDataState(ctx, workspaceId);
+      if (state.looksCarriedAt === undefined) await ctx.db.patch(state._id, { looksCarriedAt: Date.now() });
+      return null;
+    }
     await requestSmallDataSync(ctx, workspaceId);
     if (objectLedger === true) await sendLedgerToObject(ctx, workspaceId);
     return null;

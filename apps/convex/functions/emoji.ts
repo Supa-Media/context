@@ -5,12 +5,10 @@
  * The pictures live in the workspace's bucket (`lib/fileOps/emoji.ts`) and
  * pass through here on the way in and out, through `runFileOperation`, the
  * one barrier that opens a credential. Their names, and the leaf each picture
- * is under, are held in Convex (`customEmoji`, since 2026-10-14): listing the
- * emoji, and "is this name taken", read those rows and never list the image
- * store. A picture is written before its row, and its row removed before the
- * picture, so a listed name always has its picture in the bucket. Until a
- * workspace's emoji have been imported (`lib/smallData/sync.ts`), the list
- * shows what Convex holds; asking starts the import.
+ * is under, are held by the workspace's object (`lib/smallData/looks.ts`):
+ * listing the emoji, and "is this name taken", ask it and never list the image
+ * store. A picture is written before its name, and its name removed before the
+ * picture, so a listed name always has its picture in the bucket.
  *
  * ## Who may do what
  *
@@ -44,6 +42,7 @@ import type { FileOperation as Operation, OperationResult } from "./lib/filesFns
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { notFound as fileNotFound } from "./lib/fileOps/errors";
 import { fileAccessOf } from "./lib/filesFns/fileAccess";
+import { changeLooks, looksOf } from "./lib/smallData/looks";
 
 /** Where a Slackmojis search goes. */
 export const SLACKMOJIS_SEARCH_URL = "https://slackmojis.com/emojis/search.json";
@@ -103,9 +102,10 @@ async function fetchSlackmoji(url: string): Promise<{ bytes: Uint8Array; content
 
 const emojiEntry = v.object({ name: v.string(), leaf: v.string() });
 
-/** The leaf Convex holds for `name`, or `null`. */
+/** The leaf the workspace holds for `name`, or `null`. */
 async function leafOf(ctx: ActionCtx, workspaceId: Id<"workspaces">, name: string): Promise<string | null> {
-  return await ctx.runQuery(internal.functions.smallData.emojiLeaf, { workspaceId, name });
+  const { emoji } = await looksOf(ctx, workspaceId);
+  return Object.hasOwn(emoji, name) ? emoji[name]! : null;
 }
 
 /** The bucket's own not-found, so a name with no row reads as one with no picture. */
@@ -132,19 +132,18 @@ async function store(
     OperationResult,
     { kind: "emojiStored" }
   >;
-  await ctx.runMutation(internal.functions.smallData.putEmoji, { workspaceId, name: result.name, leaf: result.leaf });
+  await changeLooks(ctx, workspaceId, { kind: "emoji", name: result.name, leaf: result.leaf });
   return { name: result.name, leaf: result.leaf };
 }
 
-/** Every emoji in the workspace, by name. Any member. Read from Convex; no bucket is opened. */
+/** Every emoji in the workspace, by name. Any member. No bucket is opened. */
 export const list = action({
   args: { workspaceId: v.id("workspaces") },
   returns: v.array(emojiEntry),
   handler: async (ctx, args): Promise<Array<{ name: string; leaf: string }>> => {
     await authorize(ctx, args.workspaceId, "member");
-    // A workspace whose emoji have not been imported yet starts that here.
-    await ctx.runMutation(internal.functions.smallData.request, { workspaceId: args.workspaceId }).catch(() => {});
-    return await ctx.runQuery(internal.functions.smallData.emojiList, { workspaceId: args.workspaceId });
+    const { emoji } = await looksOf(ctx, args.workspaceId);
+    return Object.entries(emoji).map(([name, leaf]) => ({ name, leaf })).sort((a, b) => a.name.localeCompare(b.name));
   },
 });
 
@@ -196,8 +195,8 @@ export const rename = action({
       to: args.to,
       leaf,
     })) as Extract<OperationResult, { kind: "emojiStored" }>;
-    await ctx.runMutation(internal.functions.smallData.putEmoji, { workspaceId: args.workspaceId, name: result.name, leaf: result.leaf });
-    await ctx.runMutation(internal.functions.smallData.removeEmoji, { workspaceId: args.workspaceId, name: args.from });
+    await changeLooks(ctx, args.workspaceId, { kind: "emoji", name: result.name, leaf: result.leaf });
+    await changeLooks(ctx, args.workspaceId, { kind: "emoji", name: args.from, leaf: null });
     return { name: result.name, leaf: result.leaf };
   },
 });
@@ -211,7 +210,7 @@ export const remove = action({
     const leaf = await leafOf(ctx, args.workspaceId, args.name);
     if (leaf === null) throw notFound();
     // The row first, so no list names an emoji whose picture is going.
-    await ctx.runMutation(internal.functions.smallData.removeEmoji, { workspaceId: args.workspaceId, name: args.name });
+    await changeLooks(ctx, args.workspaceId, { kind: "emoji", name: args.name, leaf: null });
     await run(ctx, args.workspaceId, "editor", { kind: "emojiRemove", name: args.name, leaf });
     return null;
   },

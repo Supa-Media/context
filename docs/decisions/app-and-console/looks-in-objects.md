@@ -12,11 +12,18 @@ moved here: Convex's share reads still join it in a query.
 is under, a version, and the version last written to the file. An emoji's
 picture stays in the files bucket.
 
-**Carried once.** Convex's rows are sent with `ws.looks.carry`, and a second
-carry changes nothing, so an icon removed since never comes back. Until then
-the object answers `{carried: false}` to everything, and the gateway leaves a
-move's icons to the control plane as before. So the gateway can ship first and
-changes nothing until the control plane carries the rows.
+**Carried once.** Convex's rows are sent with `ws.looks.carry` the first time
+anything reads or changes them, or by the 15-minute sync for a workspace nobody
+opens (`apps/convex/functions/lib/smallData/looks.ts`), after the bucket's own
+files were imported. A second carry changes nothing, so an icon removed since
+never comes back. `smallDataState.looksCarriedAt` says it is done: from then on
+the `folderIcons` and `customEmoji` rows are read and written by nothing, and
+wait to be deleted. Until then the object answers `{carried: false}` to
+everything, and the gateway leaves a move's icons to the control plane.
+
+**An object that does not answer is an error,** in the app's list and in a
+change: never an empty list, and never a change said to be saved. A published
+page is the exception: its emoji show as their names, and the page still opens.
 
 **Who asks.** A move made through the gateway carries the icons in the object
 (`controlPlane/changeReporters.js`), and asks Convex only when the object does
@@ -28,12 +35,14 @@ asks through the door, goes on filtering by the workspace's rules
 **The file is still written.** `.context/folder-icons.json` follows each change
 in the format it always had (`workspaceStore/looksFile.js`), from whoever made
 the change, and nothing reads it back. A write that fails stays owed and goes
-with the next change. A change landing while the file is written, or a slower
+with the next change or sync. After a storage move it is written again for the
+new bucket, and the emoji names stay, with the pictures the move copies. A change landing while the file is written, or a slower
 writer putting an older file down last, sends it round again.
 
 **What a simplification costs.** Letting a carry through twice brings back a
 removed icon. Accepting any leaf for an emoji makes its name a way to read any
 pasted picture in the workspace.
 
-**The checks.** `apps/mcp/test/looksInObject.test.mjs`, which names the sabotage
+**The checks.** `apps/mcp/test/looksInObject.test.mjs` and
+`apps/convex/__tests__/files/smallData.test.ts`, each of which names the sabotage
 each case was checked against.

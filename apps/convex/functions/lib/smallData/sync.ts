@@ -8,8 +8,10 @@
  *     from the bucket. The first sync reads `.context/forwarding.json`,
  *     `.context/folder-icons.json` and the image store's `emoji-` objects
  *     and merges them in (`importing.ts`), never over a newer Convex value.
- *  2. **Export, after every change.** Each file the rows moved past is
- *     written from them, in its own format, so the customer's export, a
+ *  2. **Carry, once.** The icons and emoji names go to the workspace's object,
+ *     which owns them from then on (`looks.ts`).
+ *  3. **Export, after every change.** The ledger's file is written from its
+ *     rows, and the icons' from the object, each in its own format, so the customer's export, a
  *     hand-off and their own bucket keep the icons and the trail. Written,
  *     never read back: an edit made to either file outside the app is
  *     overwritten by the next change, as `privacy.md` is.
@@ -22,16 +24,19 @@
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { FOLDER_ICONS_KEY, readFolderIcons, serializeFolderIcons } from "@context/shared/src/folderIcons.cjs";
+import { readFolderIcons } from "@context/shared/src/folderIcons.cjs";
 import { FORWARDING_PATH, parseForwarding, serializeForwarding } from "../../../../mcp/src/forwarding.js";
 import type { FileStore } from "../fileOps/store";
 import { listCustomEmoji } from "../fileOps/emoji";
+import { fileIcons } from "../../../../mcp/src/workspaceStore/looksFile.js";
 import type { FoundSmallData } from "./importing";
+import { carryLooks, looksClient } from "./looks";
 
-/** What the bucket holds, read for the import. */
-export async function readBucketSmallData(store: FileStore): Promise<FoundSmallData> {
+/** What the bucket holds, read for the import: the ledger alone once the workspace's object owns the rest. */
+export async function readBucketSmallData(store: FileStore, looksCarried = false): Promise<FoundSmallData> {
   const ledger = await store.get(FORWARDING_PATH);
   const forwarding = ledger === null ? [] : (parseForwarding(await ledger.text()).entries as FoundSmallData["forwarding"]);
+  if (looksCarried) return { forwarding, icons: [], emoji: [] };
   const { icons } = await readFolderIcons(store as never);
   const emoji = await listCustomEmoji(store);
   return {
@@ -45,8 +50,9 @@ export async function readBucketSmallData(store: FileStore): Promise<FoundSmallD
 export async function runSmallDataSync(ctx: ActionCtx, workspaceId: Id<"workspaces">, store: FileStore): Promise<boolean> {
   try {
     let snapshot = await ctx.runQuery(internal.functions.smallData.snapshot, { workspaceId });
-    if (!snapshot.imported) {
-      const found = await readBucketSmallData(store);
+    const newBucket = !snapshot.looks.imported;
+    if (newBucket) {
+      const found = await readBucketSmallData(store, snapshot.looks.carried);
       await ctx.runMutation(internal.functions.smallData.imported, { workspaceId, ...found, now: Date.now() });
       snapshot = await ctx.runQuery(internal.functions.smallData.snapshot, { workspaceId });
     }
@@ -55,14 +61,13 @@ export async function runSmallDataSync(ctx: ActionCtx, workspaceId: Id<"workspac
         httpMetadata: { contentType: "application/json" },
       } as never);
     }
-    if (snapshot.icons !== null) {
-      const icons = Object.fromEntries(snapshot.icons.icons.map(({ path, icon }) => [path, icon]));
-      await store.put(FOLDER_ICONS_KEY, serializeFolderIcons(icons));
+    const client = looksClient(ctx, workspaceId);
+    if (client !== null && (snapshot.looks.carried || (await carryLooks(ctx, workspaceId, client)))) {
+      await fileIcons(client, store, { always: newBucket && snapshot.looks.carried });
     }
     await ctx.runMutation(internal.functions.smallData.exported, {
       workspaceId,
       ...(snapshot.forwarding === null ? {} : { forwarding: snapshot.forwarding.version }),
-      ...(snapshot.icons === null ? {} : { icons: snapshot.icons.version }),
     });
     return true;
   } catch {

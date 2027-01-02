@@ -121,8 +121,8 @@ describe("a workspace on its object", { timeout: 60_000 }, () => {
 
   test("a folder's icon is shown by the object's rules, whatever Convex's rows say", async () => {
     const w = await stoppedWorld();
-    const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
-    for (const [path, icon] of [["Kings", "👑"], ["Kings/inner", "🤫"]]) await w.t.mutation(internal.functions.smallData.setIcon, { workspaceId: w.workspaceId, path: path!, icon: icon! });
+    const { rows, looks } = w.stores.get(`workspace:${w.workspaceId}`)!;
+    looks.carry({ icons: { Kings: "👑", "Kings/inner": "🤫" }, emoji: {} });
     rows.putRules({ etag: "r2", accessVersion: 2, folders: [{ prefix: "Kings", visibility: "team" }, { prefix: "Kings/inner", visibility: "private" }], notes: [] });
     const id = await joined(w, "member");
     const shown = async (who: typeof w.me) => (await who.action(api.functions.folderIcons.list, { workspaceId: w.workspaceId })).map((row) => row.path).sort();

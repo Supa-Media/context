@@ -12,6 +12,7 @@ import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
 import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
 import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
+import { workspaceLooks } from "../../mcp/src/workspaceStore/looksRows.js";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
@@ -55,6 +56,7 @@ export function durableSql() {
 type ObjectStore = {
   rows: ReturnType<typeof workspaceRows>;
   objects: ReturnType<typeof texObjects>;
+  looks: ReturnType<typeof workspaceLooks>;
   person: ReturnType<typeof personRows>;
   phoneIndex: ReturnType<typeof phoneIndexClient>;
   sql: ReturnType<typeof durableSql>;
@@ -82,7 +84,7 @@ export async function world() {
       get: (name: string) => {
         if (!stores.has(name)) {
           const sql = durableSql();
-          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), person: personRows(sql), phoneIndex: phoneIndexClient(env), sql, transact: (work) => sql.transact(work) });
+          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), looks: workspaceLooks(sql), person: personRows(sql), phoneIndex: phoneIndexClient(env), sql, transact: (work) => sql.transact(work) });
         }
         const held = stores.get(name)!;
         return { fetch: (request: Request) => serveWorkspaceStore(held, request) };
@@ -154,6 +156,7 @@ export function wholeObject({ stores, env }: Pick<Awaited<ReturnType<typeof worl
   stores.set(`workspace:${workspaceId}`, {
     rows: workspaceRows(sql),
     objects,
+    looks: workspaceLooks(sql),
     person: personRows(sql),
     phoneIndex: phoneIndexClient(env),
     sql,
