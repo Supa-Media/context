@@ -13,9 +13,11 @@
 
 import { canSee, isPlumbing, PrivacyOverrides } from "../privacy/engine.js";
 import { normalizeNotePath } from "../../../../packages/shared/src/cleanUrls.cjs";
+import { isProductMandatedPath } from "../../../../packages/shared/src/productPaths.cjs";
 import { HOMES } from "./api.js";
 import { TOKEN_HASH } from "./access.js";
 import { DEFAULT_COLLECT_CAP, entryRowOf, isLiveLink } from "./shareLinks.js";
+import { folderVisibleAtScope } from "./listing.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
 export const SHARE_OPEN_OPS = Object.freeze({
@@ -32,35 +34,42 @@ export const SHARE_OPEN_OPS = Object.freeze({
 const NEAR_CAP = 0.8;
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
 const list = (value, max, ok) => {
-  const given = value ?? [];
+  const given = value;
   if (!Array.isArray(given) || given.length > max || !given.every(ok)) throw new WorkspaceRowRefused("not a reader");
   return given;
 };
 
+const freed = (value) => value === null || Number.isSafeInteger(value);
+
 /**
- * Who is reading, as the gateway knows them from their own sign-in; nothing a client sends. `blocked` is everybody
- * they have blocked: a link one of those shared with them by name does not open.
+ * Who is reading, as the gateway knows them from their own sign-in; nothing a client sends. Each is said, never left
+ * out, or a reader the gateway knows half of would be let in. `blocked` is everybody they have blocked: a link one of
+ * those shared with them by name does not open. `named` is false for an account nothing may be addressed to, a store
+ * reviewer's. `freedAt` is when somebody else last gave that name or address up, or null: this object cannot hear of
+ * that, so a link addressed to it from before then opens for nobody (`addressedTo`).
  */
 function checkReader(reader) {
   if (reader === undefined || reader === null) return null;
-  if (typeof reader !== "object" || !text(reader.userId, 64)) throw new WorkspaceRowRefused("a reader names who they are");
+  if (typeof reader !== "object" || !text(reader.userId, 64) || typeof reader.named !== "boolean") throw new WorkspaceRowRefused("a reader names who they are");
   return {
     userId: reader.userId,
-    emails: list(reader.emails, 20, (email) => text(email, 320)).map((email) => email.toLowerCase()),
-    handles: list(reader.handles, 20, (handle) => handle && text(handle.name, 64) && Number.isSafeInteger(handle.heldSince)).map(({ name, heldSince }) => ({ name: name.toLowerCase(), heldSince })),
+    named: reader.named,
+    emails: list(reader.emails, 20, (email) => email && text(email.address, 320) && freed(email.freedAt)).map(({ address, freedAt }) => ({ address: address.toLowerCase(), freedAt })),
+    handles: list(reader.handles, 20, (handle) => handle && text(handle.name, 64) && Number.isSafeInteger(handle.heldSince) && freed(handle.freedAt)).map(({ name, heldSince, freedAt }) => ({ name: name.toLowerCase(), heldSince, freedAt })),
     blocked: list(reader.blocked, 500, (id) => text(id, 64)),
   };
 }
 
-/** A handle freed and claimed again after the share was made is a different person wearing it. */
+/** A handle or an address given up and taken again after the share was made is a different person wearing it. */
 function addressedTo(link, reader, store) {
   if (link.audience === "anyone") return true;
   if (reader === null) return false;
   if (link.audience === "members") return store.members.member(reader.userId) !== null;
-  if (reader.blocked.includes(link.sharedBy)) return false;
-  if (link.audience === "email") return reader.emails.includes(link.recipient);
-  const held = reader.handles.find((handle) => handle.name === link.recipient);
-  return held !== undefined && (link.recipientHeldSince === null || held.heldSince === link.recipientHeldSince);
+  if (!reader.named || reader.blocked.includes(link.sharedBy)) return false;
+  const byEmail = link.audience === "email";
+  const held = byEmail ? reader.emails.find((email) => email.address === link.recipient) : reader.handles.find((handle) => handle.name === link.recipient);
+  if (held === undefined || (held.freedAt !== null && held.freedAt >= link.createdAt)) return false;
+  return byEmail || (link.recipientHeldSince === null || held.heldSince === link.recipientHeldSince);
 }
 
 function linkOf({ shareLinks }, { tokenHash, slug }) {
@@ -75,14 +84,18 @@ function stands(store, link, now) {
   return link !== null && isLiveLink(link, now) && store.members?.member?.(link.sharedBy)?.role === "owner" && store.hosting?.get?.()?.place !== "mac";
 }
 
-/** `sees(path)` at `team` with no granted names, or null while no rules are held. */
+/**
+ * `sees(row)` at `team` with no granted names, or null while no rules are held. A folder is seen where anything in it
+ * is, as a listing shows it (`listing.js`): a private folder with a team note inside is the way to that note.
+ */
 function teamEye(rows) {
   const held = rows.rules("member");
   if (held === null) return null;
   const overrides = new PrivacyOverrides();
   for (const note of held.notes) overrides.set(note.path, note.visibility);
   const rules = held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility }));
-  return (path) => !isPlumbing(path) && canSee(path, "team", rules, overrides, new Set());
+  const names = new Set();
+  return ({ path, kind }) => !isPlumbing(path) && (kind === "folder" ? folderVisibleAtScope(path, { scope: "team", names }, rules, overrides) : canSee(path, "team", rules, overrides, names));
 }
 
 const NOTHING = { served: true, view: null };
@@ -97,7 +110,7 @@ function openAnswer(store, fields, now) {
   const entry = entryRowOf(store.rows, link);
   if (entry === null || isPlumbing(entry.path)) return NOTHING;
   const named = (link.audience === "name" || link.audience === "email") && link.entryKind === "note";
-  if (!named && !sees(entry.path)) return NOTHING;
+  if (!named && !sees(entry)) return NOTHING;
   const member = reader === null ? null : store.members.member(reader.userId);
   const view = {
     shareId: link.shareId,
@@ -111,19 +124,25 @@ function openAnswer(store, fields, now) {
   const path = fields.path ?? entry.path;
   if (path === entry.path) return { served: true, view: { ...view, path, kind: entry.kind, noteId: entry.noteId ?? null, scope: named ? "private" : "team" } };
   // Past its own note, a note's link is the reader's to follow one hop from the text (the gateway's part); only a folder's reaches by place.
-  if (link.entryKind !== "folder" || !path.startsWith(`${entry.path}/`) || !sees(path)) return NOTHING;
-  const under = store.rows.byPath(path);
-  return under === null ? NOTHING : { served: true, view: { ...view, path, kind: under.kind, noteId: under.noteId ?? null, scope: "team" } };
+  if (link.entryKind !== "folder" || !path.startsWith(`${entry.path}/`)) return NOTHING;
+  const under = store.rows.byPath(path) ?? folderInPathsOnly(store.rows, path);
+  return under === null || !sees(under) ? NOTHING : { served: true, view: { ...view, path, kind: under.kind, noteId: under.noteId ?? null, scope: "team" } };
 }
+
+/** A folder no row names, only the notes under it. */
+const folderInPathsOnly = (rows, path) => (!path.endsWith("/") && rows.filesPage({ root: path, limit: 1 }).rows.length > 0 ? { path, kind: "folder", noteId: null } : null);
 
 /**
  * What a preview may say with nobody signed in: the title the owner chose, what kind of thing it is, and a page's
  * cover. A named person's link says nothing by its short name, which can be guessed; by its token it may. A path
- * answers only for a link the team has (`members`), which is all a guessed address can reach.
+ * answers only for a link the team has (`members`), to something the team can read, and never for a name this product
+ * writes into every workspace: those are all a guessed address can reach.
  */
 function cardAnswer(store, fields, now) {
   const none = { served: true, card: null };
-  const link = fields.path === undefined ? linkOf(store, fields) : teamLinkAt(store, fields.path, now);
+  const sees = teamEye(store.rows);
+  if (sees === null) return { served: false };
+  const link = fields.path === undefined ? linkOf(store, fields) : teamLinkAt(store, fields.path, sees, now);
   if (!stands(store, link, now) || !link.showTitle || link.title === null) return none;
   if (fields.slug !== undefined && link.audience !== "anyone") return none;
   const entry = entryRowOf(store.rows, link);
@@ -135,7 +154,7 @@ function cardAnswer(store, fields, now) {
       audience: link.audience,
       kind: link.collect === true ? "form" : link.entryKind === "folder" && (link.audience === "anyone" || link.children.length > 0) ? "folder" : "note",
       children: link.audience === "members" ? link.children : [],
-      cover: coverable(link, entry) ? link.cover : null,
+      cover: coverable(link, entry) && sees(entry) ? link.cover : null,
       noteId: entry.noteId ?? null,
     },
   };
@@ -144,15 +163,18 @@ function cardAnswer(store, fields, now) {
 /** Only a page's link to the team or to anybody shows its cover. */
 const coverable = (link, entry) => link.entryKind === "note" && /\.page\.md$/i.test(entry.path) && (link.audience === "members" || link.audience === "anyone");
 
-/** The team's link over `path`, or over the one note whose clean address it is. Two that share an address are neither. */
-function teamLinkAt({ rows, shareLinks }, path, now) {
+/** The team's link over `path`, or over the one note whose clean address it is. Two notes that share an address are neither. */
+function teamLinkAt({ rows, shareLinks }, path, sees, now) {
   if (!text(path, 4096)) throw new WorkspaceRowRefused("not a path");
-  const team = shareLinks.list().filter((link) => link.audience === "members" && isLiveLink(link, now)).map((link) => ({ link, at: entryRowOf(rows, link)?.path ?? null }));
-  const exact = team.find(({ at }) => at === path);
+  const team = shareLinks.list().filter((link) => link.audience === "members" && isLiveLink(link, now)).map((link) => ({ link, entry: entryRowOf(rows, link) }))
+    // The name it is kept under is held to the same rule as the one asked for: `readme.md` is a guess at `README.md`.
+    .filter(({ entry }) => entry !== null && !isProductMandatedPath(entry.path) && sees(entry));
+  if (isProductMandatedPath(path)) return null;
+  const exact = team.find(({ entry }) => entry.path === path);
   if (exact !== undefined) return exact.link;
   if (normalizeNotePath(path) !== path) return null;
-  const clean = team.filter(({ at }) => at !== null && normalizeNotePath(at) === path);
-  return clean.length === 1 ? clean[0].link : null;
+  const clean = team.filter(({ entry }) => normalizeNotePath(entry.path) === path);
+  return new Set(clean.map(({ entry }) => entry.path)).size === 1 ? clean[0].link : null;
 }
 
 /** One answer's place on a form's link, counted here before anything is written. `near` once, the time it nears its end. */

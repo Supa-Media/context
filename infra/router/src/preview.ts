@@ -53,12 +53,9 @@
  * This file is now a facade: every export below is re-exported from
  * `./preview/`, split by responsibility (core metadata and HTML rendering,
  * share links, note previews, short links, the opt-in profile seam, and
- * crawler detection). `PRODUCT_MANDATED_PATHS` stays here as a literal Set —
- * `PRODUCT_MANDATED_PATHS` now lives in `./preview/notes.ts` as a literal Set,
- * next to the two functions that read it. `apps/convex/__tests__/teamShare/
- * folderLink.test.ts` used to read this file's text to extract it; that test
- * has been repointed at `./preview/notes.ts` (same assertion, new path — see
- * this lane's report). Nothing here changes behaviour; it exists so every
+ * crawler detection). `PRODUCT_MANDATED_PATHS` is the one list in
+ * `packages/shared/src/productPaths.cjs`.
+ * Nothing here changes behaviour; it exists so every
  * caller — and every other test — keeps importing from `./preview` unchanged.
  */
 

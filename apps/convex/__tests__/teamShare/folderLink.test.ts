@@ -1,3 +1,4 @@
+import * as shared from "../../../../packages/shared/src/productPaths.cjs";
 import { ask, resolveShare } from "../standIn/uncalled.helpers";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -401,43 +402,12 @@ describe("a folder gets a link too", () => {
   });
 
   /**
-   * The router's restated copy really does restate this one.
-   *
-   * `infra/router/src/preview/notes.ts` refuses the same names to save a round
-   * trip, and it holds a hand-written literal because it is a separate
-   * deployment that cannot import this module. The comment there claimed the
-   * two were "held together by running both against the same names"; they were
-   * not, and a comment claiming a check nobody wrote is the thing that went
-   * wrong one commit ago in `listFolder`. So here is the check.
-   *
-   * It reads the router's source rather than importing it, which is what the
-   * mobile scope mirror does in `__tests__/consentScopes.test.ts` for the same
-   * reason. Drift is not dangerous — the derived copy here is authoritative, so
-   * a stale router costs a wasted round trip and never a title — but it is
-   * silent, and silent is how the folder count stayed at five.
-   *
-   * (`PRODUCT_MANDATED_PATHS` moved from `infra/router/src/preview.ts` — a
-   * facade now — into `infra/router/src/preview/notes.ts`, where it lives next
-   * to the two functions that read it. This test was repointed at the new
-   * file; the assertion is unchanged.)
+   * The edge router and a workspace's own object refuse the same names, from one literal in `packages/shared` because
+   * neither can import this module. Drift would be silent, and silent is how the folder count stayed at five.
    */
-  test("the edge router refuses exactly the same names", () => {
-    const source = readFileSync(
-      new URL("../../../../infra/router/src/preview/notes.ts", import.meta.url),
-      "utf8",
-    );
-    const literal = source.match(/const PRODUCT_MANDATED_PATHS = new Set\(\[([^\]]*)\]\)/);
-    expect(literal, "PRODUCT_MANDATED_PATHS is not a literal Set in preview.ts").not.toBeNull();
-    const routed = [...literal![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-
-    // The predicate's own list, not a third restatement of it. This array used
-    // to be written out here, so the test held the router's copy against a copy
-    // of its own and never asked the predicate — and adding a path to the
-    // predicate left it green with the router short.
-    expect([...routed].sort()).toEqual([...PRODUCT_MANDATED_PATHS].sort());
-    // ...and the literal is not merely equal to the list, it is equal to what
-    // the predicate actually does, which is the thing the router is mirroring.
-    for (const path of routed) expect(isProductMandatedPath(path)).toBe(true);
+  test("the edge router and the workspace's object refuse exactly the same names", () => {
+    expect([...shared.PRODUCT_MANDATED_PATHS].sort()).toEqual([...PRODUCT_MANDATED_PATHS].sort());
+    for (const path of shared.PRODUCT_MANDATED_PATHS) expect([isProductMandatedPath(path), shared.isProductMandatedPath(path)]).toEqual([true, true]);
   });
 
   /**

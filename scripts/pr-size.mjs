@@ -132,7 +132,7 @@ function selfTest() {
     ["the control plane trips 2", of("apps/convex/functions/grants.ts", test).includes(2)],
     ...[
       "asks/personWake", "chatRules", "commentReach", "mailRows/live", "moveWrites", "parsedRules",
-      "setupRules", "shareTokens", "treeHead", "treeSockets", "treeWrites",
+      "setupRules", "shareLinkOpens", "shareLinks", "shareTokens", "treeHead", "treeSockets", "treeWrites",
     ].map((name) => [
       `${name}.js, which decides or changes who can see something, trips 2`,
       of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",

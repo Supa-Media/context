@@ -3,8 +3,8 @@
  * share-links-in-objects.md`). They were rows in the control plane; those are carried here once, and read by nobody
  * after.
  *
- * One row is one live link. A link taken back is not kept: a revoke is deleting its row, so the next open finds
- * nothing, and the workspace's history says it existed. Making it again makes a new share with a new token.
+ * One row is one link, live or past its end. A link taken back is not kept: a revoke is deleting its row, so the next
+ * open finds nothing, and the workspace's history says it existed. Making it again makes a new share with a new token.
  *
  * **No token is ever here**, only hashes. `tokenHash` is the link the gateway works out from the share's id
  * (`shareTokens.js`), so an owner can copy it again though nothing keeps it. `legacyHash` is a link the control plane
@@ -134,17 +134,16 @@ export function workspaceShareLinks(sql) {
     },
     put(row) {
       const kept = checkShareLink(row);
+      const hashes = [kept.tokenHash, kept.legacyHash].filter((hash) => hash !== null);
+      // Asked before anything is written: a change runs in no transaction of its own.
+      const holderOf = (hash) => all(sql.exec(`SELECT share_id FROM share_link_tokens WHERE token_hash = ?`, hash))[0]?.share_id ?? null;
+      for (const hash of hashes) need([null, kept.shareId].includes(holderOf(hash)), "a token is one share's");
       sql.exec(
         `INSERT INTO share_links (share_id, slug, entry_id, row) VALUES (?, ?, ?, ?)
          ON CONFLICT(share_id) DO UPDATE SET slug = excluded.slug, entry_id = excluded.entry_id, row = excluded.row`,
         kept.shareId, kept.slug, kept.entryId, JSON.stringify(kept),
       );
-      for (const hash of [kept.tokenHash, kept.legacyHash]) {
-        if (hash === null) continue;
-        const held = all(sql.exec(`SELECT share_id FROM share_link_tokens WHERE token_hash = ?`, hash))[0];
-        need(held === undefined || held.share_id === kept.shareId, "a token is one share's");
-        if (held === undefined) sql.exec(`INSERT INTO share_link_tokens (token_hash, share_id) VALUES (?, ?)`, hash, kept.shareId);
-      }
+      for (const hash of hashes) if (holderOf(hash) === null) sql.exec(`INSERT INTO share_link_tokens (token_hash, share_id) VALUES (?, ?)`, hash, kept.shareId);
       return kept;
     },
     remove(shareId) {
@@ -155,7 +154,7 @@ export function workspaceShareLinks(sql) {
     byHash: (hash) => one(`SELECT share_links.row FROM share_link_tokens JOIN share_links ON share_links.share_id = share_link_tokens.share_id WHERE share_link_tokens.token_hash = ?`, hash),
     bySlug: (slug) => one(`SELECT row FROM share_links WHERE slug = ?`, slug),
     byEntry: (entryId) => all(sql.exec(`SELECT row FROM share_links WHERE entry_id = ?`, entryId)).map((row) => JSON.parse(row.row)),
-    // full-scan-ok: a workspace has at most a hundred live links, and its owner's list is all of them.
+    // full-scan-ok: a workspace makes no more past a hundred live links, and its owner's list is all of them.
     list: () => all(sql.exec(`SELECT row FROM share_links`)).map((row) => JSON.parse(row.row)).sort((a, b) => a.createdAt - b.createdAt),
   };
 }
@@ -173,7 +172,7 @@ export function entryRowOf(rows, { entryId, entryKind }) {
   if (live.length > 0) return live.length === 1 ? live[0] : null;
   if (kind !== "folder") return null;
   const [own] = rows.get([entryId]);
-  return own !== undefined && own.kind === "folder" && own.gone !== true && orNull(own.noteId) === null ? own : null;
+  return own !== undefined && own.kind === "folder" && own.gone !== true ? own : null;
 }
 
 const refused = (code) => ({ ok: false, code });
@@ -182,12 +181,14 @@ const CHANGES = {
   /**
    * Make a link, or answer the one this note already has for the same people: its token is worked out from its id, so
    * the same link comes back. What is unstated stays as it was: pressing Copy link must not stop a form taking answers
-   * or show a title its owner hid.
+   * or show a title its owner hid. `shareId` is the gateway's own new random id, never a client's: one used again
+   * would bring a link taken back to life, since its token is worked out from it.
    */
   make(store, { link }, by, now) {
     need(link && typeof link === "object", "a new link says what it opens");
     need(text(link.path, 4096), "a new link names its path");
     need(link.showTitle === undefined || typeof link.showTitle === "boolean", "a title shows or it does not");
+    need(link.audience !== "name" || link.recipientHeldSince === null || clock(link.recipientHeldSince), "a link to a name says since when it is held, or that nobody holds it");
     need(link.collect === undefined || typeof link.collect === "boolean", "a link takes answers or it does not");
     const { rows, shareLinks } = store;
     const row = rows.byPath(link.path);
@@ -195,6 +196,8 @@ const CHANGES = {
     const entryId = entryIdOf(row);
     if (entryId === null) return refused("not_found");
     const entryKind = row.kind === "folder" ? "folder" : "note";
+    // The team may be pointed at anything they can read. Outside it, a note, or a folder by a public link.
+    if (link.audience !== "members" && !(entryKind === "folder" ? link.audience === "anyone" : /\.md$/i.test(row.path))) return refused("not_shareable");
     if (link.collect === true && (entryKind !== "note" || link.audience !== "anyone")) return refused(entryKind === "note" ? "collect_needs_a_link" : "collect_needs_a_note");
     const recipient = typeof link.recipient === "string" ? link.recipient.toLowerCase() : "";
     const held = shareLinks.byEntry(entryId).find((each) => each.audience === link.audience && each.recipient === recipient && isLiveLink(each, now));
@@ -293,7 +296,7 @@ async function carry(store, { rows }, now) {
   const { shareLinks } = store;
   if (shareLinks.carried()) return { carried: true, kept: false };
   need(Array.isArray(rows) && rows.length <= MAX_CARRIED, "a carry is every live link");
-  const checked = rows.map(checkShareLink);
+  const checked = carriable(store.rows, rows.map(checkShareLink), now);
   const workspaceId = store.rows.workspaceId();
   for (const row of checked) if (row.legacyHash !== null) await store.indexShare(row.legacyHash, workspaceId);
   // Another carry may have finished while the index was written.
@@ -302,7 +305,23 @@ async function carry(store, { rows }, now) {
   const keep = () => keepAll(shareLinks, checked, now);
   if (typeof store.transact === "function") store.transact(keep);
   else keep();
-  return { carried: true, kept: true, count: checked.length };
+  return { carried: true, kept: true, count: checked.length, lost: checked.filter((row) => row.entryId === null).length };
+}
+
+/**
+ * The rows as they are kept. The control plane can hold what this table cannot: a link past its end, two live links
+ * with one short name (a link made again kept the name another had taken since; the first sent keeps it), and a link that
+ * never learned its note's id, which is found at the path the sender followed the note to. One whose note is not there
+ * is still kept, for its owner to see and end, and opens nothing.
+ */
+function carriable(tree, rows, now) {
+  const names = new Set();
+  return rows.filter((row) => isLiveLink(row, now)).map((row) => {
+    const slug = row.slug === null || names.has(row.slug) ? null : row.slug;
+    if (slug !== null) names.add(slug);
+    const at = row.entryId === null && !isPlumbing(row.entryPath) ? tree.byPath(row.entryPath) : null;
+    return { ...row, slug, ...(at === null ? {} : { entryId: entryIdOf(at), entryKind: at.kind === "folder" ? "folder" : "note" }) };
+  });
 }
 
 function keepAll(shareLinks, rows, now) {

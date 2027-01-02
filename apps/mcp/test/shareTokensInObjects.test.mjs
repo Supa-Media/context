@@ -57,13 +57,26 @@ const RULES = {
   notes: [{ path: "plans/held.md", visibility: "private" }],
 };
 
+/** All of the work or none of it, as the object's own `transactionSync` keeps it. */
+const transaction = (sql) => (work) => {
+  sql.exec("BEGIN");
+  try {
+    const result = work();
+    sql.exec("COMMIT");
+    return result;
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    throw error;
+  }
+};
+
 /** One world: named objects, each a workspace object or an index object, served as the Durable Object serves them. */
 function world() {
   const objects = new Map();
   const open = (name) => {
     if (!objects.has(name)) {
       const sql = durableSql();
-      const store = { sql, objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), shareLinks: workspaceShareLinks(sql), hosting: { place: null, refuses: () => false, get() { return this.place === null ? null : { place: this.place }; } } };
+      const store = { sql, objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), shareLinks: workspaceShareLinks(sql), transact: transaction(sql), hosting: { place: null, refuses: () => false, get() { return this.place === null ? null : { place: this.place }; } } };
       // The object's own index writer, as `workspaceStore.js` wires it: the real client over the binding below.
       store.indexShare = async (hash, workspaceId) => await shareIndexClient(env, hash)?.set(workspaceId);
       objects.set(name, store);
@@ -142,6 +155,11 @@ async function row(workspaceId, shareId, fields = {}) {
   };
 }
 
+/** Somebody reading, as the gateway says: every part of it, always. */
+const reader = (userId, name = userId, heldSince = 1, freedAt = null) => ({
+  userId, named: true, blocked: [], handles: [{ name, heldSince, freedAt }], emails: [{ address: `${name.toUpperCase()}@example.com`, freedAt }],
+});
+
 const carry = async (ws, ...rows) => await ws.ask("ws.sharelinks.carry", { rows });
 const opened = async (w, token, extra = {}) => (await resolveShareToken(token, { ...w.clients, ...extra }))?.answer ?? null;
 const NOTHING = { served: true, view: null };
@@ -175,9 +193,11 @@ test("a link made with a new key opens the same share, the one sent before too, 
   assert.equal((await change("u-editor", "s1")).ok, false);
   assert.equal((await change("u-owner", "s1")).ok, true);
   assert.ok((await change("u-owner", "s2")).error, "one share's token is never another's");
+  assert.equal(ws.store.shareLinks.get("s2").tokenHash, (await row("wsA", "s2")).tokenHash, "and a refusal changes nothing");
   for (const token of [before, after, old]) assert.equal((await opened(w, token)).view.shareId, "s1");
   await ws.ask("ws.sharelinks.change", { by: "u-owner", kind: "end", shareId: "s1" });
   for (const token of [before, after, old]) assert.deepEqual(await opened(w, token), NOTHING);
+  assert.deepEqual(ws.store.sql.exec("SELECT share_id FROM share_link_tokens").toArray().map((held) => held.share_id), ["s2"], "and no hash of it stays");
 });
 
 test("2: a token from workspace A never opens workspace B", { skip }, async () => {
@@ -221,18 +241,18 @@ test("4: a named share still needs the addressed person", { skip }, async () => 
     await row("wsA", "s4", { expiresAt: 1 }),
   );
   const [byName, byEmail, toMembers, expired] = await Promise.all(["s1", "s2", "s3", "s4"].map((id) => shareLinkToken(KEY, "wsA", id)));
-  const lk = { userId: "u-lk", handles: [{ name: "lk", heldSince: 40 }], emails: ["LK@example.com"] };
-  const stranger = { userId: "u-x", handles: [{ name: "x", heldSince: 1 }], emails: ["x@example.com"] };
-  const reclaimed = { userId: "u-new", handles: [{ name: "lk", heldSince: 90 }], emails: [] };
+  const lk = reader("u-lk", "lk", 40);
+  const stranger = reader("u-x", "x", 1);
+  const reclaimed = reader("u-new", "lk", 90);
   const { view } = await opened(w, byName, { reader: lk });
   assert.deepEqual([view.path, view.scope], ["plans/held.md", "private"], "naming somebody is the yes, for the note itself");
-  for (const reader of [null, stranger, reclaimed, { ...lk, blocked: ["u-owner"] }]) assert.deepEqual(await opened(w, byName, { reader }), NOTHING);
+  for (const reader of [null, stranger, reclaimed, { ...lk, blocked: ["u-owner"] }, { ...lk, named: false }]) assert.deepEqual(await opened(w, byName, { reader }), NOTHING);
   assert.equal((await opened(w, byEmail, { reader: lk })).view.path, "plans/q1.md");
   assert.deepEqual(await opened(w, byEmail, { reader: stranger }), NOTHING);
   assert.deepEqual(await opened(w, expired), NOTHING);
   assert.deepEqual(await opened(w, toMembers, { reader: lk }), NOTHING);
-  assert.equal((await opened(w, toMembers, { reader: { userId: "u-member" } })).view.mayEdit, false);
-  assert.equal((await opened(w, toMembers, { reader: { userId: "u-editor" } })).view.mayEdit, true);
+  assert.equal((await opened(w, toMembers, { reader: reader("u-member") })).view.mayEdit, false);
+  assert.equal((await opened(w, toMembers, { reader: reader("u-editor") })).view.mayEdit, true);
 });
 
 test("5: a folder link still narrows through the live rows", { skip }, async () => {
@@ -257,7 +277,7 @@ test("6: an old link keeps working after the carry, and follows its note", { ski
   const a = seeded(w, "wsA");
   const old = LEGACY(7);
   assert.equal(await resolveShareToken(old, w.clients), null);
-  assert.deepEqual(await carry(a, await row("wsA", "s1", { legacy: old })), { carried: true, kept: true, count: 1 });
+  assert.deepEqual(await carry(a, await row("wsA", "s1", { legacy: old })), { carried: true, kept: true, count: 1, lost: 0 });
   a.store.rows.put([{ id: "wsA-r1", noteId: NOTE(1), path: "plans/renamed.md", kind: "file", at: 20 }, { id: "wsA-r9", noteId: NOTE(9), path: "plans/q1.md", kind: "file", at: 21 }]);
   assert.equal((await opened(w, old)).view.path, "plans/renamed.md", "never the note now at its old place");
 });
@@ -388,6 +408,152 @@ test("a form's link takes answers to its cap, and says once when it nears it", {
   assert.deepEqual(await take(), { served: true, taken: null });
   await a.ask("ws.sharelinks.change", { by: "u-owner", kind: "collect", shareId: "s1", on: true });
   assert.deepEqual(await take(), { served: true, taken: false }, "switched back on, it is as full as it was");
+});
+
+test("what was addressed to a handle or an address that was then given up opens for nobody who takes it after", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  // Nobody held the handle when this was shared, so nothing is pinned: the first to claim it is who it was for.
+  await carry(a, await row("wsA", "s1", { audience: "name", recipient: "lk" }), await row("wsA", "s2", { audience: "email", recipient: "lk@example.com", entryId: NOTE(5) }));
+  const [byName, byEmail] = await Promise.all(["s1", "s2"].map((id) => shareLinkToken(KEY, "wsA", id)));
+  const opens = async (freedAt) => {
+    const who = reader("u-new", "lk", 90, freedAt);
+    return [(await opened(w, byName, { reader: who })).view !== null, (await opened(w, byEmail, { reader: who })).view?.scope === "private"];
+  };
+  assert.deepEqual(await opens(null), [true, true]);
+  assert.deepEqual(await opens(4), [true, true], "given up before the link was made");
+  assert.deepEqual(await opens(5), [false, false]);
+  assert.deepEqual(await opens(60), [false, false], "ATTACK: somebody else held it since, and gave it up");
+  // A reader told by halves is refused, never let in.
+  for (const part of ["named", "blocked", "handles", "emails"]) {
+    const half = reader("u-new", "lk", 90);
+    delete half[part];
+    assert.ok((await a.ask("ws.sharelinks.open", { tokenHash: await shareTokenHash(byName), reader: half })).error, part);
+  }
+  const silent = reader("u-new", "lk", 90);
+  delete silent.handles[0].freedAt;
+  assert.ok((await a.ask("ws.sharelinks.open", { tokenHash: await shareTokenHash(byName), reader: silent })).error);
+});
+
+test("a private folder's link still opens the team's notes inside it, and nothing else there", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  a.store.rows.put([
+    { id: "wsA-p1", noteId: NOTE(11), path: "pay", kind: "folder", at: 10 },
+    { id: "wsA-p2", noteId: NOTE(12), path: "pay/open/a.md", kind: "file", at: 10 },
+    { id: "wsA-p3", noteId: NOTE(13), path: "pay/b.md", kind: "file", at: 10 },
+    { id: "wsA-p4", noteId: NOTE(14), path: "pay/shut/c.md", kind: "file", at: 10 },
+  ]);
+  a.store.rows.putRules({ ...RULES, accessVersion: 2, folders: [...RULES.folders, { prefix: "pay", visibility: "private" }, { prefix: "pay/open", visibility: "team" }] });
+  await carry(a, await row("wsA", "f", { entryId: NOTE(11), entryPath: "pay", entryKind: "folder" }));
+  const token = await shareLinkToken(KEY, "wsA", "f");
+  const at = async (path) => (await opened(w, token, { path })).view?.kind ?? null;
+  assert.equal(await at("pay"), "folder");
+  assert.equal(await at("pay/open"), "folder", "a folder no row names, only its note");
+  assert.equal(await at("pay/open/a.md"), "file");
+  for (const path of ["pay/b.md", "pay/shut", "pay/shut/c.md", "pay/none", "pay/open/", "pay/open/a"]) assert.equal(await at(path), null, path);
+  a.store.rows.putRules({ ...RULES, accessVersion: 3, folders: [...RULES.folders, { prefix: "pay", visibility: "private" }] });
+  assert.equal(await at("pay"), null, "nothing in it is the team's any more");
+});
+
+test("the carry keeps what the control plane holds and this table would not", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  const answer = await carry(
+    a,
+    await row("wsA", "s1", { slug: "intake" }),
+    await row("wsA", "s2", { slug: "intake", entryId: NOTE(7) }),
+    await row("wsA", "s3", { expiresAt: 1, slug: "old" }),
+    await row("wsA", "s4", { entryId: null, entryPath: "plans", audience: "members" }),
+    await row("wsA", "s5", { entryId: null, entryPath: "plans/q2.md", audience: "members" }),
+    await row("wsA", "s6", { entryId: null, entryPath: "plans/gone.md" }),
+  );
+  assert.deepEqual(answer, { carried: true, kept: true, count: 5, lost: 1 });
+  const kept = (id) => a.store.shareLinks.get(id);
+  assert.deepEqual([kept("s1").slug, kept("s2").slug, kept("s3")], ["intake", null, null]);
+  assert.deepEqual([kept("s4").entryKind, kept("s4").entryId, kept("s5").entryId, kept("s6").entryId], ["folder", NOTE(2), NOTE(7), null]);
+  assert.deepEqual(await opened(w, await shareLinkToken(KEY, "wsA", "s6")), NOTHING);
+  // Two links with one token is a fault, and leaves none kept.
+  const b = seeded(w, "wsB");
+  const twin = await row("wsB", "s1");
+  assert.ok((await carry(b, twin, { ...twin, shareId: "s2" })).error);
+  assert.deepEqual([b.store.shareLinks.list().length, b.store.shareLinks.carried()], [0, false]);
+});
+
+test("two carries at once keep the links once", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  const rows = [await row("wsA", "s1", { legacy: LEGACY(6) })];
+  const answers = await Promise.all([a.ask("ws.sharelinks.carry", { rows }), a.ask("ws.sharelinks.carry", { rows })]);
+  assert.deepEqual(answers.map(({ kept }) => kept).sort(), [false, true]);
+});
+
+test("a link goes to the one it names, and outside the team only to a note", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  await carry(a);
+  a.store.rows.put([{ id: "wsA-f1", noteId: NOTE(21), path: "plans/pay.pdf", kind: "file", at: 10 }, { id: "wsA-f2", noteId: null, path: "plans/bare", kind: "folder", at: 10 }]);
+  const to = async (shareId, recipient, more = {}) => await make(a, "u-owner", shareId, { path: "plans/q1.md", audience: "name", recipient, recipientHeldSince: null, ...more });
+  assert.equal((await to("n1", "ann", { recipientHeldSince: 40 })).link.recipientHeldSince, 40);
+  assert.deepEqual([(await to("n2", "bob")).link.shareId, (await to("n3", "ANN")).link.shareId], ["n2", "n1"], "each person has their own");
+  assert.ok((await to("n4", "cat", { recipientHeldSince: undefined })).error, "who holds the name is always said");
+  for (const [path, audience] of [["plans", "name"], ["plans", "email"], ["plans/pay.pdf", "anyone"], ["plans/pay.pdf", "name"]]) {
+    assert.equal((await to("n5", "dan@example.com", { path, audience, ...(audience === "anyone" ? { recipient: undefined } : {}) })).code, "not_shareable", `${path} ${audience}`);
+  }
+  assert.equal((await to("n6", undefined, { path: "plans/pay.pdf", audience: "members" })).ok, true);
+  // A folder with no id of its own is followed by its row, and goes on being when it gets one.
+  assert.equal((await to("n7", undefined, { path: "plans/bare", audience: "members" })).link.entryId, "wsA-f2");
+  a.store.rows.put([{ id: "wsA-f2", noteId: NOTE(22), path: "plans/bare2", kind: "folder", at: 20 }]);
+  assert.equal((await a.ask("ws.sharelinks.list", { by: "u-owner" })).links.find(({ shareId }) => shareId === "n7").path, "plans/bare2");
+});
+
+test("a link past its end holds nothing: not its note, its name or a place in the count", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  await carry(a);
+  const soon = Date.now() + 60_000;
+  const first = await make(a, "u-owner", "s1", { path: "plans/q1.md", audience: "anyone", expiresAt: soon });
+  assert.equal(first.link.expiresAt, soon);
+  await a.ask("ws.sharelinks.change", { by: "u-owner", kind: "name", shareId: "s1", slug: "intake" });
+  a.store.shareLinks.put({ ...first.link, slug: "intake", expiresAt: 1 });
+  assert.deepEqual((await a.ask("ws.sharelinks.list", { by: "u-owner" })).links, []);
+  assert.equal((await make(a, "u-owner", "s2", { path: "plans/q1.md", audience: "anyone" })).made, true);
+  assert.equal((await a.ask("ws.sharelinks.change", { by: "u-owner", kind: "name", shareId: "s2", slug: "intake" })).ok, true);
+  assert.equal((await a.ask("ws.sharelinks.open", { slug: "intake" })).view.shareId, "s2");
+  const switchOn = async (shareId) => (await a.ask("ws.sharelinks.change", { by: "u-owner", kind: "collect", shareId, on: true })).code;
+  await make(a, "u-owner", "s3", { path: "plans/q1.md", audience: "members" });
+  await make(a, "u-owner", "s4", { path: "plans", audience: "anyone" });
+  assert.deepEqual([await switchOn("s3"), await switchOn("s4")], ["collect_needs_a_link", "collect_needs_a_note"]);
+});
+
+test("a typed address learns of nothing it could have guessed, and nothing the team can't read", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  a.store.rows.put([
+    { id: "wsA-g1", noteId: NOTE(31), path: "1-projects", kind: "folder", at: 10 },
+    { id: "wsA-g2", noteId: NOTE(32), path: "1-projects/README.md", kind: "file", at: 10 },
+    { id: "wsA-g6", noteId: NOTE(36), path: "1-projects/About.md", kind: "file", at: 10 },
+    { id: "wsA-g3", noteId: NOTE(33), path: "plans/Two Words.md", kind: "file", at: 10 },
+    { id: "wsA-g4", noteId: NOTE(34), path: "plans/two words.md", kind: "file", at: 10 },
+    { id: "wsA-g5", noteId: NOTE(35), path: "plans/Cover.page.md", kind: "file", at: 10 },
+  ]);
+  const rules = { ...RULES, folders: [...RULES.folders, { prefix: "1-projects", visibility: "team" }] };
+  a.store.rows.putRules({ ...rules, accessVersion: 2 });
+  const team = async (id, entryId, more = {}) => await row("wsA", id, { audience: "members", entryId, title: id, ...more });
+  await carry(a, await team("g1", NOTE(31), { entryKind: "folder", entryPath: "1-projects" }), await team("g2", NOTE(32)), await team("g7", NOTE(36)), await team("g3", NOTE(33)), await team("g3b", NOTE(33), { entryPath: "plans/was.md" }), await team("g5", NOTE(35), { cover: "c.png" }), await team("g6", NOTE(1), { expiresAt: Date.now() + 60_000 }));
+  const card = async (fields) => (await a.ask("ws.sharelinks.card", fields)).card;
+  for (const path of ["1-projects", "1-projects/README.md", "1-projects/readme.md", "1-projects/about.md"]) assert.equal(await card({ path }), null, path);
+  assert.equal((await card({ path: "plans/two-words.md" })).title, "g3", "two links over one note are one note");
+  a.store.shareLinks.put({ ...a.store.shareLinks.get("g3b"), entryId: NOTE(34) });
+  assert.equal(await card({ path: "plans/two-words.md" }), null, "two notes that clean to one address are neither");
+  const page = { tokenHash: await shareTokenHash(await shareLinkToken(KEY, "wsA", "g5")) };
+  assert.deepEqual([(await card({ path: "plans/Cover.page.md" })).cover, (await card(page)).cover], ["c.png", "c.png"]);
+  a.store.rows.putRules({ ...rules, accessVersion: 3, notes: [...RULES.notes, { path: "plans/Cover.page.md", visibility: "private" }] });
+  assert.equal(await card({ path: "plans/Cover.page.md" }), null, "moved or made private, its place is nobody's to learn");
+  assert.deepEqual([(await card(page)).title, (await card(page)).cover], ["g5", null], "who holds the link sees its title, never its picture");
+  assert.notEqual(await card({ path: "plans/q1.md" }), null);
+  a.store.shareLinks.put({ ...a.store.shareLinks.get("g6"), expiresAt: 1 });
+  assert.equal(await card({ path: "plans/q1.md" }), null);
 });
 
 test("the control plane's door reaches no share link", async () => {
