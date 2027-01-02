@@ -69,7 +69,11 @@ test("Mail still loading, or that did not load, is never called empty", async ({
   await expect(page.getByTestId("agent-mail-rows")).toContainText("load");
   await expect(page.getByTestId("phone-mail-empty")).toHaveCount(0);
   await page.goto(`${FIXTURE}phone-shell&at=mail&mail=slow`);
-  await expect(page.getByTestId("agent-mail-rows")).toContainText("Chats", { timeout: 15_000 });
+  // The list is drawn whole, so until it is read there is the title and the #, past the longest a page waits.
+  await expect(page.getByTestId("mail-list-page-loading")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("agent-mail-list")).toContainText("Mail");
+  await page.waitForTimeout(3_000);
+  await expect(page.getByTestId("agent-mail-rows")).toHaveCount(0);
   await expect(page.getByTestId("phone-mail-empty")).toHaveCount(0);
 });
 

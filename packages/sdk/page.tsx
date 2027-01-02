@@ -8,7 +8,7 @@
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Loading } from "@context/sdk/screens";
+import { layout, Loading } from "@context/sdk/screens";
 import { answered, createPageMemory, PageArrival, turn, unanswered, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
 export { answered, createPageMemory, refused, unanswered, type Need, type Needs, type PageMemory, type Values } from "./pageNeeds";
@@ -31,6 +31,7 @@ export function Page<const N extends Needs>({
   refused = null,
   remembered = true,
   fills = false,
+  head = null,
   children,
 }: {
   /** What page this is: "home". */
@@ -48,6 +49,8 @@ export function Page<const N extends Needs>({
   remembered?: boolean;
   /** For a page that scrolls inside itself: it is as tall as its place, never as its contents. */
   fills?: boolean;
+  /** What the page has whatever its answers are, as its title and the way out: drawn over the # until it draws its own. */
+  head?: ReactNode;
   children: (values: Values<N>) => ReactElement | null;
 }): ReactElement {
   const own = useRef<PageMemory | null>(null);
@@ -91,11 +94,11 @@ export function Page<const N extends Needs>({
       memory.forget(key);
       mine.current = null;
       before.current = null;
-    } else if (stayed === key) before.current = null;
+      // Waiting again after it drew is for another clearance: what it drew for the last one stands under no page.
+    } else if (stayed === key || before.current?.key === key) before.current = null;
   });
 
-  // A page in a scroller has no height while it is empty, and its # would sit at the top: about where a full one has it.
-  const tall = useWindowDimensions().height;
+  const tall = useScrolledHeight();
   const arrival = useContext(PageArrival);
   useLayoutEffect(() => {
     if (!empty) return undefined;
@@ -113,13 +116,20 @@ export function Page<const N extends Needs>({
   return (
     <>
       {/* One place for the page and the one that stays, so staying is not drawing it again. */}
-      <View ref={place} style={[fills ? styles.fills : styles.page, empty && styles.stays, empty && !fills && { minHeight: tall * 0.75 }]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
+      <View ref={place} style={[fills ? styles.fills : styles.page, empty && styles.stays, empty && !fills && { minHeight: tall }]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
         {empty ? stays : drawn}
       </View>
+      {empty && stays === null && head !== null ? <View style={styles.head}>{head}</View> : null}
       {empty ? <Loading key={key} words={words} place="pane" style={styles.over} testID={`${name}-page-loading`} /> : null}
     </>
   );
 }
+
+/**
+ * A page in a scroller has no height while it is empty, and its # would sit at the top. This is the screen less a bar at
+ * each end of it, so the # is in the middle, where a page that fills its place has it.
+ */
+const useScrolledHeight = () => Math.max(240, useWindowDimensions().height - 2 * layout.phoneTopBar);
 
 /**
  * A page that was written before `Page`, with reads of its own all through its drawing: it says when everything is in
@@ -130,26 +140,28 @@ export function Page<const N extends Needs>({
  * `enough` is that what there is can stand for the page once it has waited a while, as with no connection. Without it
  * the # stays, rather than give way to a page with the same # in the middle of it.
  */
-export function WholePage({ name, of, as = "", whole, enough = true, words, fills = false, children }: { name: string; of: string; as?: string; whole: boolean; enough?: boolean; words: string; fills?: boolean; children: ReactElement | null }): ReactElement {
+export function WholePage({ name, of, as = "", whole, enough = true, words, fills = false, head = null, children }: { name: string; of: string; as?: string; whole: boolean; enough?: boolean; words: string; fills?: boolean; head?: ReactNode; children: ReactElement | null }): ReactElement {
   const key = JSON.stringify([name, of, as]);
-  const wasWhole = useRef<string | null>(null);
-  if (whole) wasWhole.current = key;
-  const page = wasWhole.current === key ? answered(children) : enough ? unanswered(children) : unanswered<ReactElement | null>();
-  return <Page name={name} of={of} as={as} needs={{ page }} words={words} remembered={false} fills={fills}>{(values) => values.page}</Page>;
+  // Whole once, or drawn late with what there was: from then on it is the page's own, and never an older drawing of it.
+  const begun = useRef<string | null>(null);
+  if (whole) begun.current = key;
+  const page = begun.current === key ? answered(children) : enough ? unanswered(children) : unanswered<ReactElement | null>();
+  return <Page name={name} of={of} as={as} needs={{ page }} words={words} remembered={false} fills={fills} head={head}>{(values) => ((begun.current = key), values.page)}</Page>;
 }
 
 /**
  * Where a page will be, while something other than `<Page>` is bringing it: its code, or a note's words into the editor.
  * Quiet, then the #, and what would slide it in waits for it (`PageSlide` in the host).
  */
-export function PageWaiting({ words, testID }: { words: string; testID?: string }): ReactElement {
+export function PageWaiting({ words, scrolled = false, testID }: { words: string; /** Drawn in a scroller, which gives it no height. */ scrolled?: boolean; testID?: string }): ReactElement {
+  const tall = useScrolledHeight();
   const memory = useContext(Memory);
   const arrival = useContext(PageArrival);
   useLayoutEffect(() => {
     const over = [memory?.waits(), arrival?.waits()];
     return () => over.forEach((each) => each?.());
   }, [memory, arrival]);
-  return <Loading words={words} place="pane" {...(testID === undefined ? {} : { testID })} />;
+  return <Loading words={words} place="pane" {...(scrolled ? { style: { minHeight: tall } } : {})} {...(testID === undefined ? {} : { testID })} />;
 }
 
-const styles = StyleSheet.create({ page: { flexGrow: 1 }, fills: { flex: 1, minHeight: 0 }, stays: { pointerEvents: "none" }, over: { ...StyleSheet.absoluteFillObject, pointerEvents: "none" } });
+const styles = StyleSheet.create({ page: { flexGrow: 1 }, fills: { flex: 1, minHeight: 0 }, head: { position: "absolute", top: 0, left: 0, right: 0 }, stays: { pointerEvents: "none" }, over: { ...StyleSheet.absoluteFillObject, pointerEvents: "none" } });

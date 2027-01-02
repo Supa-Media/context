@@ -12,10 +12,13 @@
  *  7. The round not compared.                  → "once everything is forgotten"
  *  9. What it drew kept only in the memory.    → "with a memory that keeps nothing"
  * 10. `as` not compared.                       → "what was drawn for another clearance"
+ * 11. `before` kept when the same page waits again. → "what was drawn for another clearance stands under no page"
+ * 12. `enough` ignored by `WholePage`.         → "a page whose main part is missing keeps the #"
+ * 13. `begun` not set by a late draw.          → "a page drawn late is still live"
  *  8. `late` left out of `partly`.             → "a need asked again keeps its last answer"
  */
-import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { createPageMemory, answered, LATE_MS, Page, PageMemoryProvider, refused, STAY_MS, unanswered, type Needs } from "@context/sdk/page";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { createPageMemory, answered, LATE_MS, Page, PageMemoryProvider, refused, STAY_MS, unanswered, WholePage, type Needs } from "@context/sdk/page";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -141,4 +144,36 @@ test("what was refused is not drawn again", () => {
   expect(box.textContent).toBe("refused");
   draw("a", { one: unanswered() });
   expect(shown()).toBeNull();
+});
+
+test("what was drawn for another clearance stands under no page", () => {
+  draw("a", { one: answered("owner's") }, "owner");
+  draw("a", { one: unanswered() }, "member");
+  draw("b", { one: unanswered() }, "member");
+  expect(shown()).toBeNull();
+});
+
+describe("a page written before it", () => {
+  const old = (words: string, whole: boolean, enough: boolean) =>
+    act(() => root.render(createElement(WholePage, { name: "p", of: "a", whole, enough, words: "Opening", head: createElement("i"), children: createElement("p", null, words) })));
+  const head = () => box.querySelector("i") !== null;
+
+  test("is drawn once whole, with its title over the # until then", () => {
+    old("half", false, true);
+    expect([shown(), loading(), head()]).toEqual([null, true, true]);
+    old("all", true, true);
+    expect([shown(), loading(), head()]).toEqual(["all", false, false]);
+  });
+  test("a page whose main part is missing keeps the #", () => {
+    old("half", false, false);
+    wait(LATE_MS * 4);
+    expect([shown(), loading()]).toEqual([null, true]);
+  });
+  test("a page drawn late is still live: what a person presses next answers at once", () => {
+    old("list", false, true);
+    wait(LATE_MS + 10);
+    expect(shown()).toBe("list");
+    old("board", false, false);
+    expect([shown(), loading()]).toEqual(["board", false]);
+  });
 });

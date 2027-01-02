@@ -747,8 +747,7 @@ function ActiveFolderPage({
   if (bare) return seats ? areasNode : <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />;
 
   const drawn = (
-    <>
-      {workTab ? <PhoneWorkPage back={phonePanelOpen ? panel.close : null} news={makeProject === null ? {} : { project: makeProject }} /> : null}
+    <View style={styles.page}>
       {phonePanelOpen ? null : (
       <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : focusStyle}>
       {focused && !waiting && couldNotLoad === null && places.here !== undefined ? (
@@ -799,6 +798,7 @@ function ActiveFolderPage({
           compact={compact}
           create={createAbout}
           setLede={setLede === undefined || !loaded.canEdit ? null : (path, text) => setLede(path, text)}
+          {...(directory ? {} : { read: aboutWords })}
           onReadMore={(path) => (panel.fits ? panel.show(path) : setSheet(path))}
           // The device's copy holds the front note's opening paragraph before the bucket answers.
           hint={summary !== null && summary.target === about ? summary.lede : null}
@@ -959,7 +959,7 @@ function ActiveFolderPage({
           <TextLink label={skipped === 1 ? "1 other file is in the List" : `${skipped} other files are in the List`} onPress={() => choose("list")} testID="folder-skipped" />
         ) : null}
       </PanelBeside>
-    </>
+    </View>
   );
   // Whole or not at all: the title, the words under it and the rows used to land one after another.
   const titled = Boolean(directory) || gaveUp === folder || described !== null || loaded.settled || loaded.failed || host.source === undefined;
@@ -967,6 +967,9 @@ function ActiveFolderPage({
   const enough = seatsWaiting ? false : seats ? !directory || directory.ready || directory.failed : couldNotLoad !== null || !waiting;
   const placed = enough && (seats || couldNotLoad !== null || !listingLoading || (tracks && notes !== null));
   return (
+    <>
+    {/* The phone's + is there while the page is read, as its bar is. */}
+    {workTab ? <PhoneWorkPage back={phonePanelOpen ? panel.close : null} news={makeProject === null ? {} : { project: makeProject }} /> : null}
     <WholePage
       name="folder"
       of={JSON.stringify([host.workspaceId, folder, compact])}
@@ -977,11 +980,14 @@ function ActiveFolderPage({
     >
       {drawn}
     </WholePage>
+    </>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // The column's own gap, between the same parts.
+    page: { flexGrow: 1, gap: space.x2 },
     contents: { marginTop: space.x3 },
     // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
     loopsScroll: { flexGrow: 0, marginTop: space.x2, marginLeft: -6 },

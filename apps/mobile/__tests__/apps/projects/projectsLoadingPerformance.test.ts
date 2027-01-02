@@ -221,6 +221,9 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       expect(counts(container)).toBeNull();
       expect(text(container)).not.toContain("0 active");
       expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
+      // Past the longest a page waits: a page without its rows is still the #, not a title over another #.
+      await flush(1400);
+      expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
       await flush(15_000);
       expect(read.calls()).toBe(4);
       expect(text(container)).not.toContain("0 active");
@@ -246,6 +249,9 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       const container = mountFolderPage({ rows: [makeEntry("alpha")], source: read.source });
       await flush(1600);
       expect(text(container)).not.toContain("0 active");
+      expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
+      // Past the longest a page waits: a page without its rows is still the #, not a title over another #.
+      await flush(1400);
       expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
       await flush(15_000);
       expect(text(container)).not.toContain("0 active");

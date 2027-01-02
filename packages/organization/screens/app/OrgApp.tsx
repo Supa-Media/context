@@ -47,11 +47,11 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
   const styles = useThemedStyles(makeStyles);
   // A phone has its own way to the Projects over the app, whatever came of the read.
   const over = compact ? <PhoneWorkTop /> : null;
+  // Asked again, it waits as it did the first time: the failed page would stand there as if nothing was pressed.
+  const [tried, setTried] = useState(0);
   const whole = (page: ReactElement | null) => (
     <View style={[styles.page, styles.down, compact && styles.ground]}>
-      {/* A way out while it is read: the page has its own. */}
-      {page === null ? over : null}
-      <Page name="organization" of={context.id} {...(route.role === undefined ? {} : { as: route.role })} needs={{ page: page === null ? unanswered<ReactElement | null>() : answered(page) }} words="Opening the organization" remembered={false} fills>
+      <Page name="organization" of={JSON.stringify([context.id, tried])} head={over} {...(route.role === undefined ? {} : { as: route.role })} needs={{ page: page === null ? unanswered<ReactElement | null>() : answered(page) }} words="Opening the organization" remembered={false} fills>
         {(values) => values.page}
       </Page>
     </View>
@@ -63,7 +63,7 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
         {over}
         <View style={styles.said} testID="org-app-failed">
           <Text variant="paneSub" style={styles.crit}>{data.read.said}</Text>
-          <Button label="Try again" onPress={() => void data.reload()} testID="org-app-retry" />
+          <Button label="Try again" onPress={() => (setTried(tried + 1), void data.reload())} testID="org-app-retry" />
         </View>
       </View>
     );

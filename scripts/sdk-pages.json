@@ -64,6 +64,7 @@
   "packages/mail/screens/app/parts/Finding.tsx": 1,
   "packages/mail/screens/app/parts/HandOver.tsx": 1,
   "packages/mail/screens/app/parts/MailList.tsx": 3,
+  "packages/mail/screens/app/parts/PhoneMailList.tsx": 1,
   "packages/mail/screens/app/parts/PickPeople.tsx": 1,
   "packages/mail/screens/app/parts/PictureView.tsx": 1,
   "packages/mail/screens/app/parts/ThreadLog.tsx": 2,

@@ -11,5 +11,5 @@ import { PageWaiting } from "@context/sdk/page";
  * 2027-01-02: "things are kind of jumpy"). The page slides in once the note is there.
  */
 export function NoteLoading() {
-  return <PageWaiting words="Opening note" testID="note-loading" />;
+  return <PageWaiting scrolled words="Opening note" testID="note-loading" />;
 }
