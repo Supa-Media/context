@@ -214,6 +214,13 @@ describe("following the account", () => {
     });
   });
 
+  test("a choice an older app saved only in the old place is sent up, never undone", () => {
+    const saved = { appearance: "dark" as const, account: me, changedAt: 20 };
+    expect(reconcileAppearance(saved, { appearance: "light", updatedAt: 10 }, me)).toEqual({ kind: "push", appearance: "dark" });
+    expect(reconcileAppearance(saved, null, me)).toEqual({ kind: "push", appearance: "dark" });
+    expect(reconcileAppearance({ appearance: "system", account: me, changedAt: 20 }, null, me)).toEqual({ kind: "none" });
+  });
+
   test("a choice made before sign-in is carried up; following the device needs no row", () => {
     expect(reconcileAppearance({ appearance: "dark", changedAt: 1, pending: true }, null, me)).toEqual({
       kind: "push",

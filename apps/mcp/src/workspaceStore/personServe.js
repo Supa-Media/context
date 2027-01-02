@@ -107,8 +107,11 @@ export async function servePersonCall(store, op, fields, now = Date.now()) {
       case PHONES_OPS.OPEN:
       case PHONES_OPS.SIGNED_OUT:
       case PHONES_OPS.ALERT:
-        // The account goes: every Tex session it still has, as its connections do.
-        if (op === PHONES_OPS.SIGNED_OUT && fields.all === true) person.texting.revokeAll(now);
+        // The account goes: every Tex session it still has, as its connections do, and the person's own choices.
+        if (op === PHONES_OPS.SIGNED_OUT && fields.all === true) {
+          person.texting.revokeAll(now);
+          person.choices.clear();
+        }
         return Response.json(await servePhones(store, op, fields, now, PHONES_OPS));
       case SHARED_FIND:
         return Response.json(await sharedFound(store, fields));

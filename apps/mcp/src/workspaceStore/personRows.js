@@ -25,6 +25,7 @@ import { boundSessionFor, personBound } from "./personBound.js";
 import { checkChatConnection, chatSessionFor, TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
 import { personTexting, TEXTS_CLIENT_ID, TEXTING_GRANT_PREFIX } from "./personTexting.js";
 import { SCOPE_HOST } from "../hostScope.js";
+import { personChoices } from "./personChoices.js";
 import { personFlags } from "./personFlags.js";
 import { personPhones } from "./personPhones.js";
 
@@ -349,6 +350,7 @@ export function personRows(sql) {
   self.bound = personBound(sql);
   self.texting = personTexting(sql, self);
   self.flags = personFlags(sql);
+  self.choices = personChoices(sql);
   self.phones = personPhones(sql, self);
   return self;
 }

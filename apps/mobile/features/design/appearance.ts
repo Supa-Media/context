@@ -196,6 +196,10 @@ export function reconcileAppearance(
   if (local.account === me) {
     const newer = remote === null || (local.changedAt ?? 0) >= remote.updatedAt;
     if (local.pending === true && newer) return { kind: "push", appearance: local.appearance };
+    // Saved by an app from before the account's copy moved (`useAccountChoice.ts`), which told only the old place.
+    if (local.changedAt !== undefined && local.changedAt > (remote?.updatedAt ?? 0) && local.appearance !== (remote?.appearance ?? "system")) {
+      return { kind: "push", appearance: local.appearance };
+    }
     if (remote !== null && (local.pending === true || local.appearance !== remote.appearance)) {
       return { kind: "adopt", value: remote };
     }
