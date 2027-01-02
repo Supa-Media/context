@@ -316,7 +316,7 @@ export function compileWebsiteRoutes(
       }
     }
 
-    const firstSegment = result.value.routePath.slice(1).split("/", 1)[0];
+    const firstSegment = result.value.routePath.slice(1).split("/", 1)[0]!;
     const claimsPlatformAsset =
       result.value.routePath.split("/").length === 2 &&
       PLATFORM_ROOT_ASSET.test(firstSegment);

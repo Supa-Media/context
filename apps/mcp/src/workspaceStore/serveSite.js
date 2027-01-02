@@ -43,16 +43,18 @@ function asked({ path, userId = null, handle, hosts = [], designs = false }) {
 /** One of the ops above, or null for any other. */
 export async function serveSite(store, op, fields, now = Date.now()) {
   if (!OPS.has(op)) return null;
-  if (!store.site || store.rows.home() !== HOMES.OBJECT || store.hosting?.closed()) return { served: false };
+  if (!store.site || store.rows.home() !== HOMES.OBJECT || store.hosting?.get()?.place === "mac") return { served: false };
   if (op === SITE_OPS.PAGE) return await pageAnswer(store, asked(fields), now);
   if (op === SITE_OPS.REVISION) {
     if (!store.site.state().on) return { served: true, on: false };
-    const held = await heldSite(store);
+    const held = await heldSite(store, now);
     return held === null ? { served: false } : { served: true, on: true, revision: revisionOf(held.state) };
   }
+  // While its notes are moving, what a visitor sees stands and nothing about it changes.
+  if (store.hosting?.closed()) return { served: false };
   if (op === SITE_OPS.PUBLISH) {
     if (!mayAsk(store, fields.by, ["owner", "editor"])) return { served: true, ok: false, reason: "role" };
-    return store.site.state().on ? await publish(store, now) : { served: true, ok: false, reason: "off" };
+    return await publish(store, now, () => store.site.state().on);
   }
   need(typeof fields.on === "boolean", "a website is on or off");
   if (!mayAsk(store, fields.by, ["owner"])) return { served: true, ok: false, reason: "role" };
@@ -68,11 +70,12 @@ export async function serveSite(store, op, fields, now = Date.now()) {
  * Put the site's pages as they are now in front of its visitors. One broken page holds the whole release, so a line half
  * typed never takes a site down; a site that has published nothing yet starts with its sound pages.
  */
-async function publish(store, now) {
+async function publish(store, now, still = () => true) {
   const { site } = store;
   const sees = teamEye(store.rows);
   if (sees === null) return { served: false };
   const pages = await scanSite(store, sees);
+  if (!still()) return { served: true, ok: false, reason: "off" };
   const problems = pages.flatMap(({ status }) => (status.status === "problem" ? [{ objectKey: status.objectKey, routePath: status.routePath, problems: status.problems }] : []));
   if (problems.length > 0 && site.state().release !== null) return { served: true, ok: true, published: false, problems };
   const release = crypto.randomUUID();

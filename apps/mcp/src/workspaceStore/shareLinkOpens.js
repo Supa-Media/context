@@ -210,17 +210,28 @@ function namedAnswer(store, { slug }, now) {
   return { served: true, audience: stands(store, link, now) && entryRowOf(store.rows, link) !== null ? link.audience : null };
 }
 
-/** Every note anyone with a link can open now, each with the link that opens it. */
+/** Every note anyone with a link can open now, as `{link, entry}`. */
+function publicNotes(store, sees, now) {
+  return store.shareLinks.list().flatMap((link) => {
+    const entry = link.audience === "anyone" && link.entryKind === "note" && stands(store, link, now) ? entryRowOf(store.rows, link) : null;
+    return entry !== null && sees(entry) ? [{ link, entry }] : [];
+  });
+}
+
+/** Each with the link that opens it. */
 async function publicAnswer(store, now) {
   const sees = teamEye(store.rows);
   if (sees === null) return { served: false };
   const links = [];
-  for (const link of store.shareLinks.list()) {
-    if (link.audience !== "anyone" || link.entryKind !== "note" || !stands(store, link, now)) continue;
-    const entry = entryRowOf(store.rows, link);
-    if (entry !== null && sees(entry)) links.push({ path: entry.path, token: await tokenOf(store, link) });
-  }
+  for (const { link, entry } of publicNotes(store, sees, now)) links.push({ path: entry.path, token: await tokenOf(store, link) });
   return { served: true, links };
+}
+
+/** What moves when any of them does, for the website that links to them (`siteScan.js`); null while nobody can say. */
+export async function publicNotesMark(store, now) {
+  const sees = teamEye(store.rows);
+  if (sees === null || !(await bringShareLinks(store, now).catch(() => false))) return null;
+  return publicNotes(store, sees, now).map(({ link, entry }) => [link.shareId, entry.path, store.objects.head(`notes/${entry.noteId}.md`)?.etag ?? null]);
 }
 
 /**

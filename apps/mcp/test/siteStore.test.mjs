@@ -250,6 +250,15 @@ test("the website is the folder doing that job, wherever it is, and keeps its ad
   await gone("/about");
 });
 
+test("a website folder moved into a private one is off at once, with no rule and no note changed", async () => {
+  await rules({ folders: ["Priv"] });
+  await on();
+  assert.equal((await open("/about")).kind, "page");
+  team.rows.put([{ id: "d-priv", path: "Priv", kind: "folder", at: 1 }]);
+  team.rows.put([{ ...rowOf("website"), path: "Priv/site", role: "website", at: Date.now() }]);
+  await gone("/about");
+});
+
 test("a page whose note can't be read is incomplete, never gone: nothing is taken down for it", async () => {
   await on();
   const key = `notes/${w.idAt("website/about.md")}.md`;
@@ -257,10 +266,116 @@ test("a page whose note can't be read is incomplete, never gone: nothing is take
   team.objects.delete(key);
   const now = await open("/about");
   assert.deepEqual([now.kind, now.incomplete], ["unavailable", true]);
+  assert.equal((await open("/about")).incomplete, true, "and again, for as long as it can't be read");
   assert.equal((await open("/")).kind, "page");
   await assert.rejects(site.publish({ by: "unora" }));
   await team.objects.put(key, kept);
   assert.equal((await open("/about")).kind, "page");
+});
+
+test("a folder's page that can't be read keeps the notes it brought in, and each may still leave for itself", async () => {
+  await w.put("website/features.md", "---\ntitle: Features\nfolder: features\n---\n\nWhat it does.\n");
+  for (const name of ["forms", "pay", "team", "old"]) await w.put(`features/${name}.md`, `# ${name}\n`);
+  await on();
+  const key = `notes/${w.idAt("website/features.md")}.md`;
+  const kept = team.objects.get(key).body;
+  team.objects.delete(key);
+  await rules({ notes: ["features/pay.md"] });
+  await save("features/team.md", "---\naudience: members\n---\n\n# team\n");
+  trash("features/old.md");
+  assert.equal((await open("/features/forms")).kind, "page");
+  for (const name of ["pay", "team", "old"]) await gone(`/features/${name}`);
+  await team.objects.put(key, kept);
+  assert.equal((await open("/features/forms")).kind, "page");
+});
+
+test("the revision moves when a note a page links to stops being anybody's, or says something else", async () => {
+  await w.put("areas/shared.md", "---\nowner: Nora\n---\n\n# Shared\n");
+  await save("website/index.md", "[[shared]]\n\n```list\nfrom: areas\nshow: owner\n```\n");
+  const links = workspaceClient(w.env, "wTeam").shareLinks;
+  await links.change({ by: "unora", kind: "make", link: { path: "areas/shared.md", audience: "anyone" } });
+  await on();
+  let before = null;
+  const moved = async (how) => {
+    const { revision } = await site.revision();
+    assert.notEqual(revision, before, how);
+    assert.equal((await site.revision()).revision, revision, `${how}: and then stands`);
+    before = revision;
+  };
+  await moved("on");
+  assert.match((await open("/")).markdown, /\(\/s\/[^]*Nora/);
+  await save("areas/shared.md", "---\nowner: Kim\n---\n\n# Shared\n");
+  await moved("edited");
+  await rules({ notes: ["areas/shared.md"] });
+  await moved("held back");
+  assert.ok(!/\(\/s\/|Kim/.test((await open("/")).markdown));
+  await rules();
+  await moved("given back");
+  await save("areas/shared.md", LOCKED);
+  await moved("locked");
+  assert.ok(!/\(\/s\//.test((await open("/")).markdown));
+});
+
+test("while nobody can say what is linked, a page is incomplete", async () => {
+  team.takeShareLinks = async () => { throw new Error("away"); };
+  await on();
+  assert.deepEqual([(await open("/")).kind, (await open("/")).incomplete], ["page", true]);
+});
+
+test("an address two pages would clean to is at neither, and a short link of that name keeps it", async () => {
+  await w.put("website/Summer Camp.md", "# Summer\n");
+  await w.put("website/Open Day.md", "# Open\n");
+  await w.put("website/Open  Day.md", "# Open too\n");
+  await w.put("areas/shared.md", "# Shared\n");
+  await on();
+  await gone("/open-day");
+  assert.equal((await open("/summer-camp")).title, "Summer");
+  const links = workspaceClient(w.env, "wTeam").shareLinks;
+  const made = await links.change({ by: "unora", kind: "make", link: { path: "areas/shared.md", audience: "anyone" } });
+  const named = await links.change({ by: "unora", kind: "name", shareId: made.link?.shareId ?? made.shareId, slug: "summer-camp" });
+  assert.equal(named.ok, true, JSON.stringify([made, named]));
+  await gone("/summer-camp");
+});
+
+test("a stranger's page leaves out a members-only stylesheet, and the homepage's own blocks", async () => {
+  await w.put("website/site.css.md", "---\naudience: members\n---\n\n```css\nbody { color: red }\n```\n");
+  await save("website/index.md", "Hello.\n\n```join\n```\n\n```cast\n```\n");
+  await on();
+  assert.equal((await open("/", { designs: true })).look, undefined);
+  assert.equal((await open("/", { designs: true, userId: "ulee" })).look.notes.length, 1);
+  assert.ok(!/```/.test((await open("/")).markdown));
+});
+
+test("a layout nobody names any more takes no folder note's address before Publish", async () => {
+  await save("website/index.md", "---\ntitle: Atlas Studio\nfolder: features\n---\n\nHello.\n");
+  await w.put("features/cards.md", "# Cards\n");
+  await w.put("website/cards.html.md", "```html\n<section>{{content}}</section>\n```\n");
+  await save("website/about.md", "---\ntitle: About us\nlayout: cards\n---\n\nWe draw maps.\n");
+  await on();
+  assert.equal((await open("/cards")).title, "Cards");
+  await save("website/about.md", "---\ntitle: About us\n---\n\nWe draw maps.\n");
+  assert.equal((await open("/cards")).title, "Cards");
+});
+
+test("a site that is off publishes nothing, and while its notes are moving visitors see it and nobody changes it", async () => {
+  assert.deepEqual(await site.publish({ by: "unora" }), { served: true, ok: false, reason: "off" });
+  await on();
+  const hosting = team.hosting;
+  team.hosting = { ...hosting, closed: () => true, get: () => ({ place: "held" }) };
+  assert.equal((await open("/")).kind, "page");
+  assert.deepEqual(await site.publish({ by: "unora" }), { served: false });
+  assert.deepEqual(await site.switch({ by: "unora", on: false }), { served: false });
+  team.hosting = { ...hosting, closed: () => true, get: () => ({ place: "mac" }) };
+  assert.deepEqual(await ask("/"), { served: false });
+  team.hosting = hosting;
+  team.rows.setHome("bucket");
+  assert.deepEqual(await ask("/"), { served: false });
+});
+
+test("switched off while it was publishing, a site stays off", async () => {
+  await on();
+  await Promise.all([site.publish({ by: "unora" }), ask("/"), site.switch({ by: "unora", on: false }), site.publish({ by: "unora" }), ask("/")]);
+  assert.deepEqual(await ask("/"), { served: true, on: false });
 });
 
 test("a site past its size is refused whole, and with no rules held nothing is judged", async () => {

@@ -91,12 +91,12 @@ export function codeRanges(text: string): [number, number][] {
     const opener = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
     if (fence === null) {
       if (opener) {
-        fence = { char: opener[1][0], length: opener[1].length, start: offset };
+        fence = { char: opener[1]![0]!, length: opener[1]!.length, start: offset };
       }
     } else if (
       opener &&
-      opener[1][0] === fence.char &&
-      opener[1].length >= fence.length
+      opener[1]![0] === fence.char &&
+      opener[1]!.length >= fence.length
     ) {
       ranges.push([fence.start, offset + line.length]);
       fence = null;
@@ -115,18 +115,18 @@ export function codeRanges(text: string): [number, number][] {
     const longestAfter: number[] = new Array(runs.length);
     let longest = 0;
     for (let r = runs.length - 1; r >= 0; r -= 1) {
-      longest = Math.max(longest, runs[r].length);
+      longest = Math.max(longest, runs[r]!.length);
       longestAfter[r] = longest;
     }
     // A snapshot, so the spans pushed below cannot move this cursor.
     const fenced = within(ranges.slice());
     let at = 0; // the run holding the position being tried
-    let position = runs[0].start;
+    let position = runs[0]!.start;
     while (at < runs.length) {
-      if (position >= runs[at].start + runs[at].length) {
+      if (position >= runs[at]!.start + runs[at]!.length) {
         at += 1;
         if (at === runs.length) break;
-        position = runs[at].start;
+        position = runs[at]!.start;
         continue;
       }
       const span = closingSpan(runs, at, position, longestAfter);
@@ -137,9 +137,9 @@ export function codeRanges(text: string): [number, number][] {
       if (!fenced(position)) ranges.push([position, span.end]);
       // Where the regex's lastIndex would land: past the whole match.
       position = span.end;
-      while (at < runs.length && position >= runs[at].start + runs[at].length) at += 1;
+      while (at < runs.length && position >= runs[at]!.start + runs[at]!.length) at += 1;
       if (at === runs.length) break;
-      if (position < runs[at].start) position = runs[at].start;
+      if (position < runs[at]!.start) position = runs[at]!.start;
     }
   }
   return ranges.sort((a, b) => a[0] - b[0]);
@@ -176,15 +176,15 @@ function closingSpan(
   position: number,
   longestAfter: readonly number[],
 ): { end: number } | null {
-  const available = runs[at].start + runs[at].length - position;
+  const available = runs[at]!.start + runs[at]!.length - position;
   for (let k = available; k >= 1; k -= 1) {
     const after = position + k;
     // Inside the opener's own run first: what is left of it can close the span.
-    const leftHere = runs[at].start + runs[at].length - after;
+    const leftHere = runs[at]!.start + runs[at]!.length - after;
     if (leftHere >= k) return { end: after + k };
-    if (at + 1 < runs.length && longestAfter[at + 1] >= k) {
+    if (at + 1 < runs.length && longestAfter[at + 1]! >= k) {
       for (let r = at + 1; r < runs.length; r += 1) {
-        if (runs[r].length >= k) return { end: runs[r].start + k };
+        if (runs[r]!.length >= k) return { end: runs[r]!.start + k };
       }
     }
   }
@@ -201,8 +201,8 @@ function within(ranges: readonly [number, number][]): (index: number) => boolean
   let next = 0;
   let furthest = -1;
   return (index: number) => {
-    while (next < ranges.length && ranges[next][0] <= index) {
-      furthest = Math.max(furthest, ranges[next][1]);
+    while (next < ranges.length && ranges[next]![0] <= index) {
+      furthest = Math.max(furthest, ranges[next]![1]);
       next += 1;
     }
     return index < furthest;
@@ -320,7 +320,7 @@ function* inlineMatches(
       tailAt.lastIndex = stop + 1;
       const tail = tailAt.exec(text);
       if (tail !== null) {
-        yield { index: open, label: text.slice(label, stop), raw: tail[1] };
+        yield { index: open, label: text.slice(label, stop), raw: tail[1]! };
         from = tailAt.lastIndex;
         continue;
       }

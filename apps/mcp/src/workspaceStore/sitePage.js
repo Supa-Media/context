@@ -34,7 +34,7 @@ export const revisionOf = ({ revision, release }) => `${revision}:${release ?? "
 /** `{path, userId, handle, hosts, designs}` → `{served, on, revision, page}`, or `served: false` where this object can't judge. */
 export async function pageAnswer(store, { path, userId, handle, hosts, designs }, now) {
   if (!store.site.state().on) return { served: true, on: false };
-  const held = await heldSite(store);
+  const held = await heldSite(store, now);
   if (held === null) return { served: false };
   const { state, routes, unread } = held;
   const member = userId !== null && store.members.member(userId) !== null;

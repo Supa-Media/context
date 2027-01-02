@@ -18,7 +18,7 @@ import { texObjects } from "../texStore/objects.js";
 export const KEPT_VERSIONS = 5;
 
 const TABLES = Object.freeze({ objects: "ws_site_copies", chunks: "ws_site_copy_chunks" });
-const OFF = Object.freeze({ on: false, onAt: null, onBy: null, revision: 0, release: null, publishedAt: null, mark: null });
+const OFF = Object.freeze({ on: false, onAt: null, onBy: null, revision: 0, release: null, publishedAt: null, mark: null, linked: null });
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -30,17 +30,26 @@ export function workspaceSite(sql) {
     const row = all(sql.exec("SELECT value FROM ws_site WHERE name = ?", name))[0];
     return row ? JSON.parse(row.value) : none;
   };
+  /** A long list, a few to a row: SQLite here takes no value past 2 MB, and a site's pages can come near it. */
+  const heldList = (name) => all(sql.exec("SELECT value FROM ws_site WHERE name >= ? AND name < ? ORDER BY name", `${name}:`, `${name};`)).flatMap(({ value }) => JSON.parse(value));
+  const keepList = (name, items, size) => {
+    sql.exec("DELETE FROM ws_site WHERE name >= ? AND name < ?", `${name}:`, `${name};`);
+    for (let at = 0; at < items.length; at += size) keep(`${name}:${String(at).padStart(4, "0")}`, items.slice(at, at + size));
+  };
   const keep = (name, value) => sql.exec("INSERT INTO ws_site (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, JSON.stringify(value));
   const site = {
-    /** `{on, onAt, onBy, revision, release, publishedAt, mark}`. `revision` moves with everything a visitor could be shown. */
+    /**
+     * `{on, onAt, onBy, revision, release, publishedAt, mark, linked}`. `revision` moves with everything a visitor could
+     * be shown; `mark` and `linked` are what it was last worked out from (`siteScan.js`).
+     */
     state: () => ({ ...OFF, ...held("state", {}) }),
     setState: (changes) => keep("state", { ...site.state(), ...changes }),
     /** The pages published now: a route's status (`WebsiteRouteStatus`), with `copy`, its published words. */
-    routes: () => held("routes", []),
-    setRoutes: (routes) => keep("routes", routes),
+    routes: () => heldList("routes"),
+    setRoutes: (routes) => keepList("routes", routes, 100),
     /** Newest first: `{release, revision, publishedAt, pages: [{path, copy}]}`. */
-    versions: () => held("versions", []),
-    setVersions: (versions) => keep("versions", versions.slice(0, KEPT_VERSIONS)),
+    versions: () => heldList("versions"),
+    setVersions: (versions) => keepList("versions", versions.slice(0, KEPT_VERSIONS), 1),
     /** Keep one page's published words, answering what finds them again. */
     keepCopy(bytes) {
       const copy = etagHex(bytes);
