@@ -4,12 +4,13 @@
  * whose team it is and what needs a look; pressing anyone or any area opens its panel on the right. Changes are kept
  * back until Publish, and every one of them is a line of a note an agent can write the same way (`publishPlan.ts`).
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import { StyleSheet, View } from "react-native";
 import { ToastHost } from "@context/organization/host/draw";
 import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import { useMailRoute } from "@context/organization/host/places";
 import { PhoneWorkTop } from "@context/organization/host/shell";
+import { answered, Page, unanswered } from "@context/sdk/page";
 import { Button, type Colors, EmptyState, space, Text, useThemedStyles } from "@context/sdk/screens";
 import type { OrgRoute } from "../page/OrgRouteContext";
 import { usePositionMail } from "../page/positionMailClient";
@@ -46,9 +47,18 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
   const styles = useThemedStyles(makeStyles);
   // A phone has its own way to the Projects over the app, whatever came of the read.
   const over = compact ? <PhoneWorkTop /> : null;
-  if (data.read.kind === "loading") return <View style={[styles.page, styles.down, compact && styles.ground]} testID="org-app-loading">{over}</View>;
+  const whole = (page: ReactElement | null) => (
+    <View style={[styles.page, styles.down, compact && styles.ground]}>
+      {/* A way out while it is read: the page has its own. */}
+      {page === null ? over : null}
+      <Page name="organization" of={context.id} {...(route.role === undefined ? {} : { as: route.role })} needs={{ page: page === null ? unanswered<ReactElement | null>() : answered(page) }} words="Opening the organization" remembered={false} fills>
+        {(values) => values.page}
+      </Page>
+    </View>
+  );
+  if (data.read.kind === "loading") return whole(null);
   if (data.read.kind === "failed")
-    return (
+    return whole(
       <View style={[styles.page, styles.down, compact && styles.ground]}>
         {over}
         <View style={styles.said} testID="org-app-failed">
@@ -58,7 +68,7 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
       </View>
     );
   if (data.read.model.seats.length === 0)
-    return (
+    return whole(
       <View style={[styles.page, styles.down, compact && styles.ground]}>
         {over}
         <View style={styles.said}>
@@ -71,7 +81,7 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
         </View>
       </View>
     );
-  return (
+  return whole(
     <OrgAppView
       model={data.read.model}
       live={data.live}
@@ -107,7 +117,7 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
       publishing={publishing}
       reload={data.reload}
       areasFailed={data.areasFailed}
-    />
+    />,
   );
 }
 

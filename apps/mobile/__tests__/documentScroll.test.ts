@@ -30,6 +30,7 @@
  * screenshot does not show.
  */
 
+import { LATE_MS } from "@context/sdk/page";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 jest.mock("convex/react", () => ({
@@ -102,6 +103,15 @@ function mount(element: ReturnType<typeof createElement>, width = 1440): HTMLEle
     root.render(element);
   });
   return container;
+}
+
+/** A folder's page draws once its notes are in, or once it has waited for them (`WholePage`). Nothing answers here. */
+function waited<T>(draws: () => T): T {
+  jest.useFakeTimers();
+  const out = draws();
+  act(() => void jest.advanceTimersByTime(LATE_MS + 100));
+  jest.useRealTimers();
+  return out;
 }
 
 const FOLDER = "4-archive";
@@ -177,7 +187,7 @@ function scroller(container: HTMLElement): HTMLElement | null {
 
 describe("the document region on a pointer layout", () => {
   test("puts a folder listing in a scroller", () => {
-    const container = mount(createElement(BrowsePane, { data: consoleWith({}) }));
+    const container = waited(() => mount(createElement(BrowsePane, { data: consoleWith({}) })));
     const scroll = scroller(container);
     expect(scroll).not.toBeNull();
     // The listing is *inside* it — a scroller beside the thing that overflows
@@ -190,7 +200,7 @@ describe("the document region on a pointer layout", () => {
   });
 
   test("puts the Inbox, an ordinary folder listing, in a scroller", () => {
-    const container = mount(
+    const container = waited(() => mount(
       createElement(BrowsePane, {
         data: consoleWith({
           selectedPath: "0-inbox",
@@ -215,7 +225,7 @@ describe("the document region on a pointer layout", () => {
           },
         } as Partial<FileBrowser>),
       }),
-    );
+    ));
     // The Inbox is drawn by the same folder view as every other folder.
     const scroll = scroller(container);
     expect(scroll).not.toBeNull();
@@ -380,7 +390,7 @@ test.each<[number, string]>([[390, "browse-scroll"], [1440, "document-scroll"]])
     // The switch sits on the org page's own head, after its one title (the office's layout).
     expect(container.querySelectorAll('[role="heading"][aria-level="1"]')).toHaveLength(1);
     expect(files!.compareDocumentPosition(heading!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-    act(() => files?.click());
+    waited(() => act(() => files?.click()));
     expect(container.querySelector('[data-testid="last-chart-row"]')).toBeNull();
     expect(container.querySelector('[aria-label="file"]')).not.toBeNull();
   },

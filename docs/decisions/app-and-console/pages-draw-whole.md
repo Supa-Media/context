@@ -17,8 +17,22 @@ parts landed one at a time, and one workspace's rows stood in for another's.
 - **The page before stays** for a second and then the # is drawn (UI guide,
   section 7). Newer answers are drawn together. Coming back waits for nothing.
 - **No page may add a loading state of its own.** `scripts/sdk-pages.mjs` counts
-  those left in each file, and the count only goes down. Home came first. Folder
-  pages, notes, Organization, Mail and Bots follow, one at a time.
+  those left in each file, and the count only goes down.
+
+## Which pages do
+
+- **Home** is written as a `<Page>`.
+- **Folder pages** (Projects, Areas, Bots and every other folder),
+  **Organization** and the phone's **Mail list** were written before it, with
+  reads all through their drawing. They say when everything is in and are drawn
+  then (`WholePage`). Only the first draw waits: another view picked afterwards
+  answers the press at once. What they drew isn't kept for the next visit,
+  because its buttons belong to the page that is gone.
+- **A note, and Mail while its code loads**, wait the one way (`PageWaiting`):
+  quiet, then the #, and the page slides in once it is there. A note's grey bars
+  are gone. The editor itself still decides when it has the words.
+- **Not yet:** an open mail thread and Mail on a computer, a bot's own panel,
+  Settings, Meetings and Tex's pages. `sdk-pages.json` lists every one.
 
 ## The SDK also decides how it moves
 

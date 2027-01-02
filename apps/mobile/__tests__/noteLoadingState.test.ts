@@ -43,7 +43,7 @@ import { emptyEditor } from "../features/console/files/editor";
 import { darkColors, lightColors } from "../features/design/tokens/colors";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { NOTE_LOADING_DELAY_MS } from "../features/console/panes/browsePane/NoteLoading";
+import { motion } from "../features/design/tokens/motion";
 
 const roots: (() => void)[] = [];
 afterEach(() => {
@@ -244,15 +244,15 @@ describe("opening a note with nothing on screen before it", () => {
     expect(region?.getAttribute("aria-busy")).toBe("true");
   });
 
-  test("a quick read shows nothing at first, then the bars", () => {
+  test("a quick read shows nothing at first, then the #", () => {
     jest.useFakeTimers();
     try {
       const container = mount({ opening: NOTE });
-      expect(container.querySelector('[data-testid="note-loading-lines"]')).toBeNull();
+      expect(container.querySelector('[data-testid="note-loading-spinner"]')).toBeNull();
       act(() => {
-        jest.advanceTimersByTime(NOTE_LOADING_DELAY_MS + 10);
+        jest.advanceTimersByTime(motion.loadingQuietMs + 10);
       });
-      expect(container.querySelector('[data-testid="note-loading-lines"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="note-loading-spinner"]')).not.toBeNull();
     } finally {
       jest.useRealTimers();
     }

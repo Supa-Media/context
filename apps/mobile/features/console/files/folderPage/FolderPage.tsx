@@ -87,6 +87,8 @@ import {
   type FolderItem,
   type FolderPageView,
 } from "./model";
+import { WholePage } from "@context/sdk/page";
+import { usePanelBody } from "./panel/usePanelBody";
 import { SETTLE_AFTER, useFolderNotes, type FolderPageHost } from "./useFolderPage";
 import {
   folderStatuses,
@@ -143,7 +145,8 @@ export function FolderPage(props: Parameters<typeof ActiveFolderPage>[0]) {
   const Page = isProjectsFolder(props.folder)
     ? installedView(data?.contextPlugins, projectList, folderViews) ?? FilesOnly
     : ActiveFolderPage;
-  return <Page {...props} />;
+  const role = data?.contexts.find((each) => each.id === data.selectedContextId)?.role;
+  return <Page {...props} {...(role === undefined ? {} : { role })} />;
 }
 
 function FilesOnly({ fallbackTitle, icon, compact, titleActions, rule, files }: Parameters<typeof ActiveFolderPage>[0]) {
@@ -175,8 +178,11 @@ function ActiveFolderPage({
   listings,
   onRanks,
   bare = false,
+  role,
 }: {
   folder: string;
+  /** The reader's role, so a page drawn for another one is not shown again. */
+  role?: string;
   /** The listing as `FolderView` draws it: placeholder dropped, in the tree's order. */
   rows: readonly FileEntry[];
   /** True while the folder's listing has not landed yet (`listing === undefined` in `FolderView`). */
@@ -245,6 +251,13 @@ function ActiveFolderPage({
   const now = Date.now();
   // The folder's own front note says what the title and description are, and is read ahead of the rest.
   const described = directory ? null : notes ?? loaded.front;
+  // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
+  // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
+  // project's main note and stays a row (the owner, 2026-11-17).
+  const ownAbout = folder === "" ? null : `${folder}/${ABOUT_NOTE}`;
+  const fromCopy = ownAbout !== null && described?.some((note) => note.path === ownAbout) === true ? ownAbout : null;
+  const about = aboutPath ?? fromCopy;
+  const aboutWords = usePanelBody(directory ? undefined : host?.source, about);
   const projectsParent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
   /** The rows here are projects: the Projects folder, or a folder of projects in it with no status of its own. */
   const projectRows = folder === projectsRoot || (projectsParent === projectsRoot && textOf(frontNoteOf(folder, notes ?? NO_NOTES)?.properties ?? {}, "status") === "");
@@ -598,12 +611,6 @@ function ActiveFolderPage({
           write: tasks.choose,
           say: (message) => host.tasks?.say(message),
         });
-  // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
-  // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
-  // project's main note and stays a row (the owner, 2026-11-17).
-  const ownAbout = folder === "" ? null : `${folder}/${ABOUT_NOTE}`;
-  const fromCopy = ownAbout !== null && described?.some((note) => note.path === ownAbout) === true ? ownAbout : null;
-  const about = aboutPath ?? fromCopy;
   // With none, a writer's first sentence creates one: `about.md`, or at the top of the workspace its front page.
   const setLede = host.source.setLede;
   const createTarget = folder === "" ? "index.md" : summary !== null && about === null ? ownAbout : null;
@@ -739,7 +746,7 @@ function ActiveFolderPage({
   // The office's side panel draws a bot's own panel and nothing else (Dev2, Dec 16: "use the same panel as the bots page").
   if (bare) return seats ? areasNode : <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />;
 
-  return (
+  const drawn = (
     <>
       {workTab ? <PhoneWorkPage back={phonePanelOpen ? panel.close : null} news={makeProject === null ? {} : { project: makeProject }} /> : null}
       {phonePanelOpen ? null : (
@@ -851,9 +858,7 @@ function ActiveFolderPage({
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
       <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? folderApp.widths.panel : null} keepMain={rankedMain !== null} flush={seats || rankedWide !== null || (boardLike && drawsRedesign)} style={styles.contents}>
-        {seatsWaiting ? (
-          <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />
-        ) : seats ? (
+        {seatsWaiting ? null : seats ? (
           <>
           {phonePanel === null ? null : <View testID="areas-phone-panel">{phonePanel}</View>}
           {/* Kept mounted under the phone's panel: the list holds which area it shows. */}
@@ -955,6 +960,20 @@ function ActiveFolderPage({
         ) : null}
       </PanelBeside>
     </>
+  );
+  // Whole or not at all: the title, the words under it and the rows used to land one after another.
+  const titled = Boolean(directory) || gaveUp === folder || described !== null || loaded.settled || loaded.failed || host.source === undefined;
+  const placed = seatsWaiting ? false : seats ? !directory || directory.ready || directory.failed : couldNotLoad !== null || (!waiting && (!listingLoading || (tracks && notes !== null)));
+  return (
+    <WholePage
+      name="folder"
+      of={JSON.stringify([host.workspaceId, folder, compact])}
+      {...(role === undefined ? {} : { as: role })}
+      whole={titled && placed && aboutWords.kind !== "loading"}
+      words={botsHere ? "Loading bots" : areasHere ? "Loading areas" : tracks ? "Loading projects" : "Opening the folder"}
+    >
+      {drawn}
+    </WholePage>
   );
 }
 

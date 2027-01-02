@@ -18,7 +18,7 @@ test.each([
   const load = jest.spyOn(page.source, "load");
   try {
     await act(async () => root.render(createElement(ConsoleDataProvider, {
-      value: { contextPlugins } as unknown as ConsoleData,
+      value: { contextPlugins, contexts: [] } as unknown as ConsoleData,
       children: createElement(FolderPage, {
         folder: "projects", host: page, rows: [], fallbackTitle: "Projects", compact: false,
         files: createElement("div", null, "raw note"), rule: null, onSelect: () => {},

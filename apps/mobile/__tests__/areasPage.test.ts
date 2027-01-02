@@ -157,19 +157,19 @@ describe("the Areas folder", () => {
   // The owner, 2026-11-23: "why does it flicker from the old ui to the new ui". Until
   // the notes arrive the Areas folder waits, empty, under its List · Chart switch: it
   // never draws the plain listing first.
-  test("while its notes load, the Areas folder waits under its switch instead of drawing the plain listing", async () => {
+  test("while its notes load, the Areas folder waits whole instead of drawing the plain listing", async () => {
     const page = host([], { notes: AREAS });
     const never = { ...page, source: { ...page.source, load: () => new Promise<never>(() => {}) } };
     await mount(never, LISTING);
-    expect(all("areas-waiting")).toHaveLength(1);
-    expect(all("folder-view-chart")).toHaveLength(1);
+    expect(all("folder-page-loading")).toHaveLength(1);
+    expect(all("folder-view-chart")).toHaveLength(0);
     expect(all("areas-view")).toHaveLength(0);
     expect(document.body.textContent ?? "").not.toContain("engineering");
     // Notes that never come do not leave a blank page: the plain listing takes over.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1600));
     });
-    expect(all("areas-waiting")).toHaveLength(0);
+    expect(all("folder-page-loading")).toHaveLength(0);
     expect(document.body.textContent ?? "").toContain("engineering");
   });
 
@@ -375,7 +375,7 @@ describe("the Areas folder", () => {
     expect(all("folder-view-chart")).toHaveLength(0);
     expect(all("areas-view")).toHaveLength(0);
     expect(all("areas-list")).toHaveLength(0);
-    expect(all("areas-waiting")).toHaveLength(0);
+    expect(all("folder-page-loading")).toHaveLength(0);
   });
 
   test("a folder outside the Areas folder has no List · Chart switch", async () => {

@@ -418,27 +418,18 @@ describe("while the about note is read", () => {
     };
   }
 
-  test("its room is held with the words the device's copy has, and the note's own replace them in place", async () => {
-    const { page, arrive } = slow();
+  test.each([
+    ["and the device's copy has them", NOTES],
+    ["and there are no words to hand", NOTES.map((note) => (note.path === "1-projects/web/about.md" ? { ...note, lede: null } : note))],
+  ])("%s, the page waits for them and is drawn with them in place", async (_which, notes) => {
+    const { page, arrive } = slow(notes);
     await mount(entry("folder", "1-projects/web"), WEB, page);
+    expect(all("folder-page-loading")).toHaveLength(1);
     expect(all("folder-about")).toHaveLength(0);
-    expect(strip(one("folder-about-waiting").textContent)).toContain("Publish a folder as a site.");
     await arrive();
-    expect(all("folder-about-waiting")).toHaveLength(0);
+    expect(all("folder-page-loading")).toHaveLength(0);
     expect(strip(one("folder-about-words").textContent)).toBe("Publish a folder as a site.");
-    // Its words were already there, so nothing fades.
+    // Nothing was drawn before them, so nothing fades in.
     expect(all("folder-about-fade")).toHaveLength(0);
-  });
-
-  test("with no words to hand, the room is held unseen and what arrives fades in", async () => {
-    const { page, arrive } = slow(NOTES.map((note) => (note.path === "1-projects/web/about.md" ? { ...note, lede: null } : note)));
-    await mount(entry("folder", "1-projects/web"), WEB, page);
-    const held = one("folder-about-waiting");
-    expect(held.getAttribute("aria-hidden")).toBe("true");
-    expect(strip(held.textContent)).not.toContain("Publish");
-    await arrive();
-    expect(strip(one("folder-about-words").textContent)).toBe("Publish a folder as a site.");
-    // Drawn inside the fade, where the held case above has none.
-    expect(one("folder-about-fade").contains(one("folder-about"))).toBe(true);
   });
 });

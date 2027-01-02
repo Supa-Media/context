@@ -5,7 +5,8 @@ import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { barGapFor, barRoomFor, HeadFade, PhoneRow, PhoneSection } from "@context/mail/host/shell";
 import { PhoneKey, PhoneTitle } from "@context/mail/host/start";
-import { type Colors, Icon, layout, Loading, space, Text, useColors, useThemedStyles } from "@context/sdk/screens";
+import { type Colors, Icon, layout, space, Text, useColors, useThemedStyles } from "@context/sdk/screens";
+import { WholePage } from "@context/sdk/page";
 import { useBotStates } from "../data/botState";
 import { namesOf, seatLine, shownSides, useBotCards } from "../data/names";
 import { sectionsOf, unpinned } from "../data/pins";
@@ -56,28 +57,17 @@ export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }:
   ];
 }
 
-export function PhoneMailList({
-  list,
-  pins,
-  people,
-  now,
-  asks,
-  waiting,
-  tex,
-  status,
-  ways,
-  onAsk,
-  onAsks,
-  onTex,
-  onChat,
-  onExpect,
-  onMore,
-  onRetry,
-  onFind,
-  onPin,
-  quiet,
-  scroll = null,
-}: {
+/** The list, drawn once what waits on the reader and the chats are both in: asks landing later pushed every chat down. */
+export function PhoneMailList(props: PhoneMailListProps) {
+  const { list, asks, ways } = props;
+  return (
+    <WholePage name="mail-list" of="" whole={ways !== null || list.failed || (list.rows !== null && asks !== null)} words="Loading your mail" fills>
+      <WholeMailList {...props} />
+    </WholePage>
+  );
+}
+
+type PhoneMailListProps = {
   list: Listed<ChatRow>;
   pins: readonly ChatRow[];
   people: PeopleMap;
@@ -105,7 +95,30 @@ export function PhoneMailList({
   quiet: QuietActs;
   /** Where the list was scrolled to across a switch to Notes (SUPA-527); null until the reader is known. */
   scroll?: { start: number; keep(y: number): void } | null;
-}) {
+};
+
+function WholeMailList({
+  list,
+  pins,
+  people,
+  now,
+  asks,
+  waiting,
+  tex,
+  status,
+  ways,
+  onAsk,
+  onAsks,
+  onTex,
+  onChat,
+  onExpect,
+  onMore,
+  onRetry,
+  onFind,
+  onPin,
+  quiet,
+  scroll = null,
+}: PhoneMailListProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -198,7 +211,7 @@ export function PhoneMailList({
           <PhoneTitle>Mail</PhoneTitle>
         }
         ListFooterComponent={
-          ways !== null ? <View style={styles.ways}>{ways}</View> : list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
+          ways !== null ? <View style={styles.ways}>{ways}</View> : list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : null
         }
         testID="agent-mail-rows"
       />

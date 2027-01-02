@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
-import { useReducedMotion } from "../useReducedMotion";
 import { ArrivingPage, STILL_MODAL } from "./ArrivingPage";
 import { BackButton } from "./BackButton";
 import { CloseButton } from "./CloseButton";

@@ -6,7 +6,7 @@
  * Regression tests for Projects page slow loads on native mobile and fake
  * "0 active / P0 · 0" empty renders while data is still arriving:
  *
- * 1. `FolderPage` holds a loading placeholder (`projects-waiting`) instead of
+ * 1. `FolderPage` holds a loading placeholder (the page's #, `folder-page-loading`) instead of
  *    rendering fake `0 active / P0 · 0` while `notes` are still in flight.
  * 2. `FolderPage` draws projects immediately from loaded `notes` when the
  *    folder's listing (`rows`) is still loading (`listingLoading={true}`).
@@ -122,7 +122,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
     return container;
   }
 
-  test("shows projects-waiting instead of fake 0 active / P0 · 0 while notes are still loading", async () => {
+  test("shows the # instead of fake 0 active / P0 · 0 while notes are still loading", async () => {
     let resolveLoad!: (value: ListSource | null) => void;
     const pendingLoad = new Promise<ListSource | null>((resolve) => {
       resolveLoad = resolve;
@@ -138,7 +138,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
     });
 
     // While notes have not landed, the List must NOT render fake 0 active / P0 · 0.
-    expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="projects-ranked"]')).toBeNull();
 
     // Once notes land, it renders with real active projects.
@@ -151,7 +151,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[data-testid="projects-waiting"]')).toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).toBeNull();
     const counts = container.querySelector('[data-testid="projects-counts"]');
     expect(counts?.textContent).toContain("2 active");
   });
@@ -220,7 +220,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       await flush(1600);
       expect(counts(container)).toBeNull();
       expect(text(container)).not.toContain("0 active");
-      expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
       await flush(15_000);
       expect(read.calls()).toBe(4);
       expect(text(container)).not.toContain("0 active");
@@ -246,7 +246,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       const container = mountFolderPage({ rows: [makeEntry("alpha")], source: read.source });
       await flush(1600);
       expect(text(container)).not.toContain("0 active");
-      expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
       await flush(15_000);
       expect(text(container)).not.toContain("0 active");
       expect(container.querySelector('[data-testid="folder-load-failed"]')).not.toBeNull();
@@ -281,7 +281,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       await flush(1600);
       expect(read.calls()).toBe(1);
       expect(container.querySelector('[data-testid="folder-load-failed"]')).toBeNull();
-      expect(container.querySelector('[data-testid="projects-waiting"]')).toBeNull();
+      expect(container.querySelector('[data-testid="folder-page-loading"]')).toBeNull();
     });
 
     test("a list already drawn stays when a later read fails or answers null", async () => {
@@ -327,7 +327,7 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       await flush(1600);
       expect(counts(container)).toBeNull();
       expect(text(container)).not.toContain("2 active");
-      expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
       await flush(3100);
       expect(read.calls()).toBe(3);
       expect(counts(container)).toContain("5 active");

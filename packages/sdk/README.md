@@ -94,6 +94,7 @@ import { answered, Page, unanswered } from "@context/sdk/page"
 - **`of` is whose page it is:** the workspace, the folder and the reader's clearance. Another `of` never draws this one's answers.
 - **`answered(value, true)`** is from this device with the server still asked. Newer answers that come one by one are drawn together, when the last is in.
 - **`unanswered(value)`** says what to draw when nobody could answer, as with no connection. It is used after 2.5 seconds. Without one the page goes on waiting. A page already drawn keeps its last answer instead.
+- **`WholePage`** is for a page written before this one, with reads of its own: `<WholePage name="folder" of={folder} whole={everythingIsIn} words="Opening the folder">`. Add `fills` where the page scrolls inside itself. Write a new page with `<Page>`.
 - **Coming back waits for nothing.** The host keeps what each page was last drawn from, in memory, for the person signed in (`PageMemoryProvider`).
 - **It slides in when it is drawn,** not while there is nothing to show.
 

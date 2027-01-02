@@ -97,7 +97,6 @@ export function FlowPage({ bar = {}, ground, testID, ...body }: { /** `null` on 
 export function FlowModal({ bar = {}, onRequestClose, testID, ...body }: { bar?: FlowBar; onRequestClose: () => void; testID?: string } & Omit<Parameters<typeof FlowBody>[0], "testID">) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const compact = useCompactSettings();
   const insets = useSafeAreaInsets();
   return (
     <PageModal name={typeof body.title === "string" ? body.title : "Setup"} onRequestClose={onRequestClose}>

@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Loading } from "@context/sdk/screens";
-import { createPageMemory, PageArrival, turn, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
+import { answered, createPageMemory, PageArrival, turn, unanswered, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
 export { answered, createPageMemory, refused, unanswered, type Need, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
@@ -29,6 +29,8 @@ export function Page<const N extends Needs>({
   needs,
   words,
   refused = null,
+  remembered = true,
+  fills = false,
   children,
 }: {
   /** What page this is: "home". */
@@ -42,6 +44,10 @@ export function Page<const N extends Needs>({
   words: string;
   /** What to draw when the reader may not see it. */
   refused?: ReactNode;
+  /** False for a page whose answers are of no use to another mount, as one drawn from elements is. */
+  remembered?: boolean;
+  /** For a page that scrolls inside itself: it is as tall as its place, never as its contents. */
+  fills?: boolean;
   children: (values: Values<N>) => ReactElement | null;
 }): ReactElement {
   const own = useRef<PageMemory | null>(null);
@@ -56,7 +62,7 @@ export function Page<const N extends Needs>({
   // drew late would be put back to waiting, over and over.
   const mine = useRef<{ key: string; round: number; drawn: Drawn } | null>(null);
   const held = mine.current?.key === key && mine.current.round === memory.round() ? mine.current.drawn : null;
-  const kept = memory.read(key) ?? held;
+  const kept = (remembered ? memory.read(key) : null) ?? held;
   const last = (kept?.as === as ? kept : null) as Drawn<Values<N>> | null;
   const now = turn(needs, last, late === key);
   const waits = now.draw === "waiting" || (now.draw === "page" && now.held);
@@ -78,7 +84,7 @@ export function Page<const N extends Needs>({
   useLayoutEffect(() => {
     if (now.draw === "page") {
       const keeps = { ...now.drawn, as };
-      memory.keep(key, keeps);
+      if (remembered) memory.keep(key, keeps);
       mine.current = { key, round: memory.round(), drawn: keeps };
       before.current = { page: drawn, round: memory.round(), key };
     } else if (now.draw === "refused") {
@@ -105,7 +111,7 @@ export function Page<const N extends Needs>({
   return (
     <>
       {/* One place for the page and the one that stays, so staying is not drawing it again. */}
-      <View ref={place} style={[styles.page, empty && styles.stays]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
+      <View ref={place} style={[fills ? styles.fills : styles.page, empty && styles.stays]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
         {empty ? stays : drawn}
       </View>
       {empty ? <Loading key={key} words={words} place="pane" style={styles.over} testID={`${name}-page-loading`} /> : null}
@@ -113,4 +119,33 @@ export function Page<const N extends Needs>({
   );
 }
 
-const styles = StyleSheet.create({ page: { flexGrow: 1 }, stays: { pointerEvents: "none" }, over: { ...StyleSheet.absoluteFillObject, pointerEvents: "none" } });
+/**
+ * A page that was written before `Page`, with reads of its own all through its drawing: it says when everything is in
+ * (`whole`), and is drawn then. What it drew is not kept for the next mount, as its buttons would do nothing there.
+ *
+ * Only the first draw waits. What a person does after it, as picking another view, answers at once.
+ */
+export function WholePage({ name, of, as = "", whole, words, fills = false, children }: { name: string; of: string; as?: string; whole: boolean; words: string; fills?: boolean; children: ReactElement | null }): ReactElement {
+  const key = JSON.stringify([name, of, as]);
+  const wasWhole = useRef<string | null>(null);
+  if (whole) wasWhole.current = key;
+  // Nobody may ever answer, as with no connection: then it is what there is.
+  const page = wasWhole.current === key ? answered(children) : unanswered(children);
+  return <Page name={name} of={of} as={as} needs={{ page }} words={words} remembered={false} fills={fills}>{(values) => values.page}</Page>;
+}
+
+/**
+ * Where a page will be, while something other than `<Page>` is bringing it: its code, or a note's words into the editor.
+ * Quiet, then the #, and what would slide it in waits for it (`PageSlide` in the host).
+ */
+export function PageWaiting({ words, testID }: { words: string; testID?: string }): ReactElement {
+  const memory = useContext(Memory);
+  const arrival = useContext(PageArrival);
+  useLayoutEffect(() => {
+    const over = [memory?.waits(), arrival?.waits()];
+    return () => over.forEach((each) => each?.());
+  }, [memory, arrival]);
+  return <Loading words={words} place="pane" {...(testID === undefined ? {} : { testID })} />;
+}
+
+const styles = StyleSheet.create({ page: { flexGrow: 1 }, fills: { flex: 1, minHeight: 0 }, stays: { pointerEvents: "none", minHeight: 240 }, over: { ...StyleSheet.absoluteFillObject, pointerEvents: "none" } });

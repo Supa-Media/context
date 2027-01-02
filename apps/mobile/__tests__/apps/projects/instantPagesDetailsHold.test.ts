@@ -252,14 +252,14 @@ describe("FolderPage Projects List draws once its rows' details are in", () => {
     const container = page(source);
     await flush();
     // The notes are in, but alpha's sheet is not: drawing now would show it In progress, then move it.
-    expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="projects-ranked"]')).toBeNull();
     sheet.resolve({ text: SHEET_DONE, encrypted: false });
     await flush();
-    expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
     outside.resolve([]);
     await flush();
-    expect(container.querySelector('[data-testid="projects-waiting"]')).toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).toBeNull();
     // Drawn once, with alpha already counted as finished: only beta is active.
     expect(container.querySelector('[data-testid="projects-counts"]')?.textContent).toContain("1 active");
   }, 60_000);
@@ -273,12 +273,12 @@ describe("FolderPage Projects List draws once its rows' details are in", () => {
     };
     const container = page(source);
     await flush();
-    expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).not.toBeNull();
     await act(async () => {
       jest.advanceTimersByTime(DETAILS_WAIT_MS + 10);
     });
     await flush();
-    expect(container.querySelector('[data-testid="projects-waiting"]')).toBeNull();
+    expect(container.querySelector('[data-testid="folder-page-loading"]')).toBeNull();
     expect(container.querySelector('[data-testid="projects-counts"]')?.textContent).toContain("2 active");
   }, 60_000);
 });
