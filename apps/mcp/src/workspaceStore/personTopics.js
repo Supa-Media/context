@@ -85,6 +85,7 @@ export function personAccessTopics(store, deps = {}) {
     },
     activity_news: {
       served: () => decides() && typeof deps.reach === "function",
+      slow: true,
       rows: async (reader) => {
         if (!mine(reader)) throw refused("forbidden");
         return await newsOf(deps.reach, mineNow().map((row) => row.workspaceId), reader.userId);

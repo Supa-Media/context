@@ -8,6 +8,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { ActivityView } from "../features/console/activity/activity";
+import { AccessRefusal } from "../features/access/objectAccess";
 import { useActivity } from "../features/console/activity/useActivity";
 import { useActivitySeen } from "../features/console/activity/useActivitySeen";
 import { consoleContextsFrom } from "../features/console/liveConsole/derive";
@@ -18,6 +19,7 @@ const AT = Date.parse("2027-01-02T08:00:00.000Z");
 const LINES = [{ at: new Date(AT).toISOString(), kind: "added", paths: ["1-projects/a.md"], n: 1, by: "@ann", via: null, note: null }];
 let mockSeen: unknown;
 let mockNews: unknown;
+let mockPending = false;
 const mockRun = jest.fn(async (_op: string, _args?: unknown) => null);
 const mockList = jest.fn(async () => LINES);
 jest.mock("convex/react", () => ({
@@ -25,7 +27,7 @@ jest.mock("convex/react", () => ({
   useAction: () => mockList,
 }));
 jest.mock("../features/access/useObjectAccess", () => ({
-  useObjectAccess: (_side: string, _id: string, topic: string) => ({ rows: topic === "activity_seen" ? mockSeen : mockNews, run: mockRun }),
+  useObjectAccess: (_side: string, _id: string, topic: string) => ({ rows: topic === "activity_seen" ? mockSeen : mockNews, pending: topic === "activity_seen" && mockPending, run: mockRun }),
 }));
 
 let view: ActivityView;
@@ -42,15 +44,14 @@ let ticks = 0;
 const draw = async () => await act(async () => root.render(createElement(Probe, { tick: ++ticks })));
 
 beforeEach(() => {
-  jest.useFakeTimers();
   jest.clearAllMocks();
   mockSeen = undefined;
   mockNews = undefined;
+  mockPending = false;
   root = createRoot(document.createElement("div"));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
-  jest.useRealTimers();
 });
 
 test("a line newer than the mark is new, and the other workspace has its own mark", async () => {
@@ -71,11 +72,13 @@ test("with no mark, what came after the marks began is new and what came before 
 
 test("nothing is new before the marks are known, and nothing is when they never come", async () => {
   mockNews = [{ workspaceId: "ws_a", at: AT }];
+  mockPending = true;
   await draw();
   expect(view).toMatchObject({ unseen: 0, loaded: false });
   expect(view.unseenPaths.size).toBe(0);
   expect(dots).toEqual([false, false]);
-  await act(async () => jest.advanceTimersByTime(4_000));
+  mockPending = false;
+  await draw();
   expect(view).toMatchObject({ unseen: 0, loaded: true });
   expect(mockRun).not.toHaveBeenCalled();
   // They come late after all: what is new says so.
@@ -89,4 +92,20 @@ test("catching up names only the workspace", async () => {
   await draw();
   act(() => view.markSeen());
   expect(mockRun).toHaveBeenCalledWith("mark_activity_seen", { workspaceId: "ws_a" });
+});
+
+test("a press lost between connections is sent when the marks come back, once, and a refusal is not", async () => {
+  mockSeen = { since: AT - 50, seen: {} };
+  await draw();
+  mockRun.mockRejectedValueOnce(new AccessRefusal("not_served"));
+  await act(async () => view.markSeen());
+  expect(mockRun).toHaveBeenCalledTimes(1);
+  mockSeen = { since: AT - 50, seen: {} };
+  await draw();
+  expect(mockRun).toHaveBeenCalledTimes(2);
+  mockRun.mockRejectedValueOnce(new AccessRefusal("forbidden"));
+  await act(async () => view.markSeen());
+  mockSeen = { since: AT - 50, seen: {} };
+  await draw();
+  expect(mockRun).toHaveBeenCalledTimes(3);
 });

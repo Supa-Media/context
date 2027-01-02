@@ -20,7 +20,7 @@ export const ACTIVITY_LATEST_OP = "ws.activity.latest";
 /** How long a person's object waits for one workspace: a slow one leaves its own dot out, never everybody's. */
 export const ACTIVITY_WAIT_MS = 3_000;
 
-export function activityLatest(store, { userId }) {
+export function activityLatest(store, { userId }, now = Date.now()) {
   const { rows, objects, members } = store;
   if (rows.home() !== HOMES.OBJECT || !members || members.home() !== ACCESS_HOMES.OBJECT) return { served: false };
   const member = typeof userId === "string" ? members.member(userId) : null;
@@ -30,7 +30,8 @@ export function activityLatest(store, { userId }) {
   const times = parseFile(new TextDecoder().decode(body))
     .filter((entry) => member.role === "owner" || entry.vis === "team")
     .map((entry) => Date.parse(entry.at))
-    .filter(Number.isFinite);
+    // A line dated ahead of the clock, by hand or by a fast one, is no news yet: nobody could put its dot out.
+    .filter((at) => Number.isFinite(at) && at <= now);
   return { served: true, at: times.length === 0 ? null : Math.max(...times) };
 }
 

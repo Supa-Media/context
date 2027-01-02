@@ -456,7 +456,7 @@ export function announceRoutineChange(store, paths) {
  * `read_activity`, which renders the lines they may see. Both halves are
  * proven in `test/activity.test.mjs`.
  */
-async function recordActivity(store, change) {
+export async function recordActivity(store, change) {
   try {
     // Before the read, not after it. Most changes are not reportable at all —
     // a proposal, a sync job's arrival, a write under `.context/` — and the

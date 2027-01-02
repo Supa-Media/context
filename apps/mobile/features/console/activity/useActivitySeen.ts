@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { AccessRefusal } from "../../access/objectAccess";
 import { useObjectAccess } from "../../access/useObjectAccess";
 
 /** One workspace's newest line this person may know of (`apps/mcp/src/workspaceStore/activityNews.js`). */
 type News = readonly { workspaceId: string; at: number | null }[];
 /** When they last caught up with each; `since` stands for a workspace with no mark. */
 type Seen = { since: number; seen: Record<string, number> };
-
-/** How long the lists wait for the marks before drawing everything as read. */
-const MARK_WAIT_MS = 4_000;
 
 export interface ActivitySeen {
   /** Epoch ms; `undefined` until the marks are known, and nothing is called new before then. */
@@ -31,30 +29,34 @@ export function useActivitySeen(personal: string | null): ActivitySeen {
   const own = personal as Id<"workspaces"> | null;
   const marks = useObjectAccess<Seen>("person", own, "activity_seen");
   const news = useObjectAccess<News>("person", own, "activity_news");
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    setLate(false);
-    const timer = setTimeout(() => setLate(true), MARK_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [personal]);
-
   const held = marks.rows;
   const latest = news.rows;
   const { run } = marks;
+  /*
+    A press while the socket is between connections is kept and sent when the marks next arrive: nothing else would ask
+    again, and the dot would stay.
+  */
+  const owed = useRef(new Set<string>());
   const markSeen = useCallback(
     (workspaceId: string) => {
-      // Catching up is a convenience. A failed mark leaves the dot where it was, and the next press corrects it.
-      void run("mark_activity_seen", { workspaceId }).catch(() => {});
+      owed.current.delete(workspaceId);
+      void run("mark_activity_seen", { workspaceId }).catch((error: unknown) => {
+        if (!(error instanceof AccessRefusal) || error.code === "not_served") owed.current.add(workspaceId);
+      });
     },
     [run],
   );
+  useEffect(() => owed.current.clear(), [personal]);
+  useEffect(() => {
+    if (held !== undefined) for (const workspaceId of [...owed.current]) markSeen(workspaceId);
+  }, [held, markSeen]);
   return useMemo(
     () => ({
       seenAt: (workspaceId) => (held === undefined ? undefined : Object.hasOwn(held.seen, workspaceId) ? held.seen[workspaceId] : held.since),
       newsAt: (workspaceId) => latest?.find((row) => row.workspaceId === workspaceId)?.at ?? undefined,
-      settled: held !== undefined || late,
+      settled: held !== undefined || marks.pending !== true,
       markSeen,
     }),
-    [held, latest, late, markSeen],
+    [held, latest, marks.pending, markSeen],
   );
 }

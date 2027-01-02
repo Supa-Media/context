@@ -10,6 +10,7 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { personAccessTopics } from "../src/workspaceStore/personTopics.js";
+import { recordActivity } from "../src/activity/record.js";
 import { activityLatest, newsOf } from "../src/workspaceStore/activityNews.js";
 import { reachClient } from "../src/workspaceStore/reachClient.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
@@ -54,8 +55,8 @@ function namespace() {
   };
 }
 
-const TEAM_AT = "2027-01-02T08:00:00.000Z";
-const PRIVATE_AT = "2027-01-02T09:00:00.000Z";
+const TEAM_AT = "2027-01-01T08:00:00.000Z";
+const PRIVATE_AT = "2027-01-01T09:00:00.000Z";
 const line = (at, vis, path) => ({ at, kind: "added", paths: [path], n: 1, vis, by: "@ann", via: null, note: null });
 const NOTE = "0199a000-0000-7000-8000-000000000001";
 
@@ -153,4 +154,26 @@ test("catching up moves forward only, on the object's clock, and only for a work
   clock.now = 300;
   await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_pm" });
   assert.deepEqual(seen(), { since: 100, seen: { ws_pm: 300 } }, "a workspace they left is forgotten");
+});
+
+test("a line dated ahead of the clock is no news until then", { skip }, async () => {
+  const ahead = "2099-01-01T00:00:00.000Z";
+  const store = await workspace(namespace(), "ws_a", { entries: [line(ahead, "team", "x.md"), line(TEAM_AT, "team", "1-projects/a.md")] });
+  assert.equal(activityLatest(store, { userId: "user_m" }).at, Date.parse(TEAM_AT));
+  assert.equal(activityLatest(store, { userId: "user_m" }, Date.parse(ahead)).at, Date.parse(ahead));
+});
+
+test("a line landing wakes the search, and a change nobody would mention does not", async () => {
+  let landed = 0;
+  const files = new Map();
+  const store = {
+    get: async (key) => (files.has(key) ? { etag: "e", text: async () => files.get(key) } : null),
+    put: async (key, text) => (files.set(key, text), { etag: "e" }),
+    activityLanded: () => (landed += 1),
+  };
+  await recordActivity(store, { action: "create_folder", paths: ["1-projects/empty"], details: {} });
+  assert.equal(landed, 0);
+  await recordActivity(store, { action: "create_note", paths: ["1-projects/a.md"], details: {} });
+  assert.equal(files.has("activity.md"), true);
+  assert.equal(landed, 1);
 });
