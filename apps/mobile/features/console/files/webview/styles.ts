@@ -91,6 +91,10 @@ export function guestStyles(): string {
   --lp-hint-wash: rgba(0,0,0,0.03);
   --lp-hint-border: rgba(0,0,0,0.12);
   --lp-hint-text: #444444;
+  /* What floats over the note: a selected picture's bar and its alt field. */
+  --lp-menu: var(--lp-bg);
+  --lp-menu-shadow: 0 0 0 1px var(--lp-line-strong), 0 8px 24px var(--lp-line-strong);
+  --lp-bubble-shadow: 0 0 0 1px var(--lp-line-strong), 0 4px 10px var(--lp-line-strong);
 
   /* The type scale. See themeVars for the two sets of values. */
   --lp-size: 16px;
