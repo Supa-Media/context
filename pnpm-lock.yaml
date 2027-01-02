@@ -224,6 +224,9 @@ importers:
       '@context/obsidian-runtime':
         specifier: workspace:*
         version: link:../../packages/obsidian-runtime
+      '@context/offline-store':
+        specifier: workspace:*
+        version: link:../../packages/offline-store
       '@context/projects':
         specifier: workspace:*
         version: link:../../packages/projects
@@ -781,6 +784,8 @@ importers:
       typescript:
         specifier: ~5.9.2
         version: 5.9.3
+
+  packages/offline-store: {}
 
   packages/projects:
     dependencies:

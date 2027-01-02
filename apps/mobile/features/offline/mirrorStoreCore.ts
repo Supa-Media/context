@@ -69,14 +69,16 @@ export interface StoredNote {
 /** The port. Strings in and out; `mirror.ts` owns what they mean. */
 export interface MirrorStore {
   readonly kind: "files" | "indexeddb" | "memory";
+  /** Unlike the desktop bridge, SQLite only applies deltas to existing lists. */
+  readonly wholeFirst?: true;
+  tidy?(): Promise<void>;
   /** Never throws: an index that cannot be read is an index we do not have. */
   readIndex(scope: CacheScope, workspaceId: string): Promise<string | null>;
   /** `false` when the session this write belongs to has ended. */
-  writeIndex(epoch: number, scope: CacheScope, workspaceId: string, json: string): Promise<boolean>;
+  writeIndex(epoch: number, scope: CacheScope, workspaceId: string, json: string, expectedRevision?: number): Promise<boolean>;
   /**
    * Change some rows of an index without sending the rest. `meta`, when given,
-   * is the index without its entries, and starts one where there is none.
-   * Only the desktop app's store in Rust has it. `false` as for `writeIndex`.
+   * is the index without its entries. SQLite refuses a missing list.
    */
   applyIndex?(
     epoch: number,
@@ -85,6 +87,7 @@ export interface MirrorStore {
     put: readonly unknown[],
     remove: readonly string[],
     meta: string | null,
+    expectedRevision?: number,
   ): Promise<boolean>;
   /**
    * Moves whenever this index was written or cleared, so a parsed copy knows
@@ -92,6 +95,8 @@ export interface MirrorStore {
    * itself: another tab's write would not move it.
    */
   revision?(scope: CacheScope, workspaceId: string): number;
+  /** Distinguish a workspace being forgotten from a list repair we can retry. */
+  clearRevision?(workspaceId: string): number | null;
   readBody(
     scope: CacheScope,
     workspaceId: string,
@@ -125,6 +130,8 @@ export interface MirrorStore {
    * caller is a clear or its verification, and "nothing" means *done* to them.
    */
   roots(): Promise<MirrorRoot[]>;
+  /** How many bodies still await transfer, or null if the requesting session ended. */
+  carry?(epoch: number, limit: number): Promise<number | null>;
   forgetWorkspace(workspaceId: string): Promise<void>;
   clearAll(): Promise<void>;
 }
@@ -132,6 +139,10 @@ export interface MirrorStore {
 /** What a platform implements. `guardMirror` adds the queue and the barrier. */
 export type RawMirrorStore = {
   readonly kind: MirrorStore["kind"];
+  /** The list cannot be changed by another page. */
+  readonly alone?: true;
+  readonly wholeFirst?: true;
+  tidy?(): Promise<void>;
   readIndex: MirrorStore["readIndex"];
   writeIndex(scope: CacheScope, workspaceId: string, json: string): Promise<void>;
   /** Only for a store no other page writes. */
@@ -153,6 +164,11 @@ export type RawMirrorStore = {
   removeBody: MirrorStore["removeBody"];
   readNote?: MirrorStore["readNote"];
   roots: MirrorStore["roots"];
+  carry?(
+    limit: number,
+    changed?: (scope: CacheScope, workspaceId: string) => void,
+    blocked?: (workspaceId: string) => boolean,
+  ): Promise<number>;
   forgetWorkspace: MirrorStore["forgetWorkspace"];
   clearAll: MirrorStore["clearAll"];
 };
@@ -167,59 +183,137 @@ export type RawMirrorStore = {
  * or one IndexedDB put, which is milliseconds.
  */
 export function guardMirror(raw: RawMirrorStore): MirrorStore {
-  let tail: Promise<unknown> = Promise.resolve();
-  const run = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = tail.then(work, work);
-    tail = next.catch(() => {});
-    return next;
+  interface Job {
+    start(): Promise<void>;
+    /** Only a body change may be passed, and only by a read of a different body. */
+    changes?: readonly string[];
+  }
+  const waiting: Job[] = [];
+  let running = false;
+  const drain = async () => {
+    while (waiting.length > 0) await waiting.shift()!.start();
+    running = false;
   };
-  const gated = (epoch: number, work: () => Promise<void | boolean>): Promise<boolean> =>
-    run(async () => {
-      if (epoch !== currentEpoch()) return false;
-      return (await work()) !== false;
+  const run = <T>(work: () => Promise<T>, changes?: readonly string[], read?: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      let at = waiting.length;
+      if (read !== undefined) {
+        while (at > 0) {
+          const ahead = waiting[at - 1]!.changes;
+          if (!ahead || ahead.includes(read)) break;
+          at -= 1;
+        }
+      }
+      waiting.splice(at, 0, {
+        changes,
+        async start() {
+          try {
+            resolve(await work());
+          } catch (error) {
+            reject(error);
+          }
+        },
+      });
+      if (!running) {
+        running = true;
+        // Defer even the first epoch check until this turn has ended.
+        void Promise.resolve().then(drain);
+      }
     });
+  // A failed database clear leaves the old rows on disk. Refuse access
+  // through this handle until the next opening processes the reset marker.
+  let blockedAll = false;
+  const blockedIds = new Set<string>();
+  const blocked = (id: string) => blockedAll || blockedIds.has(id);
+  const gated = (epoch: number, id: string, work: () => Promise<void | boolean>, changes?: readonly string[]): Promise<boolean> =>
+    run(async () => {
+      if (epoch !== currentEpoch() || blocked(id)) return false;
+      return (await work()) !== false;
+    }, changes);
 
-  // One count for every clear and one an index for its writes: both only grow.
+  // Forgetting a workspace invalidates its two clearances, not other workspaces.
   let clears = 0;
+  const forgotten = new Map<string, number>();
+  const clearRevision = (id: string) => clears + (forgotten.get(id) ?? 0);
   const writes = new Map<string, number>();
+  const revision = (scope: CacheScope, workspaceId: string) =>
+    clearRevision(workspaceId) + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0);
   const wrote = (scope: CacheScope, workspaceId: string) => {
     const key = `${scope}${SEP}${workspaceId}`;
     writes.set(key, (writes.get(key) ?? 0) + 1);
   };
   // Counted before and after, so nothing read while it runs is taken for what it left.
-  const clearing = (work: () => Promise<void>): Promise<void> => {
-    clears += 1;
-    return run(work).finally(() => {
-      clears += 1;
+  const clearing = (work: () => Promise<void>, id?: string): Promise<void> => {
+    const invalidate = () => {
+      if (id === undefined) clears += 1;
+      else forgotten.set(id, (forgotten.get(id) ?? 0) + 1);
+    };
+    invalidate();
+    return run(async () => {
+      try {
+        await work();
+      } catch (error) {
+        if (raw.wholeFirst) {
+          if (id === undefined) blockedAll = true;
+          else blockedIds.add(id);
+        }
+        throw error;
+      } finally {
+        invalidate();
+      }
     });
   };
   const { applyIndex } = raw;
 
   return {
     kind: raw.kind,
+    ...(raw.wholeFirst ? { wholeFirst: true as const } : {}),
+    ...(raw.tidy ? { tidy: () => run(() => raw.tidy!()) } : {}),
+    ...(applyIndex !== undefined || raw.alone
+      ? { revision, clearRevision: (id: string) => blocked(id) ? null : clearRevision(id) }
+      : {}),
     ...(applyIndex === undefined
       ? {}
       : {
-          revision: (scope: CacheScope, workspaceId: string) =>
-            clears + (writes.get(`${scope}${SEP}${workspaceId}`) ?? 0),
-          applyIndex: (epoch, scope, workspaceId, put, remove, meta) =>
-            gated(epoch, () => {
+          applyIndex: (epoch, scope, workspaceId, put, remove, meta, expected) =>
+            gated(epoch, workspaceId, () => {
+              if (expected !== undefined && expected !== revision(scope, workspaceId)) return Promise.resolve(false);
               wrote(scope, workspaceId);
               return applyIndex(scope, workspaceId, put, remove, meta);
             }),
         }),
-    ...(raw.readNote === undefined ? {} : { readNote: raw.readNote.bind(raw) }),
+    ...(raw.carry === undefined ? {} : {
+      carry: (epoch: number, limit: number) => run(async () => {
+        if (epoch !== currentEpoch() || blockedAll) return null;
+        const left = await raw.carry!(limit, wrote, blocked).catch((error) => {
+          if (epoch !== currentEpoch()) return null;
+          throw error;
+        });
+        return epoch === currentEpoch() ? left : null;
+      }),
+    }),
+    ...(raw.readNote === undefined ? {} : {
+      readNote: async (scope: CacheScope, id: string, path: string) => {
+        if (blocked(id)) return null;
+        const before = clearRevision(id);
+        const note = await raw.readNote!(scope, id, path);
+        return before === clearRevision(id) ? note : null;
+      },
+    }),
     readIndex: (scope, workspaceId) =>
-      run(() => raw.readIndex(scope, workspaceId)).catch(() => null),
-    writeIndex: (epoch, scope, workspaceId, json) =>
-      gated(epoch, () => {
+      run(async () => blocked(workspaceId) ? null : raw.readIndex(scope, workspaceId)).catch(() => null),
+    writeIndex: (epoch, scope, workspaceId, json, expected) =>
+      gated(epoch, workspaceId, () => {
+        if (expected !== undefined && expected !== revision(scope, workspaceId)) return Promise.resolve(false);
         wrote(scope, workspaceId);
         return raw.writeIndex(scope, workspaceId, json);
       }),
     readBody: (scope, workspaceId, slot, path) =>
-      run(() => raw.readBody(scope, workspaceId, slot, path)).catch(() => null),
+      run(async () => blocked(workspaceId) ? null : raw.readBody(scope, workspaceId, slot, path),
+        undefined, bodyKey(scope, workspaceId, slot, path))
+        .catch(() => null),
     writeBody: (epoch, scope, workspaceId, slot, path, text) =>
-      gated(epoch, () => raw.writeBody(scope, workspaceId, slot, path, text)),
+      gated(epoch, workspaceId, () => raw.writeBody(scope, workspaceId, slot, path, text), [bodyKey(scope, workspaceId, slot, path)]),
     /*
       A note whose words go takes what the lists read out of them with it, now
       and here, so no caller that removes a body can forget to. The whole
@@ -228,15 +322,18 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
       disk until somebody opens Home" is the thing this must not be. The lists
       write it again from what they still hold (`mirrorLists.ts`).
     */
-    removeBody: (scope, workspaceId, slot, path) =>
-      run(async () => {
+    removeBody: (scope, workspaceId, slot, path) => {
+      // Removing a current body also removes the kept list, so it is a multi-body barrier.
+      const changes = slot === "current" ? undefined : [bodyKey(scope, workspaceId, slot, path)];
+      return run(async () => {
         await raw.removeBody(scope, workspaceId, slot, path);
         if (slot !== "current" && slot !== "lists") return;
         keptListsDropped.add(`${scope}${SEP}${workspaceId}`);
         if (slot === "current") await raw.removeBody(scope, workspaceId, "lists", KEPT_LISTS_PATH);
-      }),
+      }, changes);
+    },
     roots: () => run(() => raw.roots()),
-    forgetWorkspace: (workspaceId) => clearing(() => raw.forgetWorkspace(workspaceId)),
+    forgetWorkspace: (workspaceId) => clearing(() => raw.forgetWorkspace(workspaceId), workspaceId),
     clearAll: () => clearing(() => raw.clearAll()),
   };
 }
