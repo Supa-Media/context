@@ -238,7 +238,12 @@ function listingFrom(folder: string, folderDefault: Visibility, entries: FileEnt
   return shown;
 }
 
-function build(index: MirrorIndex, manifestUsable: boolean, before: ReadonlyMap<string, FolderListing> | undefined): Map<string, FolderListing> {
+/** The listings of `folders` alone, from an index holding their own notes and one for each other folder beneath. */
+export function treeOfFolders(index: MirrorIndex, folders: ReadonlySet<string>): Map<string, FolderListing> {
+  return during("tree", () => build(index, index.manifestUsable ?? true, undefined, folders));
+}
+
+function build(index: MirrorIndex, manifestUsable: boolean, before: ReadonlyMap<string, FolderListing> | undefined, only?: ReadonlySet<string>): Map<string, FolderListing> {
   const files = new Map<string, FileEntry[]>();
   const children = new Map<string, Set<string>>([["", new Set()]]);
   const direct = new Map<string, Visibility>();
@@ -299,6 +304,7 @@ function build(index: MirrorIndex, manifestUsable: boolean, before: ReadonlyMap<
     index.folders.get(folder) ?? direct.get(folder) ?? deeper.get(folder) ?? "private";
   const tree = new Map<string, FolderListing>();
   for (const [folder, subfolders] of children) {
+    if (only !== undefined && !only.has(folder)) continue;
     const rows: FileEntry[] = [...subfolders].map((path) => {
       const visibility = badge(path);
       return {

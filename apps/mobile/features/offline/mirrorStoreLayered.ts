@@ -143,6 +143,9 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     wholeFirst: true,
     carry,
     readIndex,
+    // A list still only in the files is `null` here: the whole read moves it, and the next one is answered.
+    ...(next.readFolders ? { readFolders: next.readFolders.bind(next) } : {}),
+    ...(next.readNames ? { readNames: next.readNames.bind(next) } : {}),
     writeIndex: (...args) => next.writeIndex(...args),
     ...(next.applyIndex ? { applyIndex } : {}),
     ...(next.tidy ? { tidy: next.tidy.bind(next) } : {}),

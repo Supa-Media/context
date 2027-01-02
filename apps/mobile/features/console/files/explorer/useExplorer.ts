@@ -10,7 +10,7 @@ import { runMenuAction, type ActionContext, type Dialog } from "../actions";
 import { useRightClick } from "../rightClick";
 import { baseName, folderLabel } from "../paths";
 import { onNarrowTree } from "../treeFilter";
-import { itemsFromListings, rank } from "../palette";
+import { itemsFromListings, itemsFromPaths, rank } from "../palette";
 import { NO_PICK, type TreePick } from "../selection";
 import { macOutOfReach } from "../../storage/macHost";
 import { buildTreeRows, targetFolder, type TreeRow } from "../tree";
@@ -177,8 +177,8 @@ export function useExplorer({
 
   const matches = useMemo(() => {
     if (query.trim() === "") return null;
-    return rank(query, itemsFromListings(files.listings));
-  }, [query, files.listings]);
+    return rank(query, itemsFromPaths(files.deviceNames?.paths ?? [], itemsFromListings(files.listings), {}, files.deviceNames?.folders));
+  }, [query, files.listings, files.deviceNames]);
 
   const selectedFolder = targetFolder(files.listings, files.selectedPath);
 

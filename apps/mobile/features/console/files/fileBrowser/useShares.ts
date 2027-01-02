@@ -36,10 +36,10 @@ type SharesDeps =
   & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "slug" | "workspaceId">
   & Pick<BrowserStateValues, "indexedPaths" | "setNotice">
-  & Pick<OfflineQueueValues, "listings">;
+  & Pick<OfflineQueueValues, "deviceNames" | "listings">;
 
 export function useShares(deps: SharesDeps) {
-  const { options, indexedPaths, listings, setNotice, slug, workspaceId } = deps;
+  const { options, deviceNames, indexedPaths, listings, setNotice, slug, workspaceId } = deps;
   const cleanUrls = useCleanUrls();
 
   /* ------------------------------- sharing ------------------------------- */
@@ -167,10 +167,11 @@ export function useShares(deps: SharesDeps) {
    * beats a derivative that has not" rule the rest of this file follows.
    */
   const keptPaths = useRef<ReturnType<typeof nextLinkPaths> | null>(null);
+  const named = useMemo(() => (deviceNames.paths.length === 0 ? indexedPaths : [...deviceNames.paths, ...(indexedPaths ?? [])]), [deviceNames, indexedPaths]);
   const linkPaths = useMemo(() => {
-    keptPaths.current = during("links", () => nextLinkPaths(keptPaths.current, listings, indexedPaths));
+    keptPaths.current = during("links", () => nextLinkPaths(keptPaths.current, listings, named));
     return keptPaths.current.paths;
-  }, [listings, indexedPaths]);
+  }, [listings, named]);
 
   const copyShareLink = useCallback(
     async (

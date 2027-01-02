@@ -51,6 +51,8 @@ export function adoptMirroredTree(
   tree: Pick<MirroredTree, "value" | "complete" | "listedAt">,
   listedAt: ReadonlyMap<string, number>,
   fromDevice: boolean,
+  /** The folders `tree` was read for, where that is not all of them: one it was not asked about is not gone. */
+  asked?: ReadonlySet<string>,
 ): Listings {
   const newer = (folder: string) => (listedAt.get(folder) ?? -Infinity) >= tree.listedAt;
   const next: Listings = { ...current };
@@ -68,7 +70,7 @@ export function adoptMirroredTree(
   }
   if (!fromDevice && tree.complete) {
     for (const folder of Object.keys(current)) {
-      if (!tree.value.has(folder) && !newer(folder)) {
+      if ((asked === undefined || asked.has(folder)) && !tree.value.has(folder) && !newer(folder)) {
         delete next[folder];
         changed = true;
       }
