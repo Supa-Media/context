@@ -1,4 +1,5 @@
 import { FACT_STATEMENTS } from "./facts.js";
+import { SEARCH_STATEMENTS } from "./search.js";
 
 /** The folder a path is in, as "a/b/", and "" at the top: everything after the last "/" taken off. */
 const FOLDER = (path) => `rtrim(${path}, replace(${path}, '/', ''))`;
@@ -6,6 +7,7 @@ const FOLDER = (path) => `rtrim(${path}, replace(${path}, '/', ''))`;
 /** A driver across a process boundary can allow just these statements, by name. */
 export const STATEMENTS = Object.freeze({
   ...FACT_STATEMENTS,
+  ...SEARCH_STATEMENTS,
   wal: "PRAGMA journal_mode = WAL",
   secureDelete: "PRAGMA secure_delete = ON",
   checkpoint: "PRAGMA wal_checkpoint(TRUNCATE)",
@@ -159,6 +161,10 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
         : [sql.notesTagged, here];
       const [list] = await one(statement, params);
       return list?.found ?? null;
+    },
+    async searchNotes(scope, ws, words) {
+      const [list] = await one(sql.searchNotes, [JSON.stringify(words), scope, ws, scope, ws]);
+      return list?.answer ?? null;
     },
     async writeFacts(scope, ws, facts) {
       await one(sql.putFacts, [JSON.stringify(facts), scope, ws]);

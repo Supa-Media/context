@@ -34,6 +34,8 @@ export function openSqlNotes(driver: SqlDriver, onDirty?: () => void, isDamaged?
   readNames(scope: Scope, ws: string): Promise<string | null>;
   /** The notes asked about and what each says of itself, as `{ listedComplete: 0 | 1 | null, notes: [row, fact | null][] }`. */
   readNotes(scope: Scope, ws: string, ask: NotesAsk): Promise<string | null>;
+  /** Notes that carry every word, each given as `[like pattern, glob pattern]`, newest first: `{ searched, encrypted, found: [path, etag, heading | null][] }`. */
+  searchNotes(scope: Scope, ws: string, words: readonly (readonly [string, string])[]): Promise<string | null>;
   /** What notes say of themselves. One whose note has changed, gone or been sealed since is left out. */
   writeFacts(scope: Scope, ws: string, facts: readonly { path: string; etag: string; note: unknown }[]): Promise<void>;
   writeIndex(scope: Scope, ws: string, json: string): Promise<void>;
