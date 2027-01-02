@@ -213,7 +213,10 @@ function placed(folder: string, before: readonly FileEntry[], entries: readonly 
     let high = sorted.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (compareListingEntries(folder, sorted[middle]!, row) <= 0) low = middle + 1;
+      const order = compareListingEntries(folder, sorted[middle]!, row);
+      // Two names it cannot tell apart stay in the order the index has them, which only sorting them all knows.
+      if (order === 0) return [...entries].sort((a, b) => compareListingEntries(folder, a, b));
+      if (order < 0) low = middle + 1;
       else high = middle;
     }
     sorted.splice(low, 0, row);
@@ -250,14 +253,16 @@ function build(index: MirrorIndex, manifestUsable: boolean, before: ReadonlyMap<
   const place = (folder: string, inherited: Visibility | null) => {
     let at = folder;
     for (;;) {
-      const known = children.has(at);
       const badged = deeper.has(at);
       if (inherited !== null && !badged) deeper.set(at, inherited);
-      if (!known) children.set(at, new Set());
-      if (at === "" || (known && (inherited === null || badged))) return;
+      if (!children.has(at)) children.set(at, new Set());
+      if (at === "") return;
       const parent = parentOf(at);
       if (!children.has(parent)) children.set(parent, new Set());
-      children.get(parent)!.add(at);
+      const beside = children.get(parent)!;
+      // Linked to the folder above, not only known: one named before the folder above it was made without that.
+      if (beside.has(at) && (inherited === null || badged)) return;
+      beside.add(at);
       at = parent;
     }
   };

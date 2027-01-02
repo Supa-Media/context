@@ -75,3 +75,20 @@ test("a saved note sorts its own folder and leaves every other listing as it was
   for (const [folder, listing] of after) if (folder !== "F7") expect(listing).toBe(before.get(folder));
   expect(after.size).toBe(before.size);
 });
+
+test("an empty folder named before the folder above it is still listed there", () => {
+  const tree = treeOf(index(new Map(), new Map([["a/b/c", "team"], ["a/b", "team"], ["a", "team"]])));
+  expect(tree.get("")!.entries.map((row) => row.path)).toEqual(["a"]);
+  expect(tree.get("a")!.entries.map((row) => row.path)).toEqual(["a/b"]);
+});
+
+test("two names the order cannot tell apart keep their places when one is saved", () => {
+  const names = ["caf\u00e9.md", "cafe\u0301.md"];
+  for (const saved of names) {
+    const entries = new Map(names.map((path) => [path, entry(path, "team", 1)]));
+    treeOf(index(entries, new Map()));
+    const next = new Map(entries).set(saved, entry(saved, "team", 2));
+    treeFollows(entries, next, [saved]);
+    expect(treeOf(index(next, new Map())).get("")!.entries.map((row) => row.path)).toEqual(names);
+  }
+});
