@@ -68,6 +68,14 @@ test("a workspace nothing is kept for is asked about once an hour, by a restarte
   assert.equal(calls, 3);
 });
 
+test("an unreadable storage still sends", async () => {
+  let calls = 0;
+  const batch = object(async () => { calls++; return { applied: 1 }; }, { get: async () => { throw new Error("storage"); }, put: async () => {} });
+  const responses = await Promise.all(Array.from({ length: 10 }, () => batch.fetch(request())));
+  assert.ok(responses.every((response) => response.ok));
+  assert.equal(calls, 1);
+});
+
 /** What a gateway writes to Analytics Engine, as `[index, ...blobs, count]`. */
 const counted = () => {
   const points = [];

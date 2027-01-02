@@ -280,6 +280,10 @@ describe("the gateway route", () => {
     });
     expect(both.status).toBe(200);
     expect(await both.json()).toEqual({ applied: 1 });
+
+    const free = await workspace(t, "route-free", false);
+    const dropped = await gatewayPost(t, "/gateway/usage", { hourly: [event(free.workspaceId)] });
+    expect(await dropped.json()).toEqual({ applied: 0, kept: false });
     expect(await hourly(t)).toHaveLength(1);
     const old = await t.run(async (ctx) => [
       ...(await ctx.db.query("usageDaily").collect()),

@@ -85,8 +85,8 @@ export class UsageBatch {
 
   /** Whether the control plane said within the hour that it keeps no breakdown for this workspace. */
   async notKept() {
-    this.askAgain ??= Number(await this.state.storage.get(ASK_AGAIN)) || 0;
-    // A time further off than an hour is no answer of ours (a clock moved back): ask.
+    this.askAgain ??= Number(await this.state.storage.get(ASK_AGAIN).catch(() => 0)) || 0;
+    // Unreadable means ask: counts are never dropped for want of this note to ourselves. A time further off than an hour is no answer of ours (a clock moved back): ask.
     return Date.now() < this.askAgain && this.askAgain <= Date.now() + HOUR;
   }
 
