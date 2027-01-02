@@ -9,7 +9,7 @@
  * (`moves/mover.js`):
  *
  * 1. `Authorization: Bearer <GATEWAY_SECRET>`;
- * 2. a ticket the control plane minted a few minutes ago for one workspace,
+ * 2. a ticket the control plane signed a few minutes ago for one workspace,
  *    naming the owners (`person:<workspaceId>`, its group chats) it may
  *    reach. The secret alone opens nothing.
  *

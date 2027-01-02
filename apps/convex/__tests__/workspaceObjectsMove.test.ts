@@ -18,6 +18,7 @@ import { flushAccessWrites } from "../functions/lib/accessHandOff/flush";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { createWorkspace, type TestConvex } from "./fixtures.helpers";
 import { configured, paidContext, stubCloudflare } from "./managedProvisioning/fixtures.helpers";
+import { watchTicketCrypto } from "./objectTicket.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 import { wholeObject, world } from "./workspaceObjectWorld.helpers";
 
@@ -152,6 +153,7 @@ const scheduled = (t: TestConvex, name: string) =>
 
 describe("born on its object", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -274,6 +276,8 @@ describe("born on its object", () => {
     expect(held.rows.home()).toBe("object");
     expect(held.rows.byPath("projects")).not.toBeNull();
     expect(await w.t.run((ctx) => ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", w.workspaceId)).collect())).toEqual([]);
+    // The run the binding scheduled is still going: left alone it ends inside a later case, whose workspace has the same id.
+    await w.t.finishInProgressScheduledFunctions();
   });
 
   test("a member removed while who may reach it is copied is gone from the object too", async () => {
@@ -316,6 +320,7 @@ describe("born on its object", () => {
 
   test("a layout whose object does not open in time is laid once it does", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
+    const signed = watchTicketCrypto();
     const w = await newWorkspace("laid-later", "personal");
     w.fail(["ws.home"]);
     await provision(w);
@@ -323,7 +328,10 @@ describe("born on its object", () => {
     const pass = async (ms: number, until: () => boolean | Promise<boolean> = () => false) => {
       for (let gone = 0; gone < ms && !(await until()); gone += 500) {
         await vi.advanceTimersByTimeAsync(500);
-        for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+        for (let turn = 0; turn < 20; turn += 1) {
+          await signed();
+          await new Promise((resolve) => setImmediate(resolve));
+        }
       }
     };
     const binding = () => w.t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique());

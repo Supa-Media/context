@@ -35,7 +35,7 @@ export const CONTROL_PLANE_READS = Object.freeze(
   new Set([
     "/gateway/access/profiles", "/gateway/agent/identity", "/gateway/connect/apps", "/gateway/links/list",
     "/gateway/machines/for-chat", "/gateway/machines/owned", "/gateway/mail-health", "/gateway/mail/get", "/gateway/mail/jobs",
-    "/gateway/tex-onboarding-state", "/gateway/tex-store/open", "/gateway/tex/chat-home",
+    "/gateway/tex-onboarding-state", "/gateway/tex/chat-home",
     "/gateway/tex/page", "/gateway/time-zone", "/gateway/transcription/consent", "/gateway/workspaces/connect-google",
     "/gateway/binding", "/gateway/email/search", "/gateway/email/read", "/gateway/calendar/days", "/gateway/chat/recent", "/gateway/chat/spaces",
   ]),

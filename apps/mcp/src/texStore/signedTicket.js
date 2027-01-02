@@ -2,10 +2,10 @@
  * A ticket the control plane signs for one workspace's objects, for the doors only the gateway's Worker can open
  * (`texStore/door.js`, `workspaceStore/door.js`, `searchStoreDoor.js`, `http/threadsBackfillDoor.js`).
  *
- * It is the doors' second proof, beside the gateway secret. The older ticket is a random word kept as a row: written
- * for every action that reaches an object, asked back for by the gateway, and swept. Those were 17% of the control
- * plane's calls (2027-01-01). A signed one is neither stored nor asked about: it names its workspace, its owners and
- * its last moment, and the signature says who wrote it.
+ * It is the doors' second proof, beside the gateway secret. It was a random word kept as a row, written for every
+ * action that reached an object and asked back for by the gateway: 17% of the control plane's calls (2027-01-01). A
+ * signed one is neither stored nor asked about: it names its workspace, its owners and its last moment, and the
+ * signature says who wrote it.
  *
  * It is signed with the key the control plane signs its sessions with (`JWT_PRIVATE_KEY`), which no gateway holds, and
  * checked against the public half the control plane publishes. So what the gateway secret alone opens is unchanged:
@@ -18,7 +18,7 @@ const AUDIENCE = "context-workspace-objects";
 const KEYS_PATH = "/.well-known/jwks.json";
 const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
 
-/** The longest ticket a door reads, of either kind. */
+/** The longest ticket a door reads. */
 export const TICKET_MAX_LENGTH = 2_048;
 /** The longest a signed ticket may live, whatever it says: twice what the control plane gives one. */
 const LONGEST_LIFE_S = 600;
@@ -45,9 +45,6 @@ const toBase64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g
 const fromBase64Url = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const encode = (value) => toBase64Url(new TextEncoder().encode(JSON.stringify(value)));
 const decode = (text) => JSON.parse(new TextDecoder().decode(fromBase64Url(text)));
-
-/** Whether a ticket is a signed one. The older kind is one random word, with no dot in it. */
-export const isSignedTicket = (ticket) => ticket.includes(".");
 
 /**
  * The control plane's half. `privateKey` is a PKCS#8 PEM, its line breaks kept or turned into spaces.

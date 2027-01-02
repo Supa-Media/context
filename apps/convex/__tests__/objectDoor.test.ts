@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { doorStub } from "../functions/lib/rowWatch/objectDoor";
-import { objectTickets } from "../functions/lib/objectTicket";
-import { TEX_STORE_TICKET_TTL_MS } from "../functions/lib/texStoreTicketTtl";
+import { objectTickets, TICKET_TTL_MS } from "../functions/lib/objectTicket";
 import { openTexStoreTicket } from "./objectTicket.helpers";
 
 // The console's door to a workspace object (`lib/rowWatch/objectDoor.ts`): every call carries a live ticket.
@@ -23,7 +22,7 @@ describe("the console's door to a workspace object", () => {
     await call();
     expect(sent[1]).toBe(sent[0]);
     // Past the ticket's life (less the margin) a fresh one is signed and sent.
-    clock += TEX_STORE_TICKET_TTL_MS;
+    clock += TICKET_TTL_MS;
     await call();
     expect(sent[2]).not.toBe(sent[0]);
     expect(await openTexStoreTicket(sent[2]!, clock)).toEqual({ workspaceId: "ws1", owners: ["person:ws1"] });

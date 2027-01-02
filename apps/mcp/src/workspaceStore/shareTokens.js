@@ -25,8 +25,7 @@
  * no granted names, so a folder link narrows exactly as non-negotiable 5 says.
  *
  * Until the readers are switched (step 4), nothing reads these rows to answer a link: Convex still does. The copy
- * that fills them is a later `scripts/` job through an existing allowed Convex entry (a follow-up PR); until it runs
- * the rows stay empty, and no link can break.
+ * that fills them comes with that switch; where none has run the rows are empty, and no link can break.
  */
 
 import { canSee, isPlumbing, PrivacyOverrides } from "../privacy/engine.js";

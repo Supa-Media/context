@@ -87,6 +87,7 @@ for (const [what, ticket] of [
   ["made to live eleven minutes", () => forged({ ...good(), exp: seconds() + 660 })],
   ["without a start, made to live a year", () => forged({ ...good(), iat: undefined, exp: seconds() + 31_536_000 })],
   ["from a minute and a half ahead", () => forged({ ...good(), iat: seconds() + 90, exp: seconds() + 300 })],
+  ["of the older kind, a random word once kept as a row", () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")],
   ["with a part added", () => `${forged(good())}.x`],
   ["naming a workspace that is no id", () => forged({ ...good(), workspaceId: "ws/1", owners: ["person:ws/1"] })],
   ["naming a chat that is no id", () => forged({ ...good(), owners: ["person:ws1", "chat:../x"] })],

@@ -32,7 +32,6 @@ afterEach(() => {
 });
 
 const grants = (t: TestConvex) => t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).filter((grant) => grant.clientId === "context_console"));
-const tickets = (t: TestConvex) => t.run((ctx) => ctx.db.query("texStoreTickets").collect());
 const ticketOf = (call: { headers: string }) => (JSON.parse(call.headers) as [string, string][]).find(([name]) => name === "x-workspace-ticket")![1];
 
 describe("a switched person's own token", () => {
@@ -47,7 +46,6 @@ describe("a switched person's own token", () => {
     expect(row).toEqual(held);
     expect(sent).toHaveLength(1);
     expect(await openTexStoreTicket(ticketOf(sent[0]!))).toEqual({ workspaceId: personal, owners: [`person:${personal}`] });
-    expect(await tickets(t)).toEqual([]);
   });
 
   test("never appears in a URL, a log, a request or a stored row: only its hash does", async () => {
@@ -55,7 +53,7 @@ describe("a switched person's own token", () => {
     const { accessToken } = await mint(shared);
     const secret = accessToken.split(".").at(-1)!;
     expect(secret.length).toBeGreaterThanOrEqual(43);
-    const stored = await t.run(async (ctx) => JSON.stringify([await ctx.db.query("oauthGrants").collect(), await ctx.db.query("texStoreTickets").collect(), await ctx.db.query("auditEvents").collect()]));
+    const stored = await t.run(async (ctx) => JSON.stringify([await ctx.db.query("oauthGrants").collect(), await ctx.db.query("auditEvents").collect()]));
     for (const place of [stored, logged.join("\n"), JSON.stringify(sent)]) expect(place).not.toContain(secret);
     expect(sent[0]!.body).toContain(await hashToken(accessToken));
     const ticket = ticketOf(sent[0]!);
