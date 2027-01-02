@@ -75,7 +75,8 @@ import { FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
 import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { liveFiles } from "../../../../packages/mail/screens/app/live/liveFiles";
 import { drawable } from "../../../../packages/mail/screens/app/parts/drawable";
-import { MENU_GONE_MS, PICKERS } from "../../../../packages/mail/screens/app/parts/pickFiles.ts";
+import { native } from "../../features/console/appHosts/mail/pictures";
+import { MENU_GONE_MS } from "../../../../packages/mail/screens/app/parts/pickFiles.ts";
 import { Shelf } from "../../../../packages/mail/screens/app/parts/Shelf";
 import { ThemeProvider } from "../../features/design/theme";
 
@@ -119,7 +120,12 @@ async function choose(label: string) {
 }
 
 beforeEach(() => {
-  Object.assign(PICKERS, { photos: async () => mockPhotos, files: async () => mockDocuments });
+  Object.assign(native, {
+    photos: async () => mockPhotos,
+    files: async () => mockDocuments,
+    page: async () => jest.requireMock<typeof import("react-native-webview")>("react-native-webview").WebView,
+    storage: async () => jest.requireMock("expo-file-system"),
+  });
   mockPhotos.mockReset().mockResolvedValue({ canceled: false, assets: [SHOT] });
   mockDocuments.mockReset().mockResolvedValue({ canceled: false, assets: [{ uri: "file:///cache/plan.pdf", name: "plan.pdf", mimeType: "application/pdf", size: 900 }] });
   host = document.createElement("div");

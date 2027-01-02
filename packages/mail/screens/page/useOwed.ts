@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Request, requestAuthority } from "@context/mail/host/people";
-import { type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/mail/host/start";
+import { MCP_ENDPOINT, useConsoleGrant } from "@context/mail/host/start";
 import { owedFrom, type Owed } from "./owedInbox";
 
 /** How often an open Owed tab asks again: a claim lapses and new asks arrive without a push. */
@@ -26,7 +26,7 @@ export function useOwedAsk(workspaceId: string | null, slug: string | undefined)
     if (workspaceId === null || slug === undefined) return setAsk(null);
     const url = `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(slug)}/files/project-authority`;
     setAsk(() => (request: Request) =>
-      requestAuthority({ url, workspaceId, request, token: async (refresh) => (await latest.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken }),
+      requestAuthority({ url, workspaceId, request, token: async (refresh) => (await latest.current({ workspaceId }, refresh)).accessToken }),
     );
   }, [workspaceId, slug]);
   return ask;

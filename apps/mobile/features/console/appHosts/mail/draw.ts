@@ -16,3 +16,6 @@ export { KeyboardRoomMade, useKeyboardRoom } from "../../../design/keyboardRoom"
 export { useScheme } from "../../../design/theme";
 export { motion, typeFor } from "../../../design/tokens";
 export { useKeepsFocus } from "../../../design/useKeepsFocus";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostDraw = Fits<typeof import("./draw"), typeof import("@context/mail/host/draw")>;

@@ -30,4 +30,6 @@ export { PhoneTitle } from "../../phoneShell/PhoneRow";
 export { usePhoneMailList, usePhoneShell } from "../../phoneShell/PhoneShellContext";
 export { MCP_ENDPOINT } from "../../placeholderData";
 export { visibilityTierForRole } from "../../visibility";
-export type { Id } from "@context/convex/_generated/dataModel";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostStart = Fits<typeof import("./start"), typeof import("@context/mail/host/start")>;
