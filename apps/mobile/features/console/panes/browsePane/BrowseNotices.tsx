@@ -74,6 +74,8 @@ export function BrowseNotices({
   const personal = introVisible && intro != null && intro.kind !== "pinned" && !compact &&
     !data.demo && current != null && current.role !== "owner" && data.watchWelcomeConnections;
   const band = (own?: ReturnType<typeof useSetupConnections>) => {
+    // Still asking which apps they connected: never ask somebody who has one to connect one.
+    if (own && !own.fallback && own.grants === undefined) return null;
     const welcome = introVisible
       ? sharedWelcome({
           intro,
