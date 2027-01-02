@@ -21,12 +21,12 @@ organization/positions/<slug>/
   decisions/    links to decisions         an owner only
 ```
 
-- **Who writes** is read from the org chart (the position notes) on every save, move and
-  archive (`tools/notes/positionMemorySave.js`, rules in
-  `organization/positionMemory.js`): the bot the chart names, through a connection
-  bound as it; the person the chart names, signed in; an Executive assistant
-  holding a power for that person whose `positions` include it; or a workspace
-  owner. A former holder is refused on its next call.
+- **Who writes.** On every save, move and archive, `tools/notes/positionMemorySave.js`
+  checks the chart and applies the rules in `seats/positionMemory.js`.
+  A human holder must sign in. A bot holder needs a connection bound to it.
+  A workspace owner can also write.
+  An Executive assistant needs a power for the holder that covers the position.
+  A former holder loses the rights that came with the position on the next call.
 - **Every lesson, playbook, handover and [ask rule](../ask-rules.md) is signed** in its front matter by the
   gateway, replacing anything the writer claimed: `position:` and
   `written_by:` ("vale for pos-3", or "quill for user-lee, under obligations").
