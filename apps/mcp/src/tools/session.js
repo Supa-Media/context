@@ -89,19 +89,19 @@ import { EMAIL_TOOL } from "../../../../packages/shared/src/texContract/toolCont
 import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
-import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+import { leasedTurns } from "../http/turns.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
 /**
  * Reads that list a tree or carry many notes' words, capped per isolate so a few slow ones can't take every request
- * in it down at the memory limit (`http/inFlight.js`, `projects/context-mcp-memory`, 2026-12-05). Writes are never
+ * in it down at the memory limit (`http/turns.js`, `projects/context-mcp-memory`, 2026-12-05). Writes are never
  * held here: a write half-run is worse than a read asked again.
  */
 const HEAVY_READS = new Set(["orient", "search_notes", "list_notes", "read_notes", "related_notes", "evaluate_lists", "search", "fetch"]);
 export const HEAVY_READS_IN_FLIGHT = 8;
 const HEAVY_READS_WAIT_MS = 30_000;
 const HEAVY_BUSY = "Context is busy right now and this read waited too long for its turn. Try it again in a minute.";
-const heavyReads = inFlightGate(HEAVY_READS_IN_FLIGHT, HEAVY_READS_WAIT_MS);
+const heavyReads = leasedTurns({ limit: HEAVY_READS_IN_FLIGHT, waitMs: HEAVY_READS_WAIT_MS });
 /** Heavy reads running and waiting now, in this isolate (tests). */
 export const heavyReadsInFlight = () => heavyReads.counts();
 
@@ -851,19 +851,14 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
-  let result;
-  try {
-    result = await answeringNoteCap(() =>
-      RELOCATING_TOOLS.has(params?.name)
-        ? asRelocation(targetStore, dispatch)
-        : HEAVY_READS.has(canonicalToolName(params?.name))
-          ? heavyReads.run(dispatch)
-          : dispatch()
-    );
-  } catch (error) {
-    if (error instanceof InFlightBusy) return toolError(HEAVY_BUSY);
-    throw error;
-  }
+  let result = await answeringNoteCap(() =>
+    RELOCATING_TOOLS.has(params?.name)
+      ? asRelocation(targetStore, dispatch)
+      : HEAVY_READS.has(canonicalToolName(params?.name))
+        ? heavyReads.run(dispatch)
+        : dispatch()
+  );
+  if (result === null) return toolError(HEAVY_BUSY);
   // A note the room could not open that the asker alone could (rule A, `roomRefusal.js`): still refused, marked.
   result = await withAskerCanOpen(result, args, { target, targetStore });
   // Whether the model now holds words from outside the workspace, for the turn's ledger.

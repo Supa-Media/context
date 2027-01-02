@@ -41,7 +41,7 @@ const cannotSay = () => new Response(null, { status: 503, headers: HEADERS });
  * Pictures one isolate reads at once: each holds its bytes up to three times over while it is opened (sealed, plain,
  * answered), and a page's are all asked for together. One that gets no turn is asked of the control plane by the router.
  */
-const reading = leasedTurns({ limit: 3, waitMs: 6_000, leaseMs: 12_000 });
+const reading = leasedTurns({ limit: 3, waitMs: 6_000 });
 
 /** Which pictures a page publishes, by what was asked: ids and names only, never a credential, and only settled answers. */
 const published = new Map();
