@@ -10,8 +10,9 @@
  *  4. `keepPlaces` not called.                               → "the next switch is drawn from the phone, with no answer"
  *  5. `keepPlaces` given the epoch of the write.               → "signing out clears what was kept"
  *  6. Kept places read at any clearance.                     → "what was kept as an owner is not drawn for a member"
- *  7. `activityLoaded` ignored in `useHomeOnce`.             → "with no edit of theirs in Recent"
- *  8. `useHomeOnce` called in the page that comes and goes. → "with nothing kept and no answer"
+ *  7. `fed` ignored in `useHomeAsk`.                         → "with no edit of theirs in Recent"
+ *  8. The key not compared in `useHomeSource`.               → the same
+ *  9. `useDetailsHold` taken out of `useHomeSource`.         → "with nothing kept and no answer"
  */
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { openSqlNotes } from "@context/offline-store";
@@ -30,7 +31,6 @@ jest.mock("convex/react", () => ({
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 import { useHomeAsk } from "../../features/console/home/useHomeAsk";
-import { useHomeOnce } from "../../features/console/home/useHomeOnce";
 import { useHomePlaces } from "../../features/console/home/useHomePlaces";
 import { useHomeSource } from "../../features/console/home/useHomeSource";
 import type { InboxActivity } from "../../features/console/home/inboxModel";
@@ -63,8 +63,8 @@ async function home(role = "owner") {
   let feed: { loaded: boolean; entries: readonly InboxActivity[] } = { loaded: true, entries: NONE };
   const Page = ({ ws, note }: { ws: Ws; note: boolean }) => {
     const places = useHomePlaces(ws, true, visibilityTierForRole(role));
-    const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places });
-    const source = useHomeOnce(ws, useHomeSource(ws, role, LISTINGS[ws], undefined, question), places, feed.loaded);
+    const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places, entries: feed.entries, fed: feed.loaded });
+    const source = useHomeSource(ws, role, LISTINGS[ws], undefined, question);
     useLayoutEffect(() => void handed.push({ ws, titles: source.notes.map((note) => note.title), recents: places.recents.map((each) => each.path) }));
     // A note open takes Home down, as the console does.
     return note ? null : createElement(PhoneNotes, { source, waiting: source.settled === false, pins: places.pins, recents: places.recents, entries: feed.entries, isMe, ready: true, opening: null, onOpen: () => {} });
@@ -171,6 +171,9 @@ test("with nothing kept and no answer, Home still draws in the end; somebody who
 
 test("with no edit of theirs in Recent, the feed is waited for before the newest are drawn", async () => {
   mockLive = { ...mockLive, "ws_b/recents": [] };
+  // Theirs is older than all the phone reads without being asked: agents have written since.
+  const now = Date.now();
+  await putMirroredNotes(store, currentEpoch(), "private", "ws_b", Array.from({ length: 420 }, (_, at) => ({ path: `home/bots/${at}.md`, text: `# Bot B ${at}`, etag: "1", updatedAt: now - at, visibility: "private" as const, inherited: "private" as const, exception: false, readOnly: false })), NOTHING_NEEDED, now);
   const page = await home();
   page.feed({ loaded: false, entries: NONE });
   await page.open("ws_b");

@@ -8,6 +8,7 @@ import { openSavedCopies } from "../../offline/savedCopies";
 import type { ListNote } from "../files/listBlock/model";
 import { allTagsOf } from "../files/folderPage/taskProps";
 import { isMarkdown } from "../files/paths";
+import { useDetailsHold } from "../files/folderPage/detailsHold";
 import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
 import type { FileEntry, FolderListing } from "../files/types";
 import { during } from "../../observability/timing/stalls";
@@ -38,7 +39,11 @@ export interface HomeSource {
   retry?: () => void;
   /** Asked again, and not answered yet. */
   asking?: boolean;
-  /** `false` until this workspace's own notes have been read for the person's own pins and recents: what is here before that is a stand-in. */
+  /**
+   * `false` until what Home draws first is the person's own list, and never again while this workspace is open: what is
+   * here before that is a stand-in. Capped as a folder page's details are (`useDetailsHold`), so a phone with no answer
+   * draws what it has. Kept here, above the page, which is taken down while a note is open.
+   */
   settled?: boolean;
   /** The top level's Sort setting (`listingOrder.ts`). */
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
@@ -126,8 +131,8 @@ export function useHomeSource(
   const tier = visibilityTierForRole(role);
   const [mirrored, setMirrored] = useState<HomeSource | null>(null);
   const [device, setDevice] = useState<DeviceHome | null>(null);
-  /** Read at least once, for the person's own pins and recents. */
-  const [read, setRead] = useState(false);
+  /** The last question this device answered: notes read for another may not have the ones this one names. */
+  const [read, setRead] = useState<{ key: string | undefined } | null>(null);
   // Another workspace, or another clearance: none of the last one's rows are drawn, not even once.
   const of = `${workspaceId ?? ""} ${tier}`;
   const [readOf, setReadOf] = useState(of);
@@ -135,7 +140,7 @@ export function useHomeSource(
     setReadOf(of);
     setMirrored(null);
     setDevice(null);
-    setRead(false);
+    setRead(null);
   }
   const asking = useRef(question);
   asking.current = question;
@@ -199,7 +204,7 @@ export function useHomeSource(
         // No copy on the device is the listings' answer below, not an error on Home.
       } finally {
         running = false;
-        if (!cancelled && ask?.settled !== false && ask?.key === asking.current?.key) setRead(true);
+        if (!cancelled) setRead((was) => (was !== null && was.key === ask?.key ? was : { key: ask?.key }));
         // A sync says so once for every batch it saves, and each answer reads the whole list: with a rest between.
         if (!cancelled && urgent) void load();
         else if (!cancelled) {
@@ -248,7 +253,8 @@ export function useHomeSource(
   // Without the names its counts would all say nothing: the listings stand in until both are here.
   const names = question?.names;
   const answered = device !== null && names !== undefined && (names.paths.length > 0 || device.notes.length === 0);
-  const settled = question?.settled !== false && (workspaceId == null || (read && (device === null || answered)));
+  const ready = question?.settled !== false && read !== null && read.key === question?.key && (device === null || answered);
+  const settled = !useDetailsHold(of, true, workspaceId == null || ready);
   const standIn = mirrored === null && !answered;
   const listed = useMemo<HomeSource>(() => {
     if (!asked || !standIn) return EMPTY;

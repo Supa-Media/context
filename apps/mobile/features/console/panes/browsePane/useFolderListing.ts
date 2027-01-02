@@ -18,7 +18,6 @@ import type { FolderMenuState } from "./folderMenuState";
 import { useBrowseEncryption } from "./useBrowseEncryption";
 import { useHomePlaces } from "../../home/useHomePlaces";
 import { useHomeAsk } from "../../home/useHomeAsk";
-import { useHomeOnce } from "../../home/useHomeOnce";
 import { useHomeSource } from "../../home/useHomeSource";
 import { visibilityTierForRole } from "../../visibility";
 import { useMacNotePaths } from "../../home/useMacNotePaths";
@@ -114,12 +113,11 @@ export function useFolderListing({
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
   const { paths: macPaths, retry: retryNotes, asking: askingNotes } = useMacNotePaths(files, compact && files.onAMac === true);
   const homeAsk = useHomeAsk({
-    names: files.deviceNames, listings: files.listings, places, entries: data.activity?.entries,
+    names: files.deviceNames, listings: files.listings, places, entries: data.activity?.entries, fed: data.activity?.loaded ?? true,
     tagged: folderDialog?.kind === "tags" || folderDialog?.kind === "tagsMany",
     held: folderMenu?.hold === true && folderMenu.target.kind === "row" && folderMenu.target.row.kind === "folder" ? folderMenu.target.row.path : undefined,
   });
-  const read = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths, homeAsk);
-  const listed = useHomeOnce(data.selectedContextId ?? "", read, places, data.activity?.loaded ?? true);
+  const listed = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths, homeAsk);
   const homeSource = useMemo(() => (retryNotes === undefined ? listed : { ...listed, retry: retryNotes, asking: askingNotes }), [listed, retryNotes, askingNotes]);
   // Where a folder page and a folder list read and write notes: this device's copy. The homepage brings its own.
   const local = data.folderLists;
