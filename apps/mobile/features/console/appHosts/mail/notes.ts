@@ -20,7 +20,8 @@ export const useReadNote = useReader as () => (args: InWorkspace<Parameters<Read
 export const useWriteNote = useWriter as () => (args: InWorkspace<Parameters<WriteNote>[0]>) => ReturnType<WriteNote>;
 
 export function useReadPicture() {
-  return useReadNoteImage(useAction(api.functions.files.readNoteImage)) as (workspaceId: string, notePath: string, leaf: string) => Promise<string | null>;
+  const read = useReadNoteImage(useAction(api.functions.files.readNoteImage));
+  return read as (workspaceId: string, notePath: string, leaf: string) => Promise<string | null>;
 }
 
 type Fits<Host extends Contract, Contract> = Host;
