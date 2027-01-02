@@ -115,6 +115,8 @@ export type UnscopedKind =
   | "draft"
   /** The write queue. One record for the whole context, not one per note. */
   | "outbox"
+  /** Pending property changes, one queue per workspace. */
+  | "change"
   /** One message written on Agent Mail while offline, waiting to go (`mailOutbox.ts`). */
   | "mail"
   /**
@@ -161,7 +163,7 @@ export type Kind = ScopedKind | UnscopedKind;
   checks are derived from them, so the two representations cannot disagree.
 */
 const SCOPED: Record<ScopedKind, true> = { note: true, listing: true, collaboration: true };
-const UNSCOPED: Record<UnscopedKind, true> = { draft: true, outbox: true, mail: true, context: true, download: true, appsOff: true };
+const UNSCOPED: Record<UnscopedKind, true> = { draft: true, outbox: true, change: true, mail: true, context: true, download: true, appsOff: true };
 
 /**
  * The kinds that are the only copy of something a person typed.
@@ -182,6 +184,7 @@ const OWN_TYPING: Record<Kind, boolean> = {
   collaboration: true,
   draft: true,
   outbox: true,
+  change: true,
   mail: true,
   context: false,
   download: false,
