@@ -277,20 +277,46 @@ export function movedFrom(status) {
 }
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+const READABLE = /\.[cm]?[jt]sx?$/, UNSHIPPED = /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./;
+/** A call that names the server function it asks (`useAction(api.functions.files.readNoteImage)`), so the same text is the same request. */
+const named = call => /^\w+\(api\.functions\.[\w.]+\)$/.test(call);
+
+/**
+ * The calls each file gained, less the ones another file gave up: `changes` is each file's path and its calls before and
+ * after. Only a call that names its server function may change files, one for one, so a request can't be copied or made up.
+ * Put a file the guard doesn't hold first: a call that went there has been used up.
+ */
+export function gained(changes) {
+  const lost = changes.flatMap(({ before, after }) => additions(after, before)).filter(named);
+  return changes.flatMap(({ path, before, after }) => additions(before, after).filter(call => {
+    const i = lost.indexOf(call);
+    if (i >= 0) lost.splice(i, 1);
+    return i < 0;
+  }).map(call => ({ path, call })));
+}
+
 export function checkClients(base) {
   const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
-  const changed = git("diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", base, "--", ...paths);
+  const list = filter => git("diff", "--no-renames", "--name-only", "--diff-filter=" + filter, "-z", base, "--", ...paths).split("\0").filter(path => READABLE.test(path) && !UNSHIPPED.test(path));
   const moved = movedFrom(git("diff", "--name-status", "-M", "-z", base, "--", ...paths));
   const existing = new Set(git("ls-tree", "-r", "-z", "--name-only", base, "--", ...paths).split("\0"));
-  for (const path of changed.split("\0")) {
-    if (!/\.[cm]?[jt]sx?$/.test(path) || /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./.test(path)) continue;
-    if (!asksThroughSdk(path)) continue;
-    // A moved file is held to what it asked before the move: the same calls pass, a new one does not.
-    const was = existing.has(path) ? path : moved.get(path);
-    const before = was ? git("show", base + ":" + was) : "";
-    const added = additions(directCalls(path, before), directCalls(path, readFileSync(path, "utf8")));
-    if (added.length) throw Error(path + ": new direct call (" + added[0].split("(")[0] + "). Use a registered SDK action and host transport.");
+  const was = path => directCalls(path, git("show", base + ":" + path));
+  // A moved file is held to what it asked before the move: the same calls pass, a new one does not.
+  const read = path => {
+    const from = existing.has(path) ? path : moved.get(path);
+    return { path, before: from ? was(from) : [], after: directCalls(path, readFileSync(path, "utf8")) };
+  };
+  const [held, loose] = [true, false].map(side => list("AM").filter(path => asksThroughSdk(path) === side));
+  const changes = held.map(read);
+  let added = changes.flatMap(({ path, before, after }) => additions(before, after).map(call => ({ path, call })));
+  // Only a call that may have come from elsewhere is worth reading the rest for: what was deleted, but not a moved file's old path.
+  if (added.length > 0 && added.every(({ call }) => named(call))) {
+    const from = new Set(moved.values());
+    const gone = list("D").filter(path => asksThroughSdk(path) && !from.has(path)).map(path => ({ path, before: was(path), after: [] }));
+    const elsewhere = loose.map(read).map(({ path, before, after }) => ({ path, before: [], after: additions(before, after) }));
+    added = gained([...elsewhere, ...gone, ...changes]).filter(({ path }) => asksThroughSdk(path));
   }
+  if (added.length) throw Error(added[0].path + ": new direct call (" + added[0].call.split("(")[0] + "). Use a registered SDK action and host transport.");
 }
 
 /** What apps offered each other on `base` still has to be offered (`packages/sdk/offers.js`). */
