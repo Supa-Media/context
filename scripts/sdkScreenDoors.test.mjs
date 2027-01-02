@@ -1,4 +1,4 @@
-// The Organization screens are in a package of their own and the Mail screens in another. The rest of the app reaches
+// The screens of Organization, Mail and Bots are each in a package of their own. The rest of the app reaches
 // them only through doors, `features/console/appDoors/<app>/*.ts`, so that one day a build can leave an app out by swapping its
 // doors. Run by SDK_CHECK on every pull request. Fixtures (`features/e2e/`) and tests draw the insides, so they may
 // reach in.
@@ -14,24 +14,25 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "apps/mobile/";
 const CONSOLE = `${APP}features/console/`;
 const DOORS = `${CONSOLE}appDoors/`;
-const HOMES = { organization: "packages/organization/screens/", mail: "packages/mail/screens/" };
+const HOMES = { organization: "packages/organization/screens/", mail: "packages/mail/screens/", bots: "packages/bots/screens/" };
 /** What the console hands each, which its screens import as `@context/<app>/host/<name>`. */
 const HOSTS = `${CONSOLE}appHosts/`;
 // Old folders, gone once an app has its own.
 const WAS = {
   organization: ["orgApp", "orgPage", "office", "settings/organization", "files/folderPage/organization", "organization"],
   mail: ["agentMail", "mailPage", "mail"],
+  bots: ["files/folderPage/bots", "../botChat"],
 };
 // What the app's first screens load of each before anybody opens it, and how many of the console's files each is handed,
 // `features/design` aside. Both only go down: measured on the day of the move.
-const LOADED_AT_START = { organization: 15, mail: 26 };
-const TAKEN = { organization: 77, mail: 133 };
+const LOADED_AT_START = { organization: 15, mail: 26, bots: 5 };
+const TAKEN = { organization: 75, mail: 114, bots: 51 };
 
 const files = new Map(execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", `${APP}features`, `${APP}app`, ...Object.values(HOMES)], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
   .split("\0").filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.d\.ts$/.test(file) && existsSync(join(ROOT, file)))
   .map((file) => [file, readFileSync(join(ROOT, file), "utf8")]));
 
-const at = (from, spec) => (spec.startsWith("@context/") ? spec.replace(/^@context\/(organization|mail)\/host\//, `${HOSTS}$1/`).replace(/^@context\/(organization|mail)\//, "packages/$1/") : spec.startsWith("@/") ? APP + spec.slice(2) : spec.startsWith(".") ? posix.join(posix.dirname(from), spec) : null);
+const at = (from, spec) => (spec.startsWith("@context/") ? spec.replace(/^@context\/(organization|mail|bots)\/host\//, `${HOSTS}$1/`).replace(/^@context\/(organization|mail|bots)\//, "packages/$1/") : spec.startsWith("@/") ? APP + spec.slice(2) : spec.startsWith(".") ? posix.join(posix.dirname(from), spec) : null);
 const fileOf = (path) => ["", ".ts", ".tsx", ".web.ts", ".web.tsx", "/index.ts", "/index.tsx"].map((end) => path + end).find((file) => files.has(file));
 
 const typesOnly = (clause) => clause?.isTypeOnly === true || (clause !== undefined && !clause.name && clause.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((each) => each.isTypeOnly));
@@ -73,7 +74,7 @@ const loadedAtStart = (() => {
 for (const app of Object.keys(HOMES)) {
   test(`${app}: its screens are in one folder`, () => {
     assert.ok([...files.keys()].some((file) => file.startsWith(HOMES[app])), `${HOMES[app]} holds nothing`);
-    for (const old of WAS[app]) assert.deepEqual([...files.keys()].filter((file) => file.startsWith(`${CONSOLE}${old}/`)), [], `${old} is still there`);
+    for (const old of WAS[app]) assert.deepEqual([...files.keys()].filter((file) => file.startsWith(posix.join(CONSOLE, old, "/"))), [], `${old} is still there`);
   });
 
   test(`${app}: the rest of the app comes in through its doors`, () => {

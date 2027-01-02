@@ -5,7 +5,7 @@
 // Bots may be left at the end. Run by SDK_CHECK on every pull request
 // (docs/decisions/app-and-console/areas-apart.md).
 //
-// Sabotage, confirmed: `../areas/readings` imported in bots/botPlace.ts, by
+// Sabotage, confirmed: `../areas/readings` imported in appDoors/bots/page.ts, by
 // `import`, `import type`, `require` and `import()`, and a line left in the
 // list after its import was gone.
 import { test } from "node:test";
@@ -19,11 +19,11 @@ import ts from "typescript";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LIST = "scripts/area-folder-crossings.json";
 const FEATURES = "apps/mobile/features/";
-// Organization's and Mail's screens are packages of their own: what they take from the console is in their `appHosts` folder.
+// The screens of Organization, Mail and Bots are packages of their own: what they take from the console is in their `appHosts` folder.
 const OWNERS = {
   areas: ["console/files/folderPage/areas/"],
   organization: ["console/appHosts/organization/", "console/appDoors/organization/"],
-  bots: ["console/files/folderPage/bots/", "console/appHosts/mail/", "console/appDoors/mail/", "botChat/"],
+  bots: ["console/appHosts/bots/", "console/appDoors/bots/", "console/appHosts/mail/", "console/appDoors/mail/"],
 };
 
 const ownerOf = file => Object.keys(OWNERS).find(owner => OWNERS[owner].some(folder => file.startsWith(folder)));
@@ -61,10 +61,10 @@ test("the imports that cross between Areas, Organization and Bots only get fewer
 });
 
 test("a crossing is found however it is written", () => {
-  const from = "console/files/folderPage/bots/x.ts";
+  const from = "console/appDoors/bots/x.ts";
   const to = "console/files/folderPage/areas/seat.ts";
-  for (const line of ['import { a } from "../areas/seat";', 'import type { A } from "../areas/seat";', 'export { a } from "../areas/seat";',
-    'const a = require("../areas/seat");', 'const a = () => import("../areas/seat");', 'type A = import("../areas/seat").A;', 'import { a } from "@/features/console/files/folderPage/areas/seat";']) {
+  for (const line of ['import { a } from "../../files/folderPage/areas/seat";', 'import type { A } from "../../files/folderPage/areas/seat";', 'export { a } from "../../files/folderPage/areas/seat";',
+    'const a = require("../../files/folderPage/areas/seat");', 'const a = () => import("../../files/folderPage/areas/seat");', 'type A = import("../../files/folderPage/areas/seat").A;', 'import { a } from "@/features/console/files/folderPage/areas/seat";']) {
     assert.deepEqual(crossings(new Map([[from, line], [to, ""]])), { "bots to areas": [`${from} takes ${to}`] }, line);
   }
   assert.deepEqual(crossings(new Map([[from, 'import { a } from "./seat"; import { b } from "../model";']])), {});

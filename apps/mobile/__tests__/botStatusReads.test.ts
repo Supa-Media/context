@@ -31,10 +31,10 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { fewAtOnce } from "../features/console/files/folderPage/bots/fewAtOnce";
-import { useBotRun } from "../features/console/files/folderPage/bots/useBotRun";
-import type { RunStatus } from "../features/console/files/folderPage/bots/runSetup";
-import type { BotRunIO } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { fewAtOnce } from "../../../packages/bots/screens/page/fewAtOnce";
+import { useBotRun } from "../../../packages/bots/screens/page/useBotRun";
+import type { RunStatus } from "../../../packages/bots/screens/page/runSetup";
+import type { BotRunIO } from "../features/console/botServer/useBotRunIO";
 import { CARD, fakeIO, notesWith, page, render, status } from "./botRunner/fixtures";
 
 /** An IO whose statuses wait to be let go, oldest first. */

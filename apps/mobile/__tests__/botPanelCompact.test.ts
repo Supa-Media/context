@@ -28,13 +28,13 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
     throw new Error("No gateway in a test");
   },
 }));
-import { botKindLine } from "../features/console/files/folderPage/bots/botKindLine";
-import { shortWhy } from "../features/console/files/folderPage/bots/BotPanelStatus";
-import type { BotHealth } from "../features/console/files/folderPage/bots/botHealth";
+import { botKindLine } from "../../../packages/bots/screens/page/botKindLine";
+import { shortWhy } from "../../../packages/bots/screens/page/BotPanelStatus";
+import type { BotHealth } from "../../../packages/bots/screens/page/botHealth";
 import { BOT_APPS } from "@context/shared/src/botApps.cjs";
 import { CARD, fakeIO, panel, render, status } from "./botRunner/fixtures";
 import { act, createElement } from "react";
-import { SetupRow } from "../features/console/files/folderPage/bots/SetupRow";
+import { SetupRow } from "../../../packages/bots/screens/page/SetupRow";
 import { all, one, strip } from "./projectPage/fixtures";
 
 describe("what the bot is, under its name", () => {

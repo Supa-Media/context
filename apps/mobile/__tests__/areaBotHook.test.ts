@@ -15,7 +15,7 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { BotHookView, type HookRow } from "../features/console/files/folderPage/bots/PanelBotHook";
+import { BotHookView, type HookRow } from "../../../packages/bots/screens/page/PanelBotHook";
 import { one, all, press, type } from "./projectPage/fixtures";
 
 const unmounts: Array<() => void> = [];

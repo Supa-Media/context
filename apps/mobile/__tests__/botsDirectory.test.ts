@@ -34,11 +34,11 @@ import { CARD, fakeIO, status } from "./botRunner/fixtures";
 import type { NotePage, NoteQueryInput, NoteRow } from "@context/sdk";
 import { all, entry, host, mount, one, press, strip, type as typeText, key, unmountAll, windowOf } from "./projectPage/fixtures";
 import type { FolderListing } from "../features/console/files/types";
-import { addBotAnswered, addBotAsked, askToAddBot } from "../features/console/files/folderPage/bots/addBotMemory";
-import { refreshAll } from "../features/console/files/folderPage/bots/RefreshAll";
-import { botsOf } from "../features/console/files/folderPage/bots/bots";
+import { addBotAnswered, addBotAsked, askToAddBot } from "../../../packages/bots/screens/page/addBotMemory";
+import { refreshAll } from "../../../packages/bots/screens/page/RefreshAll";
+import { botsOf } from "../../../packages/bots/screens/page/bots";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import { directoryRows } from "../features/console/files/folderPage/bots/botDirectory";
+import { directoryRows } from "../../../packages/bots/screens/page/botDirectory";
 
 const card = (folder: string, holder: string, owner: string): NoteRow => ({
   path: folder + "/about.md", noteId: "note-" + folder,

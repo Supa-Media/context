@@ -1,8 +1,8 @@
-# Doors to the Organization and Mail screens
+# Doors to the Organization, Mail and Bots screens
 
-Organization's screens are in `packages/organization/screens/` and Mail's in
-`packages/mail/screens/`. The rest of the app imports them through
-`apps/mobile/features/console/appDoors/organization/` or `appDoors/mail/`.
+Organization's screens are in `packages/organization/screens/`, Mail's in
+`packages/mail/screens/` and Bots' in `packages/bots/screens/`. The rest of
+the app imports them through `apps/mobile/features/console/appDoors/<app>/`.
 Tests and `features/e2e/` fixtures can still import the screens directly.
 
 A door is a file that only re-exports named values and types from its own
@@ -41,8 +41,12 @@ stand alone.
 
 | App | Files loaded at startup | Console files it is handed |
 |---|---:|---:|
-| Organization | 15 | 77 |
-| Mail | 26 | 133 |
+| Organization | 15 | 75 |
+| Mail | 26 | 114 |
+| Bots | 5 | 51 |
+
+What asks the gateway for a bot's runs stays in the console, in
+`features/console/botServer/`, because the console hands it to the pages.
 
 The [folder crossing check](./areas-apart.md) counts an app's doors and
 its `appHosts` files as the app's own, so Organization using Mail's `useEscape` through

@@ -113,6 +113,7 @@ mobile:
   - 'packages/desktop-bridge/**'
   - 'packages/drawings/**'
   - 'packages/areas/**'
+  - 'packages/bots/**'
   - 'packages/mail/**'
   - 'packages/meetings/**'
   - 'packages/metrics/**'

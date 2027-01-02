@@ -17,7 +17,7 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveBotMore } from "../../../../packages/mail/screens/app/live/LiveBotMore";
-import { botsOf } from "../../features/console/files/folderPage/bots/bots";
+import { botsOf } from "../../../../packages/bots/screens/page/bots";
 import type { FolderListSource, ListNote, ListSource } from "../../features/console/files/listBlock/model";
 import { one, strip } from "../projectPage/fixtures";
 

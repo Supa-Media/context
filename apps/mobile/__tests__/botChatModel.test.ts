@@ -19,7 +19,7 @@ import {
   withChatLine,
   withPicturesText,
   type BotChatEntry,
-} from "../features/botChat/botChatModel";
+} from "../../../packages/bots/screens/chat/botChatModel";
 
 const NOTE = [
   "# Mail with Helper Bot",
