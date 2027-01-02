@@ -3,10 +3,9 @@
  * view and the file system are in every build (`native-deps.json` `core`), where a picture resizer is not.
  */
 
-import { File, Paths } from "expo-file-system";
+import { PicturePage } from "@context/mail/host/pictures";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { OnPhone } from "../data/attachments";
 import { onWaiting, putBack, takeNext, type ToShrink } from "../data/smaller";
 import { handOver, SHRINK_PAGE } from "./shrinkPage";
@@ -14,20 +13,15 @@ import { handOver, SHRINK_PAGE } from "./shrinkPage";
 /** Past this the page has stopped, and the picture is said to be unreadable. */
 export const SHRINK_MS = 30_000;
 
-let made = 0;
-function keep(base64: string, name: string): OnPhone | null {
+function keep(base64: string, name: string, save: (bytes: Uint8Array) => string): OnPhone | null {
   if (base64 === "") return null;
   const bytes = Uint8Array.from(atob(base64), (each) => each.charCodeAt(0));
-  const file = new File(Paths.cache, `mail-picture-${Date.now()}-${(made += 1)}.jpg`);
-  file.create({ overwrite: true });
-  file.write(bytes);
-  return { uri: file.uri, name, type: "image/jpeg", size: bytes.length };
+  return { uri: save(bytes), name, type: "image/jpeg", size: bytes.length };
 }
 
 export function PictureShrinker() {
   const [job, setJob] = useState<ToShrink | null>(null);
   const held = useRef<ToShrink | null>(null);
-  const page = useRef<WebView>(null);
   const next = useCallback(() => {
     if (held.current === null) setJob((held.current = takeNext()));
   }, []);
@@ -59,23 +53,16 @@ export function PictureShrinker() {
   }, [job, finish]);
   if (job === null) return null;
   const { file } = job;
-  const give = async () => {
+  const taken = (data: string, save: (bytes: Uint8Array) => string) => {
     try {
-      page.current?.injectJavaScript(handOver(file.type, await new File(file.uri).base64()));
-    } catch {
-      finish(job, null);
-    }
-  };
-  const taken = (event: WebViewMessageEvent) => {
-    try {
-      finish(job, keep(event.nativeEvent.data, file.name));
+      finish(job, keep(data, file.name, save));
     } catch {
       finish(job, null);
     }
   };
   return (
     <View style={styles.unseen} pointerEvents="none" aria-hidden>
-      <WebView key={file.uri} ref={page} source={{ html: SHRINK_PAGE }} originWhitelist={["about:blank"]} onLoadEnd={() => void give()} onMessage={taken} onError={() => finish(job, null)} onContentProcessDidTerminate={() => finish(job, null)} onRenderProcessGone={() => finish(job, null)} />
+      <PicturePage key={file.uri} uri={file.uri} html={SHRINK_PAGE} script={(base64) => handOver(file.type, base64)} onMessage={taken} onError={() => finish(job, null)} />
     </View>
   );
 }

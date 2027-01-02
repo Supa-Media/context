@@ -38,12 +38,6 @@ const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-rean
 const STILL_TAKES: readonly string[] = [
   "packages/mail/screens/app/live/LivePage.tsx imports expo-router",
   "packages/mail/screens/app/live/useLivePorts.tsx imports expo-router",
-  "packages/mail/screens/app/parts/PictureShrinker.tsx imports expo-file-system",
-  "packages/mail/screens/app/parts/PictureShrinker.tsx imports react-native-webview",
-  "packages/mail/screens/app/parts/pickFiles.ts imports expo-document-picker",
-  "packages/mail/screens/app/parts/pickFiles.ts imports expo-image-picker",
-  "packages/mail/screens/app/parts/pictureOut.ts imports expo-file-system",
-  "packages/mail/screens/app/parts/pictureOut.ts imports expo-sharing",
   "packages/mail/screens/page/MailThread.tsx imports convex/values",
   "packages/mail/screens/page/useMailIO.ts imports convex/react",
 ];
@@ -52,7 +46,6 @@ const STILL_BORROWS: readonly string[] = [
   "mail/host/approvals.d.ts",
   "mail/host/botCards.d.ts",
   "mail/host/bots.d.ts",
-  "mail/host/files.d.ts",
   "mail/host/notes.d.ts",
   "mail/host/offline.d.ts",
   "mail/host/people.d.ts",
