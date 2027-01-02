@@ -108,13 +108,11 @@ export class FolderAddresses implements CleanPathIndex {
       const clean = before.#cleanOf(path);
       if (clean !== undefined) former.set(clean, path);
     }
+    for (const [folder, level] of before.#levels) if (!changed.has(folder)) this.#levels.set(folder, level);
     for (const [folder, level] of before.#levels) {
-      if (!changed.has(folder)) {
-        this.#levels.set(folder, level);
-        continue;
-      }
       const above = before.#cleanOf(folder);
-      if (above === undefined) continue;
+      // Another name beside a folder above can move this one's address though nothing in it changed.
+      if (above === undefined || (!changed.has(folder) && this.#cleanOf(folder) === above)) continue;
       for (const [clean, child] of level.stored) former.set(join(above, clean), join(folder, child.name));
     }
     return former;
@@ -208,10 +206,14 @@ export class FolderAddresses implements CleanPathIndex {
   }
 
   #storedOf(clean: string): string | undefined {
+    return this.#listedAt(clean) ?? this.#former.get(clean);
+  }
+
+  #listedAt(clean: string): string | undefined {
     if (clean === "") return "";
-    const folder = this.#storedOf(parentOf(clean));
+    const folder = this.#listedAt(parentOf(clean));
     const child = folder === undefined ? undefined : this.#level(folder).stored.get(nameOf(clean));
-    return child === undefined ? this.#former.get(clean) : join(folder!, child.name);
+    return child === undefined ? undefined : join(folder!, child.name);
   }
 }
 

@@ -47,7 +47,9 @@ describe("addresses worked out one folder at a time", () => {
     for (let seed = 1; seed <= 200; seed += 1) {
       const roll = dice(seed);
       let index: FolderAddresses | null = null;
-      let before = new Map<string, string>();
+      const old = new Map<string, string>();
+      // Every second run asks at the end only, so a change also lands on folders nothing was worked out for.
+      const always = seed % 2 === 0;
       for (let step = 0; step < 4; step += 1) {
         // Step 2 is step 0's notes again with a few more; the others are another workspace's worth of changes.
         const listings = tree(dice(seed * 10 + (step % 2)), 12 + step);
@@ -56,21 +58,31 @@ describe("addresses worked out one folder at a time", () => {
         for (const folder of Object.keys(listings)) if (folder !== "" && roll(3) === 0) delete listings[folder];
         const all = whole(listings, paths);
         index = new FolderAddresses(listings, paths, index);
-        // Not always asked, so a change also lands on folders nothing was worked out for.
-        if (step === 3 || roll(2) === 0) {
+        if (always || step === 3) {
           for (const [path, clean] of all.toClean) expect([path, index.toClean.get(path)]).toEqual([path, clean]);
           for (const [clean, path] of all.toStored) expect([clean, index.toStored.get(clean)]).toEqual([clean, path]);
         }
-        // An address the list had a moment ago is read until something else has it, and never given out.
-        const notes = new Set(paths);
-        for (const [clean, path] of before) {
-          if (notes.has(path) || all.toStored.has(clean)) continue;
-          expect([clean, index.toStored.get(clean)]).toEqual([clean, path]);
-          expect(index.toClean.has(path)).toBe(false);
-        }
-        before = new Map([...all.toStored].filter(([, path]) => path.endsWith(".md") && !all.toClean.has(`${path}/`)));
+        if (!always) continue;
+        // An address in use a moment ago is read as the note it was, until something else has it.
+        for (const [clean, path] of old) if (!all.toStored.has(clean)) expect([clean, index.toStored.get(clean)]).toEqual([clean, path]);
+        for (const [clean, path] of all.toStored) old.set(clean, path);
       }
     }
+  });
+
+  test("a note renamed before anything asked for its address is still found at the old one", () => {
+    const before = new FolderAddresses({}, ["Work/First name.md"]);
+    const after = new FolderAddresses({}, ["Work/Second name.md"], before);
+    expect(after.toStored.get("work/first-name.md")).toBe("Work/First name.md");
+    expect(after.toClean.has("Work/First name.md")).toBe(false);
+  });
+
+  test("an open note is found at its address when a folder above it loses that name", () => {
+    const before = new FolderAddresses({}, ["A B/x.md"]);
+    expect(before.toStored.get("a-b/x.md")).toBe("A B/x.md");
+    const after = new FolderAddresses({}, ["A B/x.md", "a-b/y.md"], before);
+    expect(after.toClean.get("A B/x.md")).toBe("a-b-2/x.md");
+    expect(after.toStored.get("a-b/x.md")).toBe("A B/x.md");
   });
 
   test("a path nobody has is no address, nor is the workspace itself", () => {
