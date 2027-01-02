@@ -15,8 +15,11 @@ import { workspaceLooks } from "../src/workspaceStore/looksRows.js";
 import { fileIcons } from "../src/workspaceStore/looksFile.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
-import { attachSmallData } from "../src/controlPlane/changeReporters.js";
+import { attachChangeReporters, attachSmallData } from "../src/controlPlane/changeReporters.js";
+import { WorkspaceStore } from "../src/workspaceStore.js";
 import { FOLDER_ICONS_KEY, parseFolderIcons, remapIcons } from "../../../packages/shared/src/folderIcons.cjs";
+
+import { durableSqlite } from "./durableSqlite.mjs";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
 const WORKSPACE = "ws_fake_looks";
@@ -197,4 +200,27 @@ test("a file that could not be written stays owed", async () => {
   const store = bucket();
   assert.equal(await fileIcons(client, store), true);
   assert.deepEqual(parseFolderIcons(store.files.get(FOLDER_ICONS_KEY)), { a: "🚀" });
+});
+
+test("as built: the real object holds them, and a store opened for a request or for another context reaches it", async () => {
+  const { sql, transact } = durableSqlite();
+  const state = {
+    id: { toString: () => "object-looks" },
+    storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
+    waitUntil() {}, getWebSockets: () => [], acceptWebSocket() {}, setWebSocketAutoResponse() {},
+  };
+  const object = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
+  const env = { WORKSPACE_STORE: { idFromName: (name) => name, get: () => object } };
+  const client = workspaceClient(env, WORKSPACE);
+  await client.setHome(HOMES.OBJECT);
+  await client.looks.carry({ icons: { a: "🚀" }, emoji: {} });
+  const told = [];
+  const controlPlane = { recordMoved: async (_id, moved) => void told.push(moved) };
+  for (const [deps, from, to] of [[{ env }, "a", "b"], [{ searchEnv: env }, "b", "c"]]) {
+    const store = bucket();
+    attachChangeReporters(store, WORKSPACE, controlPlane, deps);
+    await remapIcons(store, [{ from, to }]);
+  }
+  assert.deepEqual((await client.looks.get()).icons, { c: "🚀" });
+  assert.deepEqual(told, []);
 });

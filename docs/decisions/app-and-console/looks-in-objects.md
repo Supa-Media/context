@@ -19,7 +19,8 @@ move's icons to the control plane as before. So the gateway can ship first and
 changes nothing until the control plane carries the rows.
 
 **Who asks.** A move made through the gateway carries the icons in the object
-(`controlPlane/changeReporters.js`), and Convex is not called. The object judges
+(`controlPlane/changeReporters.js`), and asks Convex only when the object does
+not answer. Its forwarding address still goes to Convex. The object judges
 nobody: an icon's path may name a private folder, so the control plane, which
 asks through the door, goes on filtering by the workspace's rules
 (`functions/folderIcons.ts`).
