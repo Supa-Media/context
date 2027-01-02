@@ -115,7 +115,7 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
   // kept, and, on a settled revision, the router may serve the copy it kept
   // for this same revision instead (`stale`), since nothing a visitor may see
   // has changed since that copy was made.
-  const incomplete = (address.kind === "page" || address.kind === "unavailable") && address.incomplete === true;
+  const incomplete = address.kind !== "authentication_required" && address.incomplete === true;
   return json({
     revision,
     cacheable: settled(revision) && address.kind !== "unavailable" && !incomplete,

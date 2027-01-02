@@ -4,7 +4,7 @@ import { GroupHeading } from "../../../design/components/ListRow";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import type { AccessMember, AccessRow } from "../access";
-import { describePreviewTitle, shareUrlFor, type NoteShare } from "../shares";
+import { shareUrlFor, type NoteShare } from "../shares";
 import { Avatar } from "./Avatar";
 import { MenuTrigger, type OpenFrom } from "./MenuTrigger";
 import type { CopyTarget, ShareDialogProps } from "./props";

@@ -169,7 +169,10 @@ export async function world() {
 export function wholeObject({ stores, env }: Pick<Awaited<ReturnType<typeof world>>, "stores" | "env">, workspaceId: Id<"workspaces">): void {
   const sql = durableSql();
   const objects = texObjects(sql);
+  const shareLinks = workspaceShareLinks(sql);
+  shareLinks.markCarried(1);
   stores.set(`workspace:${workspaceId}`, {
+    shareLinks,
     rows: workspaceRows(sql),
     objects,
     looks: workspaceLooks(sql),

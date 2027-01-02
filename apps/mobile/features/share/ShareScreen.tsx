@@ -37,7 +37,7 @@ import { noteHref } from "../console/nav";
 import { PLATFORM_ORIGIN } from "../site/host";
 import { NoteBody } from "./NoteBody";
 import { SharedConsole } from "./SharedConsole";
-import { openLink, openLinkPicture, useLinkSignIn, type LinkAddress, type Opened } from "./openLink";
+import { openLink, openLinkPicture, useLinkReader, type LinkAddress, type Opened } from "./openLink";
 import { sharedImageLoader } from "./sharedImages";
 import { ReportPageLink, currentAddress } from "../report/ReportLink";
 import { loginHref } from "../auth/redirect";
@@ -100,15 +100,17 @@ export function ShareScreen({
   const router = useRouter();
 
   // Null until auth has settled, so a signed-in reader's first ask is not sent as nobody's.
-  const signInAs = useLinkSignIn(auth.isLoading ? undefined : auth.isAuthenticated);
+  const reader = useLinkReader(auth.isLoading ? undefined : auth.isAuthenticated);
   const [opened, setOpened] = useState<Opened | Error | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   // One of the two, never both: a short link's token never reaches this screen.
   const shortHandle = shortLink?.handle;
   const shortSlug = shortLink?.slug;
+  // A page of the site may hold the link's own name while the link is served elsewhere, as at `/`.
+  const shortRoute = site?.entry;
   const address = useMemo<LinkAddress | null>(
-    () => (shortHandle !== undefined && shortSlug !== undefined ? { handle: shortHandle, slug: shortSlug } : token === null ? null : { token }),
-    [shortHandle, shortSlug, token],
+    () => (shortHandle !== undefined && shortSlug !== undefined ? { handle: shortHandle, slug: shortSlug, ...(shortRoute === undefined ? {} : { routePath: shortRoute }) } : token === null ? null : { token }),
+    [shortHandle, shortRoute, shortSlug, token],
   );
 
   /** The URL to come back to, at whichever address this page was opened. */
@@ -125,11 +127,11 @@ export function ShareScreen({
 
   useEffect(() => {
     // Not gated on being *authenticated*: an unlisted link's reader never is.
-    if (signInAs === null || address === null) return;
+    if (reader === null || address === null) return;
     let cancelled = false;
     // Reset so navigating between notes shows the loading state rather than the previous note's text.
     setOpened(undefined);
-    openLink({ ...address, ...(requestedPath === null ? {} : { path: requestedPath }) }, signInAs)
+    openLink({ ...address, ...(requestedPath === null ? {} : { path: requestedPath }) }, reader)
       .then((answer) => {
         if (!cancelled) setOpened(answer);
       })
@@ -140,8 +142,8 @@ export function ShareScreen({
     return () => {
       cancelled = true;
     };
-    // `signInAs` changes with the session, so signing in or out mid-view asks again.
-  }, [address, attempt, requestedPath, signInAs]);
+    // `reader` changes with the session, so signing in or out mid-view asks again.
+  }, [address, attempt, requestedPath, reader]);
   const place = opened !== undefined && !(opened instanceof Error) && opened.kind === "place" ? opened : null;
   const note = opened === undefined || opened instanceof Error ? opened : opened.kind === "content" ? opened.note : undefined;
 
@@ -179,9 +181,9 @@ export function ShareScreen({
   const notePath = view.kind === "ready" ? view.note.path : null;
   const entryPath = view.kind === "ready" ? view.note.entryPath : null;
   const loadImage = useMemo(() => {
-    if (address === null || signInAs === null || notePath === null || entryPath === null) return async () => null;
-    return sharedImageLoader((picture) => openLinkPicture(picture, signInAs), address, notePath, entryPath, imageCache);
-  }, [address, entryPath, imageCache, notePath, signInAs]);
+    if (address === null || reader === null || notePath === null || entryPath === null) return async () => null;
+    return sharedImageLoader((picture) => openLinkPicture(picture, reader), address, notePath, entryPath, imageCache);
+  }, [address, entryPath, imageCache, notePath, reader]);
 
   /**
    * Leave the share page for the console, where the note is editable.
@@ -229,7 +231,7 @@ export function ShareScreen({
   // The team's own link is the way to the note where they already read it, by their own rules there.
   if (place !== null && auth.isAuthenticated) return <Redirect href={noteHref(place.workspace, place.path)} />;
   if (view.kind === "wait") return <View style={styles.ground} />;
-  if (view.kind === "signIn") {
+  if (view.kind === "signIn" || view.kind === "setup") {
     // Never a sign-in on a customer's origin: continue on ours instead.
     if (site !== undefined) return <SiteSignIn onContinue={() => site.signIn(requestedPath ?? undefined)} />;
     return <Redirect href={view.href} />;

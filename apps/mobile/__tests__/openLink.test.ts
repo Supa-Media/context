@@ -11,13 +11,15 @@ jest.mock("../features/console/placeholderData", () => ({ MCP_ENDPOINT: "https:/
 jest.mock("convex/react", () => ({ useQueries: () => ({}), useAction: () => null, useConvex: () => null }));
 jest.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => null }));
 
-import { openLink, openLinkPicture, type SignIn } from "../features/share/openLink";
+import { openLink, openLinkPicture, type Reader } from "../features/share/openLink";
 import { isNotAuthenticated, resolveShareView } from "../features/share/share";
 
 const TOKEN = `cst1.ws1.${"a".repeat(43)}`;
 const NOTE = { opens: "content", kind: "note", path: "plan.md", entryPath: "plan.md", text: "# Plan", entries: [], openToAnyone: true, collecting: false, mayEdit: false, workspace: null };
-const nobody: SignIn = async () => null;
-const nora: SignIn = async (again) => (again ? "fresh" : "held");
+const nobody: Reader = { signedIn: false, signIn: null };
+const nora: Reader = { signedIn: true, signIn: async (again) => (again ? "fresh" : "held") };
+const newcomer: Reader = { signedIn: true, signIn: null };
+const unminted: Reader = { signedIn: true, signIn: async () => { throw new Error("NOT_READY"); } };
 const real = globalThis.fetch;
 let sent: { url: string; body: unknown; as: string | undefined }[] = [];
 
@@ -49,6 +51,27 @@ describe("opening a link", () => {
     expect(isNotAuthenticated(anonymous)).toBe(true);
     expect(screenFor(anonymous, false)).toBe("signIn");
     expect(screenFor(await refusalOf(openLink({ token: TOKEN }, nora)), true)).toBe("unavailable");
+  });
+
+  test("somebody signed in with no workspace, or whose sign-in failed, still reads a public link", async () => {
+    for (const reader of [newcomer, unminted]) {
+      answers({ body: { view: NOTE } });
+      sent = [];
+      expect(await openLink({ token: TOKEN }, reader)).toMatchObject({ kind: "content" });
+      expect(sent.map(({ as }) => as)).toEqual([undefined]);
+    }
+  });
+
+  test("where nothing opens for nobody, neither is sent to a sign-in they already have", async () => {
+    answers({ body: { view: null } });
+    expect(screenFor(await refusalOf(openLink({ token: TOKEN }, newcomer)), true)).toBe("setup");
+    expect(screenFor(await refusalOf(openLink({ token: TOKEN }, unminted)), true)).toBe("unreached");
+  });
+
+  test("a site's link says where the site serves it", async () => {
+    answers({ body: { view: NOTE } });
+    await openLink({ handle: "nora", slug: "intake", routePath: "/" }, nobody);
+    expect(sent[0].body).toEqual({ handle: "nora", slug: "intake", routePath: "/" });
   });
 
   test("when nothing could say, the page offers another try and never says the link is gone", async () => {

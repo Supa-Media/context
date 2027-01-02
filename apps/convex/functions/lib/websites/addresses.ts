@@ -164,14 +164,14 @@ export async function websiteAddressPreviewHandler(
 /** Draws a page with its stored pictures at their own addresses (`images.ts`), for a caller on an origin the router serves. */
 export const drawnWithAddresses: typeof renderWebsitePage = (ctx, args) => renderWebsitePage(ctx, { ...args, linked: true });
 
-/** Whether `slug` is a live link's name here. Where the object can't say it is one: the link's own page asks again, and says so. */
-async function namesALink(ctx: ActionCtx, handle: string, slug: string): Promise<boolean> {
+/** Whether `slug` is a live link's name here, or `null` where the object can't say. */
+async function namesALink(ctx: ActionCtx, handle: string, slug: string): Promise<boolean | null> {
   const { workspaceId } = await ctx.runQuery(internal.functions.websites.previewAddress, { handle });
   if (workspaceId === null) return false;
   const answer = (await consoleWorkspaceClient(ctx, workspaceId, { caller: "websiteAddress", timeoutMs: 3_000 })
     ?.shareLinks.named({ slug })
     .catch(() => null)) as { served?: boolean; audience?: string | null } | null | undefined;
-  return answer?.served === true ? typeof answer.audience === "string" : true;
+  return answer?.served === true ? typeof answer.audience === "string" : null;
 }
 
 /** Public website-first address resolver; it never returns a bearer token. */
@@ -204,7 +204,13 @@ export async function resolveWebsiteAddressAs(
     return await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
   }
   if (plan.kind === "legacy_short_link") {
-    if (await namesALink(ctx, plan.handle, plan.slug)) return plan;
+    const link = await namesALink(ctx, plan.handle, plan.slug);
+    if (link === true) return plan;
+    if (link === null) {
+      // The site's own page if there is one. Else the link's page, which asks for itself, and nothing keeps this answer.
+      const page = await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
+      return page.kind === "unavailable" ? { ...plan, incomplete: true } : page;
+    }
   }
   return await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
 }

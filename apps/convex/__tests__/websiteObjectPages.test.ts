@@ -297,7 +297,9 @@ describe("a site's folder nested where only the object knows", () => {
       await ctx.db.insert("noteShares", { workspaceId: w.workspaceId, entryPath: "Work/plans.md", entryKind: "note", recipientKind: "anyone", recipient: "anyone", titleInPreview: false, token: "t", status: "active", createdBy: w.owner, createdAt: 1 } as never);
     });
     vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
-    expect((await siteLinkCatalog(w.ctx, w.workspaceId)).entries.map((entry) => entry.objectKey)).toEqual(["website/about.md"]);
+    const catalog = await siteLinkCatalog(w.ctx, w.workspaceId);
+    expect(catalog.entries.map((entry) => entry.objectKey)).toEqual(["website/about.md"]);
+    expect(catalog.incomplete).toBe(true);
   });
 
   test("a share of a page there is the page's, never a second address; one elsewhere is offered", async () => {
@@ -308,7 +310,9 @@ describe("a site's folder nested where only the object knows", () => {
         await ctx.db.insert("noteShares", { workspaceId: w.workspaceId, entryPath, entryKind: "note", recipientKind: "anyone", recipient: "anyone", titleInPreview: false, token: entryPath, status: "active", createdBy: w.owner, createdAt: 1 } as never);
       }
     });
-    expect((await siteLinkCatalog(w.ctx, w.workspaceId)).entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
+    const catalog = await siteLinkCatalog(w.ctx, w.workspaceId);
+    expect(catalog.entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
+    expect(catalog.incomplete).toBeUndefined();
   });
 });
 

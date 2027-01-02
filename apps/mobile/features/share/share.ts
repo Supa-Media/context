@@ -66,6 +66,7 @@ import { ConvexError } from "convex/values";
 import { SHARE_ROUTE } from "@context/shared";
 
 import { loginHref } from "../auth/redirect";
+import { welcomeHref } from "../onboarding/route";
 
 /*
   The URL builders live in `@context/shared` now, and are re-exported here so
@@ -131,6 +132,8 @@ export interface ShortLinkAddress {
   /** The workspace's name, undecorated — `seyi`, never `@seyi`. */
   handle: string;
   slug: string;
+  /** Where a site serves it, when that isn't at its own name. */
+  routePath?: string;
 }
 
 /**
@@ -253,29 +256,18 @@ export interface ShareInputs {
   requestedPath: string | null;
 }
 
-/**
- * Whether the server said the caller has no usable session.
- *
- * The `instanceof` and the shape check are both load-bearing, for
- * `toFileError`'s reason: reading `.code` off anything would let any object
- * carrying that property route a reader to sign-in, and trusting the wrapper
- * without inspecting it would do the same for a `ConvexError` holding a bare
- * string. Anything this does not recognise is a refusal, which is the
- * direction that discloses less.
- */
-export function isNotAuthenticated(error: unknown): boolean {
-  if (!(error instanceof ConvexError)) return false;
-  const data = error.data as { code?: unknown } | undefined;
-  return data?.code === "NOT_AUTHENTICATED";
-}
+/** The refusal's own code, and only off a `ConvexError`: anything else carrying a `code` is a plain refusal. */
+const codeOf = (error: unknown) => (error instanceof ConvexError ? (error.data as { code?: unknown } | undefined)?.code : undefined);
 
-/** Nothing could say what the link opens, which is not a link that is gone: the reader is offered another try. */
-const isUnreached = (error: unknown) => error instanceof ConvexError && (error.data as { code?: unknown } | undefined)?.code === "UNREACHED";
+/** Whether the reader has to sign in first: the link may be one only their team opens. */
+export const isNotAuthenticated = (error: unknown): boolean => codeOf(error) === "NOT_AUTHENTICATED";
 
 export type ShareView =
   /** Auth has not resolved. Paint the ground, decide nothing. */
   | { kind: "wait" }
   | { kind: "signIn"; href: string }
+  /** Signed in with no workspace yet: made first, then back here. */
+  | { kind: "setup"; href: string }
   | { kind: "loading" }
   /**
    * One screen for every refusal. See the module comment — the server
@@ -300,14 +292,14 @@ export type ShareView =
  * short-link path exists to keep server-side.
  */
 function signInBackTo(inputs: ShareInputs): string {
-  const shortLink = inputs.shortLink ?? null;
-  if (shortLink !== null) {
-    return loginHref(shortLinkHref(shortLink, inputs.requestedPath ?? undefined));
-  }
-  return shareSignInHref(
-    inputs.segment ?? inputs.token,
-    inputs.requestedPath ?? undefined,
-  );
+  return loginHref(addressOf(inputs));
+}
+
+function addressOf({ shortLink, segment, token, requestedPath }: ShareInputs): string | null {
+  const path = requestedPath ?? undefined;
+  if (shortLink !== undefined && shortLink !== null) return shortLinkHref(shortLink, path);
+  const held = segment ?? token;
+  return held === null ? null : shareHref(held, path);
 }
 
 export function resolveShareView(inputs: ShareInputs): ShareView {
@@ -327,7 +319,8 @@ export function resolveShareView(inputs: ShareInputs): ShareView {
         href: signInBackTo(inputs),
       };
     }
-    return { kind: isUnreached(inputs.note) ? "unreached" : "unavailable" };
+    if (codeOf(inputs.note) === "NO_WORKSPACE") return { kind: "setup", href: welcomeHref(addressOf(inputs)) };
+    return { kind: codeOf(inputs.note) === "UNREACHED" ? "unreached" : "unavailable" };
   }
   if (inputs.note === undefined) return { kind: "loading" };
 

@@ -120,6 +120,7 @@ const resolvedAddressValidator = v.union(
     kind: v.literal("legacy_short_link"),
     handle: v.string(),
     slug: v.string(),
+    incomplete: v.optional(v.literal(true)),
   }),
 );
 const addressPlanValidator = v.union(

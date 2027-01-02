@@ -36,7 +36,7 @@ const HELD = {
   expiresAt: null, title: "Plan", showTitle: true, slug: null, collecting: false, collected: 0, cap: 500,
 };
 
-function use<T>(hook: () => T): T {
+function mounted<T>(hook: () => T): T {
   let value: T;
   const root = createRoot(document.createElement("div"));
   act(() => root.render(createElement(() => { value = hook(); return null; })));
@@ -52,7 +52,7 @@ beforeEach(() => {
 describe("the list", () => {
   test("is the object's, in the words the screens draw", () => {
     mockTopic.rows = [HELD, { ...HELD, shareId: "s2", audience: "members", title: null, slug: "intake" }, { ...HELD, shareId: "s3", audience: "named", recipient: "@noor" }, { ...HELD, shareId: "s4", audience: "named", recipient: "noor@example.com" }];
-    const links = use(() => useWorkspaceLinks("w1")).links!;
+    const links = mounted(() => useWorkspaceLinks("w1")).links!;
     expect(mockAsked[0]).toEqual(["workspace", "w1", "share_links"]);
     expect(links.map(({ audience, recipient }) => [audience, recipient])).toEqual([
       ["anyone", "Anyone with the link"], ["members", "Anyone with access"], ["name", "@noor"], ["email", "noor@example.com"],
@@ -63,14 +63,14 @@ describe("the list", () => {
 
   test("not known is never none", () => {
     mockTopic = { ...mockTopic, served: false, pending: true, rows: undefined };
-    expect(use(() => useWorkspaceLinks("w1")).links).toBeUndefined();
-    expect(use(() => useShares({ workspaceId: "w1" as never, role: "owner" }))).toMatchObject({ loading: true, failure: null });
+    expect(mounted(() => useWorkspaceLinks("w1")).links).toBeUndefined();
+    expect(mounted(() => useShares({ workspaceId: "w1" as never, role: "owner" }))).toMatchObject({ loading: true, failure: null });
     mockTopic.pending = false;
-    expect(use(() => useShares({ workspaceId: "w1" as never, role: "owner" }))).toMatchObject({ loading: false, failure: { headline: expect.any(String) } });
+    expect(mounted(() => useShares({ workspaceId: "w1" as never, role: "owner" }))).toMatchObject({ loading: false, failure: { headline: expect.any(String) } });
   });
 
   test("is asked for by an owner alone", () => {
-    const view = use(() => useShares({ workspaceId: "w1" as never, role: "editor" }));
+    const view = mounted(() => useShares({ workspaceId: "w1" as never, role: "editor" }));
     expect(mockAsked).toEqual([["workspace", null, "share_links"]]);
     expect(view.actions).toBeUndefined();
   });
@@ -80,7 +80,7 @@ describe("a change", () => {
   test("a refusal is a sentence, and an unknown one never its code", async () => {
     for (const [code, words] of [["not_team_visible", "Your team cannot read that note"], ["taken", "already points at another link"], ["timeout", "couldn't be reached"]]) {
       mockTopic.run = async () => { throw new AccessRefusal(code); };
-      const error = await use(() => useWorkspaceLinks("w1")).make({ path: "plan.md", audience: "anyone" }).then(() => null, toFileError);
+      const error = await mounted(() => useWorkspaceLinks("w1")).make({ path: "plan.md", audience: "anyone" }).then(() => null, toFileError);
       expect(error?.message).toContain(words);
     }
   });
@@ -93,7 +93,7 @@ describe("a change", () => {
       if (asked === 1) throw new AccessRefusal("not_served");
       return { link: HELD };
     };
-    const made = use(() => useWorkspaceLinks("w1")).make({ path: "plan.md", audience: "anyone" });
+    const made = mounted(() => useWorkspaceLinks("w1")).make({ path: "plan.md", audience: "anyone" });
     await jest.advanceTimersByTimeAsync(ASK_AGAIN_MS);
     jest.useRealTimers();
     expect((await made).shareId).toBe("s1");
@@ -102,7 +102,7 @@ describe("a change", () => {
   test("ending a link that is already gone is done, and a bad name is never sent", async () => {
     const sent: string[] = [];
     mockTopic.run = async (op) => { sent.push(op); throw new AccessRefusal("not_found"); };
-    const links = use(() => useWorkspaceLinks("w1"));
+    const links = mounted(() => useWorkspaceLinks("w1"));
     await links.end("s1");
     expect(toFileError(await links.name("s1", "Bad Name").catch((error: unknown) => error)).message).toContain("lowercase");
     expect(sent).toEqual(["share_link_end"]);
@@ -114,7 +114,7 @@ describe("closing a note that has a public link", () => {
     const done: string[] = [];
     const notices: string[] = [];
     const links = { end: async () => void done.push("end"), make: async () => null } as unknown as WorkspaceLinks;
-    const { setScope } = use(() => useShareScope({
+    const { setScope } = mounted(() => useShareScope({
       links, sharesRef: { current: shares }, listingsRef: { current: {} }, publications: createPublications(), workspaceId: "w1",
       setNotice: (words: string) => void notices.push(words),
       setVisibility: async () => { done.push("narrow"); return true; },

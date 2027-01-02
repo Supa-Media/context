@@ -256,8 +256,10 @@ export async function createEgressWorld() {
     });
     // The gateway's own Tex-store objects (`texStore.js`), as the gateway keeps them.
     const tex = texStoreNamespace();
-    const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, SITE_SHOTS: browser, TEX_STORE: tex.namespace, ...AI_GATEWAY_ENV };
+    const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, APP_ORIGIN: "https://context.test", SITE_SHOTS: browser, TEX_STORE: tex.namespace, ...AI_GATEWAY_ENV };
     const homes = notesOnObjects(controlPlane, env);
+    // Who owns the workspace, which its object judges a share link by.
+    homes.open("ws_egress").store.members.put("members", [{ userId: "user_egress", personalWorkspaceId: "ws_egress", role: "owner", groups: [], at: 1 }]);
 
     // The gateway changes access on the workspace object.
     const privacyText = () => bucket.get("privacy.md")?.body ?? "";

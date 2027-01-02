@@ -11,7 +11,7 @@ import { editorReducer, emptyEditor } from "../files/editor";
 import { NoteEditor } from "../files/NoteEditor";
 import { PersonFace } from "../faces/PersonFace";
 import { ReportMenu } from "../../report/ReportMenu";
-import { openLink, useLinkSignIn } from "../../share/openLink";
+import { openLink, useLinkReader } from "../../share/openLink";
 import { noteHref } from "../nav";
 import type { GrantEditing } from "./useGrantEditor";
 import {
@@ -64,7 +64,7 @@ export function SharedNoteView({
   /** Leave for another address: a link inside the note, or a shared folder's own page. */
   onGo: (href: string) => void;
 }) {
-  const signIn = useLinkSignIn(true);
+  const reader = useLinkReader(true);
   const go = useRef(onGo);
   go.current = onGo;
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
@@ -72,8 +72,8 @@ export function SharedNoteView({
   useEffect(() => {
     let live = true;
     setLoaded({ kind: "loading" });
-    if (signIn === null) return;
-    openLink({ token }, signIn)
+    if (reader === null) return;
+    openLink({ token }, reader)
       .then((opened) => {
         if (!live) return;
         // Somebody who has joined since reads it in the workspace itself.
@@ -91,7 +91,7 @@ export function SharedNoteView({
     return () => {
       live = false;
     };
-  }, [signIn, token]);
+  }, [reader, token]);
 
   return <SharedNoteShown loaded={loaded} token={token} item={item} phone={phone} now={now} onList={onList} onGo={onGo} />;
 }

@@ -55,6 +55,9 @@ test("a sign-in that is not the owner's whole one asks the object nothing", asyn
     "a chat's home": { ...SESSION, workspaces: [{ ...HERE, homeOnly: true }] },
     "a setup row": { ...SESSION, workspaces: [{ ...HERE, setupOnly: true }] },
     "another workspace's owner": { ...SESSION, workspaces: [{ ...HERE, workspaceId: "wsB" }] },
+    "a bot's helper": { ...SESSION, helper: { helperId: "hlp_1" } },
+    "a seat run": { ...SESSION, seatRun: { workspaceId: "wsA" } },
+    "a job on a computer": { ...SESSION, actorClientId: "context_tex_machine_run" },
     "nobody": { ...SESSION, actorUserId: undefined },
   };
   for (const [who, session] of Object.entries(sessions)) {

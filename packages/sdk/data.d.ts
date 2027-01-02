@@ -173,7 +173,8 @@ export const readApp: {
   call<T>(send: (path: "/files/app-action", body: Required<AppReadInput>) => T, input: AppReadInput): T;
 };
 
-export type ShareLinkAsk = ({ token: string } | { handle: string; slug: string }) & { path?: string };
+/** `routePath` is where on a site the name is served, when that is not at the name itself. */
+export type ShareLinkAsk = ({ token: string } | { handle: string; slug: string; routePath?: string }) & { path?: string };
 interface ShareLinkOp<Path extends string, Input> {
   readonly path: Path;
   request(input: Input): Input;

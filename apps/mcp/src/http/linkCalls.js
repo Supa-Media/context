@@ -10,6 +10,7 @@
  */
 
 import { sandboxGateOf } from "../labSandbox/policy.js";
+import { MACHINE_RUN_CLIENT_ID } from "../tools/machineRun.js";
 import { ControlPlaneError } from "../controlPlane/client.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { appOriginOf } from "../notes/appLink.js";
@@ -17,8 +18,12 @@ import { SHARE_ROUTE, shareSegment } from "../../../../packages/shared/src/share
 import { SHARE_LINK_REFUSALS as REFUSED } from "../../../../packages/shared/src/shareLinkRefusals.cjs";
 import { shortLinkSlugRejection } from "../../../../packages/shared/src/shortLinkSlug.cjs";
 
-/** Whether this sign-in may make the owner's links here, as the control plane cleared it (`gatewayOwnerClearance`). */
+/**
+ * Whether this sign-in may make the owner's links here. One bounded to a piece of work (a bot's helper, a seat run, a
+ * job on a computer) reads and writes as its person does, and never publishes.
+ */
 function ownersHere(session) {
+  if (session.helper || session.seatRun || session.actorClientId === MACHINE_RUN_CLIENT_ID) return null;
   const here = (Array.isArray(session.workspaces) ? session.workspaces : []).find((row) => row?.workspaceId === session.workspaceId);
   if (here === undefined || here.role !== "owner" || here.homeOnly === true || here.setupOnly === true) return null;
   const scopes = session.scopes ?? [];
