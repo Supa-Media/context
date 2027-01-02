@@ -302,7 +302,7 @@ export function noteHeadingSource(source: string, path?: string | null): Heading
       headers"). A body that opens with its own `# H1` already has its header,
       whether or not it says what the stated title says: "Launch plan" over
       "Launch plan (SUPA-93)" is one name drawn twice. The stated title stays in
-      the properties and still names the tab. Under other words, only a heading
+      the properties and still names it in search. Under other words, only a heading
       that repeats the title makes it step aside; any other is a section.
     */
     const heading = drawn ? null : scanFirstHeading(body);

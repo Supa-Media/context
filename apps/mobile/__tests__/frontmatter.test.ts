@@ -255,7 +255,7 @@ group("noteHeadingSource — which rung named the note", () => {
     const note = "---\ntitle: Leaving the old host\n---\n\n# Leaving the old host (PLAN-7)\n\nBody.\n";
     expect(noteHeadingSource(note)).toBe("heading");
     expect(noteHeadingSource('---\ntitle: "Run of show"\n---\n\n# Friday plan\n\nBody.\n')).toBe("heading");
-    // The stated title still names the tab, and the heading keeps every word.
+    // The stated title still names it in search, and the heading keeps every word.
     expect(noteHeading(note, "notes/x.md")).toBe("Leaving the old host");
     expect(splitNote(note).body).toContain("# Leaving the old host (PLAN-7)");
   });
