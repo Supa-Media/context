@@ -24,6 +24,7 @@ import { chatHomeOf } from "./textGroupHome";
 import { homeBinder } from "./textGroupHomeOnly";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { personalWorkspaceOf } from "../textLinks";
+import { liveGrantsForClient } from "./grants/liveForClient";
 
 const TEXTS_GROUP_CLIENT_ID = "context_texts_group";
 const TEXTS_GROUP_CLIENT_NAME = "Tex (group chats)";
@@ -60,12 +61,9 @@ export async function openHomeSession(ctx: MutationCtx, args: HomeSessionArgs): 
     hashedRefreshToken: args.hashedRefreshToken,
     accessTokenExpiresAt: args.expiresAt,
   };
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", pinned._id).eq("userId", sponsor))
-    .collect();
+  const grants = await liveGrantsForClient(ctx, { workspaceId: pinned._id, userId: sponsor, clientId: TEXTS_GROUP_CLIENT_ID });
   const reusable = grants.find(
-    (grant) => grant.clientId === TEXTS_GROUP_CLIENT_ID && grant.status === "active" && grant.texGroup?.homeOnly === true && grant.texGroup.groupId === chat._id && grant.texGroup.reachFor === "home",
+    (grant) => grant.texGroup?.homeOnly === true && grant.texGroup.groupId === chat._id && grant.texGroup.reachFor === "home",
   );
   if (reusable === undefined) {
     await ctx.db.insert("oauthGrants", { workspaceId: pinned._id, userId: sponsor, clientId: TEXTS_GROUP_CLIENT_ID, ...token, status: "active", createdAt: Date.now() });

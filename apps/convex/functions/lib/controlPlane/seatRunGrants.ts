@@ -35,6 +35,7 @@ import { recordAudit } from "../audit";
 import { SCOPE_READ, SCOPE_WRITE } from "../consentScopes";
 import { TEXTS_CLIENT_ID } from "../../textLinks";
 import { type LiveGrant, validateLiveGrantRecord } from "./liveGrants";
+import { liveGrantsForClient } from "../grants/liveForClient";
 
 /** How long a seat run's token lives: a texting token's life. */
 export const SEAT_RUN_TOKEN_TTL_MS = 15 * 60 * 1000;
@@ -135,11 +136,7 @@ export async function mintSeatRunToken(
 ): Promise<KeptBound | null> {
   if (run.seat === undefined) return null;
   if (await phoneSignInPaused(ctx, run.userId)) return null;
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", run.ownerWorkspaceId).eq("userId", run.userId))
-    .take(100);
-  const texts = grants.find((grant) => grant.clientId === TEXTS_CLIENT_ID && grant.status === "active");
+  const [texts] = await liveGrantsForClient(ctx, { workspaceId: run.ownerWorkspaceId, userId: run.userId, clientId: TEXTS_CLIENT_ID });
   if (texts === undefined) return null;
   const workspace = await ctx.db.get(run.workspaceId);
   if (workspace === null || workspace.kind !== "shared") return null;
