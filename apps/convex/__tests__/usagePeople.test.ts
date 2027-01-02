@@ -98,6 +98,7 @@ describe("the export", () => {
     const before = dayKey(now - 2 * DAY);
     await t.run((ctx) => ctx.db.insert("usagePeopleDaily", { at: now - 2 * DAY, day: before, person: P1, called: true }));
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      if (String(init.body).includes("FROM app_vitals ")) return new Response(JSON.stringify({ data: [{ session: P1, kind: "load", platform: "web", at: Math.floor(now / 1000), ms: 900 }] }));
       const points = String(init.body).includes("FROM usage_people ");
       return new Response(JSON.stringify({ data: points ? [{ person: P1, kind: "wrote", day: `${before} 00:00:00` }, { person: P2, kind: "called", day: `${dayKey(now)} 00:00:00` }] : [] }));
     });
@@ -107,7 +108,10 @@ describe("the export", () => {
     await expect(gatewayPost(t, "/gateway/usage/export", { since: now - 5 * DAY })).rejects.toThrow(/could not be read/);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-    expect((await response.json()).activity).toEqual([
+    const body = await response.json();
+    // The app's vitals come from there too (`lib/appVitalPoints.ts`).
+    expect(body.vitals).toEqual([{ at: Math.floor(now / 1000) * 1000, platform: "web", kind: "load", ms: 900, session: P1 }]);
+    expect(body.activity).toEqual([
       { day: before, person: P1, wrote: true, called: true },
       { day: dayKey(now), person: P2, wrote: false, called: true },
     ]);
