@@ -6,7 +6,6 @@ import type { BotSign } from "@context/shared/src/botSign.cjs";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import type { BotRuntime } from "@context/shared/src/botPresence.cjs";
 import type { Network } from "@context/shared/src/botEnvironment.cjs";
-import type { BotRunIO } from "./server";
 import type { PropertyChanges } from "./folder";
 
 export interface Thread {
@@ -34,7 +33,14 @@ export function CloseKey(props: { label: string; onPress: () => void; testID: st
 export function Fact(props: { label: string; value: string }): ReactNode;
 export function Section(props: { head: string; children: ReactNode }): ReactNode;
 
-type Live = Extract<Awaited<ReturnType<BotRunIO["status"]>>, { on: true }>;
+/** Bots owns these values. The panel carries them back to Bots without calling the runner. */
+export interface PanelValues {}
+type Carried<K extends string> = K extends keyof PanelValues ? PanelValues[K] : object;
+interface Live {
+  run: Carried<"run"> & { readonly workspace: { readonly kept: boolean; readonly at: number | null } };
+  place: Carried<"place">;
+  key: Carried<"key">;
+}
 type Seat = { title: string; path: string };
 type CardOwner = { name: string; slug: string; card: { path: string } };
 export const POSITIONS: string;
@@ -56,7 +62,7 @@ interface RunRows {
   run: RunSettings;
   environment: string | null;
   sealedKey: Live["key"];
-  io: BotRunIO;
+  io: Carried<"io">;
   write(changes: PropertyChanges): Promise<string | null>;
   onSealed(key: Live["key"]): void;
   environments: readonly { name: string; path: string; network: Network; hosts: readonly string[]; repos: readonly string[] }[];
