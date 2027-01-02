@@ -1,5 +1,5 @@
 import { placeIn } from "../../urls/folderAddresses";
-import { mergeLinkPaths } from "./paths";
+import { knownNotePaths, mergeLinkPaths } from "./paths";
 
 /**
  * `mergeLinkPaths`, kept between changes to the file list.
@@ -19,11 +19,7 @@ interface Kept {
   paths: readonly string[];
 }
 
-const notesIn = (listing: Listing | undefined): Set<string> => {
-  const notes = new Set<string>();
-  for (const entry of listing?.entries ?? []) if (entry.kind === "file" && entry.path.endsWith(".md")) notes.add(entry.path);
-  return notes;
-};
+const notesIn = (listing: Listing | undefined): Set<string> => new Set(knownNotePaths({ "": listing }));
 
 /** More than this many changed folders is a new list, and sorting it once is quicker. */
 const MANY = 50;
