@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { foldersAbove, overlayNames, withoutNames } from "../features/offline/deviceNames";
 import { overlayListings } from "../features/offline/overlay";
+import { itemsFromPaths, rank } from "../features/console/files/palette";
 import type { Outbox, PendingOp } from "../features/offline/outbox";
 import type { FolderListing } from "../features/console/files/types";
 
@@ -25,6 +26,16 @@ test("a change waiting to be sent is in the names as it is in the listings", () 
   const page = (path: string, entries: string[]): FolderListing => ({ path, folderDefault: "team", truncated: false, manifestUsable: true, entries: entries.map((each) => ({ kind: each.endsWith(".md") ? "file" : "folder", path: each, name: each.slice(each.lastIndexOf("/") + 1), visibility: "team", inherited: "team", exception: false, readOnly: false })) });
   const drawn = overlayListings({ "": page("", ["home", "work", "empty"]), home: page("home", ["home/list.md"]), work: page("work", ["work/deep", "work/plan.md"]), "work/deep": page("work/deep", ["work/deep/old.md"]) }, waiting);
   expect(Object.values(drawn).flatMap((each) => each!.entries.filter((row) => row.kind === "file").map((row) => row.path)).sort()).toEqual([...now.paths].sort());
+});
+
+test("a note made in a folder and the folder then removed is in neither", () => {
+  const now = overlayNames(names, outbox([op(1, "trash", "work")].map((each) => ({ ...each, kind: "folderTrash" }) as PendingOp), ["work/draft.md"]));
+  expect(now.paths).toEqual(["home/list.md"]);
+  expect(now.folders).not.toContain("work");
+});
+
+test("an empty folder is found by name", () => {
+  expect(rank("one", itemsFromPaths(names.paths, [], {}, names.folders)).map((match) => match.item.id)).toContain("empty/one");
 });
 
 test("nothing waiting is the same names, and no names held stay none", () => {

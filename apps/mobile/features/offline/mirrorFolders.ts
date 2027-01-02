@@ -3,7 +3,7 @@ import { parseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
 import type { MirroredTree } from "./mirror";
 import type { MirrorStore } from "./mirrorStoreCore";
 import { treeOfFolders } from "./mirrorTree";
-import { foldersAbove, type DeviceNames } from "./deviceNames";
+import { foldersAbove, type HeldNames } from "./deviceNames";
 import type { Visibility } from "../console/files/types";
 
 /**
@@ -42,11 +42,11 @@ export async function mirroredFolders(
 }
 
 /** Every note and folder by name, at the clearance this person reads, for links, addresses and places to move to. */
-export async function mirroredNames(store: MirrorStore, scope: CacheScope, workspaceId: string): Promise<DeviceNames | undefined> {
+export async function mirroredNames(store: MirrorStore, scope: CacheScope, workspaceId: string): Promise<HeldNames | undefined> {
   const raw = await store.readNames?.(scope, workspaceId).catch(() => undefined);
   if (raw == null) return undefined;
-  const { paths, folders } = JSON.parse(raw) as { paths: string[]; folders: [string, Visibility][] | null };
-  return { paths, folders: foldersAbove(paths, (folders ?? []).map(([folder]) => folder)) };
+  const { paths, folders, listedAt } = JSON.parse(raw) as { paths: string[]; folders: [string, Visibility][] | null; listedAt: number | null };
+  return { paths, folders: foldersAbove(paths, (folders ?? []).map(([folder]) => folder)), listedAt: listedAt ?? 0 };
 }
 
 /** The first note of each folder not asked about: enough to know the folder is there and what its row says, and never drawn. */

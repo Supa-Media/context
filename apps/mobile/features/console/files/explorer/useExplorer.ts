@@ -177,7 +177,7 @@ export function useExplorer({
 
   const matches = useMemo(() => {
     if (query.trim() === "") return null;
-    return rank(query, itemsFromPaths(files.deviceNames?.paths ?? [], itemsFromListings(files.listings)));
+    return rank(query, itemsFromPaths(files.deviceNames?.paths ?? [], itemsFromListings(files.listings), {}, files.deviceNames?.folders));
   }, [query, files.listings, files.deviceNames]);
 
   const selectedFolder = targetFolder(files.listings, files.selectedPath);

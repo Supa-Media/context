@@ -131,7 +131,7 @@ export interface MirrorStore {
    * way". Outside the queue, as `readNote` is.
    */
   readFolders?(scope: CacheScope, workspaceId: string, folders: readonly string[]): Promise<string | null>;
-  /** Every note's path and the folders the list names, as JSON: `{ paths, folders: [path, visibility][] }`. */
+  /** Every note's path and the folders the list names, as JSON: `{ paths, folders: [path, visibility][], listedAt }`, the last only from a complete walk. */
   readNames?(scope: CacheScope, workspaceId: string): Promise<string | null>;
   /**
    * Every (scope, workspace) holding anything. Rejects when it cannot list —

@@ -103,9 +103,12 @@ export function useDeviceListings({
 
   /** Read the names again, now or when the last reading has rested. */
   const readNames = useRef(() => {});
+  /** The folders the server would not list, and when it said so. */
+  const withheld = useRef(new Map<string, number>());
   /* Every note and folder by name, for what needs more than the folders on screen (`deviceNames.ts`). */
   useEffect(() => {
     setDeviceNames(NO_NAMES);
+    withheld.current.clear();
     if (workspaceId === null) return;
     let stopped = false;
     let resting: ReturnType<typeof setTimeout> | undefined;
@@ -123,7 +126,13 @@ export function useDeviceListings({
       }, DEVICE_NAMES_REST_MS);
       const names = await offlineRef.current.cachedNames(workspaceId).catch(() => undefined);
       if (stopped || names === undefined || !isCurrent() || refusedRoot.current) return;
-      setDeviceNames((current) => (sameNames(current.paths, names.paths) && sameNames(current.folders, names.folders) ? current : names));
+      // A folder the server would not list stays unnamed until it does, or a walk begun since says what is there.
+      let held: DeviceNames = names;
+      for (const [folder, at] of withheld.current) {
+        if (names.listedAt > at) withheld.current.delete(folder);
+        else held = withoutNames(held, folder);
+      }
+      setDeviceNames((current) => (sameNames(current.paths, held.paths) && sameNames(current.folders, held.folders) ? current : { paths: held.paths, folders: held.folders }));
     };
     readNames.current = () => void read();
     void read();
@@ -139,12 +148,15 @@ export function useDeviceListings({
   }, [isCurrent, offlineRef, setDeviceNames, tier, workspaceId]);
 
   /**
-   * The server answered for `folder`. What it refuses, this device does not name
-   * either; the top refused, nothing held here is drawn until it answers again.
+   * The server answered for `folder`. What it refuses, or no
+   * longer has, this device does not name either; the top refused, nothing held here is drawn until it answers again.
    */
-  const answered = useCallback((folder: string, refused: boolean) => {
+  const answered = useCallback((folder: string, refused: boolean, gone = refused) => {
     if (folder !== "") {
-      if (refused) setDeviceNames((current) => withoutNames(current, folder));
+      if (gone) {
+        withheld.current.set(folder, Date.now());
+        setDeviceNames((current) => withoutNames(current, folder));
+      } else if (withheld.current.delete(folder)) readNames.current();
       return;
     }
     const before = refusedRoot.current;

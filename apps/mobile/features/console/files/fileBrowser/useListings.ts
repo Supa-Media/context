@@ -188,7 +188,7 @@ export function useListings(deps: ListingsDeps) {
       const started = nextListingStamp();
       const commit = (folder: string, page: FolderListing | null, live = false, refused = false) => {
         if (!isCurrent()) return;
-        if (live) device.answered(folder, refused);
+        if (live) device.answered(folder, refused, page === null);
         fetched[folder] = page ?? undefined;
         landPage(folder, page, started, live, refused);
       };
@@ -442,7 +442,7 @@ export function useListings(deps: ListingsDeps) {
   const commitLive = useCallback(
     (folder: string, page: FolderListing | null, refused: boolean) => {
       if (workspaceId === null || !isCurrent()) return;
-      device.answered(folder, refused);
+      device.answered(folder, refused, page === null);
       if (page !== null) offlineRef.current.rememberListing(page);
       landPage(folder, page, nextListingStamp(), true, refused);
     },

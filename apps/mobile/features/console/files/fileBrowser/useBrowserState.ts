@@ -18,14 +18,17 @@ import { type AutosaveController, createAutosaveController } from "../autosave";
 import type { NoteRename } from "../browser/supportingTypes";
 import { applyRemove } from "../optimistic";
 import { withoutRemoved } from "../paths";
-import { NO_NAMES, withoutNames, type DeviceNames } from "../../../offline/deviceNames";
+import { movedNames, NO_NAMES, withoutNames, type DeviceNames } from "../../../offline/deviceNames";
+import type { FileActionsValues } from "./useFileActions";
 import { useOnlineMoves } from "./useOnlineMoves";
 import { createSaveLedger, type SaveLedger } from "./saveLedger";
 import { movePage } from "../../home/phoneHistory";
 import type { UnsentCreates } from "./unsentNotes";
 import type { Listings } from "./types";
 
-export function useBrowserState(scope: { current: { epoch: number } }) {
+export function useBrowserState(
+  { workspaceGenerationRef: scope, workspaceId, moveEntry: sendMove }: Pick<FileActionsValues, "workspaceGenerationRef" | "workspaceId" | "moveEntry">,
+) {
   const onlineMoves = useOnlineMoves(scope);
   /*
     What the bucket (or, offline, the mirror) listed. What the console *draws*
@@ -88,6 +91,13 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   const [indexedPaths, setIndexedPaths] = useState<readonly string[] | null>(null);
   /** The same from the phone's own copy, which the listings no longer hold all of (`mirrorFolders.ts`). */
   const [deviceNames, setDeviceNames] = useState<DeviceNames>(NO_NAMES);
+  /** Every move goes through here, so a phone's names follow it at once, ahead of the sync that says so. */
+  const moveEntry = useCallback<FileActionsValues["moveEntry"]>(async (args) => {
+    const { epoch } = scope.current;
+    const moved = await sendMove(args);
+    if (args.workspaceId === workspaceId && scope.current.epoch === epoch) setDeviceNames((current) => movedNames(current, args.from, args.to));
+    return moved;
+  }, [scope, sendMove, workspaceId]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   /**
@@ -314,7 +324,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   );
 
   return {
-    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, deviceNames, setDeviceNames, expanded,
+    ...onlineMoves, moveEntry, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, deviceNames, setDeviceNames, expanded,
     setExpanded, selectedPath, setSelectedPath, navigations, setNavigations, renamed, noteRenamed,
     opening, setOpening,
     settleOpening, editor, dispatch, clipboard, setClipboard, notice: said?.text ?? null, said, setNotice, unsayNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,

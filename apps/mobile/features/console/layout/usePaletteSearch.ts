@@ -125,7 +125,7 @@ export function usePaletteSearch({
   const rows = useMemo<ListingRows>(() => new WeakMap(), [naming, paletteOpen]);
   const paletteItems = useMemo(() => {
     if (!paletteOpen) return [];
-    const all = itemsFromPaths(names === undefined || names.paths.length === 0 ? mirrorPaths : names.paths, itemsFromListings(listings, naming, rows), naming);
+    const all = itemsFromPaths(names === undefined || names.paths.length === 0 ? mirrorPaths : names.paths, itemsFromListings(listings, naming, rows), naming, names?.folders);
     return scope === null
       ? all
       : all.filter((item) => item.kind === "command" || item.id.startsWith(scopePrefix(scope)));

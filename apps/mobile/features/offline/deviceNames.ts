@@ -1,4 +1,4 @@
-import { localPathOf, opsOf, type Outbox, type PendingOp } from "./outbox";
+import { opsOf, type Outbox, type PendingOp } from "./outbox";
 import { isFolderOp, within } from "./outboxPaths";
 
 /**
@@ -11,6 +11,11 @@ export interface DeviceNames {
   paths: readonly string[];
   /** Every folder, empty ones included, without the top. */
   folders: readonly string[];
+}
+
+/** The names as the copy holds them. `listedAt` is when the complete walk behind them started, `0` for none. */
+export interface HeldNames extends DeviceNames {
+  listedAt: number;
 }
 
 export const NO_NAMES: DeviceNames = { paths: [], folders: [] };
@@ -33,6 +38,13 @@ export function withoutNames(names: DeviceNames, path: string): DeviceNames {
   return paths.length === names.paths.length && folders.length === names.folders.length ? names : { paths, folders };
 }
 
+/** With `from` at `to`, and what is in it where it is a folder. */
+export function movedNames(names: DeviceNames, from: string, to: string): DeviceNames {
+  const moved = (each: string) => (within(each, from) ? to + each.slice(from.length) : each);
+  if (![...names.paths, ...names.folders].some((each) => within(each, from))) return names;
+  return { paths: [...new Set(names.paths.map(moved))], folders: [...new Set(names.folders.map(moved))] };
+}
+
 /** In the order the drain sends them, as `overlayListings` lays them: folder moves and removals last. */
 function queued(outbox: Outbox): PendingOp[] {
   const last = (op: PendingOp) => (isFolderOp(op) ? 1 : 0);
@@ -46,7 +58,8 @@ export function overlayNames(names: DeviceNames, outbox: Outbox): DeviceNames {
   const ops = queued(outbox);
   const creates = outbox.writes.filter((write) => write.baseEtag === null);
   if (ops.length === 0 && creates.length === 0) return names;
-  let paths = [...names.paths];
+  // A new note is queued under the name its folder had, so a folder moved or removed after takes it along.
+  let paths = [...names.paths, ...creates.map((create) => create.path)];
   let folders = [...names.folders];
   for (const op of ops) {
     if (op.kind === "folder") {
@@ -58,6 +71,5 @@ export function overlayNames(names: DeviceNames, outbox: Outbox): DeviceNames {
     paths = paths.flatMap(carried);
     if (isFolderOp(op)) folders = folders.flatMap(carried);
   }
-  for (const create of creates) paths.push(localPathOf(outbox, create.path));
   return { paths: [...new Set(paths)], folders: foldersAbove([], folders) };
 }

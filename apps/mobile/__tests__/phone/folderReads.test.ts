@@ -83,7 +83,7 @@ describe("one folder from the database", () => {
     await write(indexOf([entry("plans/shared.md")]), "team");
     const names = async (scope: "team" | "private") => (await mirroredFolders(mockStore, scope, WS, ["plans"]))?.value.get("plans")?.entries.map((row) => row.name);
     expect(await names("team")).toEqual(["shared.md"]);
-    expect(await mirroredNames(mockStore, "team", WS)).toEqual({ paths: ["plans/shared.md"], folders: ["plans"] });
+    expect(await mirroredNames(mockStore, "team", WS)).toMatchObject({ paths: ["plans/shared.md"], folders: ["plans"] });
     await mockStore.forgetWorkspace(WS);
     expect(await names("private")).toBeUndefined();
     expect(await mirroredNames(mockStore, "team", WS)).toBeUndefined();
@@ -161,13 +161,34 @@ describe("the file browser on a phone", () => {
     expect(browser.deviceNames).toEqual({ paths: [], folders: [] });
   });
 
-  test("a folder the server refuses is not named here either", async () => {
-    await write(indexOf([entry("work/secret.md"), entry("home/list.md")]));
+  test.each(["FORBIDDEN", "FILE_NOT_FOUND"])("a folder answered %s is not named again until a later walk names it", async (code) => {
+    const held = [entry("work/secret.md"), entry("home/list.md")];
+    await write(indexOf(held));
     await mount();
-    mockActions["functions/files:listFiles"] = async () => { throw new ConvexError({ code: "FORBIDDEN", message: "Not yours." }); };
+    mockActions["functions/files:listFiles"] = async () => { throw new ConvexError({ code, message: "Not yours." }); };
     await act(async () => browser.toggleFolder("work"));
     await settle();
     expect(browser.linkPaths).toEqual(["home/list.md"]);
+    // The copy still has it: a walk cut short says nothing of a folder.
+    await write(indexOf(held, [], { listedAt: Date.now() + 9, listedComplete: false }));
+    await act(async () => publishMirrorListed(WS));
+    await settle(3_200);
+    expect(browser.linkPaths).toEqual(["home/list.md"]);
+    expect(browser.deviceNames!.folders).toEqual(["home"]);
+    await write(indexOf(held, [], { listedAt: Date.now() + 9 }));
+    await act(async () => publishMirrorListed(WS));
+    await settle(3_200);
+    expect(browser.linkPaths).toEqual(["home/list.md", "work/secret.md"]);
+  }, 15_000);
+
+  test("a folder renamed with a connection is named by its new name as soon as the server has it", async () => {
+    await write(indexOf([entry("work/deep/plan.md"), entry("home/list.md")]));
+    mockActions["functions/files:moveEntry"] = async () => ({ kind: "moved", from: "work", to: "job", etag: "e2", warnings: [] });
+    await mount();
+    await act(async () => void browser.rename("work", "job"));
+    await settle();
+    expect([...browser.deviceNames!.folders].sort()).toEqual(["home", "job", "job/deep"]);
+    expect(browser.deviceNames!.paths).toEqual(["job/deep/plan.md", "home/list.md"].sort());
   });
 
   test("Move to and search by name still have every folder and note, empty folders too", async () => {

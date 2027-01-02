@@ -34,7 +34,8 @@ export const STATEMENTS = Object.freeze({
   ))) AS whole FROM list l WHERE scope = ? AND ws = ?`,
   readNames: `SELECT json_object('paths', json((
     SELECT json_group_array(r.path) FROM row r WHERE r.scope = l.scope AND r.ws = l.ws
-  )), 'folders', json_extract(meta, '$.folders')) AS names FROM list l WHERE scope = ? AND ws = ?`,
+  )), 'folders', json_extract(meta, '$.folders'), 'listedAt',
+    CASE WHEN json_extract(meta, '$.listedComplete') THEN json_extract(meta, '$.listedAt') END) AS names FROM list l WHERE scope = ? AND ws = ?`,
   listed: "SELECT 1 FROM list WHERE scope = ? AND ws = ?",
   updateList: "UPDATE list SET meta = ? WHERE scope = ? AND ws = ? AND meta <> ?",
   putList: `INSERT INTO list(scope, ws, meta) VALUES (?, ?, ?)
