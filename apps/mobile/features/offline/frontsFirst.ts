@@ -41,7 +41,7 @@ export function frontsFirst({ held, ask, changed, refreshMs }: Inputs) {
       const device = JSON.stringify(here);
       const stands = before !== undefined && before.device === device;
       const shown = stands ? before.front : here;
-      if ((!stands || Date.now() - before.at >= refreshMs) && asking.get(key)?.device !== device) {
+      if (options?.ahead !== true && (!stands || Date.now() - before.at >= refreshMs) && asking.get(key)?.device !== device) {
         const mine = { device };
         asking.set(key, mine);
         // Without this caller's signal: later readers stand on the same request.
