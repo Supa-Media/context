@@ -189,6 +189,8 @@ const CHANGES = {
     need(text(link.path, 4096), "a new link names its path");
     need(link.showTitle === undefined || typeof link.showTitle === "boolean", "a title shows or it does not");
     need(link.audience !== "name" || link.recipientHeldSince === null || clock(link.recipientHeldSince), "a link to a name says since when it is held, or that nobody holds it");
+    const addressed = link.audience === "name" || link.audience === "email";
+    need(!addressed || link.recipientFreedAt === null || clock(link.recipientFreedAt), "a link to somebody says when their name or address was last given up, or that it never was");
     need(link.collect === undefined || typeof link.collect === "boolean", "a link takes answers or it does not");
     const { rows, shareLinks } = store;
     const row = rows.byPath(link.path);
@@ -200,7 +202,14 @@ const CHANGES = {
     if (link.audience !== "members" && !(entryKind === "folder" ? link.audience === "anyone" : /\.md$/i.test(row.path))) return refused("not_shareable");
     if (link.collect === true && (entryKind !== "note" || link.audience !== "anyone")) return refused(entryKind === "note" ? "collect_needs_a_link" : "collect_needs_a_note");
     const recipient = typeof link.recipient === "string" ? link.recipient.toLowerCase() : "";
-    const held = shareLinks.byEntry(entryId).find((each) => each.audience === link.audience && each.recipient === recipient && isLiveLink(each, now));
+    // A folder is followed by its row until it has an id of its own.
+    const over = [...shareLinks.byEntry(entryId), ...(entryKind === "folder" && entryId !== row.id ? shareLinks.byEntry(row.id) : [])];
+    let held = over.find((each) => each.audience === link.audience && each.recipient === recipient && isLiveLink(each, now));
+    // Made for whoever had this name or address before: it opens for nobody now (`addressedTo`), so it goes and a new one is made.
+    if (held !== undefined && addressed && ((link.recipientFreedAt ?? -1) >= held.createdAt || (held.recipientHeldSince !== null && orNull(link.recipientHeldSince) !== held.recipientHeldSince))) {
+      shareLinks.remove(held.shareId);
+      held = undefined;
+    }
     const changed = {
       ...(link.showTitle === undefined ? {} : { showTitle: link.showTitle }),
       ...(orNull(link.title) === null ? {} : { title: link.title }),
@@ -305,14 +314,15 @@ async function carry(store, { rows }, now) {
   const keep = () => keepAll(shareLinks, checked, now);
   if (typeof store.transact === "function") store.transact(keep);
   else keep();
-  return { carried: true, kept: true, count: checked.length, lost: checked.filter((row) => row.entryId === null).length };
+  return { carried: true, kept: true, count: checked.length, lost: checked.filter((row) => entryRowOf(store.rows, row) === null).length };
 }
 
 /**
  * The rows as they are kept. The control plane can hold what this table cannot: a link past its end, two live links
  * with one short name (a link made again kept the name another had taken since; the first sent keeps it), and a link that
- * never learned its note's id, which is found at the path the sender followed the note to. One whose note is not there
- * is still kept, for its owner to see and end, and opens nothing.
+ * never learned its note's id, which is found at the path the sender followed the note to. Only the team's links never
+ * said whether they were a folder's. A link that names nothing here is still kept, for its owner to see and end, and
+ * opens nothing (`lost`).
  */
 function carriable(tree, rows, now) {
   const names = new Set();
@@ -320,7 +330,8 @@ function carriable(tree, rows, now) {
     const slug = row.slug === null || names.has(row.slug) ? null : row.slug;
     if (slug !== null) names.add(slug);
     const at = row.entryId === null && !isPlumbing(row.entryPath) ? tree.byPath(row.entryPath) : null;
-    return { ...row, slug, ...(at === null ? {} : { entryId: entryIdOf(at), entryKind: at.kind === "folder" ? "folder" : "note" }) };
+    const entryKind = at?.kind === "folder" ? "folder" : "note";
+    return { ...row, slug, ...(at === null || (entryKind !== row.entryKind && row.audience !== "members") ? {} : { entryId: entryIdOf(at), entryKind }) };
   });
 }
 

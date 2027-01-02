@@ -350,6 +350,8 @@ test("a workspace has so many links, and one more is refused", { skip }, async (
   const w = world();
   const a = seeded(w, "wsA");
   await carry(a, ...(await Promise.all(Array.from({ length: 100 }, (_, n) => row("wsA", `s${n}`, { entryId: `gone-${n}` })))));
+  a.store.shareLinks.put({ ...a.store.shareLinks.get("s0"), expiresAt: 1 });
+  assert.equal((await make(a, "u-owner", "w", { path: "plans/q2.md", audience: "anyone" })).ok, true, "one past its end takes no place");
   assert.equal((await make(a, "u-owner", "x", { path: "plans/q1.md", audience: "anyone" })).code, "too_many");
 });
 
@@ -435,6 +437,35 @@ test("what was addressed to a handle or an address that was then given up opens 
   assert.ok((await a.ask("ws.sharelinks.open", { tokenHash: await shareTokenHash(byName), reader: silent })).error);
 });
 
+test("sharing again with whoever has the name now makes them a link that opens", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  await carry(a, await row("wsA", "s1", { audience: "name", recipient: "lk", recipientHeldSince: 2 }), await row("wsA", "s2", { audience: "email", recipient: "lk@example.com" }));
+  const share = async (shareId, more) => await make(a, "u-owner", shareId, { path: "plans/q1.md", recipientHeldSince: null, ...more });
+  const byEmail = { audience: "email", recipient: "lk@example.com" };
+  assert.equal((await share("s3", { ...byEmail, recipientFreedAt: 4 })).link.shareId, "s2", "given up before the link: it is still theirs");
+  assert.equal((await share("s3", { ...byEmail, recipientFreedAt: 5 })).link.shareId, "s3");
+  assert.equal((await share("s4", { audience: "name", recipient: "lk", recipientHeldSince: 90, recipientFreedAt: null })).link.shareId, "s4");
+  const now = reader("u-new", "lk", 90, 60);
+  for (const id of ["s3", "s4"]) assert.notEqual((await opened(w, await shareLinkToken(KEY, "wsA", id), { reader: now })).view, null);
+  for (const id of ["s1", "s2"]) assert.equal(a.store.shareLinks.get(id), null);
+});
+
+test("a shared note put in the trash opens for nobody, and a form on a link that no longer stands takes nothing", { skip }, async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  await carry(a, await row("wsA", "s1", { audience: "name", recipient: "lk" }), await row("wsA", "s2", { entryId: NOTE(7), slug: "form", collect: true }), await row("wsA", "s3", { slug: "theirs", collect: true, sharedBy: "u-two" }));
+  const byName = await shareLinkToken(KEY, "wsA", "s1");
+  assert.equal((await opened(w, byName, { reader: reader("u-lk", "lk") })).view.path, "plans/q1.md");
+  const take = async (slug) => (await a.ask("ws.sharelinks.take", { slug })).taken;
+  assert.deepEqual([await take("form"), await take("theirs")], [true, true]);
+  a.store.members.put("members", [{ userId: "u-two", personalWorkspaceId: "p-u-two", role: "editor", groups: [], at: 9 }]);
+  a.store.rows.put([{ id: "wsA-r1", noteId: NOTE(1), path: ".context/trash/q1.md", kind: "file", at: 20 }]);
+  a.store.rows.remove(["wsA-r7"], 20);
+  assert.deepEqual(await opened(w, byName, { reader: reader("u-lk", "lk") }), NOTHING);
+  assert.deepEqual([await take("form"), await take("theirs")], [null, null]);
+});
+
 test("a private folder's link still opens the team's notes inside it, and nothing else there", { skip }, async () => {
   const w = world();
   const a = seeded(w, "wsA");
@@ -467,11 +498,13 @@ test("the carry keeps what the control plane holds and this table would not", { 
     await row("wsA", "s4", { entryId: null, entryPath: "plans", audience: "members" }),
     await row("wsA", "s5", { entryId: null, entryPath: "plans/q2.md", audience: "members" }),
     await row("wsA", "s6", { entryId: null, entryPath: "plans/gone.md" }),
+    await row("wsA", "s7", { entryId: NOTE(99) }),
+    await row("wsA", "s8", { entryId: null, entryPath: "plans", collect: true }),
   );
-  assert.deepEqual(answer, { carried: true, kept: true, count: 5, lost: 1 });
+  assert.deepEqual(answer, { carried: true, kept: true, count: 7, lost: 3 });
   const kept = (id) => a.store.shareLinks.get(id);
   assert.deepEqual([kept("s1").slug, kept("s2").slug, kept("s3")], ["intake", null, null]);
-  assert.deepEqual([kept("s4").entryKind, kept("s4").entryId, kept("s5").entryId, kept("s6").entryId], ["folder", NOTE(2), NOTE(7), null]);
+  assert.deepEqual([kept("s4").entryKind, kept("s4").entryId, kept("s5").entryId, kept("s6").entryId, kept("s8").entryId], ["folder", NOTE(2), NOTE(7), null, null], "a note's link never becomes a folder's");
   assert.deepEqual(await opened(w, await shareLinkToken(KEY, "wsA", "s6")), NOTHING);
   // Two links with one token is a fault, and leaves none kept.
   const b = seeded(w, "wsB");
@@ -493,10 +526,11 @@ test("a link goes to the one it names, and outside the team only to a note", { s
   const a = seeded(w, "wsA");
   await carry(a);
   a.store.rows.put([{ id: "wsA-f1", noteId: NOTE(21), path: "plans/pay.pdf", kind: "file", at: 10 }, { id: "wsA-f2", noteId: null, path: "plans/bare", kind: "folder", at: 10 }]);
-  const to = async (shareId, recipient, more = {}) => await make(a, "u-owner", shareId, { path: "plans/q1.md", audience: "name", recipient, recipientHeldSince: null, ...more });
+  const to = async (shareId, recipient, more = {}) => await make(a, "u-owner", shareId, { path: "plans/q1.md", audience: "name", recipient, recipientHeldSince: null, recipientFreedAt: null, ...more });
   assert.equal((await to("n1", "ann", { recipientHeldSince: 40 })).link.recipientHeldSince, 40);
-  assert.deepEqual([(await to("n2", "bob")).link.shareId, (await to("n3", "ANN")).link.shareId], ["n2", "n1"], "each person has their own");
+  assert.deepEqual([(await to("n2", "bob")).link.shareId, (await to("n3", "ANN", { recipientHeldSince: 40 })).link.shareId], ["n2", "n1"], "each person has their own");
   assert.ok((await to("n4", "cat", { recipientHeldSince: undefined })).error, "who holds the name is always said");
+  assert.ok((await to("n4", "cat", { recipientFreedAt: undefined })).error, "and when it was last given up");
   for (const [path, audience] of [["plans", "name"], ["plans", "email"], ["plans/pay.pdf", "anyone"], ["plans/pay.pdf", "name"]]) {
     assert.equal((await to("n5", "dan@example.com", { path, audience, ...(audience === "anyone" ? { recipient: undefined } : {}) })).code, "not_shareable", `${path} ${audience}`);
   }
@@ -504,10 +538,11 @@ test("a link goes to the one it names, and outside the team only to a note", { s
   // A folder with no id of its own is followed by its row, and goes on being when it gets one.
   assert.equal((await to("n7", undefined, { path: "plans/bare", audience: "members" })).link.entryId, "wsA-f2");
   a.store.rows.put([{ id: "wsA-f2", noteId: NOTE(22), path: "plans/bare2", kind: "folder", at: 20 }]);
+  assert.equal((await to("n8", undefined, { path: "plans/bare2", audience: "members" })).link.shareId, "n7", "it is still that folder's link");
   assert.equal((await a.ask("ws.sharelinks.list", { by: "u-owner" })).links.find(({ shareId }) => shareId === "n7").path, "plans/bare2");
 });
 
-test("a link past its end holds nothing: not its note, its name or a place in the count", { skip }, async () => {
+test("a link past its end holds nothing: not its note and not its name", { skip }, async () => {
   const w = world();
   const a = seeded(w, "wsA");
   await carry(a);

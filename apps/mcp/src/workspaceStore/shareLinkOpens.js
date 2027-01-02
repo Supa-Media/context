@@ -123,7 +123,8 @@ function openAnswer(store, fields, now) {
   };
   const path = fields.path ?? entry.path;
   if (path === entry.path) return { served: true, view: { ...view, path, kind: entry.kind, noteId: entry.noteId ?? null, scope: named ? "private" : "team" } };
-  // Past its own note, a note's link is the reader's to follow one hop from the text (the gateway's part); only a folder's reaches by place.
+  // Only a folder's link reaches by place. A note's may be followed one hop from its text, which is the gateway's to judge, and never one
+  // for anyone or one taking answers (2026-12-26).
   if (link.entryKind !== "folder" || !path.startsWith(`${entry.path}/`)) return NOTHING;
   const under = store.rows.byPath(path) ?? folderInPathsOnly(store.rows, path);
   return under === null || !sees(under) ? NOTHING : { served: true, view: { ...view, path, kind: under.kind, noteId: under.noteId ?? null, scope: "team" } };

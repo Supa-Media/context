@@ -28,12 +28,15 @@ hash (`shareIndex.js`), written before the carry says it is done.
 **Carried once.** A second carry changes nothing, so a link taken back in the
 object never returns from Convex's copy. Until then the object says it holds
 nothing yet, rather than that there is none. Convex holds some rows this table
-cannot: two live links with one short name (the first sent keeps it), links past
+cannot: two live links with one short name (the first sent keeps it, so they are
+sent oldest row first, the order Convex opened them in), links past
 their end (left out), and links that never learned their note's id. Those are
-found at the path the sender followed the note to; one whose note is gone is kept
-for its owner to see and end, and opens nothing. Convex must refuse every change
-to a workspace's links before it sends them, or one taken back meanwhile would
-open here for good.
+found at the path the sender followed the note to; one that names no row
+here, its note gone or a folder known only by the notes in it, is kept for its
+owner to see and end, opens nothing, and is counted (`lost`): look at that count
+before the routes switch. Convex must refuse every change
+to a workspace's links, a form's answer among them, before it sends them, or one
+taken back meanwhile would open here for good.
 
 **What an open checks, every time** (`shareLinkOpens.js`): the link is live;
 whoever made it is still an owner; the notes are here and not on their owner's
@@ -47,8 +50,8 @@ wider read is the note itself for the one person it was shared with by name
 an account lets go of it, so whoever takes it next inherits none. The object
 cannot hear of that, and must not have to: accounts are Convex's. So the reader
 comes with when each of their names was last given up by somebody else
-(`freedAt`), and a link addressed to it from before then opens for nobody. The
-routes do not switch until Convex keeps that time and the gateway sends it. Every
+(`freedAt`), and a link addressed to it from before then opens for nobody.
+Sharing with them again replaces it. The routes do not switch until Convex keeps that time and the gateway sends it. Every
 part of a reader is said, or the open is refused, and a store reviewer's account
 comes with `named: false`.
 
