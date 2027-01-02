@@ -16,7 +16,7 @@ import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js
 import { replaceChart, seedChart } from "./orgSeats.mjs";
 import { orgChart } from "../src/workspaceStore/orgChart.js";
 import { indexPositionLine, positionAsks, preparePositions } from "../src/workspaceStore/positionMail.js";
-import { isMemoryRecord, memoryAccess, memoryPathOf, memoryPrefixOf, positionClaimOf, signRecord, wrongPlace } from "../src/organization/positionMemory.js";
+import { isMemoryRecord, memoryAccess, memoryPathOf, memoryPrefixOf, positionClaimOf, signRecord, wrongPlace } from "../src/seats/positionMemory.js";
 
 const ORG = { hold: [] };
 
