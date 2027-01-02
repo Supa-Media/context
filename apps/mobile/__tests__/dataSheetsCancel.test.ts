@@ -13,7 +13,7 @@ import { afterEach, expect, test } from "@jest/globals";
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useSheets } from "../features/console/files/data/useData";
-import { ReadCancelled } from "../features/console/files/folderReadQueue";
+import { ReadCancelled } from "../features/console/files/readCancelled";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -134,6 +134,7 @@ describe("clearing", () => {
 
 // So that an app whose database is on the other side of a boundary can hold the same list and refuse the rest.
 test("every statement is on the fixed list, one statement each, and none reaches outside this database", () => {
-  for (const sql of Object.values(STATEMENTS)) expect(sql).not.toMatch(/;|attach|load_extension|writable_schema/i);
+  // A trigger is one statement that holds another, and ends it.
+  for (const sql of Object.values(STATEMENTS)) expect(sql.replace(/^(CREATE TRIGGER [^;]*); END$/, "$1")).not.toMatch(/;|attach|load_extension|writable_schema/i);
   expect(Object.isFrozen(STATEMENTS)).toBe(true);
 });

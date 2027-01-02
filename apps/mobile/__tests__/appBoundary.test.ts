@@ -36,6 +36,7 @@ test("only the wiring names the Projects package", () => {
 const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-reanimated", "react-native-safe-area-context", "react-native-svg"];
 /** What an app still takes from a library of the console's. Each goes behind `packages/<app>/host`, and this list only gets shorter. */
 const STILL_TAKES: readonly string[] = [
+  "packages/bots/screens/page/PanelBotHook.tsx imports convex/react",
   "packages/mail/screens/app/live/LivePage.tsx imports expo-router",
   "packages/mail/screens/app/live/useLivePorts.tsx imports expo-router",
   "packages/mail/screens/app/parts/PictureShrinker.tsx imports expo-file-system",
@@ -50,6 +51,15 @@ const STILL_TAKES: readonly string[] = [
 ];
 /** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
 const STILL_BORROWS: readonly string[] = [
+  "bots/host/chat.d.ts",
+  "bots/host/checks.d.ts",
+  "bots/host/draw.d.ts",
+  "bots/host/faces.d.ts",
+  "bots/host/folder.d.ts",
+  "bots/host/mail.d.ts",
+  "bots/host/server.d.ts",
+  "bots/host/shell.d.ts",
+  "bots/host/start.d.ts",
   "mail/host/approvals.d.ts",
   "mail/host/botCards.d.ts",
   "mail/host/bots.d.ts",

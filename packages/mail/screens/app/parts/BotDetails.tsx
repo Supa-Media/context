@@ -1,7 +1,7 @@
 /**
  * A bot's panel, the same wherever it opens (Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"):
  * beside its chat in Agent Mail (`Details.tsx`), and from the Bots page, its own page and the office
- * (`files/folderPage/bots/BotPanel.tsx`). Its face and position, how it is doing and what it runs on, the helpers it
+ * (`packages/bots/screens/page/BotPanel.tsx`). Its face and position, how it is doing and what it runs on, the helpers it
  * has at work, its files, then how it is set up. Whoever opens it says what it knows as a `BotView`.
  */
 

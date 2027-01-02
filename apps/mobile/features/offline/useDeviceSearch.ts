@@ -29,14 +29,14 @@ import { visibilityTierForRole } from "../console/visibility";
 export function useDeviceSearch(
   workspaceId: string | null,
   role: string | undefined,
-): ((query: string) => Promise<DeviceSearchAnswer | null>) | null {
+): ((query: string, stale?: () => boolean) => Promise<DeviceSearchAnswer | null>) | null {
   const tier = visibilityTierForRole(role);
   return useMemo(() => {
     if (workspaceId === null || tier === "unknown") return null;
-    return async (query: string) => {
+    return async (query: string, stale?: () => boolean) => {
       const store = await openSavedCopies();
       if (store === null) return null;
-      return searchMirror(store, tier, workspaceId, query);
+      return searchMirror(store, tier, workspaceId, query, { stale });
     };
   }, [workspaceId, tier]);
 }
@@ -109,7 +109,7 @@ export function useBlendedDeviceSearch(
       reachability,
       contexts: listed,
       statuses,
-      search: async ({ workspaceId, role }, query) => {
+      search: async ({ workspaceId, role }, query, stale) => {
         const tier = visibilityTierForRole(role);
         const store = await openSavedCopies();
         if (store === null) return null;
@@ -117,7 +117,7 @@ export function useBlendedDeviceSearch(
           // No clearance, no copy: `useMirrorSync` never files one for it.
           return { hits: [], matchCount: 0, searched: 0, encryptedSkipped: 0, mirrored: false };
         }
-        return searchMirror(store, tier, workspaceId, query);
+        return searchMirror(store, tier, workspaceId, query, { stale });
       },
     }),
     [reachability, listed, statuses],

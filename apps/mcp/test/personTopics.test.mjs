@@ -405,6 +405,22 @@ test("grant_list exposes only management fields and updates after revocation eve
   assert.equal(alice.closed, null);
 });
 
+test("an app that ends its own sign-in leaves the list at once, and its socket closes", { skip }, async () => {
+  const store = aliceObject();
+  store.person.revoke("g1", 9);
+  store.person.put("connections", [connection("g3", { machine: true, createdAt: 10, at: 11 })]);
+  const { access, open } = socketWorld(store);
+  const alice = open({ grantId: "gOther" });
+  const theirs = open({ grantId: "g3" });
+  await access.message(alice, JSON.stringify({ t: "sub", topics: ["connections"] }));
+  assert.deepEqual(alice.sent.at(-1).rows.map((row) => row.grantId), ["g3"]);
+  await access.flush();
+  assert.deepEqual(store.person.revokeToken({ tokenHash: HASH("c"), clientId: "claude-ai", at: NOW }, NOW), { revoked: true, grantId: "g3" });
+  await access.flush();
+  assert.deepEqual(alice.sent.at(-1), { t: "rows", topic: "connections", rows: [] });
+  assert.equal(theirs.closed?.code, ACCESS_CLOSE_REAUTH);
+});
+
 test("an old connection does not disqualify another workspace or leak a partial listing", { skip }, () => {
   const store = aliceObject();
   store.person.put("connections", [

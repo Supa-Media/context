@@ -6,6 +6,7 @@ import { itemsFromListings, itemsFromPaths, recentItems, type ListingRows, type 
 import { useContextSearch } from "../files/useContextSearch";
 import type { ConsoleContext, ConsoleData } from "../types";
 import { scopePrefix } from "./SearchScope";
+import { useHomeAsk } from "../home/useHomeAsk";
 import { useHomeSource } from "../home/useHomeSource";
 import { useAccountRecents } from "../home/useHomePlaces";
 import { guessOrder } from "../search/guesses";
@@ -56,8 +57,8 @@ export function usePaletteSearch({
     () =>
       wholeDeviceSearch === null || scope === null
         ? wholeDeviceSearch
-        : async (query: string) => {
-            const answer = await wholeDeviceSearch(query);
+        : async (query: string, stale?: () => boolean) => {
+            const answer = await wholeDeviceSearch(query, stale);
             return answer === null
               ? null
               : { ...answer, hits: answer.hits.filter((hit) => hit.path.startsWith(scopePrefix(scope))) };
@@ -170,6 +171,8 @@ export function usePaletteSearch({
     phone && paletteOpen && insideContext ? cloudIdOf(current) ?? undefined : null,
     current?.role,
     listings,
+    undefined,
+    useHomeAsk({ names, tagged: true }),
   );
   return { search, paletteItems, recent, places };
 }

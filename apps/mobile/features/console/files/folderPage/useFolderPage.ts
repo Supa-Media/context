@@ -24,14 +24,14 @@
  */
 
 import type { SeatIO } from "../../appDoors/organization/folder";
-import type { BotsOnTex } from "./bots/TexFirst";
-import type { BotRunIO } from "./bots/useBotRunIO";
+import type { BotsOnTex } from "../../appDoors/bots/folder";
+import type { BotRunIO } from "../../botServer/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder, rowsAreProjects } from "./model";
 import { isServerRefusal } from "../browser";
 import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
-import { isReadCancelled } from "../folderReadQueue";
+import { isReadCancelled } from "../readCancelled";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
@@ -43,7 +43,7 @@ export interface FolderPageHost {
   readonly source: FolderListSource;
   /** The reader's delegate seat, for the bots page's bar (`packages/organization/screens/folder/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
-  /** The bot runner's IO (`bots/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
+  /** The bot runner's IO (`botServer/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
   /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;
@@ -223,7 +223,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       bodies and all, when it is one note read by name.
     */
     if (scope !== "" && source.loadFront !== undefined && !(rowsAreProjects(scope) && source.queryNotes)) {
-      void readFronts(source, [scope], false, { priority: "page", signal: frontsAbort.signal })
+      void readFronts(source, [scope], false, { signal: frontsAbort.signal })
         .then(() => {
           const notes = cachedFront(source, scope);
           if (current && notes !== undefined) setFront({ folder: scope, source, notes });
@@ -260,7 +260,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       readAbort?.abort();
       const controller = new AbortController();
       readAbort = controller;
-      void readFolder(source, scope, fresh, { priority: "page", signal: controller.signal })
+      void readFolder(source, scope, fresh, { signal: controller.signal })
         .then((result) => {
           if (!current || mine !== request) return;
           if (!holdsAny(result, scope)) return again();

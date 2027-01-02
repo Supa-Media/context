@@ -1,8 +1,13 @@
+import { FACT_STATEMENTS } from "./facts.js";
+import { SEARCH_STATEMENTS } from "./search.js";
+
 /** The folder a path is in, as "a/b/", and "" at the top: everything after the last "/" taken off. */
 const FOLDER = (path) => `rtrim(${path}, replace(${path}, '/', ''))`;
 
 /** A driver across a process boundary can allow just these statements, by name. */
 export const STATEMENTS = Object.freeze({
+  ...FACT_STATEMENTS,
+  ...SEARCH_STATEMENTS,
   wal: "PRAGMA journal_mode = WAL",
   secureDelete: "PRAGMA secure_delete = ON",
   checkpoint: "PRAGMA wal_checkpoint(TRUNCATE)",
@@ -72,6 +77,12 @@ export const STATEMENTS = Object.freeze({
 
 const sql = STATEMENTS;
 
+/** A folder's notes are the paths from "a/b/" to before "a/b0", the character after "/". */
+const range = (folder) => (folder === "" ? ["", "\u{10ffff}"] : [`${folder}/`, `${folder}0`]);
+
+/** How many slashes a path may have to be `deep` folders below `folder`. */
+const depth = (folder, deep) => (deep === undefined ? 1_000_000 : deep + (folder === "" ? 0 : folder.split("/").length));
+
 /**
  * @param {import("./index.js").SqlDriver} driver
  * @param {() => void} [onDirty] Request a later tidy, outside the transaction.
@@ -86,6 +97,14 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
   try {
     await one(sql.indexFolder);
   } catch (error) {
+    if (isDamaged?.(error)) throw error;
+  }
+  let facts = true;
+  // Together or not at all: a trigger with no table would refuse every later change.
+  try {
+    await driver.run([sql.createFact, sql.factRowGone, sql.factRowChanged, sql.factBodyGone, sql.adoptFacts, sql.dropLists].map((each) => [each, []]));
+  } catch (error) {
+    facts = false;
     if (isDamaged?.(error)) throw error;
   }
 
@@ -131,6 +150,25 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       const [list] = await one(sql.readNames, [scope, ws]);
       return list?.names ?? null;
     },
+    async readNotes(scope, ws, ask) {
+      const here = [scope, ws];
+      const [statement, params] =
+        "within" in ask ? [sql.notesWithin, [JSON.stringify(ask.within.map(({ folder, deep, fronts = [] }) => [...range(folder), depth(folder, deep), `/${fronts.join("/")}/`])), ...here]]
+        : "at" in ask ? [sql.notesAt, [JSON.stringify(ask.at), ...here]]
+        : "newest" in ask ? [sql.notesNewest, [...here, ...range(ask.folder ?? ""), ...(ask.without ? range(ask.without) : ["", ""]), ask.folder === undefined ? 0 : 1, ask.newest, ...here]]
+        : "typed" in ask ? [sql.notesTyped, [ask.typed, JSON.stringify([ask.typed]), ...here]]
+        : "unread" in ask ? [sql.notesUnread, [...here, ask.after ?? "", ask.unread, ...here]]
+        : [sql.notesTagged, here];
+      const [list] = await one(statement, params);
+      return list?.found ?? null;
+    },
+    async searchNotes(scope, ws, words, after, limit) {
+      const [list] = await one(sql.searchNotes, [JSON.stringify(words), scope, ws, after, limit, scope, ws]);
+      return list?.answer ?? null;
+    },
+    async writeFacts(scope, ws, facts) {
+      await one(sql.putFacts, [JSON.stringify(facts), scope, ws]);
+    },
     async writeIndex(scope, ws, json) {
       const { entries, ...meta } = JSON.parse(json);
       if (!Array.isArray(entries)) throw new Error("Missing note entries");
@@ -149,6 +187,8 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       if (put.length) steps.push([sql.putRows, [JSON.stringify(put), scope, ws]]);
       if (remove.length) steps.push([sql.removeRows, [scope, ws, JSON.stringify(remove)]]);
       const [listed] = await driver.run(steps);
+      // What a sealed note said was taken away with its old row: out of the log too.
+      if (put.some((row) => row?.encrypted === true)) changed();
       return listed.length > 0;
     },
     async readBody(scope, ws, slot, path) {
@@ -161,8 +201,10 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
       if (previous.length) changed();
     },
     async removeBody(scope, ws, slot, path) {
-      const removed = await one(sql.removeBody, [scope, ws, slot, path]);
-      if (removed.length) changed();
+      // The words may still be in an older store, where no trigger here sees them go.
+      const fact = facts && slot === "current" ? [[sql.dropFact, [scope, ws, path]]] : [];
+      const removed = await driver.run([[sql.removeBody, [scope, ws, slot, path]], ...fact]);
+      if (removed.some((rows) => rows.length)) changed();
     },
     async readNote(scope, ws, path) {
       // Both candidates come from the same snapshot. A team reader asks only for team.

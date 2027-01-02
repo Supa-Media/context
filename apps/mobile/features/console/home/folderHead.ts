@@ -1,3 +1,4 @@
+import { parentPath } from "../files/paths";
 import { clientOf, relativeWhen, rowText, targetOf, type ActivityEntry } from "../activity/activity";
 import { unboundName } from "../faces/botIdentity";
 
@@ -93,9 +94,45 @@ export function folderCounts(
   folders: readonly string[],
   folder: string,
 ): { notes: number; folders: number } {
-  const inside = (path: string) => isInside(path, folder) && !isPlumbing(path);
-  return {
-    notes: notes.filter(inside).length,
-    folders: folders.filter((path) => path !== folder && inside(path)).length,
+  return folderCounter(notes, folders)(folder);
+}
+
+type Counter = (folder: string) => { notes: number; folders: number };
+
+const counters = new WeakMap<readonly string[], { folders: readonly string[]; counter: Counter }>();
+
+/** Every folder's counts from one walk of the paths, which a page with a row for each folder asks for together. */
+export function folderCounter(notes: readonly string[], folders: readonly string[]): Counter {
+  const made = counters.get(notes);
+  if (made !== undefined && made.folders === folders) return made.counter;
+  let counts: Map<string, { notes: number; folders: number }> | null = null;
+  const counter: Counter = (folder) => {
+    counts ??= countAll(notes, folders);
+    return counts.get(folder) ?? { notes: 0, folders: 0 };
   };
+  counters.set(notes, { folders, counter });
+  return counter;
+}
+
+function countAll(notes: readonly string[], folders: readonly string[]): Map<string, { notes: number; folders: number }> {
+  const counts = new Map<string, { notes: number; folders: number }>();
+  /** Add to `folder` and every folder above it, the top included. */
+  const add = (folder: string, key: "notes" | "folders", by: number) => {
+    for (let at = folder; ; at = parentPath(at)) {
+      const held = counts.get(at) ?? { notes: 0, folders: 0 };
+      held[key] += by;
+      counts.set(at, held);
+      if (at === "") return;
+    }
+  };
+  // Notes come folder by folder, so each folder is walked up once for all of its own.
+  const direct = new Map<string, number>();
+  for (const path of notes) {
+    if (path.startsWith(".") || path.includes("/.")) continue;
+    const folder = parentPath(path);
+    direct.set(folder, (direct.get(folder) ?? 0) + 1);
+  }
+  for (const [folder, held] of direct) add(folder, "notes", held);
+  for (const folder of folders) if (folder !== "" && !isPlumbing(folder)) add(parentPath(folder), "folders", 1);
+  return counts;
 }

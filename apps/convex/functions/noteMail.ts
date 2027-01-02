@@ -74,7 +74,16 @@ const mailboxView = v.object({
   /** A seat's mailbox (`seatAsk`): only a seat run's bounded token answers on it (`/tex/mail-run`). */
   seat: v.optional(v.literal(true)),
   ownerLines: v.optional(v.array(v.string())),
+  /** An ordinary connection's join, which the gateway may carry to the note's own object (`joinMailbox` `carry`). */
+  plain: v.optional(v.literal(true)),
+  /** Carried there already: the object answers for it. */
+  moved: v.optional(v.literal(true)),
 });
+
+/** A join by a connection as itself: no job's, machine's, chat's or seat's, and not Tex's or the advisor's. */
+function isPlain(row: Doc<"noteMailboxes">): boolean {
+  return row.jobId === undefined && row.machineId === undefined && row.chatId === undefined && row.seat !== true && !ROSTER_NAMES.has(row.name);
+}
 
 function view(row: Doc<"noteMailboxes">) {
   return {
@@ -85,6 +94,8 @@ function view(row: Doc<"noteMailboxes">) {
     readThrough: row.readThrough ?? null,
     ...(row.seat === true ? { seat: true as const } : {}),
     ...(row.ownerLines === undefined ? {} : { ownerLines: row.ownerLines }),
+    ...(isPlain(row) ? { plain: true as const } : {}),
+    ...(row.movedAt === undefined ? {} : { moved: true as const }),
   };
 }
 
@@ -187,9 +198,18 @@ export const joinMailbox = internalMutation({
      * grant's own person's; the gateway pushes new mail down its socket. See `jobMailboxes`.
      */
     machineId: v.optional(v.string()),
+    /**
+     * The note's own object is to keep this join (`apps/mcp/src/mail/joins.js`): nothing is added here, and every
+     * check a join makes is made. `look` answers this connection's own join, or `free` for a name nobody live holds
+     * here; `moved`, once the object has kept it, marks that own join moved.
+     */
+    carry: v.optional(v.union(v.literal("look"), v.literal("moved"))),
+    /** How far this connection had read under the same name in the note's object, when it now joins as a job or a machine. */
+    readThrough: v.optional(v.string()),
   },
   returns: v.union(
     v.object({ ok: v.literal(true), mailbox: mailboxView }),
+    v.object({ ok: v.literal(true), free: v.literal(true) }),
     v.object({ ok: v.literal(false), error: v.union(v.literal("name_taken"), v.literal("refused")) }),
     // A job part joined under a name that is not its job's own: `name` is the one it must use.
     v.object({ ok: v.literal(false), error: v.literal("own_name"), name: v.string() }),
@@ -205,6 +225,7 @@ export const joinMailbox = internalMutation({
     // the call, it never joins as one of the person's machines, and never as a roster name (Tex, the advisor).
     if (live.onlyJob !== null && ((args.jobId !== undefined && args.jobId !== live.onlyJob) || args.machineId !== undefined)) return refused;
     if (live.onlyJob !== null && ROSTER_NAMES.has(args.name)) return refused;
+    if (args.carry !== undefined && (live.onlyJob !== null || "helper" in live || args.jobId !== undefined || args.machineId !== undefined || isTexOwnClient(live.grant.clientId))) return refused;
     // Only Tex's own clients speak as Tex or the advisor: any other grant under "tex" would sign as the
     // person's Tex and hold the seat their own Tex is given on the note (`texSeatMailbox`).
     if (ROSTER_NAMES.has(args.name) && !isTexOwnClient(live.grant.clientId)) return refused;
@@ -229,7 +250,8 @@ export const joinMailbox = internalMutation({
       )
       .collect();
     // A seat's mailbox (`seatAsk`) is never a join: it is skipped here, never taken, and never holds the name.
-    const joins = existing.filter((row) => row.seat !== true);
+    // Nor is a moved one (`movedAt`), which the note's object answers for.
+    const joins = existing.filter((row) => row.seat !== true && row.movedAt === undefined);
     const mine = joins.find((row) => row.grantId === live.grant._id);
     // The parent grant's box under this name is Tex's or another job's: a part never takes it over.
     if (live.onlyJob !== null && mine !== undefined && !mayUse(live, mine)) return refused;
@@ -242,6 +264,10 @@ export const joinMailbox = internalMutation({
         .filter((q) => q.eq(q.field("grantId"), live.grant._id))
         .first();
       if (own !== null && own.name !== args.name) return { ok: false as const, error: "own_name" as const, name: own.name };
+    }
+    if (mine && args.carry !== undefined) {
+      if (args.carry === "moved" && isPlain(mine)) await ctx.db.patch(mine._id, { movedAt: Date.now() });
+      return { ok: true as const, mailbox: view((await ctx.db.get(mine._id))!) };
     }
     if (mine) {
       // A rejoin that names a job re-binds the mailbox to it; a rejoin that names none leaves the binding as it is.
@@ -256,13 +282,14 @@ export const joinMailbox = internalMutation({
       else held = true;
     }
     if (held) return { ok: false as const, error: "name_taken" as const };
+    if (args.carry !== undefined) return { ok: true as const, free: true as const };
     const id = await ctx.db.insert("noteMailboxes", {
       mailboxId: args.mailboxId,
       grantId: live.grant._id,
       workspaceId: target.workspaceId,
       path: args.path,
       name: args.name,
-      readThrough: new Date().toISOString(),
+      readThrough: args.readThrough !== undefined && Number.isFinite(Date.parse(args.readThrough)) ? args.readThrough : new Date().toISOString(),
       ...(jobId !== undefined ? { jobId } : {}),
       ...(machineId !== undefined ? { machineId } : {}),
       createdAt: Date.now(),
@@ -295,7 +322,7 @@ export const leaveMailbox = internalMutation({
       .collect();
     const left: string[] = [];
     for (const row of rows) {
-      if (row.chatId !== undefined || !mayUse(live, row)) continue;
+      if (row.chatId !== undefined || row.movedAt !== undefined || !mayUse(live, row)) continue;
       await ctx.db.delete(row._id);
       left.push(row.name);
     }
@@ -340,7 +367,7 @@ export const handOverBotJoins = internalMutation({
     const earlier = new Set(args.fromGrants.slice(0, 50));
     let moved = 0;
     for (const row of rows) {
-      if (row.grantId === live.grant._id || row.chatId !== undefined) continue;
+      if (row.grantId === live.grant._id || row.chatId !== undefined || row.movedAt !== undefined) continue;
       const dead = await joinIsDead(ctx, row);
       if (!dead && !earlier.has(row.grantId)) continue;
       const holder = await ctx.db.get(row.grantId);

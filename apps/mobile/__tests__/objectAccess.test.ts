@@ -12,6 +12,7 @@ import { describe, expect, test } from "@jest/globals";
 import {
   AccessRefusal,
   NOT_SERVED_RETRY_MS,
+  RECONNECT_GRACE_MS,
   accessSocketProtocols,
   accessSocketUrl,
   openObjectAccess,
@@ -40,7 +41,7 @@ function harness() {
   const topics: Array<[string, unknown]> = [];
   const refreshes: GrantRefresh[] = [];
   /** `true` for each ticket the gateway refuses, in turn. */
-  const refusedTickets: boolean[] = [];
+  const refusedTickets: Array<boolean | number> = [];
   const flush = async () => {
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
   };
@@ -53,7 +54,8 @@ function harness() {
     },
     onTopic: (topic, rows) => topics.push([topic, rows]),
     ticket: async (token) => {
-      if (refusedTickets.shift()) throw Object.assign(new Error("refused"), { status: 401 });
+      const refusal = refusedTickets.shift();
+      if (refusal) throw Object.assign(new Error("refused"), { status: refusal === true ? 401 : refusal });
       return `ticket-${token}`;
     },
     open: (url, protocols) => {
@@ -236,6 +238,92 @@ describe("the access socket to the object", () => {
     await h.flush();
     expect(h.refreshes).toEqual([false, false]);
     expect(h.sockets).toHaveLength(2);
+  });
+
+  /** A socket that answered `reach` and was asked for `my_invites` too, then closed with `code`. */
+  const dropped = async (code: number) => {
+    const h = harness();
+    h.access.subscribe(["reach", "my_invites"]);
+    await h.flush();
+    h.opened(h.sockets[0]);
+    h.message(h.sockets[0], { t: "rows", topic: "reach", rows: [{ id: "a" }] });
+    h.topics.length = 0;
+    h.sockets[0].onclose?.({ code });
+    const fire = async (ms: number) => {
+      const at = h.timers.findIndex((timer) => timer.ms === ms);
+      expect(at).toBeGreaterThanOrEqual(0);
+      const [timer] = h.timers.splice(at, 1);
+      timer!.fn();
+      await h.flush();
+    };
+    return { ...h, fire };
+  };
+
+  // Sabotage record (2027-01-02): handing every topic back at each close, as before → the first three fail; no end to
+  // the wait → "a socket that does not come back" fails; `unserved` left out of a refusal → the refusal cases fail.
+  test.each([["the five-minute check", 4001, 0], ["a deploy", 1006, 500]])(
+    "%s keeps what was answered on screen, and asks Convex nothing, while the socket opens again",
+    async (_what, code, wait) => {
+      const h = await dropped(code);
+      // Never answered, so there is nothing to keep: Convex, as before.
+      expect(h.topics).toEqual([["my_invites", undefined]]);
+      await h.fire(wait);
+      h.opened(h.sockets[1]!);
+      h.message(h.sockets[1]!, { t: "rows", topic: "reach", rows: [{ id: "b" }] });
+      expect(h.topics.slice(1)).toEqual([["reach", [{ id: "b" }]]]);
+      expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(0);
+    },
+  );
+
+  test("a gateway that cannot sell a ticket for a moment does not end the wait", async () => {
+    const h = await dropped(1006);
+    h.refusedTickets.push(503);
+    await h.fire(500);
+    expect(h.topics).toEqual([["my_invites", undefined]]);
+  });
+
+  test("a socket that does not come back hands its topics to Convex when the wait ends", async () => {
+    const h = await dropped(1006);
+    await h.fire(RECONNECT_GRACE_MS);
+    expect(h.topics).toEqual([["my_invites", undefined], ["reach", undefined]]);
+  });
+
+  test("drops in a row share one wait, and closing the access ends it", async () => {
+    const h = await dropped(1006);
+    await h.fire(500);
+    h.opened(h.sockets[1]!);
+    h.sockets[1]!.onclose?.({ code: 1006 });
+    expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(1);
+    h.access.close();
+    expect(h.topics).toContainEqual(["reach", undefined]);
+    expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(0);
+  });
+
+  test("a topic nobody watches any more ends its wait", async () => {
+    const h = await dropped(1006);
+    h.access.subscribe(["my_invites"]);
+    expect(h.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(0);
+  });
+
+  test("an access taken away clears what it showed as soon as it is refused, not when the wait ends", async () => {
+    const ticket = await dropped(4001);
+    ticket.refusedTickets.push(true);
+    await ticket.fire(0);
+    expect(ticket.topics).toContainEqual(["reach", undefined]);
+
+    for (const code of [4403, 4404]) {
+      const closed = await dropped(4001);
+      await closed.fire(0);
+      closed.opened(closed.sockets[1]!);
+      closed.sockets[1]!.onclose?.({ code });
+      expect(closed.topics).toContainEqual(["reach", undefined]);
+      expect(closed.timers.filter((timer) => timer.ms === RECONNECT_GRACE_MS)).toHaveLength(0);
+    }
+
+    const unopened = await dropped(4001);
+    await unopened.fire(0);
+    unopened.sockets[1]!.onclose?.({ code: 1006 });
+    expect(unopened.topics).toContainEqual(["reach", undefined]);
   });
 
   test("a socket refused before it opened keeps the grant its ticket was just bought with, and waits the long time after three failures", async () => {

@@ -16,8 +16,8 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useColors } from "../design/theme";
 import { Text } from "../design/components/Text";
 import { OwnerFace } from "../console/files/folderPage/Glyphs";
-import { BotChatView, type BotChatViewModel } from "../botChat/BotChatView";
-import { chatEntriesOf, type BotReach } from "../botChat/botChatModel";
+import { BotChatView, type BotChatViewModel } from "../../../../packages/bots/screens/chat/BotChatView";
+import { chatEntriesOf, type BotReach } from "../../../../packages/bots/screens/chat/botChatModel";
 
 /** A fixed "now" so every render holds still: Dec 20 2026, 5:07 AM local. */
 const NOW = new Date(2026, 11, 20, 5, 7, 0).getTime();

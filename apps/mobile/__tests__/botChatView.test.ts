@@ -18,9 +18,9 @@ import { act, createElement } from "react";
 import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { parseMail } from "@context/shared/src/mail.cjs";
-import { BotChatView, type BotChatViewModel } from "../features/botChat/BotChatView";
-import { chatEntriesOf, type BotReach } from "../features/botChat/botChatModel";
-import { useBotChat, type BotChatInput, type ChatNoteIO } from "../features/botChat/useBotChat";
+import { BotChatView, type BotChatViewModel } from "../../../packages/bots/screens/chat/BotChatView";
+import { chatEntriesOf, type BotReach } from "../../../packages/bots/screens/chat/botChatModel";
+import { useBotChat, type BotChatInput, type ChatNoteIO } from "../../../packages/bots/screens/chat/useBotChat";
 
 const NOTE = [
   "# Mail with Helper Bot",

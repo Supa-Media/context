@@ -42,6 +42,8 @@ export interface HomeNote {
   /** The note's first paragraph, for the line under a recent note. */
   lede: string | null;
   tags: readonly string[];
+  /** Nothing has been read out of it here: its tags are not none, they are not known. */
+  unread?: true;
 }
 
 export interface HomePin {

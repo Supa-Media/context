@@ -43,7 +43,11 @@ export async function mirroredFolders(
 
 /** Every note and folder by name, at the clearance this person reads, for links, addresses and places to move to. */
 export async function mirroredNames(store: MirrorStore, scope: CacheScope, workspaceId: string): Promise<HeldNames | undefined> {
-  const raw = await store.readNames?.(scope, workspaceId).catch(() => undefined);
+  if (store.readNames === undefined) return undefined;
+  const read = () => store.readNames!(scope, workspaceId).catch(() => undefined);
+  let raw = await read();
+  // A list still in an older app's files: reading it whole moves it, once, and then it can be asked.
+  if (raw === null && (await store.readIndex(scope, workspaceId).catch(() => null)) !== null) raw = await read();
   if (raw == null) return undefined;
   const { paths, folders, listedAt } = JSON.parse(raw) as { paths: string[]; folders: [string, Visibility][] | null; listedAt: number | null };
   return { paths, folders: foldersAbove(paths, (folders ?? []).map(([folder]) => folder)), listedAt: listedAt ?? 0 };

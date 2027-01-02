@@ -10,7 +10,7 @@
 
 import { describe, expect, jest, test } from "@jest/globals";
 import { act } from "react";
-import type { SetupAnswer } from "../features/console/files/folderPage/bots/useBotRunIO";
+import type { SetupAnswer } from "../features/console/botServer/useBotRunIO";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

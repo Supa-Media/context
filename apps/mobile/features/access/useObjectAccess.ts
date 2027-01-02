@@ -9,7 +9,7 @@
  *   const members = object.served ? object.rows : convex;
  *
  * A workspace topic or the personal inbox waits briefly for its first answer. A refusal, a
- * disconnect or a timeout hands that topic back to Convex.
+ * timeout or a disconnect that outlasts `RECONNECT_GRACE_MS` hands that topic back to Convex.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";

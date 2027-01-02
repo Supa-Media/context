@@ -68,15 +68,17 @@ export function findPlaces({
   folders,
   scope = null,
   rootLabel,
+  paths = notes.map((note) => note.path),
 }: {
   query: string;
   notes: readonly { path: string; tags: readonly string[] }[];
+  /** Every note, where `notes` holds only those with a tag. */
+  paths?: readonly string[];
   folders: readonly string[];
   scope?: string | null;
   rootLabel: string;
 }): PlaceHits {
   const typed = query.trim().toLocaleLowerCase();
-  const paths = notes.map((note) => note.path);
 
   const folderHits: (Omit<FolderHit, "counts"> & { starts: boolean })[] = [];
   for (const folder of new Set(folders)) {

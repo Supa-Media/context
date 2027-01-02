@@ -32,9 +32,9 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { runSettings } from "@context/shared/src/botRunner.cjs";
 import { statusOf } from "../../../packages/mail/screens/app/live/botFiles";
-import { anyComputerAllows, computerChoices, computerRefusal, computerWords, placeStatus, runPlaceOf, waitingReason, COMPUTER_NOTE, type RunComputer } from "../features/console/files/folderPage/bots/botComputers";
-import { draftChanges, runEdit, runsOnWords, START_DRAFT, type RunStatus } from "../features/console/files/folderPage/bots/runSetup";
-import { runStatusOf } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { anyComputerAllows, computerChoices, computerRefusal, computerWords, placeStatus, runPlaceOf, waitingReason, COMPUTER_NOTE, type RunComputer } from "../../../packages/bots/screens/page/botComputers";
+import { draftChanges, runEdit, runsOnWords, START_DRAFT, type RunStatus } from "../../../packages/bots/screens/page/runSetup";
+import { runStatusOf } from "../features/console/botServer/useBotRunIO";
 import { runModeChange, runModeOf } from "../../../packages/organization/screens/settings/seatSettings";
 import { CARD, fakeIO, page, panel, render, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";

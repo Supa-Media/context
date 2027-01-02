@@ -1,11 +1,11 @@
 import { during } from "../observability/timing/stalls";
-import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.js";
-import { noteLede } from "../console/files/folderPage/lede";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
 import { isNotePath, mirroredBodyAt, readIndex } from "./mirror";
 import { KEPT_LISTS_PATH, takeKeptListsDropped, type MirrorStore } from "./mirrorStoreCore";
-import type { ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
+import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
+import type { ListNote, ListSource } from "../console/files/listBlock/model";
+import { listNoteOf, listedNote, notesAsked, readFacts } from "./mirrorNotes";
 import { withinDepth } from "./serverLists";
 
 /**
@@ -91,6 +91,40 @@ function inFolder(path: string, folder: string, subfolders: boolean): boolean {
 
 const READ_BATCH = 32;
 
+/**
+ * The same from a copy that can be asked about one folder (`mirrorNotes.ts`):
+ * its notes are read, and nothing of any other. `undefined` from one that cannot.
+ */
+async function folderNotes(
+  store: MirrorStore,
+  scope: CacheScope,
+  workspaceId: string,
+  folder: string,
+  subfolders: boolean,
+  depth: number | undefined,
+): Promise<ListSource | null | undefined> {
+  const epoch = currentEpoch();
+  const startedAt = generation;
+  // A level's front notes are one further down (`withinDepth`).
+  const level = subfolders ? (depth === undefined ? {} : { deep: depth - 1, fronts: FRONT_NOTES }) : { deep: 0 };
+  const found = await notesAsked(store, scope, workspaceId, { within: [{ folder, ...level }] });
+  if (found === undefined) return undefined;
+  const here = found.rows.filter(
+    ({ entry }) =>
+      isNotePath(entry.path) && inFolder(entry.path, folder, subfolders) &&
+      (depth === undefined || withinDepth(folder, entry.path, depth)) && entry.encrypted !== true,
+  );
+  const { rows: read } = await readFacts(store, scope, workspaceId, here);
+  if (currentEpoch() !== epoch || generation !== startedAt) return null;
+  const notes: ListNote[] = [];
+  const missing: string[] = [];
+  for (const { entry, note } of read) {
+    if (note === null) missing.push(entry.path);
+    else notes.push(listedNote(entry, note));
+  }
+  return { notes, complete: missing.length === 0 && found.listed !== false, ...(found.listed !== false ? { missing } : {}) };
+}
+
 export async function mirroredListNotes(
   store: MirrorStore,
   scope: CacheScope,
@@ -99,6 +133,8 @@ export async function mirroredListNotes(
   subfolders: boolean,
   depth?: number,
 ): Promise<ListSource | null> {
+  const some = await folderNotes(store, scope, workspaceId, folder, subfolders, depth);
+  if (some !== undefined) return some;
   const epoch = currentEpoch();
   const startedAt = generation;
   const ended = (): boolean => currentEpoch() !== epoch || generation !== startedAt;
@@ -134,7 +170,7 @@ export async function mirroredListNotes(
       continue;
     }
     const known = memo.notes.get(entry.path);
-    if (known !== undefined && known.etag === entry.etag) notes.push({ ...known.note, rawEtag: entry.rawEtag ?? entry.etag, ...(entry.noteId ? { noteId: entry.noteId } : {}) });
+    if (known !== undefined && known.etag === entry.etag) notes.push(listedNote(entry, known.note));
     else wanted.push(entry);
   }
   for (let at = 0; at < wanted.length; at += READ_BATCH) {
@@ -147,18 +183,10 @@ export async function mirroredListNotes(
         missing.push(entry.path);
         return;
       }
-      const note: ListNote = {
-        path: entry.path,
-        ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
-        properties: noteProperties(body) as Record<string, PropertyValue>,
-        inlineTags: inlineTags(body),
-        heading: noteHeading(body) as string | null,
-        // What a folder page draws under a project's title; see `folderPage/lede.ts`.
-        lede: noteLede(body),
-      };
+      const note = listNoteOf(entry, body);
       memo.notes.set(entry.path, { etag: entry.etag, note });
       changed = true;
-      notes.push({ ...note, rawEtag: entry.rawEtag ?? entry.etag, ...(entry.noteId ? { noteId: entry.noteId } : {}) });
+      notes.push(listedNote(entry, note));
     });
   }
   // A note gone from the index is gone from memory too, not kept until a forget.

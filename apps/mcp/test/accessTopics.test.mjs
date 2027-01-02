@@ -186,6 +186,15 @@ test("when profilesFor throws the members rows still come, without names", { ski
   assert.equal(rows.length, 3);
   assert.deepEqual(rows[0], { userId: "u1", role: "owner", soleOwner: true, isMe: true, joinedAt: 1 });
 
+  let asked = 0;
+  const once = await workspaceWorld({
+    profilesFor: async () => {
+      if ((asked += 1) === 1) throw new Error("one lost answer");
+      return new Map([["u1", { name: "One" }]]);
+    },
+  });
+  assert.equal((await once.topics.topics.members.rows(reader("u1")))[0].name, "One", "asked once more");
+
   const syncThrow = await workspaceWorld({
     profilesFor: () => {
       throw new Error("sync failure");

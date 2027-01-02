@@ -265,7 +265,7 @@ export function BrowsePane({
   useEffect(() => {
     if (pendingFolder === null) return;
     const controller = new AbortController();
-    preloadFolderPage(folderLists, pendingFolder, { priority: "page", signal: controller.signal });
+    preloadFolderPage(folderLists, pendingFolder, { signal: controller.signal });
     return () => controller.abort();
   }, [pendingFolder, folderLists]);
   // A note takes the region at once; a folder page waits until it is ready to
@@ -292,7 +292,7 @@ export function BrowsePane({
   useEffect(() => {
     if (!readsAreas || areasRoot === null || PRELOAD_AREAS === null) return;
     const controller = new AbortController();
-    PRELOAD_AREAS(folderLists, areasRoot, { priority: "readAhead", signal: controller.signal });
+    PRELOAD_AREAS(folderLists, areasRoot, { signal: controller.signal });
     return () => controller.abort();
   }, [readsAreas, areasRoot, folderLists]);
   // Reading the workspace root is not an instruction to enumerate Projects.
@@ -305,7 +305,7 @@ export function BrowsePane({
     preloadFronts(
       folderLists,
       shownListing.entries.filter((each) => each.kind === "folder").map((each) => each.path),
-      { priority: "readAhead", signal: controller.signal },
+      { signal: controller.signal },
     );
     return () => controller.abort();
   }, [compact, shownListing, folderLists]);
@@ -671,6 +671,7 @@ export function BrowsePane({
         setMenu={setFolderMenu}
         actions={menuActions}
         notes={homeSource.notes}
+        paths={homeSource.paths}
         folders={homeSource.folders}
         holdSelect={holdSelect}
       />

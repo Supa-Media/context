@@ -9,6 +9,7 @@ import { MACHINE_DOOR, machineDoorFor } from "../machines/texTools.js";
 import { renderAppFor } from "./renderApp.js";
 import { objectFirstChildren, objectFirstManifest } from "../store/objectManifest.js";
 import { attachHomeRoutineReports } from "../notes/chatHomeSeal.js";
+import { mailboxesFor } from "../mail/joins.js";
 import { deliverMail } from "../mail/deliver.js";
 import { runLabModel } from "../tools/runModel.js";
 import { createTexDevForward } from "./texDevForward.js";
@@ -72,12 +73,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   Object.defineProperty(store, "mail", {
     value: {
       workspaceId: session.workspaceId,
-      join: (path, name, jobId, machineId) => controlPlane.joinMailbox(session.accessToken, session.workspaceId, path, name, jobId, machineId),
-      get: (mailboxId) => controlPlane.getMailbox(session.accessToken, mailboxId),
-      leave: (path, name) => controlPlane.leaveMailbox(session.accessToken, session.workspaceId, path, name),
-      // A bot bound at its new card takes over its earlier card's joins under its mail name (`tools/notes/botBind.js`).
-      handOver: (name, fromGrants) => controlPlane.handOverBotJoins(session.accessToken, session.workspaceId, name, fromGrants),
-      read: (mailboxId, readThrough) => controlPlane.markMailRead(session.accessToken, mailboxId, readThrough),
+      // Join, get, leave, hand over and mark read: in the note's own object, or the control plane (`mail/joins.js`).
+      ...mailboxesFor(store, session, controlPlane, { env }),
       deliver: (line) =>
         deliverMail(env, {
           jobMailboxes,

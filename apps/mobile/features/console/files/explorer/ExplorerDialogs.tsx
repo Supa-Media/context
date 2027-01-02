@@ -196,10 +196,10 @@ export function ExplorerDialogs({
       const save = places?.saveTags;
       const targets =
         dialog.kind === "tags"
-          ? [folderTagTarget(dialog.folder, notes, listedIn(files.listings, dialog.folder))].filter(
+          ? [folderTagTarget(dialog.folder, notes, listedIn(files.listings, dialog.folder, files.deviceNames?.paths))].filter(
               (target) => target !== null,
             )
-          : bulkTagTargets(dialog.paths, notes, places?.folders ?? [], (folder) => listedIn(files.listings, folder));
+          : bulkTagTargets(dialog.paths, notes, places?.folders ?? [], (folder) => listedIn(files.listings, folder, files.deviceNames?.paths));
       if (targets.length === 0 || save === undefined) return null;
       const name =
         dialog.kind === "tags"

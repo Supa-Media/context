@@ -24,7 +24,7 @@ import type {
 /** The colours a screen may name. The host draws them light or dark. */
 export type Colors = Readonly<Record<
   | "text" | "text2" | "muted" | "chromeMuted" | "noteLink" | "ink"
-  | "line" | "lineStrong" | "chipFill" | "rowSelected" | "pickWash" | "pickInk"
+  | "line" | "lineStrong" | "chipFill" | "rowSelected" | "appDim" | "scrim" | "pickWash" | "pickInk"
   | "surface2" | "surface3" | "cardSurface" | "menuSurface" | "chrome" | "chromeSurface" | "noteSheet"
   | "ground" | "surface" | "controlLine" | "frameMuted" | "hereWash" | "tapeWash" | "accentDim" | "okBorder" | "warnBorder"
   | "primaryFill" | "primaryLabel" | "markWash" | "commentWash"
@@ -43,7 +43,7 @@ export const touchType: typeof pointerType;
 /** The size of a value in a dense table. */
 export const areasType: Readonly<Record<"value", number>>;
 export const layout: Readonly<Record<
-  | "minTouchTarget" | "asideWidth" | "narrowBreakpoint" | "explorerSeamOverhang" | "seamWidth" | "phoneTabBar" | "phoneRowSub" | "phoneRowMeta" | "phoneTopBar"
+  | "minTouchTarget" | "asideWidth" | "asideMaxWidth" | "narrowBreakpoint" | "explorerSeamOverhang" | "seamWidth" | "phoneTabBar" | "phoneRowSub" | "phoneRowMeta" | "phoneTopBar"
   // A page that stands where a note would: its bar, its column, and the air either side.
   | "noteBarHeight" | "noteColumn" | "notePadX" | "readingMargin",
   number

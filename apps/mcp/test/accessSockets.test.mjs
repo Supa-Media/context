@@ -362,7 +362,7 @@ test("accessReaderOf accepts the gateway's reader and refuses one with a missing
   assert.equal(accessReaderOf(JSON.stringify(goodReader({ groups: [""] }))), null, "an empty group name is refused");
 });
 
-function accessWorld() {
+function accessWorld({ schedule = () => {} } = {}) {
   const sql = durableSql();
   const accepted = [];
   const state = {
@@ -370,18 +370,21 @@ function accessWorld() {
     getWebSockets: () => accepted.filter((ws) => ws.readyState === 1),
   };
   let now = 1_000_000;
-  const access = accessSockets(state, sql, {
-    now: () => now,
-    pair: () => [fakeSocket(), fakeSocket()],
-    schedule: () => {},
-    upgraded: (client) => ({ status: 101, webSocket: client }),
-  });
+  /** The object built over the same storage and sockets, as it is again after it slept. */
+  const built = () =>
+    accessSockets(state, sql, {
+      now: () => now,
+      pair: () => [fakeSocket(), fakeSocket()],
+      schedule,
+      upgraded: (client) => ({ status: 101, webSocket: client }),
+    });
+  const access = built();
   const open = (fields = {}) => {
     const response = access.accept(new Request("https://x/access", { headers: { [ACCESS_READER_HEADER]: JSON.stringify(goodReader(fields)) } }));
     return { response, server: accepted[accepted.length - 1] };
   };
   const frame = (value) => JSON.stringify(value);
-  return { sql, access, open, frame, advance: (ms) => (now += ms), now: () => now };
+  return { sql, access, built, open, frame, advance: (ms) => (now += ms), now: () => now };
 }
 
 test("a socket with no provider for a topic is told not_served and closed", { skip }, async () => {
@@ -420,6 +423,30 @@ test("a served topic is sent to the socket at the reader's clearance, and again 
     { userId: "u1", role: "member" },
     { userId: "u2", role: "member" },
   ]);
+});
+
+test("an object that slept works no topic out again for a ping, and still sends the next change", { skip }, async () => {
+  const due = [];
+  const w = accessWorld({ schedule: (fn) => due.push(fn) });
+  let read = 0;
+  let roster = ["u1"];
+  const topics = { members: { served: () => true, rows: () => ((read += 1), roster) } };
+  w.access.provide({ topics });
+  const { server } = w.open();
+  await w.access.message(server, w.frame({ t: "sub", topics: ["members"] }));
+  assert.equal(read, 1);
+
+  const woken = w.built();
+  woken.provide({ topics });
+  await woken.message(server, w.frame({ t: "ping" }));
+  for (const fn of due.splice(0)) await fn();
+  assert.equal(read, 1, "waking reads nothing");
+  assert.deepEqual(server.sent.at(-1), { t: "pong" });
+
+  roster = ["u1", "u2"];
+  woken.changed(["members"]);
+  await woken.flush();
+  assert.deepEqual(server.sent.at(-1), { t: "rows", topic: "members", rows: ["u1", "u2"] });
 });
 
 test("a push stops for a reader the object no longer admits, as a frame of theirs would", { skip }, async () => {

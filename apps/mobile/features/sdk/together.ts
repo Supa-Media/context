@@ -9,7 +9,7 @@ import type { Answer } from "@context/sdk/togetherAsk";
 import { isRowRole } from "@context/shared/src/folderRoles.cjs";
 import { capabilitiesForRole } from "../console/capabilities";
 import { onBucketWrite } from "../console/files/bucketWrites";
-import { isReadCancelled } from "../console/files/folderReadQueue";
+import { isReadCancelled } from "../console/files/readCancelled";
 import { jobFolder, type JobListings } from "../console/files/jobIcons/folderJobs";
 import type { FolderListSource } from "../console/files/listBlock/model";
 import { appInstalled, type ContextPluginsView } from "../console/plugins/contextPlugins";

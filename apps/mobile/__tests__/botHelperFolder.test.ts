@@ -21,7 +21,7 @@ import { createRoot } from "react-dom/client";
 import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { readFolder } from "../features/console/files/folderPage/pageCache";
-import { othersEnvironments } from "../features/console/files/folderPage/bots/othersEnvironments";
+import { othersEnvironments } from "../../../packages/bots/screens/page/othersEnvironments";
 import { CARD, fakeIO, page, status, unmounts } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 

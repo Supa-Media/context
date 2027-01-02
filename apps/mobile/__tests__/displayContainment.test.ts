@@ -53,7 +53,7 @@ function sourceFilesMatching(pattern: string): string[] {
   try {
     output = execFileSync(
       "grep",
-      ["-rl", "--include=*.ts", "--include=*.tsx", pattern, "features", "app"],
+      ["-rl", "--include=*.ts", "--include=*.tsx", pattern, "features", "app", ...appScreensHere],
       { cwd: `${__dirname}/..`, encoding: "utf8" },
     );
   } catch (error) {
@@ -63,6 +63,7 @@ function sourceFilesMatching(pattern: string): string[] {
   return output.split("\n").filter((line) => line !== "");
 }
 
+import { appScreensHere } from "./appScreens";
 import { crumbsFor } from "../features/console/files/crumbs";
 import { noteHeading } from "../features/console/files/frontmatter";
 import { displayName, displayPath, folderLabel } from "../features/console/files/paths";
@@ -408,7 +409,8 @@ describe("the console contains a name it did not choose", () => {
       // invisible characters into the filename somebody unzips.
       "features/console/files/zip.ts",
       // A key for the offline mirror, compared rather than drawn.
-      "features/offline/mirrorSearch.ts",
+      "features/offline/searchRank.ts",
+      "features/offline/mirrorSearchAsked.ts",
       // A folder list's leaf, handed straight to folderLabel or displayName,
       // which contain it. The rest of that file is checked above rather than
       // asserted here: it also draws a row's title, a property value and a

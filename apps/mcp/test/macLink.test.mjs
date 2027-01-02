@@ -346,7 +346,7 @@ test("taking the app's connection back closes its open socket, and only its", as
   const { watchPerson } = await import("../src/workspaceStore/accessWatch.js");
   const connections = [{ grantId: "grant_desk", status: "active" }, { grantId: "grant_lap", status: "active" }];
   const nothing = () => {};
-  const person = { live: () => connections, markSharedSeen: nothing, put: nothing, remove: nothing, snapshot: nothing, rotate: nothing, pin: nothing, setHome: nothing, revoke: (grantId) => { connections.find((row) => row.grantId === grantId).status = "revoked"; } };
+  const person = { live: () => connections, markSharedSeen: nothing, put: nothing, remove: nothing, snapshot: nothing, rotate: nothing, revokeToken: nothing, keepTexting: nothing, dropTexting: nothing, pin: nothing, setHome: nothing, revoke: (grantId) => { connections.find((row) => row.grantId === grantId).status = "revoked"; } };
   watchPerson({ person }, { provide: nothing, changed: nothing, lockOutWhere: nothing }, { macs: world.sockets });
   const desk = world.connect({ "texts.send": async () => 1 }, { device: "device-desk", grantId: "grant_desk", silent: true });
   await world.pass(1);

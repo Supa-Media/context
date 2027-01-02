@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { MirroredTree } from "../../../offline/mirror";
-import { onMirrorListed } from "../../../offline/mirrorEvents";
+import { onMirrorListed, onMirrorNotesChanged } from "../../../offline/mirrorEvents";
 import type { OfflineNotes } from "../../../offline/useOfflineNotes";
 import { beforeFolderMoves } from "../../../offline/outboxPaths";
 import { NO_NAMES, withoutNames, type DeviceNames } from "../../../offline/deviceNames";
@@ -136,14 +136,18 @@ export function useDeviceListings({
     };
     readNames.current = () => void read();
     void read();
-    const stop = onMirrorListed((listed) => {
-      if (listed === workspaceId) void read();
-    });
+    const mine = (changed: string) => {
+      if (changed === workspaceId) void read();
+    };
+    const stopListed = onMirrorListed(mine);
+    // A note can enter this copy with no walk: made here and sent, or opened before a walk named it.
+    const stopNotes = onMirrorNotesChanged(mine);
     return () => {
       stopped = true;
       readNames.current = () => {};
       clearTimeout(resting);
-      stop();
+      stopListed();
+      stopNotes();
     };
   }, [isCurrent, offlineRef, setDeviceNames, tier, workspaceId]);
 

@@ -7,9 +7,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { FLAG_WORDS, obligationRows, obligationsOf, readObligations, spanWords } from "../features/console/files/folderPage/bots/botObligations";
+import { FLAG_WORDS, obligationRows, obligationsOf, readObligations, spanWords } from "../../../packages/bots/screens/page/botObligations";
 import { readRoutineState } from "../features/console/files/folderPage/routineState";
-import { botLookups } from "../features/console/files/folderPage/bots/botHealth";
+import { botLookups } from "../../../packages/bots/screens/page/botHealth";
 
 const HOUR = 3_600_000;
 const ROW = { bot: "ada-bot", positions: ["pos-1"], opened: 4, fulfilled: 3, cleared: 1, reassigned: 0, stale: 0, open_backlog: 2, oldest_open_ms: 30 * HOUR, median_ms: HOUR, p95_ms: 5 * HOUR, flags: ["stalled", "made-up"] };

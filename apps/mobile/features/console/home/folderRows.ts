@@ -23,14 +23,16 @@ export function phoneRows({
   folders,
   pins,
   now,
+  paths = notes.map((note) => note.path),
 }: {
   notes: readonly HomeNote[];
+  /** Every note, where `notes` holds only the ones on screen. */
+  paths?: readonly string[];
   folders: readonly string[];
   pins: readonly HomePin[];
   now: number;
 }): PhoneRows {
   const byPath = new Map(notes.map((note) => [note.path, note]));
-  const paths = notes.map((note) => note.path);
   const pinned = new Set(pins.map((pin) => pin.path));
   return (entry) => {
     if (entry.kind === "folder") {

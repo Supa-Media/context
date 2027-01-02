@@ -7,8 +7,7 @@
  */
 
 import { DEFAULT_ROUTINE_ZONE } from "@context/shared/src/areaRoutines.cjs";
-import { readFeedback, readScorecards, type BotFeedback, type BotScorecard } from "./bots/botScorecard";
-import { readObligations, type ObligationWindows } from "./bots/botObligations";
+import { readFeedback, readObligations, readScorecards, type BotFeedback, type BotScorecard, type ObligationWindows } from "../../appDoors/bots/record";
 
 export type Outcome = "sent" | "held" | "no_bot" | "failed";
 
@@ -36,11 +35,11 @@ export interface RoutineState {
    * since their newest line (`apps/mcp/src/workspaceStore/botInbox.js` `counts`). Absent from an older gateway.
    */
   readonly inbox?: readonly BotMailCount[];
-  /** Each bot's scorecard (`bots/botScorecard.ts`), only where the gateway counts them. */
+  /** Each bot's scorecard (`page/botScorecard.ts`), only where the gateway counts them. */
   readonly scorecards?: readonly BotScorecard[];
-  /** The bots' kudos and critiques, only for a person who may change the workspace (`bots/botScorecard.ts`). */
+  /** The bots' kudos and critiques, only for a person who may change the workspace (`page/botScorecard.ts`). */
   readonly feedback?: readonly BotFeedback[];
-  /** Each bot's obligations over 24h and 7d (`bots/botObligations.ts`), only where the gateway logs them. */
+  /** Each bot's obligations over 24h and 7d (`page/botObligations.ts`), only where the gateway logs them. */
   readonly obligations?: ObligationWindows;
 }
 

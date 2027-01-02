@@ -1,3 +1,4 @@
+import type { NotesAsk } from "@context/offline-store";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
 import { memoryStore, type KeyValueStore } from "./memory";
@@ -52,6 +53,13 @@ const keptListsDropped = new Set<string>();
 /** Whether a removed body took the kept lists with it since this was last asked. Asking clears it. */
 export function takeKeptListsDropped(scope: CacheScope, workspaceId: string): boolean {
   return keptListsDropped.delete(`${scope}\u001f${workspaceId}`);
+}
+
+/** What one version of a note says of itself. */
+export interface NoteFact {
+  path: string;
+  etag: string;
+  note: unknown;
 }
 
 export interface MirrorRoot {
@@ -134,6 +142,15 @@ export interface MirrorStore {
   /** Every note's path and the folders the list names, as JSON: `{ paths, folders: [path, visibility][], listedAt }`, the last null while the list is not whole. */
   readNames?(scope: CacheScope, workspaceId: string): Promise<string | null>;
   /**
+   * The notes a screen asks about and what each says of itself, as JSON:
+   * `{ listedComplete: 0 | 1 | null, notes: [row, fact | null][] }`. Read through `mirrorNotes.ts`.
+   */
+  readNotes?(scope: CacheScope, workspaceId: string, ask: NotesAsk): Promise<string | null>;
+  /** The notes that carry every word, among the next `limit` past `after`, as JSON. Read through `mirrorSearchAsked.ts`. A rejection is "ask the slow way". */
+  searchNotes?(scope: CacheScope, workspaceId: string, words: readonly (readonly [string, string])[], after: string, limit: number): Promise<string | null>;
+  /** Keep what was read out of notes. The store drops it with the words it was read from. */
+  writeFacts?(epoch: number, scope: CacheScope, workspaceId: string, facts: readonly NoteFact[]): Promise<boolean>;
+  /**
    * Every (scope, workspace) holding anything. Rejects when it cannot list —
    * the same stance `KeyValueStore.keys` takes, for the same reason: every
    * caller is a clear or its verification, and "nothing" means *done* to them.
@@ -164,6 +181,9 @@ export type RawMirrorStore = {
   ): Promise<boolean>;
   readFolders?: MirrorStore["readFolders"];
   readNames?: MirrorStore["readNames"];
+  readNotes?: MirrorStore["readNotes"];
+  searchNotes?: MirrorStore["searchNotes"];
+  writeFacts?(scope: CacheScope, workspaceId: string, facts: readonly NoteFact[]): Promise<void>;
   readBody: MirrorStore["readBody"];
   writeBody(
     scope: CacheScope,
@@ -318,6 +338,14 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     }),
     ...(raw.readNames === undefined ? {} : {
       readNames: (scope: CacheScope, id: string) => direct(id, () => raw.readNames!(scope, id)),
+    }),
+    ...(raw.searchNotes === undefined ? {} : {
+      searchNotes: (scope: CacheScope, id: string, words: readonly (readonly [string, string])[], after: string, limit: number) => direct(id, () => raw.searchNotes!(scope, id, words, after, limit)),
+    }),
+    ...(raw.readNotes === undefined || raw.writeFacts === undefined ? {} : {
+      readNotes: (scope: CacheScope, id: string, ask: NotesAsk) => direct(id, () => raw.readNotes!(scope, id, ask)),
+      writeFacts: (epoch: number, scope: CacheScope, id: string, facts: readonly NoteFact[]) =>
+        gated(epoch, id, () => raw.writeFacts!(scope, id, facts)),
     }),
     readIndex: (scope, workspaceId) =>
       run(async () => blocked(workspaceId) ? null : raw.readIndex(scope, workspaceId)).catch(() => null),
