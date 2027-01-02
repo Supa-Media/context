@@ -11,78 +11,26 @@ import type { TransactionSpec } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 
 import { parseImageLine, type ImageAlign } from "../imageLine";
-import { MIN_IMAGE_WIDTH, WIDTH_STEPS, selectImage, type ImageHostRef, type ImageRow } from "./model";
+import {
+  MIN_IMAGE_WIDTH,
+  WIDTH_STEPS,
+  followPicture,
+  pendingPictures,
+  selectImage,
+  type ImageHostRef,
+  type ImageRow,
+} from "./model";
+import { alignIcon } from "./icons";
+import { drawMissing } from "./missing";
 import { planAlign, planAlt, planDrop, planRemove, planReplace, planResize, widthFromDrag } from "./planning";
+import { remeasureOnResize } from "./remeasure";
 import { isComposing } from "../../../engine/composing";
-
-/* -------------------------------------------------------------------------- */
-/*                                 the widget                                 */
-/* -------------------------------------------------------------------------- */
 
 const ALIGN_STYLE: Record<ImageAlign, string> = {
   left: "flex-start",
   center: "center",
   right: "flex-end",
 };
-
-/* -------------------------------------------------------------------------- */
-/*                                 the widget                                 */
-/* -------------------------------------------------------------------------- */
-
-/** What an image with no picture says, by why it has none (`drawMissing`). */
-const MISSING_TITLE = {
-  missing: "Image not found",
-  failed: "Couldn't load this image",
-  unhosted: "Image not shown here",
-} as const;
-
-/** A picture frame with a slash through it: an image that is not there. */
-function imageOffIcon(): SVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("class", "cm-lp-image-gone-icon");
-  svg.setAttribute("viewBox", "0 0 1 1");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "0.075");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  const shape = (tag: string, attributes: Record<string, string>): void => {
-    const element = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-    svg.append(element);
-  };
-  shape("rect", { x: "0.12", y: "0.2", width: "0.76", height: "0.6", rx: "0.11" });
-  shape("path", { d: "M0.24 0.68 L0.42 0.5 L0.55 0.61 L0.64 0.54 L0.76 0.66" });
-  shape("circle", { cx: "0.66", cy: "0.36", r: "0.05" });
-  // The slash, with a knockout in the card's ground so it reads over the frame.
-  shape("path", { d: "M0.1 0.1 L0.9 0.9", stroke: "var(--lp-raised)", "stroke-width": "0.2" });
-  shape("path", { d: "M0.1 0.1 L0.9 0.9" });
-  return svg;
-}
-
-/** An icon, drawn rather than named: three lines, aligned. */
-function alignIcon(align: ImageAlign): SVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 16 12");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "12");
-  svg.setAttribute("aria-hidden", "true");
-  const widths = [16, 10, 16];
-  widths.forEach((width, row) => {
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    const x = align === "left" ? 0 : align === "right" ? 16 - width : (16 - width) / 2;
-    line.setAttribute("x", String(x));
-    line.setAttribute("y", String(row * 4.5));
-    line.setAttribute("width", String(width));
-    line.setAttribute("height", "2");
-    line.setAttribute("rx", "1");
-    line.setAttribute("fill", "currentColor");
-    svg.append(line);
-  });
-  return svg;
-}
 
 /**
  * A row of images, drawn, with the selected one wearing its controls.
@@ -122,15 +70,52 @@ export class ImageRowWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement("div");
     wrap.className = "cm-lp-images";
-    wrap.style.justifyContent = ALIGN_STYLE[this.row.line.align];
-    this.row.line.images.forEach((image, index) => {
-      wrap.append(this.drawImage(view, image.target, image.alt, image.width, index));
-    });
+    this.fill(view, wrap, []);
+    remeasureOnResize(view, wrap);
     return wrap;
+  }
+
+  /**
+   * The same pictures with something else changed: a width, an alignment, the
+   * selection. The row stays in the document and its decoded `<img>` elements
+   * are carried over. Drawing it afresh left the row empty until the host
+   * answered, so selecting a picture blinked and resizing one flickered all
+   * the way through the drag.
+   */
+  override updateDOM(dom: HTMLElement, view: EditorView, from: ImageRowWidget): boolean {
+    const now = this.row.line.images;
+    const before = from.row.line.images;
+    if (now.length !== before.length || now.some((image, index) => image.target !== before[index].target)) {
+      return false;
+    }
+    // An open alt field blurs as it leaves, and a blur commits: not from inside this update.
+    for (const panel of dom.querySelectorAll<HTMLElement>(".cm-lp-image-alt")) panel.dataset.done = "true";
+    const controls = (): HTMLElement[] => [...dom.querySelectorAll<HTMLElement>(".cm-lp-image-handle")];
+    const held = controls().find((handle) => handle === document.activeElement);
+    const heldAt = held === undefined ? -1 : [...dom.children].indexOf(held.parentElement!);
+    this.fill(view, dom, [...dom.querySelectorAll<HTMLImageElement>(".cm-lp-image-img")]);
+    // Arrow keys resize from a handle, so the handle keeps the focus between two presses.
+    if (held !== undefined) {
+      controls()
+        .find((handle) => handle.className === held.className && [...dom.children].indexOf(handle.parentElement!) === heldAt)
+        ?.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  private fill(view: EditorView, wrap: HTMLElement, drawn: readonly HTMLImageElement[]): void {
+    wrap.style.justifyContent = ALIGN_STYLE[this.row.line.align];
+    wrap.replaceChildren(
+      ...this.row.line.images.map((image, index) =>
+        this.drawImage(view, wrap, drawn[index], image.target, image.alt, image.width, index),
+      ),
+    );
   }
 
   private drawImage(
     view: EditorView,
+    wrap: HTMLElement,
+    drawn: HTMLImageElement | undefined,
     target: string,
     alt: string,
     width: number | null,
@@ -153,7 +138,9 @@ export class ImageRowWidget extends WidgetType {
       .join(" ");
     if (width !== null) figure.style.width = `${width}px`;
 
-    const img = document.createElement("img");
+    // One that never got its bytes is asked for again instead.
+    const kept = drawn?.hasAttribute("src") === true ? drawn : null;
+    const img = kept ?? document.createElement("img");
     img.className = "cm-lp-image-img";
     /*
       The alt text is the note's own, and an image with none says so rather than
@@ -166,15 +153,18 @@ export class ImageRowWidget extends WidgetType {
     figure.append(img);
 
     const host = this.host?.current ?? null;
-    if (host === null) {
-      this.drawMissing(figure, "unhosted", target, view, index);
+    if (kept !== null) {
+      // Already on screen.
+    } else if (host === null) {
+      drawMissing(figure, "unhosted", target, {});
     } else {
+      const replace = this.canEdit ? { replace: () => this.askReplacement(view, wrap, index) } : {};
       const load = (): Promise<void> =>
         host
           .load(target)
           .then((src) => {
             if (src === null) {
-              this.drawMissing(figure, "missing", target, view, index, load);
+              drawMissing(figure, "missing", target, replace);
               return;
             }
             figure.classList.remove("cm-lp-image-unloaded");
@@ -182,7 +172,7 @@ export class ImageRowWidget extends WidgetType {
             img.src = src;
           })
           .catch(() => {
-            this.drawMissing(figure, "failed", target, view, index, load);
+            drawMissing(figure, "failed", target, { retry: load });
           });
       void load();
     }
@@ -212,7 +202,8 @@ export class ImageRowWidget extends WidgetType {
         if ((event.target as HTMLElement).closest(".cm-lp-image-alt") !== null) return;
         event.preventDefault();
         event.stopPropagation();
-        this.beginPress(view, figure, index, event);
+        this.keepAlt(view);
+        this.beginPress(view, wrap, wrap.children[index] as HTMLElement, index, event);
       });
     }
 
@@ -224,14 +215,14 @@ export class ImageRowWidget extends WidgetType {
         selected one, because a picture wearing all of that permanently reads as
         a form control rather than as a picture.
       */
-      figure.append(this.drawHandle(view, index, width, "w"));
-      figure.append(this.drawHandle(view, index, width, "e"));
+      figure.append(this.drawHandle(view, wrap, index, width, "w"));
+      figure.append(this.drawHandle(view, wrap, index, width, "e"));
       if (chosen) {
-        figure.append(this.drawBar(view, index, width, alt));
+        figure.append(this.drawBar(view, wrap, index, width));
         for (const corner of ["nw", "ne", "sw", "se"] as const) {
-          figure.append(this.drawHandle(view, index, width, corner));
+          figure.append(this.drawHandle(view, wrap, index, width, corner));
         }
-        figure.append(this.drawBadge(img, width));
+        figure.append(this.drawBadge(figure, img));
       }
     }
     return figure;
@@ -246,6 +237,7 @@ export class ImageRowWidget extends WidgetType {
    */
   private beginPress(
     view: EditorView,
+    wrap: HTMLElement,
     figure: HTMLElement,
     index: number,
     event: PointerEvent | MouseEvent,
@@ -288,11 +280,13 @@ export class ImageRowWidget extends WidgetType {
       caret.remove();
       figure.classList.remove("cm-lp-image-moving");
       if (!dragging) {
-        view.dispatch({ effects: selectImage.of({ from: this.row.from, index }) });
+        const row = this.rowNow(view, wrap);
+        if (row !== null) view.dispatch({ effects: selectImage.of({ from: row.from, index }) });
         return;
       }
       if (at === null) return;
-      this.dispatch(view, planDrop(view.state, this.rowNow(view), index, at));
+      const drop = at;
+      this.edit(view, wrap, (row) => planDrop(view.state, row, index, drop));
       view.dispatch({ effects: selectImage.of(null) });
     };
 
@@ -307,85 +301,22 @@ export class ImageRowWidget extends WidgetType {
     window.addEventListener("mouseup", end);
   }
 
-  /**
-   * An image that has no picture to show, drawn as a small image-sized card in
-   * its place rather than the browser's broken-image glyph over a line of
-   * storage words (Dev, 2026-11-03). The note keeps its shape, the file's name
-   * says which image it was, and the card offers the one thing worth doing:
-   * Replace for a writer when there is nothing there, Try again for anyone
-   * when the read failed. Selecting, moving and removing still work on the
-   * figure around it.
-   */
-  private drawMissing(
-    figure: HTMLElement,
-    kind: "missing" | "failed" | "unhosted",
-    target: string,
-    view: EditorView,
-    index: number,
-    retry?: () => Promise<void>,
-  ): void {
-    figure.querySelector(".cm-lp-image-gone")?.remove();
-    figure.classList.add("cm-lp-image-unloaded");
-    const title = MISSING_TITLE[kind];
-    const name = target.slice(target.lastIndexOf("/") + 1);
-    const card = document.createElement("div");
-    card.className = "cm-lp-image-gone";
-    card.setAttribute("role", "img");
-    card.setAttribute("aria-label", `${title}: ${name}`);
-    card.append(imageOffIcon());
-    const heading = document.createElement("span");
-    heading.className = "cm-lp-image-gone-title";
-    heading.textContent = title;
-    const file = document.createElement("span");
-    file.className = "cm-lp-image-gone-name";
-    file.textContent = name;
-    file.title = target;
-    card.append(heading, file);
-    const action =
-      kind === "failed" && retry !== undefined
-        ? { label: "Try again", run: (button: HTMLButtonElement) => {
-            button.disabled = true;
-            button.textContent = "Loading";
-            void retry();
-          } }
-        : kind === "missing" && this.canEdit
-          ? { label: "Replace", run: () => this.askReplacement(view, index) }
-          : null;
-    if (action !== null) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "cm-lp-image-gone-action";
-      button.textContent = action.label;
-      // Its own press: the figure's pointerdown would otherwise take it as a select or a drag.
-      button.addEventListener("pointerdown", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        action.run(button);
-      });
-      button.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        action.run(button);
-      });
-      card.append(button);
-    }
-    figure.append(card);
-  }
-
-  /** The size, as the file will hold it: the badge in the artifact's corner. */
-  private drawBadge(img: HTMLImageElement, width: number | null): HTMLElement {
+  /** The size, as the file will hold it, and as a drag is about to write it. */
+  private drawBadge(figure: HTMLElement, img: HTMLImageElement): HTMLElement {
     const badge = document.createElement("span");
     badge.className = "cm-lp-image-badge";
     const say = (): void => {
-      const shown = width ?? Math.round(img.getBoundingClientRect().width);
+      const shown = Number.parseInt(figure.style.width, 10) || Math.round(img.getBoundingClientRect().width);
       const ratio = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 0;
       badge.textContent =
         ratio > 0 ? `${shown} × ${Math.round(shown * ratio)}` : `${shown}px`;
     };
     say();
-    // The natural size is unknown until the bytes are decoded, so the badge
-    // says what it knows now and the rest when it knows it.
-    img.addEventListener("load", say);
+    // The figure has no size until it is in the document, and a new one at
+    // every step of a drag. jsdom has no observer.
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(say).observe(figure);
+    // The natural size is unknown until the bytes are decoded.
+    img.addEventListener("load", say, { once: true });
     return badge;
   }
 
@@ -401,9 +332,9 @@ export class ImageRowWidget extends WidgetType {
    */
   private drawBar(
     view: EditorView,
+    wrap: HTMLElement,
     index: number,
     width: number | null,
-    alt: string,
   ): HTMLElement {
     const bar = document.createElement("div");
     bar.className = "cm-lp-image-bar";
@@ -415,21 +346,25 @@ export class ImageRowWidget extends WidgetType {
         // image it is on, and a press on it must not put the cursor in the note.
         event.preventDefault();
         event.stopPropagation();
+        // Alt again, on an open field, is putting it away.
+        if (this.keepAlt(view) && element === altButton) return;
         run();
       });
     };
+    const altButton = document.createElement("button");
 
     const chip = (label: string, fraction: number): HTMLButtonElement => {
       const target = Math.round(measure * fraction);
       const button = document.createElement("button");
       button.type = "button";
-      const on = width !== null && Math.abs(width - target) <= 2;
+      // Wider than the note is drawn at the note's width, which is Full.
+      const on = width !== null && Math.abs(Math.min(width, measure) - target) <= 2;
       button.className = on ? "cm-lp-image-chip cm-lp-image-chip-on" : "cm-lp-image-chip";
       button.textContent = label;
       button.setAttribute("aria-pressed", String(on));
       button.setAttribute("aria-label", `${label} — ${target} pixels wide`);
       press(button, () =>
-        this.dispatch(view, planResize(view.state, this.rowNow(view), index, target)),
+        this.edit(view, wrap, (row) => planResize(view.state, row, index, target)),
       );
       return button;
     };
@@ -452,18 +387,17 @@ export class ImageRowWidget extends WidgetType {
       button.setAttribute("aria-pressed", String(on));
       button.append(alignIcon(align));
       press(button, () =>
-        this.dispatch(view, planAlign(view.state, this.rowNow(view), align)),
+        this.edit(view, wrap, (row) => planAlign(view.state, row, align)),
       );
       bar.append(button);
     }
     bar.append(this.divider());
 
-    const altButton = document.createElement("button");
     altButton.type = "button";
     altButton.className = "cm-lp-image-tool cm-lp-image-tool-text";
     altButton.textContent = "Alt";
     altButton.setAttribute("aria-label", "Alt text");
-    press(altButton, () => this.askAlt(view, index, alt));
+    press(altButton, () => this.askAlt(view, wrap, index));
     bar.append(altButton);
 
     const replace = document.createElement("button");
@@ -471,7 +405,7 @@ export class ImageRowWidget extends WidgetType {
     replace.className = "cm-lp-image-tool cm-lp-image-tool-text";
     replace.textContent = "Replace";
     replace.setAttribute("aria-label", "Replace this image");
-    press(replace, () => this.askReplacement(view, index));
+    press(replace, () => this.askReplacement(view, wrap, index));
     bar.append(replace);
 
     const remove = document.createElement("button");
@@ -479,7 +413,7 @@ export class ImageRowWidget extends WidgetType {
     remove.className = "cm-lp-image-tool cm-lp-image-tool-text cm-lp-image-remove";
     remove.textContent = "Remove";
     remove.setAttribute("aria-label", "Remove this image from the note");
-    press(remove, () => this.remove(view, index));
+    press(remove, () => this.remove(view, wrap, index));
     bar.append(remove);
 
     return bar;
@@ -499,9 +433,10 @@ export class ImageRowWidget extends WidgetType {
    * out on the first keystroke somewhere else in the note. It is torn down when
    * it is committed or dismissed, which is the whole of its lifetime.
    */
-  private askAlt(view: EditorView, index: number, current: string): void {
-    const figure = view.dom.querySelector(".cm-lp-image-on");
-    if (figure === null || figure.querySelector(".cm-lp-image-alt") !== null) return;
+  private askAlt(view: EditorView, wrap: HTMLElement, index: number): void {
+    const figure = wrap.children[index];
+    const current = this.rowNow(view, wrap)?.line.images[index]?.alt;
+    if (figure === undefined || current === undefined) return;
     const panel = document.createElement("div");
     panel.className = "cm-lp-image-alt";
     const label = document.createElement("label");
@@ -519,10 +454,17 @@ export class ImageRowWidget extends WidgetType {
     panel.append(hint);
     figure.append(panel);
     field.focus({ preventScroll: true });
-    const commit = (): void => {
-      const value = field.value;
+    // Taking the panel out blurs the field, so a closed panel says it is closed first:
+    // otherwise Escape saved the words it was pressed to drop.
+    const close = (): void => {
+      panel.dataset.done = "true";
       panel.remove();
-      this.dispatch(view, planAlt(view.state, this.rowNow(view), index, value));
+    };
+    const commit = (): void => {
+      if (panel.dataset.done === "true") return;
+      const value = field.value;
+      close();
+      this.edit(view, wrap, (row) => planAlt(view.state, row, index, value));
     };
     field.addEventListener("keydown", (event) => {
       if (isComposing(event)) return;
@@ -531,16 +473,32 @@ export class ImageRowWidget extends WidgetType {
         commit();
       } else if (event.key === "Escape") {
         event.preventDefault();
-        panel.remove();
+        close();
       }
     });
     field.addEventListener("blur", commit);
   }
 
+  /**
+   * Write the words in an open alt field before a press redraws the row: a
+   * press on the picture or its controls never takes the focus, so nothing
+   * else would. Answers whether one was open.
+   */
+  private keepAlt(view: EditorView): boolean {
+    const field = view.contentDOM.querySelector<HTMLElement>(".cm-lp-image-alt-field");
+    field?.blur();
+    return field !== null;
+  }
+
   /** Replace: the same line, a different object, every other note untouched. */
-  private askReplacement(view: EditorView, index: number): void {
+  private askReplacement(view: EditorView, wrap: HTMLElement, index: number): void {
     const host = this.host?.current ?? null;
-    if (host === null) return;
+    const asked = this.rowNow(view, wrap);
+    const picture = asked?.line.images[index];
+    if (host === null || asked === null || picture === undefined) return;
+    const key = {};
+    view.dispatch({ effects: followPicture.of({ key, at: asked.from + picture.from }) });
+    const unfollow = (): void => view.dispatch({ effects: followPicture.of({ key }) });
     const picker = document.createElement("input");
     picker.type = "file";
     picker.accept = "image/*";
@@ -548,26 +506,37 @@ export class ImageRowWidget extends WidgetType {
     picker.addEventListener("change", () => {
       const file = picker.files?.[0] ?? null;
       picker.remove();
-      if (file === null) return;
+      if (file === null) return unfollow();
       void (async () => {
-        const stored = await host.upload({
-          bytes: await file.arrayBuffer(),
-          contentType: file.type,
-        });
-        if ("error" in stored) return;
-        this.dispatch(
-          view,
-          planReplace(view.state, this.rowNow(view), index, stored.target),
-        );
+        try {
+          const stored = await host.upload({
+            bytes: await file.arrayBuffer(),
+            contentType: file.type,
+          });
+          if ("error" in stored || view.state.readOnly) return;
+          const at = view.state.field(pendingPictures).find((each) => each.key === key)?.at ?? null;
+          const row = at === null ? null : this.rowAt(view, at);
+          // Gone while the file travelled, or no longer a row: there is no picture to replace.
+          const now = row?.line.images.findIndex((image) => row.from + image.from === at) ?? -1;
+          if (row === null || now < 0) return;
+          const spec = planReplace(view.state, row, now, stored.target);
+          if (spec !== null) view.dispatch(spec);
+        } finally {
+          unfollow();
+        }
       })();
+    });
+    picker.addEventListener("cancel", () => {
+      picker.remove();
+      unfollow();
     });
     view.dom.append(picker);
     picker.click();
   }
 
   /** Remove: the line, or one image of it, and never the object in the bucket. */
-  private remove(view: EditorView, index: number): void {
-    this.dispatch(view, planRemove(view.state, this.rowNow(view), index));
+  private remove(view: EditorView, wrap: HTMLElement, index: number): void {
+    this.edit(view, wrap, (row) => planRemove(view.state, row, index));
     view.dispatch({ effects: selectImage.of(null) });
   }
 
@@ -580,6 +549,7 @@ export class ImageRowWidget extends WidgetType {
    */
   private drawHandle(
     view: EditorView,
+    wrap: HTMLElement,
     index: number,
     width: number | null,
     corner: "nw" | "ne" | "sw" | "se" | "w" | "e",
@@ -594,81 +564,112 @@ export class ImageRowWidget extends WidgetType {
       // out of the document mid-drag.
       event.preventDefault();
       event.stopPropagation();
+      this.keepAlt(view);
       const measure = this.measureOf(view);
-      const startWidth = width ?? this.shownWidth(handle, measure);
+      const startWidth = this.shownWidth(wrap.children[index], width, measure);
       const startX = event.clientX;
+      // A lone centred picture grows on both sides, so its edge keeps up with the hand at twice the travel.
+      const reach = this.row.line.align === "center" && this.row.line.images.length === 1 ? 2 : 1;
+      let next: number | null = null;
+      // The drag is drawn and the release is written: one edit, and one undo.
+      const show = (shown: number | null): void => {
+        const figure = wrap.children[index];
+        if (figure instanceof HTMLElement) figure.style.width = shown === null ? "" : `${shown}px`;
+      };
       const move = (moveEvent: PointerEvent) => {
-        const delta = (moveEvent.clientX - startX) * (leftward ? -1 : 1);
-        const next = widthFromDrag({
+        next = widthFromDrag({
           startWidth,
-          deltaX: delta,
+          deltaX: (moveEvent.clientX - startX) * (leftward ? -reach : reach),
           measure,
           precise: moveEvent.altKey,
         });
-        this.dispatch(view, planResize(view.state, this.rowNow(view), index, next));
+        show(next);
       };
-      const end = () => {
+      const stop = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", cancel);
+      };
+      const cancel = () => {
+        stop();
+        show(width);
+      };
+      const end = () => {
+        stop();
+        if (next === null) return;
+        const written = next;
+        // Nowhere to write it: the picture goes back to the size the note says.
+        if (!this.edit(view, wrap, (row) => planResize(view.state, row, index, written))) show(width);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", cancel);
     });
     handle.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       event.preventDefault();
       const measure = this.measureOf(view);
       const step = (event.shiftKey ? 32 : 8) * (event.key === "ArrowRight" ? 1 : -1);
-      const current = width ?? this.shownWidth(handle, measure);
-      this.dispatch(
-        view,
-        planResize(
-          view.state,
-          this.rowNow(view),
-          index,
-          widthFromDrag({ startWidth: current, deltaX: step, measure, precise: true }),
-        ),
-      );
+      const next = widthFromDrag({
+        startWidth: this.shownWidth(wrap.children[index], width, measure),
+        deltaX: step,
+        measure,
+        precise: true,
+      });
+      this.edit(view, wrap, (row) => planResize(view.state, row, index, next));
     });
     return handle;
   }
 
   /**
-   * The row as the document has it *now*.
+   * The row as the document has it *now*, or `null` once it is gone.
    *
-   * A widget holds the row it was built from, and a drag dispatches several
-   * transactions: using the captured row for the second one would write the
-   * first one's text back. The line is looked up by position instead, which is
-   * where CodeMirror has already mapped it to.
+   * Asked of the DOM, never of `this.row.from`. A row's text is the whole of
+   * its identity here (`eq`), so a line typed above it moves it while its DOM,
+   * and these listeners, stay as they were drawn. The old position then named
+   * another line: a press selected nothing, and Remove cut that line instead
+   * (Dev, 2027-01-01: "image options disappear when there are new lines on top").
    */
-  private rowNow(view: EditorView): ImageRow {
-    const line = view.state.doc.lineAt(this.row.from);
+  private rowNow(view: EditorView, wrap: HTMLElement): ImageRow | null {
+    return view.contentDOM.contains(wrap) ? this.rowAt(view, view.posAtDOM(wrap)) : null;
+  }
+
+  private rowAt(view: EditorView, at: number): ImageRow | null {
+    const line = view.state.doc.lineAt(at);
     const parsed = parseImageLine(line.text);
-    return {
-      from: line.from,
-      to: line.to,
-      text: line.text,
-      line: parsed ?? this.row.line,
-    };
+    return parsed === null ? null : { from: line.from, to: line.to, text: line.text, line: parsed };
   }
 
-  private dispatch(view: EditorView, spec: TransactionSpec | null): void {
-    if (spec === null) return;
-    if (view.state.readOnly) return;
+  /** Write what `plan` decides for the row where it stands now. Answers whether anything was written. */
+  private edit(
+    view: EditorView,
+    wrap: HTMLElement,
+    plan: (row: ImageRow) => TransactionSpec | null,
+  ): boolean {
+    if (view.state.readOnly) return false;
+    const row = this.rowNow(view, wrap);
+    const spec = row === null ? null : plan(row);
+    if (spec === null) return false;
     view.dispatch(spec);
+    return true;
   }
 
-  /** The reading measure, which is what a width is a fraction of. */
+  /**
+   * The reading measure, which is what a width is a fraction of: the writing's
+   * own width, without the padding that centres it in a wide window. Counting
+   * the padding made L and Full the same size on a computer.
+   */
   private measureOf(view: EditorView): number {
-    const width = view.contentDOM.clientWidth;
+    const style = getComputedStyle(view.contentDOM);
+    const padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+    const width = Math.round(view.contentDOM.clientWidth - padding);
     return width > MIN_IMAGE_WIDTH ? width : 640;
   }
 
-  /** An image with no width in the file starts its first drag from what it is. */
-  private shownWidth(handle: HTMLElement, measure: number): number {
-    const figure = handle.parentElement;
+  /** A drag starts from what is on screen: a width wider than the note is drawn narrower than it says. */
+  private shownWidth(figure: Element | undefined, width: number | null, measure: number): number {
     const shown = figure?.getBoundingClientRect().width ?? 0;
-    return shown > MIN_IMAGE_WIDTH ? Math.round(shown) : measure;
+    return shown > 0 ? Math.round(shown) : (width ?? measure);
   }
 
   /*

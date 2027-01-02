@@ -178,6 +178,42 @@ export const imageSelection = StateField.define<ImagePick | null>({
   },
 });
 
+/** A replacement still uploading: whose it is, and where its picture's embed starts now (`null` once it is gone). */
+interface PendingPicture {
+  key: object;
+  at: number | null;
+}
+
+/** Follow the picture whose embed starts at `at` for `key`, or stop following it with no `at`. */
+export const followPicture = StateEffect.define<{ key: object; at?: number }>();
+
+/**
+ * The pictures with an upload under way, followed through every edit made while
+ * the bytes travel. The row's DOM may be redrawn or scrolled away by the time
+ * they land, and the same picture may stand twice in the note, so neither the
+ * DOM nor the text can say which one was asked about.
+ */
+export const pendingPictures = StateField.define<readonly PendingPicture[]>({
+  create: () => [],
+  update(pictures, transaction) {
+    let next = pictures;
+    if (transaction.docChanged && pictures.length > 0) {
+      // Text put in front of the picture pushes it along; its first character going is the picture going.
+      next = pictures.map(({ key, at }) => ({
+        key,
+        at: at === null ? null : transaction.changes.mapPos(at, 1, MapMode.TrackAfter),
+      }));
+    }
+    for (const effect of transaction.effects) {
+      if (!effect.is(followPicture)) continue;
+      const { key, at } = effect.value;
+      next = next.filter((picture) => picture.key !== key);
+      if (at !== undefined) next = [...next, { key, at }];
+    }
+    return next;
+  },
+});
+
 /** The selected image on this row, if the selection is on this row at all. */
 export function pickFor(pick: ImagePick | null, row: ImageRow): number | null {
   if (pick === null || pick.from !== row.from) return null;
