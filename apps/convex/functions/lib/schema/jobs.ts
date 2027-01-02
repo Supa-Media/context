@@ -272,12 +272,8 @@ export const jobTables = {
     .index("by_hashed_ticket", ["hashedTicket"])
     .index("by_expiresAt", ["expiresAt"]),
   /**
-   * The older ticket to a workspace's objects, which nothing deployed makes any more (`lib/objectTicket.ts` signs them
-   * instead); the gateway still reads one. It was made for Tex's notes (`lib/texStore.ts`): one
-   * workspace, the owners whose Durable Objects its keys may name
-   * (`person:<workspaceId>`), minted when a console store first meets a Tex
-   * key and spent by the gateway on each call (`apps/mcp/src/texStore/door.js`).
-   * Kept until it expires, so one export's many reads share it.
+   * FROZEN: tickets to a workspace's objects, kept as rows until 2027-01-01. They are signed now
+   * (`lib/objectTicket.ts`), nothing reads or writes this table, and every row in it is over.
    */
   texStoreTickets: defineTable({
     /** SHA-256 of the opaque ticket, lowercase hex. Never the plaintext. */

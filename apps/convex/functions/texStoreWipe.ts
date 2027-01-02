@@ -31,7 +31,7 @@ function backoffMs(attempt: number): number {
   return Math.min(60_000 * 2 ** attempt, 6 * 60 * 60 * 1000);
 }
 
-/** Only this workspace's own person object, or a group chat's (any chat, as the ticket's `mint` allows). */
+/** Only this workspace's own person object, or a group chat's (any chat, as a ticket's owners allow: `signedTicket.js`). */
 function isWipeable(owner: string, workspaceId: Id<"workspaces">): boolean {
   if (owner.startsWith("person:")) return owner === `person:${workspaceId}`;
   return /^chat:[A-Za-z0-9_-]{1,64}$/.test(owner);

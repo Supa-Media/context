@@ -2,9 +2,8 @@
  * Gateway job tickets: create, open and report the result of a job the
  * control plane runs on the gateway's behalf.
  */
-import { ControlPlaneError, controlPlaneBase, sha256Hex } from "./client.js";
-import { isSignedTicket, openSignedTicket } from "../texStore/signedTicket.js";
-import { rememberTicketShared, rememberedTicketShared } from "../texStore/ticketCache.js";
+import { ControlPlaneError, controlPlaneBase } from "./client.js";
+import { openSignedTicket } from "../texStore/signedTicket.js";
 
 export function createJobMethods({ post, required, env, fetchImpl }) {
   return {
@@ -49,26 +48,11 @@ export function createJobMethods({ post, required, env, fetchImpl }) {
     },
 
     /**
-     * Open a Tex store ticket (`texStore/door.js`): which workspace's control
-     * plane call it is, and the owners whose objects it may reach. `null`
-     * when it is unknown or expired. A signed one (`texStore/signedTicket.js`)
-     * is read here; only the older kind is asked about.
+     * Read a ticket to a workspace's objects (`texStore/signedTicket.js`): which workspace's control plane call it is,
+     * and the owners whose objects it may reach. `null` when this control plane didn't sign it, or it is over.
      */
     async openTexStoreTicket(ticket) {
-      const now = Date.now();
-      if (isSignedTicket(ticket)) return await openSignedTicket(ticket, { base: controlPlaneBase(env), now, fetchImpl });
-      // The hash is the cache key. The ticket itself is not kept.
-      const hash = await sha256Hex(ticket);
-      const cached = await rememberedTicketShared(hash, now);
-      if (cached !== null) return cached;
-      const parsed = await post("/gateway/tex-store/open", { ticket });
-      const opened = required(parsed, "opened");
-      if (opened === null) return null;
-      if (!opened || typeof opened !== "object" || typeof opened.workspaceId !== "string" || !Array.isArray(opened.owners)) {
-        throw new ControlPlaneError("malformed Tex store ticket");
-      }
-      await rememberTicketShared(hash, opened, now);
-      return { workspaceId: opened.workspaceId, owners: opened.owners };
+      return await openSignedTicket(ticket, { base: controlPlaneBase(env), now: Date.now(), fetchImpl });
     },
   };
 }

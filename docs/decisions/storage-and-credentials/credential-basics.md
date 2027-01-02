@@ -468,7 +468,6 @@ group chat) and when it ends, five minutes on, and the gateway checks it against
 - **It cannot be taken back before it ends.** Neither could the row: nothing ever deleted a live one.
 - **Changing the key**: publish the new public key beside the old one, wait ten minutes, then sign with it. The keys are
   kept five minutes in the data center and five in the gateway, so a key withdrawn is refused within ten.
-- The gateway still reads the older kind, so the control plane can be put back alone. Only the one-off
-  `scripts/share-token-copy.mjs` still makes one.
+- The older kind opens nothing: its route, its functions and the gateway's memory of it are gone, and its table is frozen.
 
 Tests: `apps/convex/__tests__/objectDoor.test.ts`: what is signed, and for whom. `apps/mcp/test/signedTicket.test.mjs`: every wrong ticket is refused, and each of the doors asks for both proofs.
