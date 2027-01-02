@@ -12,7 +12,8 @@ can't be read.
   (`plugins/mailOn.ts`). Everything that opens Mail from another page asks for its
   route, and there is none.
 - **No phone is alerted to mail** (`workspaceStore/phoneAlertWatch.js`). A message
-  that came while it was off is not told later either. Comments still alert, since
+  that came while it was off is not told later either, unless Tex hands it to its
+  person once Mail is on, which is news of its own. Comments still alert, since
   they are the note's.
 - **Messages still arrive.** Mail is how people, positions and bots reach each
   other, so sending and keeping one is Context's and has no switch. Bots answer

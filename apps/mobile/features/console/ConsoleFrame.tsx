@@ -96,7 +96,7 @@ import type { MailAddress } from "./appDoors/mail/address";
 import type { OrgAddress } from "./appDoors/organization/address";
 import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./appDoors/mail/route";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./appDoors/organization/address";
-import { mailOnIn, useLeaveOffPage } from "./plugins/mailOn"; import { organizationOnIn } from "./plugins/organizationOn";
+import { mailOnIn, pagesAsked, useLeaveOffPage } from "./plugins/mailOn"; import { organizationOnIn } from "./plugins/organizationOn";
 import { useCleanUrls } from "../urls/cleanUrls";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
@@ -303,7 +303,7 @@ export function ConsoleFrame({
   const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
   const orgRoute = useConsoleOrgRoute(router, params.orgAt ?? (params.orgOpen === true ? true : null), { ...mailFacts, available: mailFacts.available && organizationOnIn(data.contextPlugins), ...(current ? { role: current.role } : {}) }); // `/org/<workspace>`, same slot
   const cleanUrls = useCleanUrls();
-  useLeaveOffPage({ mail: mailFacts.slug !== undefined && (params.mailAt != null || params.mailOpen === true), organization: mailFacts.slug !== undefined && (params.orgAt != null || params.orgOpen === true) }, data.contextPlugins, () =>
+  useLeaveOffPage(pagesAsked(route, mailFacts.slug, params), data.contextPlugins, () =>
     router.replace(mailFacts.selectedPath === null ? browseHref(mailFacts.slug!, { cleanUrls }) : noteHref(mailFacts.slug!, mailFacts.selectedPath, undefined, { cleanUrls })));
   const whole = mailWhole || orgRoute?.open === true; // The Organization app fills the window as Agent Mail does.
   const oneNote = visitor?.oneNote === true; // A public link: this note, and nothing to move between.

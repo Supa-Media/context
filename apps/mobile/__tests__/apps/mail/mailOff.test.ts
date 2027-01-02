@@ -10,7 +10,7 @@ import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { mockConsoleState, mountConsole } from "../../consoleChrome/fixtures";
-import { mailOnIn, useLeaveOffPage } from "../../../features/console/plugins/mailOn";
+import { mailOnIn, pagesAsked, useLeaveOffPage } from "../../../features/console/plugins/mailOn";
 import { appViews } from "../../../features/console/plugins/appViews";
 
 const switched = (enabled: boolean) => ({
@@ -49,4 +49,15 @@ test("an old link to its page leaves for the workspace's own address, once, and 
   const at = (asked: boolean, view: unknown) => (act(() => root.render(createElement(Page, { asked, view }))), leave.mock.calls.length);
   expect([at(true, { state: "loading" }), at(true, switched(true)), at(false, switched(false)), at(true, switched(false)), at(true, switched(false))]).toEqual([0, 0, 0, 1, 1]);
   act(() => root.unmount());
+});
+
+test("only the open workspace's own page is left, so an alert from another one opens, and never from under Settings", () => {
+  const to = (slug: string) => ({ kind: "context", slug, view: "browse" }) as const;
+  const both = { mail: false, organization: false };
+  expect(pagesAsked(to("@Team"), "team", { mailAt: {} })).toEqual({ ...both, mail: true });
+  expect(pagesAsked(to("team"), "team", { orgOpen: true, mailAt: null })).toEqual({ ...both, organization: true });
+  expect(pagesAsked(to("other"), "team", { mailAt: {} })).toEqual(both);
+  expect(pagesAsked(to("team"), undefined, { mailAt: {} })).toEqual(both);
+  expect(pagesAsked(to("team"), "team", { mailAt: {}, openSettingsSection: "workspaceApps" })).toEqual(both);
+  expect(pagesAsked(to("team"), "team", { mailAt: {}, openSettingsHome: true })).toEqual(both);
 });

@@ -130,7 +130,7 @@ export function phoneAlertWatch(sql, { store, enabled, arm, showing = () => null
   for (const statement of SCHEMA) sql.exec(statement);
   const { rows, members } = store;
   const switches = appsOff(sql, { now });
-  /** Whether mail from `at` may alert: not with Mail off, nor for a message that came while it was. */
+  /** Whether mail from `at` may alert: not with Mail off, nor for a message that came while it was. One handed over is from when it was. */
   const mailTells = (at) => switches.isOn(MAIL) && at >= switches.onSince(MAIL);
 
   const queue = (entry) => {
