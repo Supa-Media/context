@@ -11,14 +11,17 @@ jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { PhoneNotes } from "../../features/console/phoneShell/PhoneNotes";
+import { archiveFolderNow, inboxFolderNow, setJobFoldersNow } from "../../features/console/files/jobIcons/jobFoldersNow";
 
 const undo: (() => void)[] = [];
 afterEach(() => undo.splice(0).forEach((each) => each()));
+const none: never[] = [];
+const isMe = () => true;
 function home(source: object, ready = true) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   undo.push(() => (act(() => root.unmount()), container.remove()));
-  const draw = (source: object, ready: boolean) => act(() => root.render(createElement(PhoneNotes, { source: { notes: [], folders: [], shared: new Set(), ...source }, pins: [], recents: [], opened: [], entries: [], isMe: () => true, ready, opening: null, onOpen: () => {} } as never)));
+  const draw = (source: object, ready: boolean) => act(() => root.render(createElement(PhoneNotes, { source: { notes: [], folders: [], shared: new Set(), ...source }, pins: none, recents: none, entries: none, isMe, ready, opening: null, onOpen: () => {} } as never)));
   draw(source, ready);
   return Object.assign((id: string) => [...container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)], { draw });
 }
@@ -49,4 +52,16 @@ test("a computer that did not answer is said, with a way to ask again", () => {
   expect(retry).toHaveBeenCalledTimes(1);
   find.draw({ notes: [{ path: "a.md", title: "A", lede: null, tags: [] }], undated: true }, true);
   expect(document.activeElement).toBe(find("phone-note-row")[0]);
+});
+
+test("the Archive's own name arriving with the folders takes its notes off the list", () => {
+  const was = { inbox: inboxFolderNow(), archive: archiveFolderNow() };
+  undo.push(() => setJobFoldersNow(was));
+  // The same notes both times: only the folders' facts are new.
+  const notes = [{ path: "Old stuff/a.md", title: "A", lede: null, tags: [] }];
+  const find = home({ notes, undated: true, folderFacts: new Map() });
+  expect(find("phone-note-row")).toHaveLength(1);
+  setJobFoldersNow({ ...was, archive: "Old stuff" });
+  find.draw({ notes, undated: true, folderFacts: new Map() }, true);
+  expect(find("phone-note-row")).toHaveLength(0);
 });

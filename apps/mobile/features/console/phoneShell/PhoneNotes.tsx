@@ -8,7 +8,7 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { buildHome, type HomeOpened, type HomePin, type HomeRecent } from "../home/homeModel";
+import type { HomePin, HomeRecent } from "../home/homeModel";
 import { ALL_NOTES, buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
 import { baseName } from "../files/paths";
 import { showSelectBar, type BulkActions } from "../files/selectActions";
@@ -48,7 +48,6 @@ export function PhoneNotes({
   source,
   pins,
   recents,
-  opened,
   entries,
   isMe,
   ready,
@@ -66,7 +65,6 @@ export function PhoneNotes({
   source: HomeSource;
   pins: readonly HomePin[];
   recents: readonly HomeRecent[];
-  opened: readonly HomeOpened[];
   entries: readonly InboxActivity[];
   isMe: (by: string) => boolean;
   /** Whether what the page is built from has arrived: until then grey rows, never "no notes". */
@@ -116,9 +114,10 @@ export function PhoneNotes({
   const under = insets.top + layout.phoneTopBar;
   const [now] = useState(() => Date.now());
   const list = useMemo(() => {
-    const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
-    return buildInbox({ notes: source.notes, pins, recents, home, entries, isMe, now, undated: source.undated });
-  }, [source, pins, recents, opened, entries, isMe, now]);
+    // No Home behind it: this page draws no folder, and counting them reads every note once per folder on every change.
+    return buildInbox({ notes: source.notes, pins, recents, entries, isMe, now, undated: source.undated });
+    // `folderFacts` too: which folder is the Archive comes with the listings, and its notes are left out.
+  }, [source.notes, source.undated, source.folderFacts, pins, recents, entries, isMe, now]);
   const named = useMemo(() => (sort === "name" ? byName(list) : null), [sort, list]);
   const paths = useMemo(() => [...list.pinned, ...(named ?? list.groups.flatMap((group) => group.notes))].map((note) => note.path), [list, named]);
   useReadShownAhead(paths, onShownNotes);

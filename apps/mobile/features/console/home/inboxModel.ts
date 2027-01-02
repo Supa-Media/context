@@ -203,11 +203,13 @@ function feedWrites(entries: readonly InboxActivity[]): Map<string, number> {
   return writes;
 }
 
+const NO_HOME: Pick<Home, "folders" | "openMost"> = { folders: [], openMost: [] };
+
 export function buildInbox({
   notes,
   pins = [],
   recents = [],
-  home,
+  home = NO_HOME,
   entries,
   isMe,
   now,
@@ -219,8 +221,8 @@ export function buildInbox({
   pins?: readonly HomePin[];
   /** This person's Recent, for the notes they edited themselves. */
   recents?: readonly HomeRecent[];
-  /** Home's own sections, for the folders and what this person opens most. */
-  home: Pick<Home, "folders" | "openMost">;
+  /** Home's own sections, for the folders and what this person opens most. Left out by a page that draws no folders. */
+  home?: Pick<Home, "folders" | "openMost">;
   entries: readonly InboxActivity[];
   /** Whether an activity line's `by` is the person looking. */
   isMe: (by: string) => boolean;
@@ -270,12 +272,16 @@ export function buildInbox({
     const newest = new Map<string, number>();
     for (const note of notes) if (note.updatedAt !== undefined) newest.set(note.path, note.updatedAt);
     for (const [path, at] of feedWrites(entries)) if (at > (newest.get(path) ?? -Infinity)) newest.set(path, at);
-    written = byNewest(
-      [...newest].flatMap(([path, at]) => {
-        if (pinnedPaths.has(path) || offPage(path) || isMail(path) || !isNotePath(path)) return [];
-        return [{ note: byPath.get(path) ?? unlistedNote(path), at }];
-      }),
-    ).slice(0, NEWEST_COUNT);
+    // Newest first, then only as many looked at as are drawn: every other one is a path taken apart for nothing.
+    const order = [...newest].sort((a, b) => b[1] - a[1]);
+    const found: { note: HomeNote; at: number }[] = [];
+    for (const [path, at] of order) {
+      // Past the last one drawn, except for those of the very same time, which `byNewest` still puts in order.
+      if (found.length >= NEWEST_COUNT && at < found[found.length - 1]!.at) break;
+      if (pinnedPaths.has(path) || offPage(path) || isMail(path) || !isNotePath(path)) continue;
+      found.push({ note: byPath.get(path) ?? unlistedNote(path), at });
+    }
+    written = byNewest(found).slice(0, NEWEST_COUNT);
   }
   for (const { note, at } of written) {
     const label = inboxGroupOf(at, now);
