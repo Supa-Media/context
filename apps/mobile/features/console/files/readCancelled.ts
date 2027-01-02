@@ -6,6 +6,8 @@ export interface FolderReadOptions {
   readonly guessed?: boolean;
   /** The caller has to hear a refusal, so a device does not answer in the server's place. */
   readonly refusals?: boolean;
+  /** Read before anybody opened it: what the device holds is enough, and opening it asks the server. */
+  readonly ahead?: boolean;
 }
 
 /** A read that was cancelled before it could answer. Nothing was dropped from a drawn page for it. */

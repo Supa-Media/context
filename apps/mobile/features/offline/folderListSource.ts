@@ -216,12 +216,12 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     const key = JSON.stringify([folder, subfolders, depth ?? null]);
     const served = answered.get(key);
     if (served !== undefined) {
-      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders, depth, { epoch: changeCount }).catch(() => {});
+      if (options?.ahead !== true && Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders, depth, { epoch: changeCount }).catch(() => {});
       return served.list;
     }
-    const request = ask(key, folder, subfolders, depth, options);
+    const request = options?.ahead === true ? null : ask(key, folder, subfolders, depth, options);
     // Settled here only when nobody below waits on it, so a failure is never unhandled.
-    request.catch(() => {});
+    request?.catch(() => {});
     const store = await openMirror().catch(() => null);
     const device = store === null ? null : await mirroredLevel(store, folder, subfolders, depth).catch(() => null);
     const landed = answered.get(key);
@@ -232,11 +232,11 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       the server, and fall back to the copy if it fails.
     */
     if (device !== null && device.notes.length > 0) {
-      copied.set(key, device);
+      if (request !== null) copied.set(key, device);
       return device;
     }
     try {
-      return await request;
+      return await (request ?? ask(key, folder, subfolders, depth, options));
     } catch (error) {
       if (isReadCancelled(error)) throw error;
       if (device !== null) return device;
@@ -376,7 +376,20 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         if (signal.aborted) throw new ReadCancelled();
         return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
       };
+      const fromCopy = async () => {
+        const store = await openMirror().catch(() => null);
+        if (store === null) return null;
+        const entry = await entryAt(store, scope, workspaceId, path);
+        if (entry?.encrypted === true) return { text: "", encrypted: true };
+        const text = entry === undefined ? null : await mirroredBodyAt(store, scope, workspaceId, entry);
+        return text === null ? null : { text, encrypted: false };
+      };
       if (online()) {
+        if (options?.ahead === true) {
+          const held = await fromCopy().catch(() => null);
+          if (options.signal?.aborted === true) throw new ReadCancelled();
+          if (held !== null) return held;
+        }
         // Every project is asked for its steps by name, and most have none: the list on this device says so.
         if (options?.guessed === true && !named.has(path)) {
           const store = await openMirror().catch(() => null);
@@ -393,13 +406,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           // Fall through to the device's copy.
         }
       }
-      const store = await openMirror().catch(() => null);
-      if (store !== null) {
-        const entry = await entryAt(store, scope, workspaceId, path);
-        if (entry?.encrypted === true) return { text: "", encrypted: true };
-        const text = entry === undefined ? null : await mirroredBodyAt(store, scope, workspaceId, entry);
-        if (text !== null) return { text, encrypted: false };
-      }
+      const held = await fromCopy();
+      if (held !== null) return held;
       if (online()) return null;
       try {
         return await fromServer();
