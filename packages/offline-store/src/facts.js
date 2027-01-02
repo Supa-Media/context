@@ -42,14 +42,15 @@ export const FACT_STATEMENTS = Object.freeze({
   // The one record an app before this kept, taken apart here rather than read by it.
   adoptFacts: `INSERT OR IGNORE INTO fact(scope, ws, path, etag, json)
     SELECT r.scope, r.ws, r.path, json_extract(e.value, '$.etag'), json_extract(e.value, '$.note')
-    FROM body b
+    FROM list l CROSS JOIN body b ON b.scope = l.scope AND b.ws = l.ws AND b.slot = 'lists' AND b.path = 'notes.json'
     JOIN json_each(CASE WHEN json_valid(b.text) THEN b.text ELSE '{}' END, '$.notes') e
     CROSS JOIN row r ON r.scope = b.scope AND r.ws = b.ws AND r.path = json_extract(e.value, '$.note.path')
-    WHERE b.slot = 'lists' AND json_extract(CASE WHEN json_valid(b.text) THEN b.text ELSE '{}' END, '$.v') = 1
+    WHERE json_extract(CASE WHEN json_valid(b.text) THEN b.text ELSE '{}' END, '$.v') = 1
       AND json_type(e.value, '$.note') = 'object'
       AND json_extract(r.json, '$.etag') = json_extract(e.value, '$.etag')
       AND json_extract(r.json, '$.body') = 1 AND json_extract(r.json, '$.encrypted') IS NOT 1`,
-  dropLists: "DELETE FROM body WHERE slot = 'lists'",
+  // By its key: a scan would pass every note's words, at every opening.
+  dropLists: "DELETE FROM body WHERE (scope, ws, slot, path) IN (SELECT scope, ws, 'lists', 'notes.json' FROM list)",
 
   // Only for the version the list still names: a slow reading cannot bring back what has gone.
   putFacts: `INSERT OR REPLACE INTO fact(scope, ws, path, etag, json)

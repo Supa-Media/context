@@ -1,5 +1,5 @@
 import { FRONT_NOTES } from "../../../../mcp/src/lists/grammar.js";
-import { namedAsMeeting } from "../../meetings/pastMeetings";
+import { isPastMeeting, namedAsMeeting } from "../../meetings/pastMeetings";
 import type { CacheScope } from "../../offline/keys";
 import { notesAsked, readFacts, type KeptNote } from "../../offline/mirrorNotes";
 import type { MirrorStore } from "../../offline/mirrorStoreCore";
@@ -55,7 +55,11 @@ export async function readDeviceHome(
   const read = await readFacts(store, scope, workspaceId, [...rows.values()]);
   return during("home", () => {
     const drawn = new Map(read.map((row) => [row.entry.path, homeNoteOf(row, before.get(row.entry.path))]));
-    return { notes: [...drawn.values()].map((each) => each.row), meetings: answers[3]!.rows.map((row) => row.entry.path), drawn };
+    const notes = [...drawn.values()].map((each) => each.row);
+    // One read just now was not in the answer yet.
+    const typed = new Set(answers[3]!.rows.map((row) => row.entry.path));
+    for (const note of notes) if (isPastMeeting(note.path, note.noteType)) typed.add(note.path);
+    return { notes, meetings: [...typed], drawn };
   });
 }
 
