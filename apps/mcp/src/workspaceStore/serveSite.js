@@ -74,8 +74,11 @@ async function publish(store, now, still = () => true) {
   const { site } = store;
   const sees = teamEye(store.rows);
   if (sees === null) return { served: false };
+  const off = { served: true, ok: false, reason: "off" };
+  if (!still()) return off;
   const pages = await scanSite(store, sees);
-  if (!still()) return { served: true, ok: false, reason: "off" };
+  // Switched off while its notes were read.
+  if (!still()) return off;
   const problems = pages.flatMap(({ status }) => (status.status === "problem" ? [{ objectKey: status.objectKey, routePath: status.routePath, problems: status.problems }] : []));
   if (problems.length > 0 && site.state().release !== null) return { served: true, ok: true, published: false, problems };
   const release = crypto.randomUUID();

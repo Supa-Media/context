@@ -80,7 +80,12 @@ export async function heldSite(store, now) {
   const state = site.state();
   // Where nobody can say what is linked, the page itself says it is incomplete (`sitePage.js`), and nothing moves.
   const linked = named === null ? state.linked : etagHex(new TextEncoder().encode(JSON.stringify(named)));
-  if (state.mark === mark && state.linked === linked) return { state, root, routes, unread: new Set() };
+  // The first time they are known, nothing was kept with them.
+  const relinked = state.linked !== null && linked !== state.linked;
+  if (state.mark === mark) {
+    if (linked !== state.linked) site.setState({ linked, ...(relinked ? { revision: state.revision + 1 } : {}) });
+    return { state: site.state(), root, routes, unread: new Set() };
+  }
 
   const unread = new Set();
   const withheld = new Set();
@@ -94,11 +99,12 @@ export async function heldSite(store, now) {
   }
   const shown = routes.filter(({ objectKey }) => !unread.has(objectKey));
   const gone = new Set(narrowedRows(shown, await statusesNow(shown, live), new Set([...live].filter(([, text]) => websiteTextRestricts(text)).map(([path]) => path))).map(({ objectKey }) => objectKey));
-  // While a page of the site's own can't be read, nobody can say it stopped naming its folder: a note it brought in
+  // While a page of the site's own can't be read, nobody can say it stopped naming its folder: a note under its address
   // leaves only for what the note itself asks.
-  if ([...unread].some(namesWebsite)) {
-    for (const { objectKey, audience } of shown) {
-      if (namesWebsite(objectKey) || !live.has(objectKey)) continue;
+  const closed = routes.flatMap(({ objectKey, routePath }) => (unread.has(objectKey) && namesWebsite(objectKey) && routePath !== null ? [routePath === "/" ? "/" : `${routePath}/`] : []));
+  if (closed.length > 0) {
+    for (const { objectKey, audience, routePath } of shown) {
+      if (namesWebsite(objectKey) || !live.has(objectKey) || !closed.some((address) => routePath.startsWith(address))) continue;
       const flags = siteFlagsOf(live.get(objectKey));
       if (!flags.draft && !(audience === "public" && flags.restricts)) gone.delete(objectKey);
     }
@@ -107,7 +113,7 @@ export async function heldSite(store, now) {
   // Something changed the site while this was worked out: it is worked out again from what is there.
   const current = site.state();
   if (current.release !== state.release || current.revision !== state.revision) return await heldSite(store, now);
-  const moved = { ...(gone.size > 0 || (state.linked !== null && linked !== state.linked) ? { revision: state.revision + 1 } : {}), mark: unread.size > 0 ? null : mark, linked };
+  const moved = { ...(gone.size > 0 || relinked ? { revision: state.revision + 1 } : {}), mark: unread.size > 0 ? null : mark, linked };
   store.transact(() => {
     // A deleted page keeps its copies to go back to; one held back or locked loses them from every version.
     if (withheld.size > 0) site.setVersions(versions.map((version) => ({ ...version, pages: version.pages.filter(({ path }) => !withheld.has(path)) })));

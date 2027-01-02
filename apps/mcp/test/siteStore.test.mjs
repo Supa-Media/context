@@ -289,6 +289,16 @@ test("a folder's page that can't be read keeps the notes it brought in, and each
   assert.equal((await open("/features/forms")).kind, "page");
 });
 
+test("another page that can't be read keeps nothing a readable one withdrew", async () => {
+  await w.put("website/features.md", "---\ntitle: Features\nfolder: features\n---\n\nWhat it does.\n");
+  await w.put("features/forms.md", "# Forms\n");
+  await on();
+  team.objects.delete(`notes/${w.idAt("website/about.md")}.md`);
+  assert.equal((await open("/features/forms")).kind, "page");
+  await save("website/features.md", "---\ntitle: Features\n---\n\nWhat it does.\n");
+  await gone("/features/forms");
+});
+
 test("the revision moves when a note a page links to stops being anybody's, or says something else", async () => {
   await w.put("areas/shared.md", "---\nowner: Nora\n---\n\n# Shared\n");
   await save("website/index.md", "[[shared]]\n\n```list\nfrom: areas\nshow: owner\n```\n");
