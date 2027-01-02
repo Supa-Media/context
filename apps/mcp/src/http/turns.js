@@ -26,7 +26,7 @@ const PLACE_MS = 1_000;
  * @returns {{run: <T>(work: () => Promise<T>) => Promise<T | null>, counts: () => {running: number, waiting: number}}}
  *   `run` answers `null` when no turn came within `waitMs`; the work never ran then.
  */
-export function leasedTurns({ limit, waitMs, leaseMs = LEASE_MS, now = Date.now, timers = globalThis }) {
+export function leasedTurns({ limit, waitMs, leaseMs = LEASE_MS, now = () => Date.now(), timers = globalThis }) {
   /** Turn to when its lease ends; the same for a place in the line, first come first. */
   const held = new Map();
   const line = new Map();

@@ -74,12 +74,12 @@ test("one that waits too long is told so and never runs", async () => {
 
 test("turns whose callers hung up are somebody else's once the lease is over", async () => {
   const { timers, hangUp } = requests();
-  const turns = leasedTurns({ limit: 2, waitMs: 20, leaseMs: 150, timers });
+  const turns = leasedTurns({ limit: 2, waitMs: 20, leaseMs: 1_000, timers });
   void turns.run(forever);
   void turns.run(forever);
   hangUp();
   assert.equal(await turns.run(async () => "early"), null);
-  await sleep(160);
+  await sleep(1_050);
   assert.deepEqual(turns.counts(), { running: 0, waiting: 0 });
   assert.equal(await turns.run(async () => "later"), "later");
 });
@@ -97,9 +97,9 @@ test("a place in the line whose caller hung up is given up in about a second, ho
 });
 
 test("work that runs far past the lease keeps its turn while its caller is there", async () => {
-  const turns = leasedTurns({ limit: 1, waitMs: 100, leaseMs: 100 });
-  const long = turns.run(() => sleep(450));
-  await sleep(250);
+  const turns = leasedTurns({ limit: 1, waitMs: 100, leaseMs: 1_000 });
+  const long = turns.run(() => sleep(2_000));
+  await sleep(1_300);
   assert.equal(await turns.run(async () => "too many"), null);
   await long;
   assert.equal(await turns.run(async () => "next"), "next");
