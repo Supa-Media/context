@@ -54,6 +54,7 @@ import { bindingRows } from "./workspaceStore/bindingRows.js";
 import { orgSaved } from "./workspaceStore/orgChart.js";
 import { orgChartFacts } from "./workspaceStore/orgChartFacts.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
+import { workspaceLooks } from "./workspaceStore/looksRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
@@ -306,6 +307,8 @@ export class WorkspaceStore {
       facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS, this.env?.CONTEXT_MOVE_LOG),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
+      // Folder icons and the workspace's own emoji (`workspaceStore/looksRows.js`).
+      looks: workspaceLooks(sql),
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).
       treeFiles: treeFilesCache({ env: this.env }),
       // A word index over that text, so a search is one call here (`workspaceStore/searchIndex.js`).

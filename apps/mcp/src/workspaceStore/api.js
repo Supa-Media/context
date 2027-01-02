@@ -290,6 +290,13 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // The control plane's forwarding ledger, whole, at its version (`workspaceStore/forwardingRows.js`).
     forwardingPut: async ({ version, entries }) => await ask("ws.forwarding.put", { version, entries }),
+    // Folder icons and the workspace's own emoji (`workspaceStore/looksRows.js`), unjudged: the control plane filters.
+    looks: {
+      get: async () => await ask("ws.looks.get"),
+      carry: async ({ icons, emoji }) => await ask("ws.looks.carry", { icons, emoji }),
+      change: async (change) => await ask("ws.looks.change", change),
+      filed: async ({ version }) => await ask("ws.looks.filed", { version }),
+    },
     rules: {
       put: async (rules, audience = "member") => await ask("ws.rules.put", { rules, audience }),
       get: async (audience = "member") => await ask("ws.rules.get", { audience }),
