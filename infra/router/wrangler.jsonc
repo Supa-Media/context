@@ -44,7 +44,7 @@
   "rules": [
     {
       "type": "Data",
-      "globs": ["**/*.png"],
+      "globs": ["**/*.png", "**/*.mp4"],
       "fallthrough": false
     }
   ],

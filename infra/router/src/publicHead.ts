@@ -4,7 +4,7 @@
  * engines and link cards the same way.
  */
 
-import { escapeHtml } from "./preview/meta";
+import { escapeHtml, LINK_STILL_ALT, LINK_STILL_URL, LINK_VIDEO_TAGS } from "./preview/meta";
 
 export const ORIGIN = "https://context.lc";
 
@@ -35,7 +35,11 @@ ${page.markdownUrl === undefined ? "" : `<link rel="alternate" type="text/markdo
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${page.url}">
-<meta property="og:image" content="${ORIGIN}/og/card.png">
+<meta property="og:image" content="${LINK_STILL_URL}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${escapeHtml(LINK_STILL_ALT)}">
+${LINK_VIDEO_TAGS}
 <meta name="twitter:card" content="summary_large_image">
 ${jsonLdScript(page.jsonLd)}`;
 }

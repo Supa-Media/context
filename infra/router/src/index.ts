@@ -44,6 +44,8 @@ import { originFor, readOrigin, VAR_NAME } from "./upstream";
 // a crawler is guaranteed to fetch should not depend on an upstream that might
 // be mid-deploy. See og-card.source.html for how the image is produced.
 import ogCard from "./og-card.png";
+import linkStill from "./og-less-chaos.png";
+import linkVideo from "./og-less-chaos.mp4";
 import { LINK_CARD_IMAGES } from "./linkCardImages";
 import { SHARE_CARD_IMAGES } from "./shareCardImages";
 import { shareCardOf, type ShareCard } from "./preview/shareCards";
@@ -261,6 +263,12 @@ async function respond(
         // A day, not a year: the path is not content-hashed, so a longer TTL
         // would need a purge to correct a bad card.
         return staticAsset(ogCard, "image/png");
+
+      case "link-still":
+        return staticAsset(linkStill, "image/png");
+      // In pieces when asked: Apple's players ask for a video that way.
+      case "link-video":
+        return await withVideoRange(request, staticAsset(linkVideo, "video/mp4"));
 
       case "link-card":
         return staticAsset(LINK_CARD_IMAGES[decision.name], "image/png");

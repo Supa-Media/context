@@ -11,6 +11,7 @@
 import ogCard from "../og-card.png";
 import {
   GENERIC_PREVIEW,
+  LINK_STILL_PATH,
   OG_CARD_PATH,
   escapeHtml,
   isCrawler,
@@ -33,6 +34,7 @@ import shortLinkSlugCases from "../shortLinkSlug.fixtures.json";
 export {
   ogCard,
   GENERIC_PREVIEW,
+  LINK_STILL_PATH,
   OG_CARD_PATH,
   escapeHtml,
   isCrawler,

@@ -101,6 +101,27 @@ const ICON_LINKS = `
 export const OG_CARD_PATH = "/og/card.png";
 
 export const OG_CARD_URL = `${ORIGIN}${OG_CARD_PATH}`;
+
+/**
+ * What a public page of ours previews with: a short muted loop of notes going
+ * back to their places in the #, named by `og:video` as Messages wants it, and
+ * its first frame for the apps that play none (`scripts/render-link-video.mjs`).
+ * Apps keep a preview by its address, so a changed picture takes a new one.
+ * `/og/card.png` stays for links shared before this and for customers' sites.
+ */
+export const LINK_STILL_PATH = "/og/less-chaos.png";
+export const LINK_VIDEO_PATH = "/og/less-chaos.mp4";
+export const LINK_STILL_URL = `${ORIGIN}${LINK_STILL_PATH}`;
+const LINK_VIDEO_URL = `${ORIGIN}${LINK_VIDEO_PATH}`;
+export const LINK_STILL_ALT = "Context. Less chaos. Nine hand-drawn notes, each in its place in a big blue #.";
+export const LINK_VIDEO_TAGS = [
+  `<meta property="og:video" content="${LINK_VIDEO_URL}">`,
+  `<meta property="og:video:secure_url" content="${LINK_VIDEO_URL}">`,
+  `<meta property="og:video:type" content="video/mp4">`,
+  `<meta property="og:video:width" content="1200">`,
+  `<meta property="og:video:height" content="630">`,
+].join("\n");
+
 const OG_CARD_WIDTH = 1200;
 const OG_CARD_HEIGHT = 630;
 
@@ -132,6 +153,8 @@ export interface PreviewMeta {
   readonly imageSize?: { readonly width: number; readonly height: number } | null;
   /** The image's type, when it is not the PNG we draw: a picture a site chose. */
   readonly imageType?: string;
+  /** Name the loop (`LINK_VIDEO_TAGS`) beside the image. Only with `LINK_STILL_URL`. */
+  readonly video?: boolean;
   /** `<meta name="robots">`, when the route should stay out of search. */
   readonly robots?: string;
   /**
@@ -192,7 +215,9 @@ export const PREVIEW_ROUTES: ReadonlyMap<string, PreviewMeta> = new Map<
       // stranger deciding whether to click has not met "MCP" or "bucket".
       description: HOME_DESCRIPTION,
       canonical: `${ORIGIN}/`,
-      imageAlt: "Context. Less chaos. Finally, everyone’s on the same page.",
+      imageAlt: LINK_STILL_ALT,
+      imageUrl: LINK_STILL_URL,
+      video: true,
       structuredData: true,
     }),
   ],
@@ -334,7 +359,7 @@ export function renderPreviewHtml(meta: PreviewMeta): string {
   <meta property="og:image:type" content="${escapeHtml(meta.imageType ?? "image/png")}">${meta.imageSize === null ? "" : `
   <meta property="og:image:width" content="${meta.imageSize?.width ?? OG_CARD_WIDTH}">
   <meta property="og:image:height" content="${meta.imageSize?.height ?? OG_CARD_HEIGHT}">`}
-  <meta property="og:image:alt" content="${imageAlt}">`}
+  <meta property="og:image:alt" content="${imageAlt}">`}${meta.video ? `\n${LINK_VIDEO_TAGS}` : ""}
 
   <meta name="twitter:card" content="${imageUrl === null ? "summary" : "summary_large_image"}">
   <meta name="twitter:title" content="${title}">
