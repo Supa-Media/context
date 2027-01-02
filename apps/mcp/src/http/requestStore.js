@@ -148,7 +148,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
         ? new Promise((resolve) => setTimeout(resolve, 0))
             .then(events)
             .then(({ events: counted = [], hourly = [] } = {}) =>
-              sendCounters(env, controlPlane, counted, hourly),
+              sendCounters(env, controlPlane, counted, hourly, session?.actorClientName),
             )
         : sendCounters(env, controlPlane, events);
       store.defer(
@@ -165,10 +165,10 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   /**
    * That this connection's person did something the Context usage source counts today: `wrote` (a note saved in
    * the app) or `called` (an AI client of theirs called a tool). Behind the response, under `reportUsage`'s rule:
-   * a mark nobody records changes nothing about the answer. What crosses is the person's MAC (`usage/person.js`)
-   * and the word, never the account, the tool or the note; the day is the control plane's.
+   * a mark nobody records changes nothing about the answer. What is written is the person's MAC (`usage/person.js`)
+   * and the word, never the account, the tool or the note.
    */
-  store.markPersonActive = (kind) => markPersonActive(store, session, env, controlPlane, kind);
+  store.markPersonActive = (kind) => markPersonActive(store, session, env, kind);
 
   /** One note this connection's person created or changed, as an Analytics Engine point by their account id (`observability/callCounts.js`). */
   store.countPersonNote = (action) => countPersonNote(env, { userId: session?.actorUserId, clientId: session?.actorClientId }, action);

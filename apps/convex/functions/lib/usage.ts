@@ -24,14 +24,7 @@
  * the same number for everyone looking at it.
  */
 
-/**
- * Which kind of agent a grant belongs to, read off the OAuth client's name.
- *
- * Closed, so the admin dashboard can break totals down by agent without the
- * control plane storing a free-text client name against a metric.
- */
-export const CLIENT_FAMILIES = ["claude", "chatgpt", "codex", "gemini", "other"] as const;
-export type ClientFamily = (typeof CLIENT_FAMILIES)[number];
+import { CLIENT_FAMILIES } from "@context/shared/src/usageMetrics.cjs";
 
 function familyMetrics<P extends string>(prefix: P) {
   return CLIENT_FAMILIES.map((family) => `${prefix}.${family}` as const);
@@ -55,24 +48,14 @@ export const USAGE_METRICS = [
   "account.signin",
   /** Accounts created. */
   "account.created",
-  // Platform-wide totals of `usageHourly`, by client family, for the admin
-  // dashboard. Bumped by `recordHourly` only, so they cover Premium workspaces.
+  // Tokens by client family, for the admin dashboard. The gateway counts every
+  // workspace's; the report reads Premium ones' (`adminFns/usageCounts.ts`).
   ...familyMetrics("mcp.request_tokens"),
   ...familyMetrics("mcp.response_tokens"),
   // And the calls behind them, so the dashboard can divide tokens by calls
   // over the same Premium workspaces. Failed calls count: they return tokens too.
   ...familyMetrics("mcp.calls"),
 ] as const;
-
-export function clientFamily(clientName: string | undefined): ClientFamily {
-  const name = (clientName ?? "").toLowerCase();
-  // Codex before ChatGPT: both are OpenAI's, and Codex names itself.
-  if (name.includes("codex")) return "codex";
-  if (name.includes("chatgpt") || name.includes("openai")) return "chatgpt";
-  if (name.includes("claude") || name.includes("anthropic")) return "claude";
-  if (name.includes("gemini") || name.includes("google")) return "gemini";
-  return "other";
-}
 
 /**
  * What `usageHourly` counts. Tokens are what crossed the MCP boundary:
@@ -139,31 +122,6 @@ export function hourOf(at: number): number {
 }
 
 export type UsageMetric = (typeof USAGE_METRICS)[number];
-
-const METRIC_SET: ReadonlySet<string> = new Set(USAGE_METRICS);
-
-/** Metrics counted per context. Every other metric is platform-wide. */
-export const PER_WORKSPACE_METRICS: ReadonlySet<string> = new Set([
-  "mcp.tool_call",
-  "mcp.session",
-  "search.query",
-  "note.write",
-  "app.session",
-]);
-
-/** Where a context was seen, for the active-context count. */
-export const USAGE_SURFACES = ["mcp", "app", "web"] as const;
-export type UsageSurface = (typeof USAGE_SURFACES)[number];
-
-const SURFACE_SET: ReadonlySet<string> = new Set(USAGE_SURFACES);
-
-export function isUsageMetric(value: unknown): value is UsageMetric {
-  return typeof value === "string" && METRIC_SET.has(value);
-}
-
-export function isUsageSurface(value: unknown): value is UsageSurface {
-  return typeof value === "string" && SURFACE_SET.has(value);
-}
 
 /** `YYYY-MM-DD`, UTC. */
 export const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

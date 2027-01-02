@@ -10,9 +10,10 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json } from "../gatewayAuth";
+import { firstDayOf, personDays } from "../adminFns/usageCounts";
 import { dailyWrites } from "../dailyWrites";
 import { usageTimings, type UsageTimings } from "../usagePeopleTimings";
-import { MAX_EXPORT_DAYS, type UsageExport } from "../../usagePeople";
+import { MAX_EXPORT_DAYS, MAX_EXPORT_ROWS, type UsageExport } from "../../usagePeople";
 import { VITALS_RETENTION_DAYS, type VitalsExport } from "../../appVitals";
 
 const DAY_MS = 86_400_000;
@@ -31,13 +32,17 @@ export async function gatewayUsageExportHandler(ctx: ActionCtx, body: Record<str
     CLOUDFLARE_ANALYTICS_ACCOUNT_ID: process.env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID,
     APP_ENV: process.env.APP_ENV,
   };
-  const [rows, vitals, timings, writes]: [UsageExport, VitalsExport, UsageTimings, Awaited<ReturnType<typeof dailyWrites>>] = await Promise.all([
-    ctx.runQuery(internal.functions.usagePeople.exportRows, { since, bugsSince, ...(toolsSince === undefined ? {} : { toolsSince }), ...(body.guestChats === true ? { guestChats: true } : {}), ...(typeof body.guestStretch === "string" ? { guestStretch: body.guestStretch.slice(0, 10) } : {}) }),
+  const held: Promise<UsageExport> = ctx.runQuery(internal.functions.usagePeople.exportRows, { since, bugsSince, ...(toolsSince === undefined ? {} : { toolsSince }), ...(body.guestChats === true ? { guestChats: true } : {}), ...(typeof body.guestStretch === "string" ? { guestStretch: body.guestStretch.slice(0, 10) } : {}) });
+  const [rows, vitals, timings, writes, people]: [UsageExport, VitalsExport, UsageTimings, Awaited<ReturnType<typeof dailyWrites>>, Awaited<ReturnType<typeof personDays>>] = await Promise.all([
+    held,
     ctx.runQuery(internal.functions.appVitals.exportRows, { since: vitalsSince }),
     usageTimings(analytics, callsSince, fetch, body.performance === true ? now : undefined),
     body.dailyWrites === true ? dailyWrites(analytics, now) : null,
+    // The days before 2027-01-02 are rows; since then the gateway's own points (`lib/adminFns/usageCounts.ts`). Refused,
+    // the whole export is: every sheet counts active people, the run writes nothing, and the next one reads back.
+    personDays(analytics, firstDayOf(since), held.then((out) => out.activity), MAX_EXPORT_ROWS),
   ]);
   // `cut` is any list's, `listsCut` any but the guest count's: only those are read on from where they stopped.
-  const listsCut = rows.cut || vitals.cut;
-  return json({ ...rows, ...(writes ? { dailyWrites: writes } : {}), ...(timings.performance ? { performance: timings.performance } : {}), cut: listsCut || rows.guestChatsCut === true, ...(rows.guestChatsCut === undefined ? {} : { listsCut }), vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
+  const listsCut = rows.cut || vitals.cut || people.cut;
+  return json({ ...rows, activity: people.activity, ...(writes ? { dailyWrites: writes } : {}), ...(timings.performance ? { performance: timings.performance } : {}), cut: listsCut || rows.guestChatsCut === true, ...(rows.guestChatsCut === undefined ? {} : { listsCut }), vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
 }

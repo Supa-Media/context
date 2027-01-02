@@ -2,38 +2,38 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { UsageBatch, counters, sendCounters } from "../src/usage/batch.js";
 import { markPersonActive } from "../src/usage/mark.js";
+import { countPersonDay, countUsage } from "../src/observability/callCounts.js";
 
 const workspaceId = "workspace1";
 const daily = { workspaceId, metric: "mcp.tool_call" };
 const hourly = { workspaceId, metric: "mcp.calls", method: "count", userId: "alice", clientId: "app", count: 1 };
-const request = (events = [daily], breakdown = [hourly]) => new Request("https://usage.invalid/batch", {
-  method: "POST", body: JSON.stringify({ events, hourly: breakdown }),
+const request = (breakdown = [hourly]) => new Request("https://usage.invalid/batch", {
+  method: "POST", body: JSON.stringify({ hourly: breakdown }),
 });
 const object = (post) => new UsageBatch({ id: { name: "usage:" + workspaceId } }, { BENCH_WORLD_CONTROL_PLANE: post });
 
 test("ten reports become one dashboard request, keeping user, model, client and token caps separate", async () => {
   const sent = [];
   const batch = object(async (path, body) => { sent.push({ path, body }); return {}; });
-  const responses = await Promise.all(Array.from({ length: 10 }, (_, i) => batch.fetch(request([daily], [
+  const responses = await Promise.all(Array.from({ length: 10 }, (_, i) => batch.fetch(request([
     { ...hourly, userId: i < 5 ? "alice" : "bob", model: i === 1 ? "gpt-4" : "gpt-5" },
     { ...hourly, clientId: "other", count: 10000000, method: "exact", metric: "mcp.request_tokens" },
   ]))));
   assert.ok(responses.every((response) => response.ok));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].path, "/gateway/usage");
-  assert.deepEqual(sent[0].body.events, [{ ...daily, count: 10 }]);
   assert.deepEqual(sent[0].body.hourly.filter((row) => row.metric === "mcp.calls").map((row) => row.count), [4, 1, 5]);
   assert.equal(sent[0].body.hourly.filter((row) => row.clientId === "other").length, 10);
 });
 
 test("only projected dimensions cross the boundary and no mixed workspace can enqueue", async () => {
-  const clean = counters([{ ...daily, text: "private" }], [{ ...hourly, path: "private" }]);
+  const clean = counters([{ ...hourly, path: "private" }]);
   assert.ok(!JSON.stringify(clean).includes("private"));
-  assert.equal(counters([daily], [{ ...hourly, workspaceId: "elsewhere" }]), null);
-  assert.equal(counters([daily], [{ ...hourly, method: "unknown" }]), null);
-  assert.equal(counters([daily], Array(6).fill(hourly)), null);
+  assert.equal(counters([hourly, { ...hourly, workspaceId: "elsewhere" }]), null);
+  assert.equal(counters([{ ...hourly, method: "unknown" }]), null);
+  assert.equal(counters(Array(6).fill(hourly)), null);
   const batch = object(async () => assert.fail());
-  assert.equal((await batch.fetch(request([{ ...daily, workspaceId: "elsewhere" }], []))).status, 400);
+  assert.equal((await batch.fetch(request([{ ...hourly, workspaceId: "elsewhere" }]))).status, 400);
 });
 
 test("a partial burst settles on the timer and a lost acknowledgement is never replayed", async (t) => {
@@ -48,14 +48,53 @@ test("a partial burst settles on the timer and a lost acknowledgement is never r
   assert.equal(calls, 1);
 });
 
-test("a preview never reports and a world or unbound gateway keeps its own transport", async () => {
+/** What a gateway writes to Analytics Engine, as `[index, ...blobs, count]`. */
+const counted = () => {
+  const points = [];
+  return { points, env: { CALL_COUNTS: { writeDataPoint: ({ indexes, blobs, doubles }) => points.push([...indexes, ...blobs, ...doubles]) } } };
+};
+
+test("the product's counters are points: one a count, tokens and calls by client family, the client's name in none", async () => {
+  const { points, env } = counted();
+  const plane = { reportUsage: async () => {} };
+  await sendCounters(env, plane, [daily, { workspaceId, metric: "search.query" }], [
+    { ...hourly, metric: "mcp.request_tokens", method: "estimated", count: 12 },
+    { ...hourly, metric: "mcp.failed_calls" },
+    { ...hourly, metric: "mcp.images", count: 2 },
+  ], "Claude for alice@example.invalid");
+  assert.deepEqual(points, [
+    [workspaceId, "usage", "mcp.tool_call", 1],
+    [workspaceId, "usage", "search.query", 1],
+    [workspaceId, "usage", "mcp.request_tokens.claude", 12],
+    [workspaceId, "usage", "mcp.calls.claude", 1],
+  ]);
+});
+
+test("a counter off the list, or with no workspace, writes nothing", async () => {
+  const { points, env } = counted();
+  countUsage(env, workspaceId, "search.query:how do I fix it");
+  countUsage(env, workspaceId, "mcp.calls");
+  countUsage(env, "not a workspace", "mcp.tool_call");
+  countUsage(env, workspaceId, "mcp.tool_call", 0);
+  countPersonDay(env, "user_alice", "called");
+  countPersonDay(env, "0123456789abcdef", "texted");
+  assert.deepEqual(points, []);
+});
+
+test("a preview never reports, and a world keeps its own transport and writes no point", async () => {
   let calls = 0;
   const plane = { reportUsage: async () => { calls++; } };
-  const disabled = { DISABLE_GATEWAY_COUNTERS: "1" };
-  await sendCounters(disabled, plane, [daily]);
-  assert.equal(markPersonActive({ defer: () => assert.fail() }, { actorUserId: "user" }, disabled, plane, "called"), null);
+  const { points, env } = counted();
+  const disabled = { ...env, DISABLE_GATEWAY_COUNTERS: "1" };
+  await sendCounters(disabled, plane, [daily], [hourly]);
+  assert.equal(markPersonActive({ defer: () => assert.fail() }, { actorUserId: "user" }, disabled, "called"), null);
   assert.equal(calls, 0);
-  await sendCounters({}, plane, [daily]);
-  await sendCounters({ USAGE_BATCH: {}, BENCH_WORLD_CONTROL_PLANE: () => {} }, plane, [daily]);
+  await sendCounters({ ...env, USAGE_BATCH: {}, BENCH_WORLD_CONTROL_PLANE: () => {} }, plane, [daily], [hourly]);
+  assert.equal(calls, 1);
+  assert.deepEqual(points, []);
+  await sendCounters(env, plane, [daily], [hourly]);
+  assert.equal(calls, 2);
+  // Nothing left for the control plane where there is no breakdown.
+  await sendCounters(env, plane, [daily]);
   assert.equal(calls, 2);
 });

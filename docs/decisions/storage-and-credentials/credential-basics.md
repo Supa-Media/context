@@ -432,16 +432,13 @@ own bucket, under `.audit/`, where they can read and delete it. Mining that for
 our dashboards would convert a customer-owned record into a product-analytics
 pipeline, which is the first non-negotiable spent on a chart.
 
-So `usageDaily` holds an integer per day per metric per optional workspace
-(split over up to eight rows that readers sum, so concurrent reports do not
-conflict on one row; Sentry CONTEXT-LC-MOBILE-2D, 2026-12-05; an hourly job
-folds each finished day back to one row per key, so only today is split and
-the admin reports read no more rows than before), and
-`usageActiveDaily` one row per context per day per surface. There is
-**structurally no field** a path, a query, a note title or a sub-day timestamp
-could occupy, the metric name comes from a closed vocabulary and an
-unrecognized one is dropped rather than stored, and the day is derived from this
-deployment's clock so a report cannot be backdated into a window somebody has
+So a counter is a point in Analytics Engine: a metric's name, a count and a
+workspace id ([call-counts](../observability/call-counts.md); until 2027-01-02
+it was an integer per day in `usageDaily`, which nothing writes now). There is
+**structurally no field** a path, a query, a note title could
+occupy, the metric name comes from a closed vocabulary and an unrecognized one
+is dropped rather than stored, every reader groups by day, and the time is the
+platform's own, so a count cannot be backdated into a window somebody has
 already read. The gateway maps a tool name to a metric through a lookup table
 and sends the metric — never the name, which is the difference between counting
 traffic and recording behaviour.

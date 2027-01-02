@@ -80,8 +80,8 @@ test("the hourly report sweep keeps each cutoff and leaves manual vitals-only ru
   const now = Date.parse("2026-12-31T12:00:00Z");
   for (const age of [91, 90, 31, 30]) {
     const at = now - age * DAY;
-    await t.mutation(internal.functions.usagePeople.mark, { people: [{ person: S1, kind: "called" }], at });
     await t.run(async ctx => {
+      await ctx.db.insert("usagePeopleDaily", { at, day: new Date(at).toISOString().slice(0, 10), person: S1, called: true });
       await ctx.db.insert("appVitals", { at, platform: "web", kind: "session", session: S1 });
       await ctx.db.insert("mcpToolFailures", { at, day: new Date(at).toISOString().slice(0, 10),
         kind: "app", tool: "read", cause: "refused", why: "test" });

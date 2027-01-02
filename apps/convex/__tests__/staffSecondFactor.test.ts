@@ -83,7 +83,7 @@ describe("rollout", () => {
     });
     process.env[STAFF_SECOND_FACTOR_ENV_VAR] = "required";
     expect(await session.query(api.functions.admin.amIAdmin, {})).toBe(false);
-    await expect(session.query(api.functions.admin.usageReport, {})).rejects.toThrow();
+    await expect(session.action(api.functions.admin.usageReport, {})).rejects.toThrow();
     expect(await session.query(api.functions.staffSecondFactor.myStaffFactor, {})).toMatchObject({ standing: "enroll" });
   });
 

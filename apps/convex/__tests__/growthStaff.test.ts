@@ -47,7 +47,7 @@ const reports = async ({ t, staff }: World, leaveOutStaff?: boolean) => {
   const as = asUser(t, staff);
   return {
     census: await as.query(api.functions.admin.censusReport, args),
-    usage: await as.query(api.functions.admin.usageReport, args),
+    usage: await as.action(api.functions.admin.usageReport, args),
   };
 };
 

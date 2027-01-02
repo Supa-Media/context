@@ -27,8 +27,9 @@ Where each number comes from, nothing read from a customer's own record:
   job, the app's chat, a group's turn (its sponsor's grant) and a mark from
   before turns had a kind are left out.
 - **AI client calls** and **active days**: their personal workspace's
-  `usageDaily` (`mcp.tool_call`) and `usageActiveDaily`, plus any day with a
-  text or a note.
+  `usage` points ([call-counts](../observability/call-counts.md); before
+  2027-01-02, `usageDaily` and `usageActiveDaily`), plus any day with a text or
+  a note.
 - **Notes and tokens**: Analytics Engine points the gateway writes, indexed by
   the acting account id, each `app` (the person in the app) or `ai` (an AI
   client or Tex for them): `person-note` for each `create_note` /

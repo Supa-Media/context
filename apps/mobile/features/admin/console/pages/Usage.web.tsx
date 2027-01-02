@@ -13,7 +13,7 @@ import { S, setF, WIN } from "../state";
 import type { ConsolePage } from "../types";
 import { useTexStats } from "./Home.web";
 import { statsWindows, type ConsoleWindow, type Delta } from "./homeData";
-import { useSharedReport } from "./sharedReads.web";
+import { useSharedAction, useSharedReport } from "./sharedReads.web";
 import {
   analyticsNote,
   analyticsReady,
@@ -50,8 +50,8 @@ function useData(): UsageData {
   const d = (["1", "7", "30", "90"].includes(S.d) ? S.d : "30") as ConsoleWindow;
   const days = Number(d);
   const analytics = useUsageData(days);
-  const usage = useSharedReport(api.functions.admin.usageReport, { days }).value;
-  const daily = useSharedReport(api.functions.admin.usageReport, { days: 14 }).value;
+  const usage = useSharedAction(api.functions.admin.usageReport, { days }).value;
+  const daily = useSharedAction(api.functions.admin.usageReport, { days: 14 }).value;
   const census = useSharedReport(api.functions.admin.censusReport, { days: 30 }).value;
   // Fixed when the window changes, never per render. Note counts began in November 2026, well inside the 60 days
   // `texStats` reads, so a 90-day window cut to 60 loses none.

@@ -69,6 +69,10 @@ gateway does not know plans, so it reports for everyone and the control plane
 drops. A free workspace keeps the daily counters it always had. History starts
 when a workspace upgrades.
 
+The daily totals by client family are gateway points for every workspace since
+2027-01-02 ([call-counts](./call-counts.md)), and the staff report reads only
+the ones of workspaces that are paying when it is read.
+
 ## Attribution
 
 A call is counted once, in the workspace it was routed to, under the caller's
@@ -80,7 +84,7 @@ workspace it cannot access.
 ## Retention and deletion
 
 Hourly rows are kept 400 days (a year of heatmap, with slack) and pruned by an
-hourly cron. Unlike `usageDaily`, they are deleted with their workspace: they
+hourly cron. Unlike the daily counters, they are deleted with their workspace: they
 name the agents and models a customer used, hour by hour, which is theirs and
 not ours to keep.
 
@@ -110,5 +114,6 @@ view; that switch is a later change.
 
 - `apps/convex/__tests__/usageHourly.test.ts`
 - `apps/mcp/test/usageReporting.test.mjs` (the breakdown section)
+- `apps/convex/__tests__/usageCounts.test.ts` (the paying alone)
 - `apps/mcp/test/tokens.test.mjs`
 - `apps/mobile/__tests__/adminTokens.test.ts`

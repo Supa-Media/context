@@ -57,8 +57,6 @@ import {
   clampReportDays,
   dayKey,
   dayRange,
-  isUsageMetric,
-  isUsageSurface,
 } from "../functions/lib/usage";
 import { withSession } from "./session.helpers";
 
@@ -140,7 +138,7 @@ describe("the admin surface refuses everyone else", () => {
     const t = convexTest(schema, modules);
     process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
     await expect(t.query(api.functions.admin.listSecrets, {})).rejects.toThrow();
-    await expect(t.query(api.functions.admin.usageReport, {})).rejects.toThrow();
+    await expect(t.action(api.functions.admin.usageReport, {})).rejects.toThrow();
   });
 
   test("a signed-in stranger is refused", async () => {
@@ -525,14 +523,6 @@ describe("a secret goes in and does not come back", () => {
 // -- the report window ----------------------------------------------------
 
 describe("the usage vocabulary and window", () => {
-  test("metric and surface names are a closed set", () => {
-    expect(isUsageMetric("mcp.tool_call")).toBe(true);
-    expect(isUsageMetric("anything.else")).toBe(false);
-    expect(isUsageMetric(42)).toBe(false);
-    expect(isUsageSurface("mcp")).toBe(true);
-    expect(isUsageSurface("../../etc")).toBe(false);
-  });
-
   test("a report window is clamped rather than obeyed", () => {
     // Without the clamp, `days: 1e9` is a full-table scan an authenticated
     // caller can ask for at will.
@@ -564,7 +554,7 @@ describe("the usage vocabulary and window", () => {
     process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
     const userId = await seedUser(t, ADMIN, true);
     const report = await withSession(t, userId)
-      .query(api.functions.admin.usageReport, { days: 3 });
+      .action(api.functions.admin.usageReport, { days: 3 });
 
     expect(report.window).toHaveLength(3);
     for (const series of report.series) {

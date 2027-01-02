@@ -83,7 +83,7 @@ describe("test users", () => {
     // The staff member and Ada; never the test user.
     expect(census.accounts.total.count).toBe(2);
     expect(census.contexts.total.count).toBe(1);
-    const usage = await as.query(api.functions.admin.usageReport, { days: 7 });
+    const usage = await as.action(api.functions.admin.usageReport, { days: 7 });
     expect(usage.activeContexts.distinctInWindow).toBe(1);
     expect(usage.totals.users.count).toBe(2);
     expect(usage.totals.workspaces.count).toBe(1);

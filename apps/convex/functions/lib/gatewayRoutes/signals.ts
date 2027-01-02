@@ -13,7 +13,6 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { json, stringField } from "../gatewayAuth";
-import { peopleMarks } from "../../usagePeople";
 import { markRouteChangeAt } from "../websites/routeChangeAt";
 import { changeLooks } from "../smallData/looks";
 
@@ -208,7 +207,7 @@ export async function gatewayFormsNotifyHandler(
  * **What may cross this boundary is a name from a closed list and a number.**
  * No path, no query, no note title, no client-supplied timestamp: the day is
  * decided here, from this deployment's clock, so a caller cannot backdate or
- * spread activity. `record` drops any metric it does not recognize, so a
+ * spread activity. `recordHourly` drops any metric it does not recognize, so a
  * gateway on a different build than this control plane skews a figure rather
  * than writing a name of its choosing into the table.
  *
@@ -226,51 +225,13 @@ export async function gatewayUsageHandler(
   ctx: ActionCtx,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  const rawEvents = Array.isArray(body.events) ? body.events : [];
-  const events: { metric: string; workspaceId?: Id<"workspaces">; count?: number }[] =
-    [];
-  for (const entry of rawEvents) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const record = entry as Record<string, unknown>;
-    const metric = stringField(record, "metric");
-    if (metric === null) continue;
-    const workspaceId = stringField(record, "workspaceId");
-    const count = record.count;
-    events.push({
-      metric,
-      // Cast at the boundary, checked by the validator on the other side of
-      // `runMutation` — a malformed id is a rejected call, not a stored row.
-      workspaceId: workspaceId === null ? undefined : (workspaceId as Id<"workspaces">),
-      count: typeof count === "number" ? count : undefined,
-    });
-  }
-
+  // The Premium breakdown alone. The product's own counters and the Context usage source's person-days are the gateway's
+  // Analytics Engine points (`lib/adminFns/usageCounts.ts`); an older gateway's are let go.
   const hourly = hourlyEvents(body.hourly);
-  // The Context usage source's person-days: a gateway MAC and a kind, shape-checked again by `usagePeople.mark`.
-  const people = peopleMarks(body.people);
-  if (events.length === 0 && hourly.length === 0 && people.length === 0) return json({ applied: 0 });
+  if (hourly.length === 0) return json({ applied: 0 });
 
   try {
-    let applied = 0;
-    if (events.length > 0) {
-      // Daily and hourly counts now travel together. A rejected daily write
-      // must not suppress the independent hourly breakdown.
-      const result = await ctx.runMutation(internal.functions.usage.record, {
-        events,
-        surface: "mcp",
-      }).catch(() => ({ applied: 0 }));
-      applied += result.applied;
-    }
-    if (people.length > 0) {
-      const result = await ctx.runMutation(internal.functions.usagePeople.mark, { people });
-      applied += result.applied;
-    }
-    if (hourly.length > 0) {
-      const result = await ctx.runMutation(internal.functions.usage.recordHourly, {
-        events: hourly,
-      });
-      applied += result.applied;
-    }
+    const { applied } = await ctx.runMutation(internal.functions.usage.recordHourly, { events: hourly });
     return json({ applied });
   } catch {
     // See the header: a counter must never be the reason a tool call is

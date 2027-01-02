@@ -5,7 +5,7 @@
  * Counts only, never a word, a path or a note's name, like the rest of the console (`functions/admin.ts`):
  * - **Texts**: their own 1:1 texts to Tex, the turns in their personal workspace (`agentTurnMarks`, kept 30 days).
  *   A group chat's turn runs on its sponsor's grant, so it says nothing about who texted, and is left out.
- * - **AI client calls**: tool calls into their personal workspace (`usageDaily`, `mcp.tool_call`).
+ * - **AI client calls**: tool calls into their personal workspace (`usageCounts.ts`; before 2027-01-02, `usageDaily`).
  * - **Notes created, edited and read**, by them in the app or by an AI client (or Tex) for them, anywhere, and the
  *   **MCP tokens** their AI clients sent and got back: the gateway's `person-note`, `person-read` and
  *   `person-tokens` points by account id (`apps/mcp/src/observability/callCounts.js`), read from Analytics Engine with
@@ -29,8 +29,8 @@ const DAY_MS = 86_400_000;
 /**
  * Rows one read takes from each table; past it the answer says `truncated`, and the page says so.
  *
- * `calls` reads `usageDaily`, where a workspace's day is split over up to `USAGE_SHARDS` rows (`functions/usage.ts`)
- * that are summed below. It was 2,000 when a workspace-day was one row; at 12,000 the three reads take 24,000 of
+ * `calls` reads `usageDaily`, where a workspace's day may be up to eight rows, summed below (written by
+ * nothing since 2027-01-02; `usageCounts.ts` has the days since). It was 2,000 when a workspace-day was one row; at 12,000 the three reads take 24,000 of
  * Convex's 32,000 documents per query, leaving the rest for the owner lookups.
  */
 export const ACTIVITY_SCAN = { turns: 8_000, calls: 12_000, active: 4_000 } as const;
@@ -68,8 +68,11 @@ export const activityRowsValidator = v.object({
 });
 export type ActivityRows = Infer<typeof activityRowsValidator>;
 
-/** Texts, AI client calls and active days per account, from the control plane's own counters. */
-export async function activityRowsHandler(ctx: QueryCtx, now: number): Promise<ActivityRows> {
+/** `WorkspaceDays` (`usageCounts.ts`): what the action read from Analytics Engine, for this query to put on accounts. */
+export const workspaceDaysValidator = v.array(v.object({ workspaceId: v.string(), days: v.array(v.object({ day: v.string(), calls: v.number() })) }));
+
+/** Texts, AI client calls and active days per account: the control plane's own rows, and the counts in `counted`. */
+export async function activityRowsHandler(ctx: QueryCtx, now: number, counted: Infer<typeof workspaceDaysValidator> = []): Promise<ActivityRows> {
   const days = activityDays(now);
   const first = days[0];
   const since = Date.parse(`${first}T00:00:00Z`);
@@ -117,6 +120,17 @@ export async function activityRowsHandler(ctx: QueryCtx, now: number): Promise<A
   for (const row of active.slice(0, ACTIVITY_SCAN.active)) {
     const userId = await ownerOf(row.workspaceId);
     if (userId) tallyOf(tally, userId, row.day).active = true;
+  }
+
+  for (const { workspaceId, days: counts } of counted) {
+    const id = ctx.db.normalizeId("workspaces", workspaceId);
+    const userId = id === null ? null : await ownerOf(id);
+    if (!userId) continue;
+    for (const { day, calls: n } of counts) {
+      const entry = tallyOf(tally, userId, day);
+      entry.calls += n;
+      entry.active = true;
+    }
   }
 
   const people = [...tally.entries()].map(([userId, byDay]) => ({

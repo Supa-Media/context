@@ -42,7 +42,7 @@
  * hold a record of what customers wrote or searched for.
  */
 
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { action, internalAction, internalQuery, query } from "../_generated/server";
@@ -58,7 +58,8 @@ import { clampAiCostsDays } from "./lib/adminFns/aiCostsRead";
 import { aiCostsAccountHandler, aiCostsReportHandler } from "./lib/adminFns/aiCostsReport";
 import { searchReportHandler, searchReportValidator } from "./lib/adminFns/searchReport";
 import { toConvexError } from "./lib/adminFns/errors";
-import { COUNT_CEILING, usageReportHandler, usageReportValidator, type CountedTotal, type MetricSeries } from "./lib/adminFns/usage";
+import { COUNT_CEILING, usageReportOf, usageReportValidator, type CountedTotal, type MetricSeries, type UsageOnRecord } from "./lib/adminFns/usage";
+import { usageCounts, usageEnv } from "./lib/adminFns/usageCounts";
 import { ROSTER_LIMIT, censusReportHandler } from "./lib/adminFns/census";
 import { censusReportValidator } from "./lib/adminFns/censusShape";
 import { setJevSwitchHandler } from "./lib/jev/admin";
@@ -150,16 +151,19 @@ export const amIAdmin = query({
  * a trend line with holes in it is read as missing data and a zero is a fact.
  *
  * The window is clamped (`clampReportDays`) so an argument cannot ask for a
- * full-table scan.
+ * full-table scan. An action, because the counts since 2027-01-02 are
+ * Analytics Engine points (`lib/adminFns/usageCounts.ts`).
  */
-export const usageReport = query({
+export const usageReport = action({
   args: { days: v.optional(v.number()), leaveOutStaff: v.optional(v.boolean()) },
   returns: usageReportValidator,
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx).catch((error: unknown) => {
+  handler: async (ctx, args): Promise<Infer<typeof usageReportValidator>> => {
+    await ctx.runQuery(internal.functions.admin.requireAdminActor, {}).catch((error: unknown) => {
       throw toConvexError(error);
     });
-    return await usageReportHandler(ctx, args);
+    const held: UsageOnRecord = await ctx.runQuery(internal.functions.usage.record, args);
+    const since = await usageCounts(usageEnv(), { firstDay: held.window[0], leftOut: new Set(held.leftOut), paying: new Set(held.paying) });
+    return usageReportOf(held, since);
   },
 });
 

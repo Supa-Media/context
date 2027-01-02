@@ -10,7 +10,9 @@ import { action, internalQuery } from "../_generated/server";
 import { toConvexError } from "./lib/adminFns/errors";
 import { ACTIVE_MAX_DAYS, activeArgsValidator, activePeopleHandler, activeRange, activeWriters } from "./lib/adminFns/activePeople";
 import { growthTotalsArgs, growthTotalsHandler } from "./lib/adminFns/growthTotals";
+import { workspaceDays } from "./lib/adminFns/usageCounts";
 import {
+  activityDays,
   activityRowsHandler,
   activityRowsValidator,
   joinActivity,
@@ -18,11 +20,12 @@ import {
   personNotes,
   type ActivityRows,
   type PeopleActivity,
+  workspaceDaysValidator,
 } from "./lib/adminFns/peopleActivity";
 
 /** The control plane's counters for the 30 days. Internal: only `peopleActivity` asks, after the staff check. */
 export const activityRows = internalQuery({
-  args: { at: v.optional(v.number()), active: v.optional(activeArgsValidator), totals: v.optional(growthTotalsArgs) },
+  args: { at: v.optional(v.number()), active: v.optional(activeArgsValidator), totals: v.optional(growthTotalsArgs), counted: v.optional(workspaceDaysValidator) },
   returns: activityRowsValidator,
   handler: async (ctx, args) => {
     const now = args.at ?? Date.now();
@@ -36,7 +39,7 @@ export const activityRows = internalQuery({
       const active = await activePeopleHandler(ctx, now, args.active.window, args.active.writers);
       return { people: [], truncated: active.truncated, active };
     }
-    return await activityRowsHandler(ctx, now);
+    return await activityRowsHandler(ctx, now, args.counted ?? []);
   },
 });
 
@@ -79,10 +82,12 @@ export const peopleActivity = action({
       })) as ActivityRows;
       return { people: [], truncated: rows.truncated, notesError: typeof writers === "string" ? writers : null, active: rows.active };
     }
-    const [rows, notes] = await Promise.all([
-      ctx.runQuery(internal.functions.consolePeopleActivity.activityRows, { at: now }) as Promise<ActivityRows>,
+    const [counted, notes] = await Promise.all([
+      // Refused, this throws and the page says it could not be read, never that nobody called anything.
+      workspaceDays(env, activityDays(now)[0]),
       personNotes(env, now),
     ]);
-    return joinActivity(rows, notes, now);
+    const rows = (await ctx.runQuery(internal.functions.consolePeopleActivity.activityRows, { at: now, counted: counted.workspaces })) as ActivityRows;
+    return joinActivity({ ...rows, truncated: rows.truncated || counted.cut }, notes, now);
   },
 });
