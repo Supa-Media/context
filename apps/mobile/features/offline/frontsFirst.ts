@@ -24,11 +24,12 @@ const withText = (notes: readonly ListNote[]) => notes.filter((note) => note.tex
  */
 export function frontsFirst({ held, ask, changed, refreshMs }: Inputs) {
   const answered = new Map<string, { front: readonly ListNote[]; at: number; device: string }>();
-  const latest = new Map<string, number>();
-  let asks = 0;
+  /** The newest request for each, and the device's answer it stands behind. */
+  const asking = new Map<string, { device: string }>();
   return {
     stale: () => {
       for (const each of answered.values()) each.at = 0;
+      asking.clear();
     },
     load: async (folders: readonly string[], options?: FolderReadOptions): Promise<readonly ListNote[]> => {
       const key = JSON.stringify(folders);
@@ -40,19 +41,22 @@ export function frontsFirst({ held, ask, changed, refreshMs }: Inputs) {
       const device = JSON.stringify(here);
       const stands = before !== undefined && before.device === device;
       const shown = stands ? before.front : here;
-      if (!stands || Date.now() - before.at >= refreshMs) {
-        const mine = ++asks;
-        latest.set(key, mine);
+      if ((!stands || Date.now() - before.at >= refreshMs) && asking.get(key)?.device !== device) {
+        const mine = { device };
+        asking.set(key, mine);
         void ask(folders, options).then(
           (front) => {
-            if (latest.get(key) !== mine) return;
+            if (asking.get(key) !== mine) return;
+            asking.delete(key);
             answered.set(key, { front, at: Date.now(), device });
             const both = new Set(withText(front).filter((path) => withText(shown).includes(path)));
             if (drawn(front, both) !== drawn(shown, both)) changed();
           },
           (error: unknown) => {
             // Not reached is asked again by the next read. Refused takes back what the server said before.
-            if (latest.get(key) === mine && isServerRefusal(error)) answered.delete(key);
+            if (asking.get(key) !== mine) return;
+            asking.delete(key);
+            if (isServerRefusal(error)) answered.delete(key);
           },
         );
       }

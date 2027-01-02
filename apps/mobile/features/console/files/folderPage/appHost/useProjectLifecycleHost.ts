@@ -7,6 +7,7 @@
 
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo } from "react";
+import { deviceFirst } from "../../../../offline/deviceFirst";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { MCP_ENDPOINT } from "../../../placeholderData";
@@ -41,7 +42,8 @@ export function useProjectLifecycleHost(
         // No etag is a new file: Start lifecycle writes the project's own copy where none was read.
         write: async (path, text, expectedEtag) => {
           const written = await writeNote({ workspaceId: id, path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) });
-          announceBucketWrite({ workspaceId, path: written.path });
+          // A device answers from its own list, which has not heard of a new sheet.
+          if (deviceFirst()) announceBucketWrite({ workspaceId, path: written.path });
           return written;
         },
       },

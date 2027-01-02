@@ -174,3 +174,13 @@ test("the server is asked after the phone is read, so it never stands older than
   await source().list.loadFront!(["work/one"]);
   expect(order).toEqual(["phone", "server"]);
 });
+
+test("one request stands for every read while it is out, until something is written here", async () => {
+  await keep([entry(ABOUT)], { [ABOUT]: text("open") });
+  const { list } = source();
+  for (let n = 0; n < 3; n += 1) await list.loadFront!(["work/one"]);
+  expect(asks).toBe(1);
+  announceBucketWrite({ workspaceId: WS, path: ABOUT });
+  await list.loadFront!(["work/one"]);
+  expect(asks).toBe(2);
+});

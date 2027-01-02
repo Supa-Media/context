@@ -200,14 +200,20 @@ export function useFolderLists(
     };
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
-    const loadProjects = async () =>
-      offline.current
-        ? null
-        : (await folderGateway()).projectNotesThroughGateway({
-            mcpEndpoint: MCP_ENDPOINT,
-            token: gatewayToken,
-            signal: new AbortController().signal,
-          });
+    const sheetsIndexed = new Set<string>();
+    const loadProjects = async () => {
+      if (offline.current) return null;
+      const notes = await (await folderGateway()).projectNotesThroughGateway({
+        mcpEndpoint: MCP_ENDPOINT,
+        token: gatewayToken,
+        signal: new AbortController().signal,
+      });
+      for (const { lifecycle } of notes ?? []) if (lifecycle !== undefined && lifecycle.etag !== null) sheetsIndexed.add(lifecycle.path);
+      return notes;
+    };
+    // A sheet the project index named is no guess, whatever this device's list has heard of.
+    const readBody: NonNullable<FolderListSource["readBody"]> = (path, options) =>
+      source.readBody!(path, options?.guessed === true && sheetsIndexed.has(path) ? { ...options, guessed: false } : options);
     const isOffline = () => offline.current;
     const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input, signal) => {
       if (isOffline()) throw new Error("offline");
@@ -236,7 +242,7 @@ export function useFolderLists(
     // For Work the server half must propagate that refusal to the page cache.
     // The batch reader distinguishes a denial from a connection failure.
     const loadFront = (folders: readonly string[], options?: FolderReadOptions, onFailure?: (error: unknown) => void) => {
-      if (!onDevice || isOffline() || !folders.includes(projectsFolderNow())) return source.loadFront!(folders, options);
+      if (!onDevice || isOffline() || options?.refusals !== true || !folders.includes(projectsFolderNow())) return source.loadFront!(folders, options);
       const key = JSON.stringify(folders);
       return serverFrontNotes({ readNotes: readWhole }, folders, options?.signal ?? new AbortController().signal).then(
         (notes) => {
@@ -257,7 +263,7 @@ export function useFolderLists(
       );
     };
     const reads = {
-      ...source, loadFront, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline,
+      ...source, loadFront, readBody, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, queryOffer, isOffline,
       ...(onDevice ? { onDevice } : {}),
     };
     if (!canEdit) return reads;

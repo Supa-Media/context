@@ -415,7 +415,7 @@ export function readFolder(source: FolderListSource & { onDevice?: DeviceReads }
         const loadFront: FrontReader | undefined = source.loadFront;
         const [rows, fronts] = await Promise.all([
           appReads.readDirectory(input => source.queryNotes!(input, signal), folder).catch(checkRefusal),
-          loadFront?.(folders, pass, observe).catch(checkRefusal) ?? [],
+          loadFront?.(folders, { ...pass, refusals: true }, observe).catch(checkRefusal) ?? [],
         ]);
         return directoryPage(rows, fronts);
       };
@@ -570,7 +570,8 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
         refuseDirectory(source, cache, directory, started);
       }
     };
-    const notes = await loadFront(wanted, pass, observe).catch((error: unknown) => {
+    const refusals = directory !== null && wanted.includes(directory);
+    const notes = await loadFront(wanted, refusals ? { ...pass, refusals } : pass, observe).catch((error: unknown) => {
       observe(error);
       throw error;
     });
