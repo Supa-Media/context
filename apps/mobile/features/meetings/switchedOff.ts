@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { keyFor, parseKey } from "../offline/keys";
 import type { KeyValueStore } from "../offline/memory";
 import { openStore } from "../offline/store";
+import { clearScheduledMeetings } from "./scheduled";
 
 /**
  * The workspaces Meetings is turned off in, as this device last heard. The console says it whenever it reads a
@@ -98,6 +99,8 @@ export function forgetMeetingsOff(): void {
   heard = new Map();
   opened = null;
   emit(false, new Map());
+  // And the day on the iPhone's home screen: another account can sign in without the app's frame seeing it.
+  clearScheduledMeetings();
 }
 
 function subscribe(listener: () => void): () => void {

@@ -4,6 +4,7 @@ import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
 import type { CalendarEvent } from "./protocol";
+import { showOnHomeWidget } from "./homeWidget/show";
 import { tellShellUpcoming } from "./shellCalendar";
 
 /**
@@ -17,8 +18,8 @@ import { tellShellUpcoming } from "./shellCalendar";
  * surface needs no Convex client to render (the demo console and the render
  * tests have none).
  *
- * Read live from Google on every refresh, never kept: nothing here is written
- * anywhere but memory.
+ * Read live from Google on every refresh. The iPhone widget receives only
+ * the upcoming titles and times it needs for today.
  */
 
 export interface ScheduledMeetings {
@@ -74,11 +75,19 @@ export function setScheduledMeetings(next: ScheduledMeetings): void {
   for (const listener of listeners) listener();
   // The Mac app's menu bar names the same meetings (boards j1-j3).
   tellShellUpcoming(next.meetings);
+  if (next === EMPTY) return;
+  // A calendar that didn't answer can hold a meeting nobody was told of, so the widget never calls that day free.
+  const complete = !next.unavailable && !next.unanswered?.length && next.reconnect.length === 0;
+  showOnHomeWidget(next.status === "ready" ? next.meetings : null, complete);
 }
 
-/** Back to nothing known, on sign-out. */
-export function clearScheduledMeetings(): void {
+/**
+ * Back to nothing known, on sign-out. `settled` is false while the app is still finding out who is signed in, as on
+ * every launch: the home screen then keeps the day it has, or opening the app offline would wipe it.
+ */
+export function clearScheduledMeetings({ settled = true }: { settled?: boolean } = {}): void {
   if (state !== EMPTY) setScheduledMeetings(EMPTY);
+  if (settled) showOnHomeWidget(null);
 }
 
 export function useScheduledMeetings(): ScheduledMeetings {
@@ -112,11 +121,11 @@ export function todayWindow(now: number): { from: number; to: number } {
  * `enabled` rather than a conditional call, as `useMeetingsSetup` argues: the
  * hook runs on every render, and what waits for a session is the request.
  */
-export function useScheduledMeetingsSource({ enabled }: { enabled: boolean }): void {
+export function useScheduledMeetingsSource({ enabled, settled = true }: { enabled: boolean; settled?: boolean }): void {
   const convex = useConvex();
   useEffect(() => {
     if (!enabled) {
-      clearScheduledMeetings();
+      clearScheduledMeetings({ settled });
       return;
     }
     let stopped = false;
@@ -125,8 +134,10 @@ export function useScheduledMeetingsSource({ enabled }: { enabled: boolean }): v
       if (inFlight) return;
       inFlight = true;
       try {
-        const answer = await convex.action(api.functions.meetingCalendar.upcomingMeetings, todayWindow(Date.now()));
-        if (stopped) return;
+        const day = todayWindow(Date.now());
+        const answer = await convex.action(api.functions.meetingCalendar.upcomingMeetings, day);
+        // An answer that crossed midnight is about yesterday: the next refresh asks about today.
+        if (stopped || Date.now() >= day.to) return;
         if (answer.ok) {
           setScheduledMeetings({
             status: "ready",
@@ -164,5 +175,5 @@ export function useScheduledMeetingsSource({ enabled }: { enabled: boolean }): v
       clearInterval(timer);
       appState.remove();
     };
-  }, [convex, enabled]);
+  }, [convex, enabled, settled]);
 }

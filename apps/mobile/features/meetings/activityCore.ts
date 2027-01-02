@@ -10,7 +10,14 @@ export interface MeetingActivityPayload {
 
 export type MeetingActivityAction = "pause" | "resume" | "end";
 
+export interface MeetingActivityControl {
+  meetingId: string;
+  action: MeetingActivityAction;
+  controlToken: string;
+}
+
 export interface MeetingActivityController {
+  onControl?(listener: (control: MeetingActivityControl) => void): () => void;
   available(): boolean;
   update(payload: MeetingActivityPayload): void;
   end(meetingId: string): void;

@@ -17,6 +17,11 @@ export function shareTaken(url: string): void {
   for (const listener of listeners) listener();
 }
 
+/** What one person shared is never kept in the next person's notes. */
+export function forgetShare(): void {
+  if (waiting !== null) shareTaken(waiting);
+}
+
 export function onShare(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };

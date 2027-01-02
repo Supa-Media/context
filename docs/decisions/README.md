@@ -718,6 +718,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
   were one build
 - A resumed meeting is a new part spliced into the note it already has
 - A homepage visitor can record a two-minute demo meeting, into their tab
+- [The recording card and the home screen widget, drawn from JavaScript](./meetings/lock-screen-card.md) (2027-01-01)
 - The Tauri desktop app records meetings in Rust ([native-recorder](./meetings/native-recorder.md)); recording as a service apps are offered ([recording-for-apps](./meetings/recording-for-apps.md))
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling

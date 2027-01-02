@@ -12,7 +12,7 @@
  * is the one place that shape is written down.
  */
 import type { AppRecorder } from "@context/sdk/recordings";
-import type { MeetingActivityController } from "../activityCore";
+import type { MeetingActivityAction, MeetingActivityController } from "../activityCore";
 import type { MeetingProjection } from "../session";
 import type { MeetingEvent } from "../protocol";
 import type { MeetingRecord } from "../record";
@@ -68,6 +68,7 @@ export interface MeetingsControllerShape {
   setTitle(meetingId: string, title: string): void;
   setProject(meetingId: string, project: string | null): void;
   updateMeetingActivity(meetingId: string): void;
+  pressed(meetingId: string, action: MeetingActivityAction, controlToken: string): Promise<void>;
   consumeActivityControl(meetingId: string, suppliedToken: string): boolean;
   invalidateMeetingActivity(meetingId: string): void;
   discard(meetingId: string): Promise<void>;
