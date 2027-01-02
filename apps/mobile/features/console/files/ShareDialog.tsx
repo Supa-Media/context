@@ -421,7 +421,6 @@ export function ShareDialog({
           showMenu={showMenu}
           copyAndClose={copyAndClose}
           onRevoke={onRevoke}
-          onSetPreviewTitle={onSetPreviewTitle}
           onRemovalRoute={onRemovalRoute}
         />
 

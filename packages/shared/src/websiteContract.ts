@@ -239,4 +239,6 @@ export type ResolvedWebsiteAddress =
       kind: "legacy_short_link";
       handle: string;
       slug: string;
+      /** Nothing could say whether the name is a link's, and no page is here. */
+      incomplete?: true;
     };

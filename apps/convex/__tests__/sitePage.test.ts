@@ -196,3 +196,27 @@ test("nothing is kept while a restriction is pending", async () => {
   expect(answer.revision).toMatch(/:pending$/);
   expect(answer.cacheable).toBe(false);
 });
+
+describe("while the workspace's object can't say what is shared", () => {
+  test("a page of the site is still served at its own address, and no answer is kept", async () => {
+    const f = await site();
+    const open = async (routePath: string) => await page(f, { handle: "atlas", routePath });
+    const named = await open("/nothing-here");
+    expect(named.address.kind).toBe("unavailable");
+    vi.stubEnv("NO_OBJECTS", "1");
+    const home = await open("/");
+    expect(home.address.kind).toBe("page");
+    // Its links to shared notes may be missing, so the router serves the copy it held.
+    expect(home).toMatchObject({ cacheable: false, stale: true });
+    // No page is here, and a link may be: the link's own page asks.
+    expect(await open("/nothing-here")).toMatchObject({ cacheable: false, stale: true, address: { kind: "legacy_short_link", slug: "nothing-here" } });
+  });
+
+  test("a page found only by its file is the page, never a link that may not exist", async () => {
+    const f = await fixture();
+    await writeNote(f, "website/Summer Camp.md", "---\ntitle: Camp\n---\n\nCamp\n");
+    await publish(f);
+    vi.stubEnv("NO_OBJECTS", "1");
+    expect((await page(f, { handle: "atlas", routePath: "/summer-camp" })).address).toMatchObject({ kind: "page", title: "Camp" });
+  });
+});

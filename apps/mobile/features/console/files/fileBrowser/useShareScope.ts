@@ -14,7 +14,6 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useRef } from "react";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { lineName } from "../quietLines";
 import type { NoteShare } from "../shares";
 import { type NoteScope, scopeOf, stepsTo } from "../scope";
@@ -34,11 +33,8 @@ type ShareScopeDeps =
   & Pick<VisibilityValues, "setVisibility">
   & Pick<
     SharesValues,
-    | "createLinkShareAction"
-    | "createShare"
-    | "createTeamShareMutation"
+    | "links"
     | "publications"
-    | "revokeShareMutation"
     | "runShare"
     | "sharesRef"
   >;
@@ -56,9 +52,7 @@ export function scopeGuard(visibility: string): "group" | "listed" | "tier" {
 
 export function useShareScope(deps: ShareScopeDeps) {
   const {
-    createLinkShareAction, createShare, createTeamShareMutation, listingsRef, publications, revokeShareMutation,
-    runShare, setNotice, setVisibility, sharesRef,
-    workspaceId,
+    links, listingsRef, publications, runShare, setNotice, setVisibility, sharesRef, workspaceId,
   } = deps;
 
   /**
@@ -166,9 +160,9 @@ export function useShareScope(deps: ShareScopeDeps) {
           if (step.on) {
             const ok = await runShare(
               () =>
-                createLinkShareAction({
-                  workspaceId: workspaceId!,
+                links.make({
                   path,
+                  audience: "anyone",
                   // A folder link reaches the folder's whole subtree, filtered
                   // through the live privacy engine on every read. The server
                   // refuses a folder argument over a note and the reverse, so
@@ -188,7 +182,12 @@ export function useShareScope(deps: ShareScopeDeps) {
             reached = "anyone";
             continue;
           }
-          const open = (sharesRef.current ?? []).find(
+          // A list that is not there is not an empty one: going on would say a link had ended that still opens.
+          if (sharesRef.current === undefined) {
+            setNotice("Your links couldn't be reached just now, so nothing changed. Try again.");
+            return reached;
+          }
+          const open = sharesRef.current.find(
             (share) => share.audience === "anyone" && share.entryPath === path,
           );
           // Nothing to revoke is not a failure: the row may have gone from
@@ -200,7 +199,7 @@ export function useShareScope(deps: ShareScopeDeps) {
             continue;
           }
           const ok = await runShare(
-            () => revokeShareMutation({ shareId: open.shareId as Id<"noteShares"> }),
+            () => links.end(open.shareId),
             "That link no longer works.",
           );
           if (!ok) return reached;
@@ -214,65 +213,20 @@ export function useShareScope(deps: ShareScopeDeps) {
       if (to === "anyone") publications.start(path, pressed.then(() => landed));
       else publications.forget(path);
     },
-    [createLinkShareAction, publications, revokeShareMutation, runShare, setVisibility, workspaceId],
+    [links.end, links.make, publications, runShare, setNotice, setVisibility],
   );
 
-  /**
-   * Toggling the preview title goes through `createShare`, which supersedes an
-   * existing share **in place and keeps its token**. So this changes what a
-   * crawler is told without breaking a link the owner has already sent — which
-   * a revoke-and-reshare would not, because that deliberately mints a new one.
-   */
+  /** Whether a link's card names its note. The link stays the one already sent. */
   const setSharePreviewTitle = useCallback(
-    (
-      path: string,
-      share: { audience: NoteShare["audience"]; recipient: string },
-      titleInPreview: boolean,
-    ) => {
-      if (workspaceId === null) return;
-      /**
-       * Each kind of share is superseded through the mutation that made it.
-       *
-       * **This used to be `createShare` for all of them, and for two of the
-       * three that could not work.** `recipient` on a `members` or an `anyone`
-       * row is a *display string* — "Anyone with access" — and `parseInvitee`
-       * rejects it, since it is neither an address nor a valid handle. So Hide
-       * name on a team link has been raising a refusal rather than doing
-       * anything, and adding a third kind would have added a second instance
-       * of the same bug rather than exposing it.
-       *
-       * All three supersede in place and keep their token, which is the
-       * property this control depends on: changing what a crawler is told must
-       * not break a link the owner has already sent.
-       */
-      const change = () => {
-        if (share.audience === "members") {
-          return createTeamShareMutation({ workspaceId, path, titleInPreview });
-        }
-        if (share.audience === "anyone") {
-          return createLinkShareAction({ workspaceId, path, titleInPreview });
-        }
-        return createShare({
-          workspaceId,
-          path,
-          recipient: share.recipient,
-          titleInPreview,
-        });
-      };
+    (path: string, share: { audience: NoteShare["audience"]; recipient: string }, titleInPreview: boolean) => {
+      const { audience } = share;
+      if (workspaceId === null || (audience !== "members" && audience !== "anyone")) return;
       void runShare(
-        change,
-        titleInPreview
-          ? "The link will show the note's name."
-          : "The link will show nothing about the note.",
+        () => links.make({ path, audience, showTitle: titleInPreview }),
+        titleInPreview ? "The link will show the note's name." : "The link will show nothing about the note.",
       );
     },
-    [
-      createLinkShareAction,
-      createShare,
-      createTeamShareMutation,
-      runShare,
-      workspaceId,
-    ],
+    [links.make, runShare, workspaceId],
   );
 
   return { setScope, setSharePreviewTitle };

@@ -571,15 +571,19 @@ test("a typed address learns of nothing it could have guessed, and nothing the t
   assert.equal(await card({ path: "plans/q1.md" }), null);
 });
 
-test("the control plane's door reaches no share link", async () => {
-  for (const op of ["share.index.set", "share.index.get", ...Object.values(SHARE_LINK_OPS), ...Object.values(SHARE_OPEN_OPS)]) {
+test("the control plane's door opens, lists and changes no share link; what names nobody passes", async () => {
+  const { OPEN, CARD, ...open } = SHARE_OPEN_OPS;
+  assert.deepEqual(Object.keys(open).sort(), ["COVER", "NAMED", "PUBLIC", "TAKE"]);
+  const shut = ["share.index.set", "share.index.get", ...Object.values(SHARE_LINK_OPS), OPEN, CARD];
+  for (const op of [...shut, ...Object.values(open)]) {
     const request = new Request("https://gw/internal/workspace-store", {
       method: "POST",
       headers: { Authorization: "Bearer s3cret-for-test", "x-workspace-ticket": "t", "x-tex-call": encodeURIComponent(JSON.stringify({ op })) },
       body: "{}",
     });
     const response = await handleWorkspaceStoreDoor(request, { GATEWAY_SECRET: "s3cret-for-test" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: "wsA", owners: [] }) } });
-    assert.equal(response.status, 403, `${op} is refused`);
+    // Past the door there is no object in this test, which answers 503.
+    assert.equal(response.status, shut.includes(op) ? 403 : 503, op);
   }
 });
 

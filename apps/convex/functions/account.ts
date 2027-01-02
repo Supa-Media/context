@@ -587,7 +587,7 @@ export async function deleteWorkspaceCascade(
     await ctx.db.delete(grant._id);
   }
 
-  // Every note share this context handed out, in both statuses. A share is a
+  // Every note share this context handed out, in every status. A share is a
   // standing capability addressed to somebody who is NOT a member, so it is
   // reachable by a person the sweeps above never touch, and — unlike an
   // invitation — it does not expire by default. Revoked rows go too: nothing
@@ -601,7 +601,7 @@ export async function deleteWorkspaceCascade(
   // how much is held at once, and `auditEvents` below is unbounded and larger
   // per context. If a teardown ever outgrows one transaction the answer is a
   // scheduled continuation, not a smaller page.
-  for (const status of ["active", "revoked"] as const) {
+  for (const status of ["active", "revoked", "moved"] as const) {
     const shares = await ctx.db
       .query("noteShares")
       .withIndex("by_workspace_status", (q) =>

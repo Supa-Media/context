@@ -18,7 +18,6 @@ import { dnsHostValidator, domainHintValidator } from "../schema/domains";
 import { planFor, requireUserId, statusOf } from "../billing/plan";
 import { premiumFeaturesOn } from "../premium";
 import { shortLinkSlugFrom } from "../shareSlug";
-import { isLive } from "../shares/standing";
 import { roleAtLeast, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { customDomainsDeployment } from "./config";
 import { mintOwnershipToken, ownershipRecordName, ownershipRecordValue } from "./dns";
@@ -415,30 +414,15 @@ export async function setHomepageHandler(
     await ctx.db.patch(row._id, { homeSlug: undefined, updatedAt: Date.now() });
   } else {
     const slug = shortLinkSlugFrom(args.slug.toLowerCase());
-    const now = Date.now();
-    const share =
-      slug === null
-        ? null
-        : (
-            await ctx.db
-              .query("noteShares")
-              .withIndex("by_workspace_slug", (q) => q.eq("workspaceId", row.workspaceId).eq("slug", slug))
-              .collect()
-          ).find(
-            (candidate) =>
-              candidate.status === "active" &&
-              isLive(candidate, now) &&
-              // A homepage is for whoever types the address. A members-only
-              // link at the root would greet every visitor with a sign-in.
-              candidate.recipientKind === "anyone",
-          );
-    if (slug === null || share === undefined) {
+    // Whether the name is one of its links' is the object's to say, and a mutation can't ask: the app offers only links
+    // anyone can open, and what a visitor gets is judged when they arrive.
+    if (slug === null) {
       throw new ConvexError({
         code: "LINK_NOT_FOUND",
         message: "Choose one of this workspace's short links that anyone can open.",
       });
     }
-    await ctx.db.patch(row._id, { homeSlug: slug, updatedAt: now });
+    await ctx.db.patch(row._id, { homeSlug: slug, updatedAt: Date.now() });
   }
   await recordAudit(ctx, {
     workspaceId: row.workspaceId,

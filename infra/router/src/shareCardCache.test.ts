@@ -47,6 +47,8 @@ let cardRequests: string[] = [];
 const ENV = {
   EXPO_ORIGIN: "https://context.expo.app",
   CONVEX_ORIGIN: "https://example-deployment.convex.site",
+  // The gateway, answered by the same stub as everything else this file asks.
+  GATEWAY: { fetch: (url: string, init?: RequestInit) => fetch(url, init) } as unknown as Fetcher,
 };
 
 const TOKEN = "a".repeat(64);

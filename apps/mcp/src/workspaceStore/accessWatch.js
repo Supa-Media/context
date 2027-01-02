@@ -32,9 +32,11 @@ function linkToldTo(mirror) {
   return async (store, { by, kind, answer }) => {
     const did = DID[kind](answer);
     if (did === null) return;
-    const { slug, audience, entryKind, entryPath, recipient, legacyHash, collect, createdAt } = answer.link;
+    const { slug, audience, entryKind, entryId, entryPath, recipient, legacyHash, collect, createdAt } = answer.link;
     const change = {
       op: "share_link", did, by, at: Date.now(), path: entryRowOf(store.rows, answer.link)?.path ?? entryPath, audience, entryKind, collect: collect === true, madeAt: createdAt,
+      // So a page shared for the first time has its cover drawn (`functions/accessMirror.ts`).
+      ...(entryId === null ? {} : { entryId }),
       ...(recipient === null ? {} : { recipient }),
       ...(legacyHash === null ? {} : { legacyHash }),
       ...(did === "named" ? { slug } : did === "unnamed" ? { slug: answer.was } : {}),

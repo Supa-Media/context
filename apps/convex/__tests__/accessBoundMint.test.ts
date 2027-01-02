@@ -68,7 +68,9 @@ const ticketOf = async (w: World, over: Record<string, unknown> = {}) => String(
 async function wake(w: World) {
   // The note stands in the workspace's own object, which says that nobody outside is named on it.
   wholeObject(w, w.shared);
-  w.stores.get(`workspace:${w.shared}`)!.rows.put([{ id: "row-a", noteId: "note-a", path: "inbox/mail/a.md", kind: "file", at: 1 }]);
+  const { rows } = w.stores.get(`workspace:${w.shared}`)!;
+  rows.setHome("object");
+  rows.put([{ id: "row-a", noteId: "note-a", path: "inbox/mail/a.md", kind: "file", at: 1 }]);
   await agentPost(w.t, "/agent-texts/app-session", { userId: w.alice });
   const writer = await w.t.run(async (ctx) => (await ctx.db.query("workspaceMembers").collect()).find((member) => member.workspaceId === w.shared && member.role === "owner")!.userId);
   const woke = await w.post("/gateway/mail/tex", { workspaceId: w.shared, path: "inbox/mail/a.md", seatOwner: w.alice, since: Date.parse("2026-12-24T20:06:00.000Z"), asks: [{ at: "2026-12-24T20:06:00.000Z", from: "made-up", writer }] });

@@ -13,24 +13,21 @@
  * The note, and the notes it links to. Nothing else about the context exists
  * from here — no listing, no search, no path guessing — and **every refusal is
  * the same screen**. Revoked, expired, addressed to somebody else, note made
- * private, target not linked: the server answers all of them with one
- * `SHARE_UNAVAILABLE`, and `resolveShareView` must not undo that by inferring a
+ * private, target not linked: the server answers all of them with
+ * nothing, and `resolveShareView` must not undo that by inferring a
  * reason. Somebody who can tell "revoked" from "made private" has learned two
  * things about a context they are not in.
  *
- * ## Why the note is fetched with an action rather than a query
+ * ## No live updates
  *
- * `readSharedNote` reads the owner's bucket through the credential barrier, so
- * it is a Convex *action* and has no subscription. That means no live updates —
- * a note edited while somebody is reading it does not change under them — which
- * is the right behaviour anyway for a document somebody was handed.
+ * The link is opened once, by asking (`openLink.ts`): a note edited while somebody is reading it does not change under
+ * them, which is the right behaviour for a document somebody was handed.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useAction, useConvexAuth } from "convex/react";
-import { api } from "@context/convex/_generated/api";
+import { useConvexAuth } from "convex/react";
 import { Text } from "../design/components/Text";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { FlowGroup, FlowNote, FlowPage, type FlowBar } from "../flow/Flow";
@@ -40,6 +37,7 @@ import { noteHref } from "../console/nav";
 import { PLATFORM_ORIGIN } from "../site/host";
 import { NoteBody } from "./NoteBody";
 import { SharedConsole } from "./SharedConsole";
+import { openLink, openLinkPicture, useLinkReader, type LinkAddress, type Opened } from "./openLink";
 import { sharedImageLoader } from "./sharedImages";
 import { ReportPageLink, currentAddress } from "../report/ReportLink";
 import { loginHref } from "../auth/redirect";
@@ -55,7 +53,6 @@ import {
   resolveShareView,
   shareHref,
   shareSignInHref,
-  type ShareResult,
   type SharedNote,
   type ShortLinkAddress,
 } from "./share";
@@ -102,10 +99,21 @@ export function ShareScreen({
   const auth = useConvexAuth();
   const router = useRouter();
 
-  const readSharedNote = useAction(api.functions.shares.readSharedNote);
-  const readShortLink = useAction(api.functions.shares.readShortLink);
-  const readSharedImage = useAction(api.functions.shares.readSharedImage);
-  const [note, setNote] = useState<ShareResult>(undefined);
+  // Null until auth has settled, so a signed-in reader's first ask is not sent as nobody's.
+  const reader = useLinkReader(auth.isLoading ? undefined : auth.isAuthenticated);
+  const [opened, setOpened] = useState<Opened | Error | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+  const asked = useRef(0);
+  const [trying, setTrying] = useState(false);
+  // One of the two, never both: a short link's token never reaches this screen.
+  const shortHandle = shortLink?.handle;
+  const shortSlug = shortLink?.slug;
+  // A page of the site may hold the link's own name while the link is served elsewhere, as at `/`.
+  const shortRoute = site?.entry;
+  const address = useMemo<LinkAddress | null>(
+    () => (shortHandle !== undefined && shortSlug !== undefined ? { handle: shortHandle, slug: shortSlug, ...(shortRoute === undefined ? {} : { routePath: shortRoute }) } : token === null ? null : { token }),
+    [shortHandle, shortRoute, shortSlug, token],
+  );
 
   /** The URL to come back to, at whichever address this page was opened. */
   const hrefFor = useCallback(
@@ -120,53 +128,32 @@ export function ShareScreen({
   );
 
   useEffect(() => {
-    // Not gated on being *authenticated* — an unlisted link's reader never is,
-    // and `share.ts` records why the server is what decides that. Gated on auth
-    // having settled, so a signed-in recipient's first request is not sent
-    // anonymously and bounced to a sign-in they have already done.
-    if (auth.isLoading) return;
-    if (token === null && shortLink === undefined) return;
+    // Not gated on being *authenticated*: an unlisted link's reader never is.
+    if (reader === null || address === null) return;
     let cancelled = false;
-    // Reset to `undefined` so navigating between linked notes shows the loading
-    // state rather than the previous note's text under the new one's heading.
-    setNote(undefined);
-    const pathArg = requestedPath === null ? {} : { path: requestedPath };
-    // One of the two, never both: a short link's token is resolved on the
-    // server and never reaches this screen, so there is nothing here that
-    // could fall back to the token call.
-    const request =
-      shortLink !== undefined
-        ? readShortLink({ handle: shortLink.handle, slug: shortLink.slug, ...pathArg })
-        : readSharedNote({ token: token as string, ...pathArg });
-    request
-      .then((result) => {
-        if (!cancelled) setNote(result as SharedNote);
+    // Another try keeps the page it was pressed on, so the button keeps focus. Anything else resets,
+    // so navigating between notes shows the loading state rather than the previous note's text.
+    if (asked.current !== attempt) setTrying(true);
+    else setOpened(undefined);
+    asked.current = attempt;
+    openLink({ ...address, ...(requestedPath === null ? {} : { path: requestedPath }) }, reader)
+      .then((answer) => {
+        if (!cancelled) setOpened(answer);
       })
       .catch((error: unknown) => {
-        // The error is carried through as it arrived, rather than flattened
-        // here, because `resolveShareView` reads exactly one code off it —
-        // `NOT_AUTHENTICATED`, which is a fact about the reader's own session.
-        // Every other refusal is one screen: the server made them
-        // indistinguishable and nothing downstream may reconstruct the
-        // difference. A non-`Error` throw becomes a bare one, which
-        // `isNotAuthenticated` correctly declines to recognise.
-        if (!cancelled) setNote(error instanceof Error ? error : new Error("unavailable"));
+        // Carried as it arrived: `resolveShareView` reads only whether to sign in or to try again off it.
+        if (!cancelled) setOpened(error instanceof Error ? error : new Error("unavailable"));
+      })
+      .finally(() => {
+        if (!cancelled) setTrying(false);
       });
     return () => {
       cancelled = true;
     };
-    // `isAuthenticated` is a dependency as well as `isLoading`: signing in
-    // mid-view must re-ask (the anonymous answer was the narrower one), and
-    // signing out must re-ask rather than leave a stale note in state.
-  }, [
-    auth.isAuthenticated,
-    auth.isLoading,
-    readSharedNote,
-    readShortLink,
-    requestedPath,
-    shortLink,
-    token,
-  ]);
+    // `reader` changes with the session, so signing in or out mid-view asks again.
+  }, [address, attempt, requestedPath, reader]);
+  const place = opened !== undefined && !(opened instanceof Error) && opened.kind === "place" ? opened : null;
+  const note = opened === undefined || opened instanceof Error ? opened : opened.kind === "content" ? opened.note : undefined;
 
   // `token` rather than `segment`: a segment whose tail is not a token is not a
   // share link at all, and it must reach the same screen a spent one does
@@ -198,21 +185,13 @@ export function ShareScreen({
   }, [hrefFor, router, site]);
 
   // The pictures the note on screen embeds, asked for through the same link (`sharedImages.ts`).
-  const shortHandle = shortLink?.handle;
-  const shortSlug = shortLink?.slug;
-  const imageCache = useMemo(() => new Map<string, string>(), [token, shortHandle, shortSlug]);
+  const imageCache = useMemo(() => new Map<string, string>(), [address]);
   const notePath = view.kind === "ready" ? view.note.path : null;
   const entryPath = view.kind === "ready" ? view.note.entryPath : null;
   const loadImage = useMemo(() => {
-    const address =
-      shortHandle !== undefined && shortSlug !== undefined
-        ? { handle: shortHandle, slug: shortSlug }
-        : token === null
-          ? null
-          : { token };
-    if (address === null || notePath === null || entryPath === null) return async () => null;
-    return sharedImageLoader(readSharedImage, address, notePath, entryPath, imageCache);
-  }, [entryPath, imageCache, notePath, readSharedImage, shortHandle, shortSlug, token]);
+    if (address === null || reader === null || notePath === null || entryPath === null) return async () => null;
+    return sharedImageLoader((picture) => openLinkPicture(picture, reader), address, notePath, entryPath, imageCache);
+  }, [address, entryPath, imageCache, notePath, reader]);
 
   /**
    * Leave the share page for the console, where the note is editable.
@@ -257,8 +236,10 @@ export function ShareScreen({
       />
     );
 
+  // The team's own link is the way to the note where they already read it, by their own rules there.
+  if (place !== null && auth.isAuthenticated) return <Redirect href={noteHref(place.workspace, place.path)} />;
   if (view.kind === "wait") return <View style={styles.ground} />;
-  if (view.kind === "signIn") {
+  if (view.kind === "signIn" || view.kind === "setup") {
     // Never a sign-in on a customer's origin: continue on ours instead.
     if (site !== undefined) return <SiteSignIn onContinue={() => site.signIn(requestedPath ?? undefined)} />;
     return <Redirect href={view.href} />;
@@ -293,6 +274,7 @@ export function ShareScreen({
 
   const onSite = site !== undefined;
   if (view.kind === "loading") return <FlowWait bare={onSite} words="Opening the note…" testID="share-page" />;
+  if (view.kind === "unreached") return <Unreached bare={onSite} trying={trying} onRetry={() => { if (!trying) setAttempt((count) => count + 1); }} />;
   if (view.kind !== "ready") return <Unavailable bare={onSite} />;
 
   const foot = (
@@ -349,6 +331,15 @@ export function Unavailable({ bare = false }: { bare?: boolean }) {
   return (
     <FlowEnd bare={bare} icon="link" title="This note is not available" testID="share-page">
       The link may have been taken back, or shared with a different account. Ask whoever sent it to share it again.
+    </FlowEnd>
+  );
+}
+
+/** Nobody could say what the link opens, so the page doesn't say it is gone. */
+export function Unreached({ bare, trying = false, onRetry }: { bare: boolean; trying?: boolean; onRetry: () => void }) {
+  return (
+    <FlowEnd bare={bare} icon="link" title="This note didn't open" testID="share-unreached" action={{ label: "Try again", onPress: onRetry }}>
+      {trying ? "Trying again…" : "The link may still work."}
     </FlowEnd>
   );
 }

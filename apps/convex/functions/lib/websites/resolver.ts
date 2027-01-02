@@ -659,7 +659,7 @@ export async function renderWebsitePage(
     return { ...args.page, ...assets, markdown: "", design: drawn.design };
   }
   const catalog = args.catalog ?? await siteLinkCatalog(ctx, args.workspaceId)
-    .catch(() => ({ entries: [], ownedHosts: [] }));
+    .catch((): WebsiteLinkCatalog => ({ entries: [], ownedHosts: [], incomplete: true }));
   const linkOptions: WebsiteLinkOptions = {
     fromPath: args.objectKey,
     handle: normalizedHandle(args.handle)!,
@@ -695,6 +695,6 @@ export async function renderWebsitePage(
     ...(Object.keys(emoji).length > 0 ? { emoji } : {}),
     ...picturesThatFit(assets, [args.page, markdown, emoji, design]),
     ...(design === null ? {} : { design }),
-    ...(drawn === "failed" ? { incomplete: true as const } : {}),
+    ...(drawn === "failed" || catalog.incomplete === true ? { incomplete: true as const } : {}),
   };
 }

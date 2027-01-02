@@ -13,7 +13,8 @@
  *    mutation, which cannot ask them;
  *  - an invitation: `invitationForCaller`, the one `acceptInvitation` uses;
  *  - a workspace note: the caller's own membership;
- *  - a public page: a share link through `shareStillStands`, or a website by
+ *  - a public page: a share link through `shareStillStands`, or by the
+ *    workspace its token names, or a website by
  *    the handle in its address, which is public by construction.
  *
  * Anything that fails resolves to `{ resolved: false, ids: {} }`. The caller is
@@ -28,7 +29,9 @@ import type { QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { invitationForCaller } from "../invitations/forCaller";
 import { findName } from "../nameClaims";
+import { asListed } from "../shares/recipients";
 import { shareStillStands } from "../shares/standing";
+import { parseShareToken } from "../../../../mcp/src/workspaceStore/shareTokens.js";
 import { getMembership } from "../workspaceAuth";
 
 /**
@@ -123,6 +126,12 @@ export async function resolveReportTarget(
     }
     case "public_page": {
       if (target.token !== undefined) {
+        const made = parseShareToken(target.token) as { format: string; workspaceId?: string } | null;
+        if (made?.format === "object") {
+          // Made by the workspace's object, which a mutation can't ask: the id is a place to look, and public in the address.
+          const workspaceId = ctx.db.normalizeId("workspaces", made.workspaceId ?? "");
+          return workspaceId === null || (await ctx.db.get(workspaceId)) === null ? UNRESOLVED : { resolved: true, ids: { workspaceId }, personId: null };
+        }
         const share = await shareByToken(ctx, target.token);
         if (share === null) return UNRESOLVED;
         if ((await shareStillStands(ctx, share, userId, now)) === null) return UNRESOLVED;
@@ -142,8 +151,9 @@ export async function resolveReportTarget(
 
 async function shareByToken(ctx: QueryCtx, token: string) {
   if (token.length === 0 || token.length > MAX_TOKEN) return null;
-  return await ctx.db
+  const row = await ctx.db
     .query("noteShares")
     .withIndex("by_token", (q) => q.eq("token", token))
     .unique();
+  return row === null ? null : asListed(row);
 }

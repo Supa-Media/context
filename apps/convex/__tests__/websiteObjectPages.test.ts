@@ -260,6 +260,12 @@ describe("a site's folder nested where only the object knows", () => {
     const unsafe = async () => (await w.t.run(async (ctx) => await ctx.db.query("websiteStates").first()))!.routeUnsafeGeneration !== undefined;
     return { ...w, unsafe };
   };
+  /** A page of the site and a note beside it, both the team's, as a link anyone can open needs. */
+  const shareable = async (w: Awaited<ReturnType<typeof nested>>) => {
+    w.held.rows.putRules({ accessVersion: 9_000, folders: [{ prefix: "Work", visibility: "team" }], notes: [] } as never, "member");
+    await w.make("Work/site/about.md", NEW);
+    await w.make("Work/plans.md", "# Plans\n");
+  };
   const mirror = (w: World, change: object) => gatewayPost(w.t, "/gateway/rows/mirror", { workspaceId: w.workspaceId, changes: [{ seq: 1, op: "access", objectAt: 5, record: change }] });
   const closed = (w: World, path: string) => ({ path, audit: { actorUserId: w.owner, action: "visibility.note", to: "private", visibility: "private", exception: true } });
 
@@ -284,23 +290,29 @@ describe("a site's folder nested where only the object knows", () => {
     expect((await w.t.run(async (ctx) => await ctx.db.query("websiteStates").first()))!.routeGeneration).toBe(2);
   });
 
-  test("an object that can't say where it is costs the page none of its links", async () => {
+  test("an object that doesn't answer costs the page its links to shared notes, and none to its own pages", async () => {
     const w = await nested();
     await w.t.run(async (ctx) => {
+      await ctx.db.insert("websiteRouteIndex", { workspaceId: w.workspaceId, objectKey: "website/about.md", routePath: "/about", title: "About", description: null, nav: null, problems: [], status: "live", audience: "public", sourceEtag: "e", updatedAt: 1 } as never);
       await ctx.db.insert("noteShares", { workspaceId: w.workspaceId, entryPath: "Work/plans.md", entryKind: "note", recipientKind: "anyone", recipient: "anyone", titleInPreview: false, token: "t", status: "active", createdBy: w.owner, createdAt: 1 } as never);
     });
     vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
-    expect((await siteLinkCatalog(w.ctx, w.workspaceId)).entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
+    const catalog = await siteLinkCatalog(w.ctx, w.workspaceId);
+    expect(catalog.entries.map((entry) => entry.objectKey)).toEqual(["website/about.md"]);
+    expect(catalog.incomplete).toBe(true);
   });
 
   test("a share of a page there is the page's, never a second address; one elsewhere is offered", async () => {
     const w = await nested();
+    await shareable(w);
     await w.t.run(async (ctx) => {
       for (const entryPath of ["Work/site/about.md", "Work/plans.md"]) {
         await ctx.db.insert("noteShares", { workspaceId: w.workspaceId, entryPath, entryKind: "note", recipientKind: "anyone", recipient: "anyone", titleInPreview: false, token: entryPath, status: "active", createdBy: w.owner, createdAt: 1 } as never);
       }
     });
-    expect((await siteLinkCatalog(w.ctx, w.workspaceId)).entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
+    const catalog = await siteLinkCatalog(w.ctx, w.workspaceId);
+    expect(catalog.entries.map((entry) => entry.objectKey)).toEqual(["Work/plans.md"]);
+    expect(catalog.incomplete).toBeUndefined();
   });
 });
 

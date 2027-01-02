@@ -42,6 +42,11 @@ type Session = {
   seatRun?: Seat;
 };
 
+/** What the gateway asks before a claimed run starts, and again before its answer is written (`http/mailRunDoor.js`). */
+async function stillInside(t: T, workspaceId: string) {
+  return ((await seatAsk(t, { workspaceId, path: PATH, seatShareCheck: true })).body as unknown as { workspaceOnly: boolean }).workspaceOnly;
+}
+
 async function seatAsk(t: T, body: Record<string, unknown>, secret: string | null = GATEWAY_SECRET) {
   const response = await t.fetch("/gateway/mail/tex", {
     method: "POST",
@@ -315,18 +320,19 @@ describe("a seat run and a note shared outside the workspace", () => {
     expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBeNull();
   });
 
-  test("a note shared by name with someone outside the workspace starts no seat run at the claim", async () => {
+  test("a note shared by name with someone outside the workspace lets no claimed seat run start", async () => {
     const { t, mira, miraWs, jon, team, asks } = await world();
     expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBe(miraWs);
     await shareNote(t, team, jon, "name", "casey");
-    expect(await claim(t, miraWs)).toHaveLength(0);
+    expect(await stillInside(t, team)).toBe(false);
   });
 
-  test("a note shared by link starts no seat run at the claim", async () => {
+  test("a note shared by link lets no claimed seat run start", async () => {
     const { t, mira, miraWs, jon, team, asks } = await world();
     expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBe(miraWs);
+    expect(await stillInside(t, team)).toBe(true);
     await shareNote(t, team, jon, "anyone", "");
-    expect(await claim(t, miraWs)).toHaveLength(0);
+    expect(await stillInside(t, team)).toBe(false);
   });
 
   test("a link is the note's by its id, wherever it was made, and a folder's reaches the notes under it", async () => {

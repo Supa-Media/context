@@ -120,7 +120,7 @@ describe("website-first address resolution", () => {
         handle: "atlas",
         slug: "intake",
       }),
-    ).resolves.toEqual({ owned: false, title: null });
+    ).resolves.toMatchObject({ owned: false, title: null });
     await expect(
       f.t.action(api.functions.shares.readShortLink, {
         handle: "atlas",
@@ -170,7 +170,7 @@ describe("website-first address resolution", () => {
         handle: "atlas",
         slug: "intake",
       }),
-    ).resolves.toEqual({ owned: true, title: "Website intake" });
+    ).resolves.toMatchObject({ owned: true, title: "Website intake" });
   });
 
   test("a custom-domain homepage preview wins over its configured legacy home slug", async () => {
@@ -188,13 +188,13 @@ describe("website-first address resolution", () => {
         slug: "intake",
         routePath: "/",
       }),
-    ).resolves.toEqual({ owned: true, title: "Website home" });
+    ).resolves.toMatchObject({ owned: true, title: "Website home" });
     await expect(
       f.t.query(internal.functions.websites.previewAddress, {
         handle: "atlas",
         slug: "intake",
       }),
-    ).resolves.toEqual({ owned: false, title: null });
+    ).resolves.toMatchObject({ owned: false, title: null });
   });
 
   test("a page with spaces or capitals in its name opens at the address context.lc writes for it too", async () => {
@@ -254,7 +254,7 @@ describe("website-first address resolution", () => {
         handle: "atlas",
         slug: "intake",
       }),
-    ).resolves.toEqual({ owned: true, title: null });
+    ).resolves.toMatchObject({ owned: true, title: null });
 
     await writeNote(f,
       "website/intake.md",

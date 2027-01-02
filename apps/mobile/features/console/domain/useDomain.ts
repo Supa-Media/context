@@ -3,6 +3,7 @@ import { useAction, useMutation, useQueries, type RequestForQueries } from "conv
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { EMPTY_QUERY_SPEC } from "../querySpec";
+import { useWorkspaceLinks, type WorkspaceLink } from "../shares/useWorkspaceLinks";
 import type { DomainSettings } from "./domain";
 import type { DomainLookup } from "./domainHelp";
 
@@ -31,14 +32,7 @@ export interface DomainPanelView {
   actions?: DomainActions;
 }
 
-interface ShareRow {
-  audience: string;
-  slug?: string;
-  entryPath: string;
-  previewTitle?: string;
-}
-
-function titleFor(share: ShareRow): string {
+function titleFor(share: WorkspaceLink): string {
   if (share.previewTitle !== undefined && share.previewTitle.trim() !== "") return share.previewTitle;
   const leaf = share.entryPath.split("/").filter(Boolean).pop() ?? share.entryPath;
   return leaf.replace(/\.md$/i, "");
@@ -65,16 +59,7 @@ export function useDomain(workspaceId: string | null): DomainPanelView {
   const settings = settingsResult instanceof Error ? undefined : settingsResult;
   const canManage = settings?.canManage === true;
 
-  const sharesSpec = useMemo<RequestForQueries>(() => {
-    if (workspaceId === null || !canManage) return EMPTY_QUERY_SPEC;
-    return {
-      shares: {
-        query: api.functions.shares.listShares,
-        args: { workspaceId: workspaceId as Id<"workspaces"> },
-      },
-    };
-  }, [workspaceId, canManage]);
-  const sharesResult = useQueries(sharesSpec).shares as ShareRow[] | Error | undefined;
+  const { links } = useWorkspaceLinks(canManage ? workspaceId : null);
 
   const connect = useMutation(api.functions.customDomains.connect);
   const checkNow = useMutation(api.functions.customDomains.checkNow);
@@ -84,12 +69,11 @@ export function useDomain(workspaceId: string | null): DomainPanelView {
   const emailSteps = useMutation(api.functions.customDomains.emailSteps);
 
   const homepageChoices = useMemo<HomepageChoice[]>(() => {
-    if (!Array.isArray(sharesResult)) return [];
-    return sharesResult
+    return (links ?? [])
       .filter((share) => share.audience === "anyone" && typeof share.slug === "string")
       .map((share) => ({ slug: share.slug as string, title: titleFor(share) }))
       .sort((a, b) => a.slug.localeCompare(b.slug));
-  }, [sharesResult]);
+  }, [links]);
 
   const domainId = settings?.domain?.id ?? null;
   const actions = useMemo<DomainActions | undefined>(() => {

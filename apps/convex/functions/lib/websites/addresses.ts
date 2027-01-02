@@ -19,6 +19,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { findName } from "../nameClaims";
+import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { shortLinkSlugFrom } from "../shareSlug";
 import {
   normalizedHandle,
@@ -36,6 +37,30 @@ export type WebsiteAddressPreview = {
   owned: boolean;
   title: string | null;
 };
+
+/**
+ * Whose an address is: the workspace, and whether its website owns it. Which link a short name or a token is, if any,
+ * is the workspace's object's to say, and so is whether it still opens anything.
+ */
+export async function addressHomeHandler(
+  ctx: QueryCtx,
+  args: { handle?: string; slug?: string; routePath?: string; token?: string },
+): Promise<WebsiteAddressPreview & { workspaceId: Id<"workspaces"> | null; slug: string | null }> {
+  const nobodys = { workspaceId: null, slug: null, owned: false, title: null };
+  if (args.token !== undefined) {
+    const row = await ctx.db
+      .query("noteShares")
+      .withIndex("by_token", (q) => q.eq("token", args.token as string))
+      .unique();
+    return row === null || row.status === "revoked" ? nobodys : { ...nobodys, workspaceId: row.workspaceId };
+  }
+  const handle = args.handle === undefined ? null : normalizedHandle(args.handle);
+  const workspaceId = handle === null ? undefined : (await findName(ctx, handle))?.workspaceId;
+  if (handle === null || workspaceId === undefined) return nobodys;
+  if (args.slug === undefined) return { ...nobodys, workspaceId };
+  const page = await websiteAddressPreviewHandler(ctx, { handle, slug: args.slug, ...(args.routePath === undefined ? {} : { routePath: args.routePath }) });
+  return { ...page, workspaceId, slug: page.owned ? null : shortLinkSlugFrom(args.slug.toLowerCase()) };
+}
 
 /**
  * Decide whether an address belongs to the website before a legacy named
@@ -139,6 +164,16 @@ export async function websiteAddressPreviewHandler(
 /** Draws a page with its stored pictures at their own addresses (`images.ts`), for a caller on an origin the router serves. */
 export const drawnWithAddresses: typeof renderWebsitePage = (ctx, args) => renderWebsitePage(ctx, { ...args, linked: true });
 
+/** Whether `slug` is a live link's name here, or `null` where the object can't say. */
+async function namesALink(ctx: ActionCtx, handle: string, slug: string): Promise<boolean | null> {
+  const { workspaceId } = await ctx.runQuery(internal.functions.websites.previewAddress, { handle });
+  if (workspaceId === null) return false;
+  const answer = (await consoleWorkspaceClient(ctx, workspaceId, { caller: "websiteAddress", timeoutMs: 3_000 })
+    ?.shareLinks.named({ slug })
+    .catch(() => null)) as { served?: boolean; audience?: string | null } | null | undefined;
+  return answer?.served === true ? typeof answer.audience === "string" : null;
+}
+
 /** Public website-first address resolver; it never returns a bearer token. */
 export async function resolveWebsiteAddressHandler(
   ctx: ActionCtx,
@@ -169,11 +204,13 @@ export async function resolveWebsiteAddressAs(
     return await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
   }
   if (plan.kind === "legacy_short_link") {
-    const token = await ctx.runQuery(internal.functions.shares.shortLinkToken, {
-      handle: plan.handle,
-      slug: plan.slug,
-    });
-    if (token !== null) return plan;
+    const link = await namesALink(ctx, plan.handle, plan.slug);
+    if (link === true) return plan;
+    if (link === null) {
+      // The site's own page if there is one. Else the link's page, which asks for itself, and nothing keeps this answer.
+      const page = await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
+      return page.kind === "unavailable" ? { ...plan, incomplete: true } : page;
+    }
   }
   return await resolveWebsitePageAs(ctx, pageArgs, actorUserId, render);
 }

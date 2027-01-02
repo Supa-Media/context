@@ -30,8 +30,10 @@ export { normalizeEmail } from "./email";
 export {
   MAX_SHARE_SLUG,
   SHARE_ROUTE,
+  isShareToken,
   shareSegment,
   shareSlug,
+  shareTokenFromSegment,
 } from "./shareLink";
 
 /**

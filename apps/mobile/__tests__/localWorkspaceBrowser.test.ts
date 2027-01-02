@@ -19,7 +19,7 @@ const called = (ref: any) => {
   bound[name] ??= async (args: any) => { cloud.push({ name, args }); };
   return bound[name];
 };
-jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "g", scopes: [] }) }));
+jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => Object.assign(async () => ({ accessToken: "g", scopes: [] }), { socketScope: null }) }));
 jest.mock("convex/react", () => ({
   useQueries: () => ({}),
   useConvex: () => ({ query: async (ref: any, args: any) => called(ref)(args), action: async (ref: any, args: any) => called(ref)(args) }),

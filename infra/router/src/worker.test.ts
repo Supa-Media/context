@@ -16,6 +16,8 @@ import worker from "./index";
 const ENV = {
   EXPO_ORIGIN: "https://context.expo.app",
   CONVEX_ORIGIN: "https://example-deployment.convex.site",
+  // The gateway, answered by the same stub as everything else this file asks.
+  GATEWAY: { fetch: (url: string, init?: RequestInit) => fetch(url, init) } as unknown as Fetcher,
 };
 
 const BROWSER_UA =
@@ -337,7 +339,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) " +
     "Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0";
 
-  it("asks the control plane exactly what the console link asks, and shows its title", async () => {
+  it("asks the gateway exactly what the console link asks, and shows its title", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
     const response = await get("/note/@nora/1-projects/launch%20plan.md", IMESSAGE_UA);
     const html = await response.text();
@@ -346,7 +348,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     expect(html).not.toContain("og:image");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://example-deployment.convex.site/share/note");
+    expect(url).toBe("https://gateway.invalid/share/note");
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/launch plan.md" });
   });
 
@@ -355,7 +357,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     const titled = await (await get("/console/nora/projects/launch-plan.md", IMESSAGE_UA)).text();
     expect(titled).toContain('<meta property="og:title" content="Launch plan">');
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://example-deployment.convex.site/share/note");
+    expect(url).toBe("https://gateway.invalid/share/note");
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "projects/launch-plan.md" });
 
     fetchSpy.mockImplementation(async () => Response.json({ title: null }));
@@ -437,8 +439,10 @@ describe("a shared link shows the picture the control plane named", () => {
   });
 });
 
-describe("a linked page unfurls with its cover", () => {
-  const PAGE_TOKEN = "b".repeat(64);
+describe.each([
+  ["an older token", "b".repeat(64)],
+  ["a token that names its workspace", `cst1.k57a_b-c9.${"b".repeat(20)}-_${"B".repeat(21)}`],
+])("a linked page unfurls with its cover, by %s", (_which, PAGE_TOKEN) => {
 
   it("a team-linked page unfurls with its cover, drawn portrait", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover: "0a1b2c3d" }));
@@ -450,7 +454,8 @@ describe("a linked page unfurls with its cover", () => {
 
   it("a link with a token unfurls with the cover too", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", openToAnyone: true, cover: "0a1b2c3d" }));
-    const html = await (await get(`/s/${PAGE_TOKEN}`, CRAWLER_UAS.Slackbot)).text();
+    const html = await (await get(`/s/Trip-plan-${PAGE_TOKEN}`, CRAWLER_UAS.Slackbot)).text();
+    expect(fetchSpy).toHaveBeenCalledWith("https://gateway.invalid/share/preview", expect.objectContaining({ body: JSON.stringify({ token: PAGE_TOKEN }) }));
     expect(html).toContain(`content="https://context.lc/og/s/${PAGE_TOKEN}.png?v=0a1b2c3d"`);
     expect(html).toContain('<meta property="og:image:height" content="1350">');
   });
@@ -552,7 +557,7 @@ describe("a page link opens the page viewer", () => {
     const html = await response.text();
     expect(html).toContain('<meta property="og:title" content="Trip plan">');
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://example-deployment.convex.site/share/note");
+    expect(url).toBe("https://gateway.invalid/share/note");
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/trip.page.md" });
   });
 });

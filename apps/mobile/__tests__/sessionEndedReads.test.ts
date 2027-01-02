@@ -23,7 +23,6 @@ import { appScreens } from "./appScreens";
 import { PushKeys } from "../features/console/files/data/PushKeys";
 import { BotHookFields } from "../../../packages/bots/screens/page/PanelBotHook";
 import { useContextMoves } from "../features/console/files/fileBrowser/useContextMoves";
-import { useShares } from "../features/console/files/fileBrowser/useShares";
 import { useMeaningSearch } from "../features/console/search/useMeaningSearch";
 import { AccountSection } from "../features/console/settings/AccountSections";
 import { useAskPhones } from "../features/notifications/alerts/useAskPhones";
@@ -39,7 +38,6 @@ const ANSWERS: Record<string, unknown> = {
   "signInEmails:myEmails": [{ email: "ada@example.com", mail: true }],
   "emailProof:mySessions": [{ id: "s1", signedInAt: 1, current: true, label: "Chrome on Mac" }],
   "contextMoves:listContextMoves": [],
-  "shares:listShares": [],
   "meaningSearch:status": { state: "on", canChange: true },
   "workspaces:listMyWorkspaces": [],
   "botHooks:botHookList": [],
@@ -51,7 +49,6 @@ const GUARDED = [
   "names:myUsername",
   "names:checkNameAvailable",
   "contextMoves:listContextMoves",
-  "shares:listShares",
   "meaningSearch:status",
   "workspaces:listMyWorkspaces",
   "botHooks:botHookList",
@@ -179,7 +176,6 @@ const BEHIND: [string, () => unknown][] = [
     "contextMoves:listContextMoves",
     () => useContextMoves({ options: OWNER, workspaceId: "ws_1", listingsRef: { current: {} }, offline: { reachability: "online" }, said: null, toasts: [] } as never),
   ],
-  ["shares:listShares", () => useShares({ options: OWNER, workspaceId: "ws_1", slug: "ada", listings: {}, indexedPaths: [], deviceNames: { paths: [], folders: [] } } as never)],
   ["meaningSearch:status", () => useMeaningSearch({ workspaceId: "ws_1" as never })],
   ["workspaces:listMyWorkspaces", () => useAskPhones()],
 ];

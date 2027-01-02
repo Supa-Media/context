@@ -141,8 +141,8 @@ export async function mintSeatRunToken(
   const workspace = await ctx.db.get(run.workspaceId);
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, run.workspaceId, run.userId)) === null) return null;
-  // Nor when a link has opened the asking note since. Who its rows name is asked again before the run starts (`http/mailRunDoor.js`).
-  if (await linkedOutside(ctx, run.workspaceId, run.path, run.seat.ids ?? [])) return null;
+  // Nor when the website has opened the asking note since. Who its rows and links reach is asked again before the run starts (`http/mailRunDoor.js`).
+  if (await linkedOutside(ctx, run.workspaceId, run.path)) return null;
   const asks = await liveSeatAsks(ctx, run.workspaceId, run.seat.asks);
   if (asks.length === 0) return null;
   const key = await boundKey(ctx, run.userId, secret);

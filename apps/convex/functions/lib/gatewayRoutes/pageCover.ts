@@ -19,6 +19,7 @@ import { json, stringField } from "../gatewayAuth";
 import { GATEWAY_PATH_LENGTH } from "../nodes/gatewayClearance";
 import { objectRowAt } from "../nodes/objectFacts";
 import { coverLeaf, newestCoverLeaf } from "../shares/coverPicture";
+import { consoleWorkspaceClient } from "../workspaceObjects/door";
 
 /** A cover is a 1080 x 1350 picture, or a 1200 x 630 card; past this it is not one. */
 export const MAX_COVER_BYTES = 2_000_000;
@@ -77,8 +78,8 @@ export async function gatewayPageCoverHandler(ctx: ActionCtx, body: Record<strin
         operation: { kind: "writeImage", leaf: name, bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, contentType: "image/png" },
       });
     }
-    await ctx.runMutation(internal.functions.pageCovers.recordCover, { workspaceId, noteId: row.noteId, leaf });
-    return json({ recorded: true });
+    const kept = (await consoleWorkspaceClient(ctx, workspaceId, { caller: "pageCover", timeoutMs: 5_000 })?.shareLinks.cover({ noteId: row.noteId, leaf })) as { served?: boolean } | undefined;
+    return json(kept?.served === true ? { recorded: true } : NOT_RECORDED);
   } catch {
     // No bucket, a refused write, a control plane mid-deploy: the card stays the title card.
     return json(NOT_RECORDED);

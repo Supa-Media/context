@@ -9,6 +9,7 @@
  */
 
 import { internal } from "../../../_generated/api";
+import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
@@ -73,20 +74,33 @@ export async function gatewayLinksCreateHandler(
   });
 }
 
-/** `POST /gateway/links/list` — every live link in this context. */
+/**
+ * `POST /gateway/links/list`: what accounts can say about a share link, and its hand-over. The link itself is its
+ * workspace's object's (`docs/decisions/privacy-and-sharing/share-links-in-objects.md`). One of:
+ *
+ *  - `{workspaceId}` → `{links}`: every link still here, given to that object and ended here in the same step.
+ *  - `{home: {handle, slug?, routePath?} | {token}}` → `{home}`: whose an address is, or an older link's.
+ *  - `{reader}` → `{emails}`: the addresses the person behind an access token has confirmed.
+ */
 export async function gatewayLinksListHandler(
   ctx: ActionCtx,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  const accessToken = stringField(body, "accessToken");
-  const expected = stringField(body, "expectedWorkspaceId");
-  if (accessToken === null || expected === null) return json({ links: null });
-
-  const links = await ctx.runQuery(internal.functions.shares.gatewayListLinks, {
-    hashedAccessToken: await hashToken(accessToken),
-    expectedWorkspaceId: expected,
-  });
-  return json({ links });
+  const workspaceId = stringField(body, "workspaceId");
+  if (workspaceId !== null) return json({ links: await ctx.runMutation(internal.functions.shares.gatewayListLinks, { workspaceId }) });
+  const reader = stringField(body, "reader");
+  if (reader !== null) {
+    const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, { hashedAccessToken: await hashToken(reader), places: [] });
+    return json({ emails: session === null ? [] : (await ctx.runQuery(internal.functions.emailProof.confirmedEmails, { userId: session.actorUserId as Id<"users"> })).slice(0, 20) });
+  }
+  const ask = typeof body.home === "object" && body.home !== null ? (body.home as Record<string, unknown>) : null;
+  if (ask === null) return json({ home: null });
+  const given = (field: string) => stringField(ask, field) ?? undefined;
+  const { workspaceId: found, slug, owned, title } = await ctx.runQuery(
+    internal.functions.websites.previewAddress,
+    { token: given("token"), handle: given("handle"), slug: given("slug"), routePath: given("routePath") },
+  );
+  return json({ home: { workspaceId: found, slug, website: owned ? { title } : null } });
 }
 
 /** `POST /gateway/links/revoke` — take one back. */

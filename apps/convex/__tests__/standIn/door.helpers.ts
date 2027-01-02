@@ -10,6 +10,7 @@ import type * as Real from "../../functions/lib/workspaceObjects/door";
 import * as past from "../../functions/lib/workspaceObjects/door.ts?real";
 
 import { looksStandIn } from "./looksObject.helpers";
+import { shareLinksStandIn } from "./shareLinks.helpers";
 
 const real = past as typeof Real;
 const MINTS = new Set(["objectMint", "textsMint", "boundMint"]);
@@ -27,7 +28,7 @@ type RowsSay = { groups: { id: string; rows: number }[]; emails: string[]; outsi
 const held = globalThis as { __rowsSay?: RowsSay };
 /** What an object's rows are said to name, where none stands: a test sets it, and puts it back. One for every copy of this module a worker loads. */
 export const rowsSay: RowsSay = (held.__rowsSay ??= { groups: [], emails: [], outside: false, ids: [] });
-const saysWho = { grantFacts: { named: async () => rowsSay, outside: async () => rowsSay } };
+const LINKS = new Set(["collect", "websiteLinks", "websiteAddress", "pageCover", "linkCover"]);
 
 export const gatewayReachable = real.gatewayReachable;
 /** Whether the stand-in answers: no gateway, and no test saying there is nothing. */
@@ -35,7 +36,11 @@ export const objectsStandIn = (env?: Record<string, string | undefined>): boolea
 
 export const consoleWorkspaceClient: typeof Real.consoleWorkspaceClient = (ctx, workspaceId, options = {}) => {
   if (MINTS.has(options.caller ?? "") && objectsStandIn(options.env)) return keepsAll as unknown as Real.WorkspaceObjectClient;
-  if (ASKS.has(options.caller ?? "") && objectsStandIn(options.env)) return saysWho as unknown as Real.WorkspaceObjectClient;
+  if (ASKS.has(options.caller ?? "") && objectsStandIn(options.env)) {
+    const outside = async (_path: string, links = false) => (links ? { ...rowsSay, linked: await shareLinksStandIn(ctx, workspaceId).linked(rowsSay.ids) } : rowsSay);
+    return { grantFacts: { named: async () => rowsSay, outside } } as unknown as Real.WorkspaceObjectClient;
+  }
+  if (LINKS.has(options.caller ?? "") && objectsStandIn(options.env)) return { shareLinks: shareLinksStandIn(ctx, workspaceId) } as unknown as Real.WorkspaceObjectClient;
   if (options.caller === "looks" && objectsStandIn(options.env)) return looksStandIn(workspaceId) as unknown as Real.WorkspaceObjectClient;
   return real.consoleWorkspaceClient(ctx, workspaceId, options);
 };

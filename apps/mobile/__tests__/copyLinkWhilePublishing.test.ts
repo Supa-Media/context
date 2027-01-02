@@ -37,6 +37,14 @@ jest.mock("convex/react", () => {
   };
   return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
 });
+jest.mock("../features/console/shares/useWorkspaceLinks", () => {
+  const nothing = async () => {};
+  const held = { links: [], pending: false, end: nothing, name: nothing, collect: nothing, make: async (link: { audience: string }) => {
+    mockCalls.push(link.audience);
+    return (mockActions[link.audience] ?? (async () => null))(link as never);
+  } };
+  return { useWorkspaceLinks: () => held };
+});
 jest.mock("../features/design/clipboard", () => ({
   writeClipboard: async () => true,
   copyDeferred: async (produce: () => Promise<string | null>) => {
@@ -50,8 +58,9 @@ import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const NOTE = "projects/plan.md";
 const TOKEN = "a".repeat(64);
-const LINK = "functions/shares:createLinkShare";
-const TEAM = "functions/shares:createTeamShare";
+const LINK = "anyone";
+const TEAM = "members";
+const MADE = { token: TOKEN, previewTitle: "Plan", titleInPreview: true };
 
 let browser: FileBrowser;
 
@@ -69,7 +78,7 @@ beforeEach(() => {
   mockCopied.length = 0;
   for (const key of Object.keys(mockActions)) delete mockActions[key];
   mockActions["functions/files:listFiles"] = async () => ({ path: "", folderDefault: "team", entries: [], truncated: false, manifestUsable: true });
-  mockActions[LINK] = async () => ({ token: TOKEN, title: "Plan" });
+  mockActions[LINK] = async () => MADE;
 });
 
 describe("Copy link while the public link is being made", () => {
@@ -86,7 +95,7 @@ describe("Copy link while the public link is being made", () => {
     });
     expect(mockCopied).toEqual([]);
     await act(async () => {
-      finish({ token: TOKEN, title: "Plan" });
+      finish(MADE);
       await copy;
     });
     expect(mockCopied).toHaveLength(1);

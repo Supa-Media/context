@@ -248,7 +248,7 @@ export async function runAgentEgressJudgeChecks(check) {
     // Off, with no model: unchanged, nothing judges and the call runs at once.
     const offNoModel = { ...noModel, SHARING_JUDGE: "off" };
     before = model.requests.length;
-    const unjudgedOff = await call(offNoModel, TOKEN_MCP, "create_link", { path: "2-areas/fourth.md" });
+    const unjudgedOff = await call(offNoModel, TOKEN_MCP, "create_link", { path: "1-projects/plan.md" });
     check(
       "switched off with no model to ask, sharing runs unjudged as before",
       unjudgedOff.isError !== true && /link: https/.test(textOf(unjudgedOff)) &&

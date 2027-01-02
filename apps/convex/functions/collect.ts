@@ -10,15 +10,19 @@
  *
  * ## The chain, in order, and why that order
  *
- * 1. **The link resolves** to a live `anyone` row in `collect` mode over a
- *    **note**. A folder link reaches a subtree; collecting through one would
- *    publish every form beneath it on the strength of one decision.
- * 2. **The context is writable** — it has storage bound. A cancelled
- *    context stays writable (it drops to the free plan's note cap), so the
- *    cap, not this step, is what refuses an answer to a full one.
- * 3. **The challenge verifies**, and refuses when it cannot. See
- *    `lib/turnstile.ts` for why failing closed is the production branch.
- * 4. **The link has room** — its own cap, counted on the row.
+ * 1. **The challenge verifies**, and refuses when it cannot. See
+ *    `lib/turnstile.ts` for why failing closed is the production branch. It
+ *    is first so that nothing about an address is said before it.
+ * 2. **The address is somebody's.** Which link it is, its workspace's object
+ *    says at step 4 (`shareLinkOpens.js` `takeAnswer`).
+ * 3. **The context is writable**: it has storage bound. Without it the
+ *    refusal is the same as for no link at all. A cancelled context stays
+ *    writable (it drops to the free plan's note cap), so the cap, not this
+ *    step, is what refuses an answer to a full one.
+ * 4. **The link takes answers and has room**: a live `anyone` link over one
+ *    **note**, never a folder, which would publish every form beneath it on
+ *    the strength of one decision, and under its own cap. One call to the
+ *    object, which counts the answer in the same step.
  * 5. Only then the form action, with a **link actor**: the `member` role, so
  *    a form that takes `editor` submissions refuses through a link, and a
  *    name that is the *link* rather than a handle, so nothing it writes is
@@ -50,15 +54,15 @@
 import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 
-import { entryPathNow } from "./lib/shares/objectEntry";
 import { internal } from "../_generated/api";
 import { action, internalQuery } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
 import { normalizePath } from "./lib/fileOps";
-import { findName } from "./lib/nameClaims";
+import { addressHomeHandler } from "./lib/websites/addresses";
+import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
+import { hashToken } from "./lib/crypto";
 import { linkStamp } from "./lib/formOps";
 import { shortLinkSlugFrom } from "./lib/shareSlug";
-import { DEFAULT_COLLECT_CAP, reachesNearCap } from "./lib/collectLimits";
+import { parseShareToken } from "../../mcp/src/workspaceStore/shareTokens.js";
 import { challengeRefusal, verifyHumanChallenge } from "./lib/turnstile";
 
 /** One refusal for everything about the link itself. See the module comment. */
@@ -74,12 +78,11 @@ function refuse(code: string, message: string): ConvexError<{ code: string; mess
 }
 
 /**
- * What a collect link points at, or `null`. INTERNAL.
+ * Whose link an answer came through, or `null`. INTERNAL.
  *
- * Resolves by token or by handle-and-name, because the two addresses of a
- * share reach the same row — and returns the *row's* workspace and path, never
- * anything the caller supplied. The token is not returned: a caller who
- * guessed a short name must not walk away holding the bearer value.
+ * Only the workspace, and how to ask its object for the link: what the link points at, and whether it takes answers at
+ * all, is the object's (`ws.sharelinks.take`), never anything the caller supplied. A token made there names its
+ * workspace, which is a place to look and no proof: the object answers for the token's hash alone.
  */
 export const collectTarget = internalQuery({
   args: {
@@ -90,65 +93,29 @@ export const collectTarget = internalQuery({
   returns: v.union(
     v.null(),
     v.object({
-      shareId: v.id("noteShares"),
       workspaceId: v.id("workspaces"),
-      entryPath: v.string(),
-      mintedAt: v.number(),
-      objectEntry: v.optional(v.object({ noteId: v.string(), kind: v.literal("file") })),
       handle: v.string(),
-      slug: v.union(v.string(), v.null()),
-      cap: v.number(),
-      taken: v.number(),
+      link: v.union(v.object({ tokenHash: v.string() }), v.object({ slug: v.string() })),
     }),
   ),
   handler: async (ctx, args) => {
-    const now = Date.now();
-
-    let row = null;
-    if (typeof args.token === "string" && /^[0-9a-f]{64}$/.test(args.token)) {
-      row = await ctx.db
-        .query("noteShares")
-        .withIndex("by_token", (q) => q.eq("token", args.token as string))
-        .unique();
+    let named: string | null | undefined = null;
+    let link: { tokenHash: string } | { slug: string } | null = null;
+    if (typeof args.token === "string") {
+      const parsed = parseShareToken(args.token) as { format: "object"; workspaceId: string } | { format: "legacy" } | null;
+      if (parsed === null) return null;
+      link = { tokenHash: await hashToken(args.token) };
+      named = parsed.format === "object" ? parsed.workspaceId : (await addressHomeHandler(ctx, { token: args.token })).workspaceId;
     } else if (typeof args.handle === "string" && typeof args.slug === "string") {
       const slug = shortLinkSlugFrom(args.slug.toLowerCase());
       if (slug === null) return null;
-      const name = await findName(ctx, args.handle.replace(/^@/, "").toLowerCase());
-      const workspaceId = name?.workspaceId;
-      if (workspaceId === undefined) return null;
-      const rows = await ctx.db
-        .query("noteShares")
-        .withIndex("by_workspace_slug", (q) =>
-          q.eq("workspaceId", workspaceId).eq("slug", slug),
-        )
-        .collect();
-      row = rows.find((candidate) => candidate.status === "active") ?? null;
+      link = { slug };
+      named = (await addressHomeHandler(ctx, { handle: args.handle })).workspaceId;
     }
-
-    if (row === null || row.status !== "active") return null;
-    if (row.expiresAt !== undefined && row.expiresAt <= now) return null;
-    // Only an unlisted link collects. A `members` or a personal share already
-    // has a reader with an account, and a form on it is answered the ordinary
-    // way — through `submitForm`, under their own handle.
-    if (row.recipientKind !== "anyone") return null;
-    if (row.mode !== "collect") return null;
-    // Note-only. A folder link reaches a subtree.
-    if ((row.entryKind ?? "note") !== "note") return null;
-
-    const workspace = await ctx.db.get(row.workspaceId);
-    if (workspace === null) return null;
-
-    return {
-      shareId: row._id,
-      workspaceId: row.workspaceId,
-      entryPath: row.entryPath,
-      mintedAt: row.createdAt,
-      ...(row.entryNoteId === undefined ? {} : { objectEntry: { noteId: row.entryNoteId, kind: "file" as const } }),
-      handle: workspace.slug,
-      slug: row.slug ?? null,
-      cap: row.collectCap ?? DEFAULT_COLLECT_CAP,
-      taken: row.collectCount ?? 0,
-    };
+    const workspaceId = typeof named === "string" ? ctx.db.normalizeId("workspaces", named) : null;
+    const workspace = workspaceId === null ? null : await ctx.db.get(workspaceId);
+    if (workspace === null || link === null) return null;
+    return { workspaceId: workspace._id, handle: workspace.slug, link };
   },
 });
 
@@ -173,35 +140,14 @@ export const collectContextWritable = internalQuery({
   },
 });
 
-/**
- * Take one off the link's allowance, or refuse. INTERNAL.
- *
- * **Before the write, not after.** Two submissions landing together would each
- * read the same count and each decide there was room; incrementing first, in a
- * transaction Convex serialises, means the second sees the first. A submission
- * that then fails has spent one of the allowance, which is the direction to
- * err in: an owner loses one slot out of hundreds, rather than a cap that can
- * be walked straight through by posting in parallel.
- */
-export const spendCollectSlot = internalMutation({
-  args: { shareId: v.id("noteShares") },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const row = await ctx.db.get(args.shareId);
-    if (row === null || row.status !== "active") return false;
-    const cap = row.collectCap ?? DEFAULT_COLLECT_CAP;
-    const taken = row.collectCount ?? 0;
-    if (taken >= cap) return false;
-    // Crossing 80% tells the link's creator once, so a flood that fills the
-    // cap is never silent (forms cut A2b). Scheduled, so nothing a stranger
-    // posts waits on mail, and in this transaction, so two answers crossing
-    // together alert once.
-    const warn = row.collectNearCapAt === undefined && reachesNearCap(taken + 1, cap);
-    await ctx.db.patch(args.shareId, { collectCount: taken + 1, ...(warn ? { collectNearCapAt: Date.now() } : {}) });
-    if (warn) await ctx.scheduler.runAfter(0, internal.functions.collectCapAlert.deliver, { shareId: args.shareId });
-    return true;
-  },
-});
+/** What the object says to one answer: its place on the link's allowance, or why there is none (`takeAnswer`). */
+type Taken = {
+  served: boolean;
+  taken?: boolean | null;
+  path?: string;
+  slug?: string | null;
+  near?: { sharedBy: string; collected: number; cap: number } | null;
+};
 
 /**
  * Send one answer to a form through a collect link.
@@ -224,43 +170,43 @@ export const submitThroughLink = action({
   },
   returns: v.object({ ok: v.literal(true) }),
   handler: async (ctx, args): Promise<{ ok: true }> => {
-    const target = await ctx.runQuery(internal.functions.collect.collectTarget, {
-      ...(args.token === undefined ? {} : { token: args.token }),
-      ...(args.handle === undefined ? {} : { handle: args.handle }),
-      ...(args.slug === undefined ? {} : { slug: args.slug }),
-    });
-    if (target === null) throw linkNotCollecting();
-
-    const writable = await ctx.runQuery(
-      internal.functions.collect.collectContextWritable,
-      { workspaceId: target.workspaceId },
-    );
-    if (!writable) {
-      throw refuse(
-        "CONTEXT_READ_ONLY",
-        "This context is not taking new answers. Its owner can say more.",
-      );
-    }
-
-    // Before the bucket is opened and before a slot is spent: a challenge that
-    // did not pass must cost nothing but the round trip it already made.
+    // Before anything is looked up: what a caller without a person at it learns is the same for every address.
     const outcome = await verifyHumanChallenge(args.challenge);
     if (outcome !== "verified") {
       throw refuse("CHALLENGE_REFUSED", challengeRefusal(outcome));
     }
 
-    // Where the form's note is now, which a rename changes, and asked before a slot is spent on an answer with nowhere to go.
-    const path = normalizePath((await entryPathNow(ctx, target)) ?? "");
-    if (path === null) throw linkNotCollecting();
-
-    const room = await ctx.runMutation(internal.functions.collect.spendCollectSlot, {
-      shareId: target.shareId,
+    const target = await ctx.runQuery(internal.functions.collect.collectTarget, {
+      ...(args.token === undefined ? {} : { token: args.token }),
+      ...(args.handle === undefined ? {} : { handle: args.handle }),
+      ...(args.slug === undefined ? {} : { slug: args.slug }),
     });
-    if (!room) {
+    // A workspace with no storage answers as one with no such link: a handle alone can be guessed.
+    const writable = target !== null && (await ctx.runQuery(internal.functions.collect.collectContextWritable, { workspaceId: target.workspaceId }));
+    if (target === null || !writable) throw linkNotCollecting();
+
+    // Counted by the object before anything is written, so two answers landing together can't both take the last place.
+    // One that then fails has spent a place, which is the way to err: an owner loses one of hundreds.
+    let answer: Taken | null = null;
+    try {
+      answer = ((await consoleWorkspaceClient(ctx, target.workspaceId, { caller: "collect" })?.shareLinks.take(target.link)) ?? null) as Taken | null;
+    } catch {
+      // Said below, as for an object that can't say.
+    }
+    if (answer?.served !== true) throw refuse("TRY_AGAIN", "This form can't take answers right now. Try again in a moment.");
+    if (answer.taken === false) {
       throw refuse(
         "COLLECT_CAP_REACHED",
         "This form has taken all the answers it was set up for.",
       );
+    }
+    const path = answer.taken === true ? normalizePath(answer.path ?? "") : null;
+    if (path === null) throw linkNotCollecting();
+    // Crossing 80% tells the link's maker once, so a flood that fills the cap is never silent (forms cut A2b).
+    // Scheduled, so nothing a stranger posts waits on mail.
+    if (answer.near) {
+      const { sharedBy, collected, cap } = answer.near;
+      await ctx.scheduler.runAfter(0, internal.functions.collectCapAlert.deliver, { workspaceId: target.workspaceId, sharedBy, path, taken: collected, cap });
     }
 
     /*
@@ -277,11 +223,10 @@ export const submitThroughLink = action({
         kind: "form" as const,
         path,
         ...(args.formId === undefined ? {} : { formId: args.formId }),
-        // Stamped from the ROW, never from an argument: `target.handle` and
-        // `target.slug` came out of the database a moment ago. This is the
+        // Stamped from the workspace and its LINK, never from an argument. This is the
         // same rule `formActor` follows for a person's username, applied to a
         // caller who has no username at all.
-        actorName: linkStamp(target.handle, target.slug),
+        actorName: linkStamp(target.handle, answer.slug ?? null),
         // The lowest role there is. A form that takes `editor` submissions
         // refuses through a link, which is `roleAtLeast` doing the work rather
         // than a second policy here.

@@ -16,7 +16,7 @@ import { InstallPage } from "../install/InstallPage";
 import { DeadEnd } from "../invite/InviteScreen";
 import { privacyContent, supportContent, termsContent } from "../legal/content";
 import { LegalPage } from "../legal/LegalPage";
-import { Folder, Note, Unavailable } from "../share/ShareScreen";
+import { Folder, Note, Unavailable, Unreached } from "../share/ShareScreen";
 import type { SharedNote } from "../share/share";
 import { TextsLinkBody } from "../texts/TextsLinkScreen";
 import { VaultLinkBody } from "../vault/VaultLinkScreen";
@@ -156,6 +156,9 @@ export const LINK_PAGES: Readonly<Record<string, () => ReactNode>> = {
   "share-note": () => <Note note={note} bar={{}} onOpen={none} onEdit={none} address={null} foot={null} />,
   "share-folder": () => <Folder note={folder} bar={{}} onOpen={none} foot={null} />,
   "share-gone": () => <Unavailable />,
+  "share-unreached": () => <Unreached bare={false} onRetry={none} />,
+  "share-unreached-trying": () => <Unreached bare={false} trying onRetry={none} />,
+  "share-unreached-site": () => <Unreached bare onRetry={none} />,
   login: () => <LoginScreen />,
   join: () => <LoginScreen join={{ kind: "invite", inviterHandle: "mara" }} />,
   "join-expired": () => <LoginScreen join={{ kind: "expired" }} />,

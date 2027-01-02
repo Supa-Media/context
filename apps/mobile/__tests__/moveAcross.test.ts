@@ -36,7 +36,8 @@ jest.mock("convex/react", () => {
   return { useQueries: () => ({}), useConvex: () => client, useAction: action, useMutation: action, useQuery: () => undefined };
 });
 jest.mock("../features/agent/useConsoleGrant", () => ({
-  useConsoleGrant: () => async ({ workspaceId }: { workspaceId: string }) => { mockMinted.push(workspaceId); return { accessToken: "grant", scopes: [] }; },
+  // No access socket (`socketScope`): these tests are about the move alone.
+  useConsoleGrant: () => Object.assign(async ({ workspaceId }: { workspaceId: string }) => { mockMinted.push(workspaceId); return { accessToken: "grant", scopes: [] }; }, { socketScope: null }),
 }));
 import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";

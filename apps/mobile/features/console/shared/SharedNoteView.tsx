@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { useAction } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 
 import { BackButton } from "../../design/components/BackButton";
 import { PressRow } from "../../design/components/Button";
@@ -13,6 +11,8 @@ import { editorReducer, emptyEditor } from "../files/editor";
 import { NoteEditor } from "../files/NoteEditor";
 import { PersonFace } from "../faces/PersonFace";
 import { ReportMenu } from "../../report/ReportMenu";
+import { openLink, useLinkReader } from "../../share/openLink";
+import { noteHref } from "../nav";
 import type { GrantEditing } from "./useGrantEditor";
 import {
   itemTitle,
@@ -43,7 +43,7 @@ const nothing = () => {};
  * app is, read only (`canEdit` false) unless a grant gives edit, when
  * `SharedNoteShown` gets `editing` and saves through it.
  *
- * The text comes from `shares.readSharedNote` with the row's token, the one
+ * The text comes through the link (`openLink`), the one
  * read path a share has, so this page can reach exactly what the share's own
  * link reaches and no more.
  */
@@ -64,15 +64,21 @@ export function SharedNoteView({
   /** Leave for another address: a link inside the note, or a shared folder's own page. */
   onGo: (href: string) => void;
 }) {
-  const read = useAction(api.functions.shares.readSharedNote);
+  const reader = useLinkReader(true);
+  const go = useRef(onGo);
+  go.current = onGo;
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
 
   useEffect(() => {
     let live = true;
     setLoaded({ kind: "loading" });
-    read({ token })
-      .then((note) => {
+    if (reader === null) return;
+    openLink({ token }, reader)
+      .then((opened) => {
         if (!live) return;
+        // Somebody who has joined since reads it in the workspace itself.
+        if (opened.kind === "place") return go.current(noteHref(opened.workspace, opened.path));
+        const { note } = opened;
         setLoaded(
           note.kind === "note" && note.text !== null
             ? { kind: "note", path: note.path, text: note.text, alone: note.openToAnyone }
@@ -85,7 +91,7 @@ export function SharedNoteView({
     return () => {
       live = false;
     };
-  }, [read, token]);
+  }, [reader, token]);
 
   return <SharedNoteShown loaded={loaded} token={token} item={item} phone={phone} now={now} onList={onList} onGo={onGo} />;
 }

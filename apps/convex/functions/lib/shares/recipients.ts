@@ -89,16 +89,15 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
     // Nothing is shared with a phone number (`mint.ts`).
     const kind = identifier.kind;
     if (kind === "phone") continue;
-    const found = await ctx.db
-      .query("noteShares")
-      .withIndex("by_recipient", (q) =>
-        q
-          .eq("recipientKind", kind)
-          .eq("recipient", identifier.value)
-          .eq("status", "active"),
-      )
-      .take(MAX_SHARES_RETURNED);
-    rows.push(...found.filter((row) => isLive(row, now)));
+    // One whose workspace's object owns it now (`moved`) is listed as it was, until the object says it ended
+    // (`linkHistory.ts`): the object judges each open.
+    for (const status of ["active", "moved"] as const) {
+      const found = await ctx.db
+        .query("noteShares")
+        .withIndex("by_recipient", (q) => q.eq("recipientKind", kind).eq("recipient", identifier.value).eq("status", status))
+        .take(MAX_SHARES_RETURNED);
+      rows.push(...found.map(asListed).filter((row) => isLive(row, now)));
+    }
   }
 
   // Newest first, so that when one note reached this person twice — once by
@@ -141,6 +140,9 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
   }
   return summaries;
 }
+
+/** A row whose link its workspace's object owns now, as it stood here: for a list, or for who sent it, and never to open anything. */
+export const asListed = (row: Doc<"noteShares">): Doc<"noteShares"> => (row.status === "moved" ? { ...row, status: "active" } : row);
 
 /** One share item as the handler builds it. */
 type SharedSummary = Infer<typeof sharedItemValidator>;

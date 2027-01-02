@@ -4,7 +4,7 @@ import { GroupHeading } from "../../../design/components/ListRow";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import type { AccessMember, AccessRow } from "../access";
-import { describePreviewTitle, shareUrlFor, type NoteShare } from "../shares";
+import { shareUrlFor, type NoteShare } from "../shares";
 import { Avatar } from "./Avatar";
 import { MenuTrigger, type OpenFrom } from "./MenuTrigger";
 import type { CopyTarget, ShareDialogProps } from "./props";
@@ -42,7 +42,6 @@ export function PeopleSection({
   showMenu,
   copyAndClose,
   onRevoke,
-  onSetPreviewTitle,
   onRemovalRoute,
   grantRows,
 }: {
@@ -57,7 +56,6 @@ export function PeopleSection({
   showMenu: ShowMenu;
   copyAndClose: (target: CopyTarget) => void;
   onRevoke: ShareDialogProps["onRevoke"];
-  onSetPreviewTitle: ShareDialogProps["onSetPreviewTitle"];
   onRemovalRoute: ShareDialogProps["onRemovalRoute"];
   /** The note's own list, each with Can view or Can edit (`GrantRows`), where it has one. */
   grantRows?: ReactNode;
@@ -124,7 +122,7 @@ export function PeopleSection({
                       {
                         id: "can-read",
                         label: "Can read",
-                        detail: "This note and the notes it links to",
+                        detail: "This note",
                         checked: true,
                         onPress: () => {},
                       },
@@ -135,18 +133,6 @@ export function PeopleSection({
                         icon: "copy",
                         separatorBefore: true,
                         onPress: () => copyAndClose({ kind: "share", url: shareUrlFor(share, origin) }),
-                      },
-                      {
-                        id: "preview",
-                        label: share.titleInPreview
-                          ? "Hide the note name in link previews"
-                          : "Show the note name in link previews",
-                        detail: share.titleInPreview
-                          ? describePreviewTitle(share.previewTitle, share.audience)
-                          : "Previews show nothing before they sign in",
-                        icon: "eye",
-                        testID: `share-preview-${share.shareId}`,
-                        onPress: () => onSetPreviewTitle(share, !share.titleInPreview),
                       },
                       {
                         id: "remove",

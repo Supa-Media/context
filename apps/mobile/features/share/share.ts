@@ -66,50 +66,23 @@ import { ConvexError } from "convex/values";
 import { SHARE_ROUTE } from "@context/shared";
 
 import { loginHref } from "../auth/redirect";
+import { welcomeHref } from "../onboarding/route";
 
 /*
   The URL builders live in `@context/shared` now, and are re-exported here so
   every existing importer is unchanged.
 
-  Moved rather than copied. The control plane has to build the same URL — an
-  agent asking for a link gets one back, and a URL it assembled itself would be
-  a second builder free to disagree with this one about what a share link looks
-  like. `packages/shared` is the sanctioned way anything reaches both the app's
-  bundle and Convex, which is exactly the arrangement `links.ts` already uses
-  for the same reason. The edge router still has its own *parser*, because it
-  cannot import this package; that pair is held by
-  `shareSegment.fixtures.json`.
+  Moved rather than copied: the gateway builds the same URL for an agent that
+  asks for a link, and the edge reads it back for the link's preview. One
+  function does each, so none of them can disagree.
 */
 export {
   MAX_SHARE_SLUG,
   SHARE_ROUTE,
   shareSegment,
   shareSlug,
+  shareTokenFromSegment,
 } from "@context/shared";
-
-/**
- * The token inside a segment, or `null`.
- *
- * Deliberately strict, and the strictness is the same one `shareTokenFrom` in
- * `infra/router/src/preview.ts` applies for the same reason: a segment is
- * either a well-formed link or it is not one, so nothing a stranger types
- * becomes a lookup.
- *
- * The token is the **last 64 characters**, they must be lowercase hex, and what
- * precedes them must be a slug followed by a single hyphen. Anchoring at the
- * end rather than searching is what makes it unambiguous — a title that happens
- * to contain hex is still just slug, because only the tail is ever read as a
- * token. Sabotaging that anchor to a search fails the corpus both copies run.
- *
- * A bare 64-hex segment is accepted unchanged. Every link minted before this
- * existed is that shape, and they are live in other people's messages.
- */
-export function shareTokenFromSegment(segment: string): string | null {
-  if (/^[0-9a-f]{64}$/.test(segment)) return segment;
-  const match = /^([A-Za-z0-9][A-Za-z0-9-]*)-([0-9a-f]{64})$/.exec(segment);
-  if (match === null) return null;
-  return match[2] ?? null;
-}
 
 /**
  * `/s/<segment>`, and `/s/<segment>?path=…` for a note reached from it.
@@ -159,6 +132,8 @@ export interface ShortLinkAddress {
   /** The workspace's name, undecorated — `seyi`, never `@seyi`. */
   handle: string;
   slug: string;
+  /** Where a site serves it, when that isn't at its own name. */
+  routePath?: string;
 }
 
 /**
@@ -281,32 +256,25 @@ export interface ShareInputs {
   requestedPath: string | null;
 }
 
-/**
- * Whether the server said the caller has no usable session.
- *
- * The `instanceof` and the shape check are both load-bearing, for
- * `toFileError`'s reason: reading `.code` off anything would let any object
- * carrying that property route a reader to sign-in, and trusting the wrapper
- * without inspecting it would do the same for a `ConvexError` holding a bare
- * string. Anything this does not recognise is a refusal, which is the
- * direction that discloses less.
- */
-export function isNotAuthenticated(error: unknown): boolean {
-  if (!(error instanceof ConvexError)) return false;
-  const data = error.data as { code?: unknown } | undefined;
-  return data?.code === "NOT_AUTHENTICATED";
-}
+/** The refusal's own code, and only off a `ConvexError`: anything else carrying a `code` is a plain refusal. */
+const codeOf = (error: unknown) => (error instanceof ConvexError ? (error.data as { code?: unknown } | undefined)?.code : undefined);
+
+/** Whether the reader has to sign in first: the link may be one only their team opens. */
+export const isNotAuthenticated = (error: unknown): boolean => codeOf(error) === "NOT_AUTHENTICATED";
 
 export type ShareView =
   /** Auth has not resolved. Paint the ground, decide nothing. */
   | { kind: "wait" }
   | { kind: "signIn"; href: string }
+  /** Signed in with no workspace yet: made first, then back here. */
+  | { kind: "setup"; href: string }
   | { kind: "loading" }
   /**
    * One screen for every refusal. See the module comment — the server
    * deliberately cannot tell these apart and neither may this.
    */
   | { kind: "unavailable" }
+  | { kind: "unreached" }
   | {
       kind: "ready";
       note: SharedNote;
@@ -324,14 +292,14 @@ export type ShareView =
  * short-link path exists to keep server-side.
  */
 function signInBackTo(inputs: ShareInputs): string {
-  const shortLink = inputs.shortLink ?? null;
-  if (shortLink !== null) {
-    return loginHref(shortLinkHref(shortLink, inputs.requestedPath ?? undefined));
-  }
-  return shareSignInHref(
-    inputs.segment ?? inputs.token,
-    inputs.requestedPath ?? undefined,
-  );
+  return loginHref(addressOf(inputs));
+}
+
+function addressOf({ shortLink, segment, token, requestedPath }: ShareInputs): string | null {
+  const path = requestedPath ?? undefined;
+  if (shortLink !== undefined && shortLink !== null) return shortLinkHref(shortLink, path);
+  const held = segment ?? token;
+  return held === null ? null : shareHref(held, path);
 }
 
 export function resolveShareView(inputs: ShareInputs): ShareView {
@@ -351,7 +319,8 @@ export function resolveShareView(inputs: ShareInputs): ShareView {
         href: signInBackTo(inputs),
       };
     }
-    return { kind: "unavailable" };
+    if (codeOf(inputs.note) === "NO_WORKSPACE") return { kind: "setup", href: welcomeHref(addressOf(inputs)) };
+    return { kind: codeOf(inputs.note) === "UNREACHED" ? "unreached" : "unavailable" };
   }
   if (inputs.note === undefined) return { kind: "loading" };
 
