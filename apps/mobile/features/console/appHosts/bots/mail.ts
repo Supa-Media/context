@@ -8,3 +8,6 @@ export { useMailIO } from "../../appDoors/mail/noteIO";
 export { useMailRoute } from "../../appDoors/mail/route";
 export { firstMailNote, senderOf, threadOf } from "../../files/folderPage/areaMail";
 export type { Thread } from "../../files/folderPage/areaMail";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostMail = Fits<typeof import("./mail"), typeof import("@context/bots/host/mail")>;

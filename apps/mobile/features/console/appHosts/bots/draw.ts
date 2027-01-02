@@ -12,3 +12,6 @@ export { giveFocusBack } from "../../../design/components/menuPress";
 export { maskImage } from "../../../design/css";
 export { motion, texChatType } from "../../../design/tokens";
 export { useReducedMotion } from "../../../design/useReducedMotion";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostDraw = Fits<typeof import("./draw"), typeof import("@context/bots/host/draw")>;
