@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { MAIL_ACTS } from "../src/live/mailActRoute.js";
-import { APP_TIMINGS_PATH, MAX_TIMINGS, handleAppTimings, timingPoint } from "../src/observability/appTimings.js";
+import { APP_TIMINGS_PATH, MAX_TIMINGS, handleAppTimings, timingPoint, vitalPoints } from "../src/observability/appTimings.js";
 import calls from "../../../packages/shared/src/appCalls.cjs";
 
 const session = { actorClientId: "context_console", workspaceId: "ws_secret", workspaceSlug: "nora", userId: "user_secret" };
@@ -58,4 +58,28 @@ test("the door asks who is calling before it reads a timing", async () => {
 
 test("the acts on Agent Mail are the ones its route takes", () => {
   assert.deepEqual([...calls.MAIL_ACT_NAMES], [...MAIL_ACTS]);
+});
+
+// Sabotage: drop the `SESSION` check in `vitalPoints`, or its check of `ms` → the second test here fails.
+const launch = { platform: "ios", session: "0123456789abcdef", items: [{ kind: "session" }, { kind: "start", ms: 1834.6 }, { kind: "error" }] };
+
+test("a launch's vitals are one point each in their own dataset, and say nothing of who", async () => {
+  const CALL_COUNTS = dataset();
+  const APP_VITALS = dataset();
+  const response = await handleAppTimings(ask({ platform: "ios", timings: [], vitals: launch }), { CALL_COUNTS, APP_VITALS }, session);
+  assert.deepEqual(await response.json(), { kept: 3 });
+  assert.deepEqual(APP_VITALS.points, [
+    { indexes: ["0123456789abcdef"], blobs: ["session", "ios"], doubles: [1, 0, 0] },
+    { indexes: ["0123456789abcdef"], blobs: ["start", "ios"], doubles: [1, 1835, 1] },
+    { indexes: ["0123456789abcdef"], blobs: ["error", "ios"], doubles: [1, 0, 0] },
+  ]);
+  assert.equal(CALL_COUNTS.points.length, 0);
+  assert.equal((await handleAppTimings(ask({ platform: "ios", timings: [], vitals: launch }), { APP_VITALS: { writeDataPoint: () => { throw new Error("full"); } } }, session)).status, 200);
+});
+
+test("a vital the app could not have noted is dropped", () => {
+  for (const bad of [null, "x", { ...launch, session: "user_secret" }, { ...launch, platform: "web-phone" }, { ...launch, items: "session" }]) assert.deepEqual(vitalPoints(bad), []);
+  const items = [{ kind: "session", ms: 5 }, { kind: "load" }, { kind: "load", ms: 1e9 }, { kind: "nora", ms: 1 }];
+  assert.deepEqual(vitalPoints({ ...launch, items }), []);
+  assert.equal(vitalPoints({ ...launch, items: [{ kind: "error" }, { kind: "error" }] }).length, 1);
 });

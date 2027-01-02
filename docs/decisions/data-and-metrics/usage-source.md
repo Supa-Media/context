@@ -233,8 +233,13 @@ them out of Sentry.*
   `platform` (web, desktop, ios, android), `kind`, `ms`, `session`; 30 days.
 - **What a session is.** One launch of the app, named by 16 random hex the app
   makes at launch (`apps/mobile/features/observability/vitals.ts`). It names
-  nobody: the control plane's `appVitals` table keeps no account, device,
-  screen or error text, and deletes rows after 30 days.
+  nobody: no account, device, screen or error text goes with it.
+- **Where they are kept.** In Analytics Engine since 2027-01-02 (SUPA-93),
+  in a dataset of their own (`app_vitals`), written by the gateway with the
+  app's other timings (`apps/mcp/src/observability/appTimings.js`) and read
+  for 30 days (`apps/convex/functions/lib/appVitalPoints.ts`). A phone app
+  installed before then still reports to the control plane's `appVitals`
+  table, and the two are read as one until the next app release.
 - **The kinds.** `session` (it happened), `start` on a phone or `load` in a
   browser or the desktop shell (milliseconds to the first frame: since the
   page was asked for in a browser, since the app's code began on a phone, so
@@ -242,8 +247,9 @@ them out of Sentry.*
   `reportError` at least once). Clean sessions is one minus sessions with an
   error over all sessions.
 - **Only with Crash reports on, and only signed in.** Off, the app notes
-  nothing; signed out, nothing is sent. The control plane keeps one row per
-  session per kind and 40 a person an hour, so a loop cannot fill the sheet.
+  nothing; signed out, nothing is sent. The app notes one of each kind per
+  launch and the reader keeps one. There is no limit per person any more:
+  the gateway could only hold one by keeping who sent what.
 
 ## Bug reports in the same source
 

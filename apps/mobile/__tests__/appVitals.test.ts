@@ -30,6 +30,8 @@ jest.mock("../features/offline/store", () => {
 const prefs = require("../features/observability/preferences") as typeof import("../features/observability/preferences");
 const vitals = require("../features/observability/vitals") as typeof import("../features/observability/vitals");
 
+const { sendVitals, VITALS_LATER_MS, VITALS_RETRY_MS } = require("../features/observability/useAppVitals") as typeof import("../features/observability/useAppVitals");
+
 beforeEach(() => {
   prefs.resetPreferencesForTests();
   vitals.resetVitalsForTests();
@@ -81,5 +83,43 @@ describe("app vitals", () => {
     vitals.noteVital("session");
     vitals.noteVital("session");
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sending vitals", () => {
+  const url = "https://gateway.test/app/timings";
+  const answering = (status: number) => jest.fn(async () => ({ status }) as Response);
+
+  test("a launch goes in one request, with its session and platform, and is then done", async () => {
+    vitals.noteLaunch(900);
+    const send = answering(200);
+    expect(await sendVitals(url, "grant", send as unknown as typeof fetch)).toBeNull();
+    const [, init] = (send.mock.calls as unknown as [string, RequestInit][])[0]!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      platform: "web",
+      timings: [],
+      vitals: { platform: "web", session: vitals.vitalSession(), items: [{ kind: "session" }, { kind: "load", ms: 900 }] },
+    });
+    expect(vitals.vitalsWaiting()).toBe(false);
+  });
+
+  test("with no grant yet they wait and are tried again soon", async () => {
+    vitals.noteLaunch(900);
+    const send = answering(200);
+    expect(await sendVitals(url, null, send as unknown as typeof fetch)).toBe(VITALS_RETRY_MS);
+    expect(send).not.toHaveBeenCalled();
+    expect(vitals.takeVitals()).toHaveLength(2);
+    expect(await sendVitals(url, null, send as unknown as typeof fetch)).toBeNull();
+  });
+
+  test("no answer, a stale grant or a failing server puts them back; a refusal drops them", async () => {
+    vitals.noteLaunch(900);
+    const gone = jest.fn(async () => { throw new Error("offline"); });
+    for (const send of [gone, answering(401), answering(503)]) {
+      expect(await sendVitals(url, "grant", send as unknown as typeof fetch)).toBe(VITALS_LATER_MS);
+      expect(vitals.vitalsWaiting()).toBe(true);
+    }
+    expect(await sendVitals(url, "grant", answering(400) as unknown as typeof fetch)).toBeNull();
+    expect(vitals.vitalsWaiting()).toBe(false);
   });
 });
