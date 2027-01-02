@@ -5,7 +5,7 @@
  * SABOTAGE: take `numeric` off the collator and every case but the tie fails.
  */
 
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { compareListingEntries, compareNames } from "@context/shared/src/folderRoles.cjs";
 import { sortEntries } from "@context/shared/src/listingSort.cjs";
 
@@ -22,6 +22,26 @@ describe("numbers in names", () => {
   test("Name, A to Z and Name, Z to A", () => {
     expect(names(sortEntries("Book", chapters, "name-asc"))).toEqual(counted);
     expect(names(sortEntries("Book", chapters, "name-desc"))).toEqual([...counted].reverse());
+  });
+
+  test("plain names sort without asking the system, in the system's own order", () => {
+    const system = new Intl.Collator("en", { numeric: true });
+    const alphabet = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$abzABZ0019é—";
+    let seed = 11;
+    const pick = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+    const word = () => Array.from({ length: pick(7) }, () => alphabet[pick(alphabet.length)]).join("");
+    for (let n = 0; n < 20_000; n += 1) {
+      const a = word();
+      const b = n % 3 === 0 ? a.toUpperCase() : word();
+      const wanted = Math.sign(system.compare(a, b)) || Math.sign(a.localeCompare(b, "en"));
+      if (Math.sign(compareNames(a, b)) !== wanted) throw new Error(`${JSON.stringify([a, b])} sorts unlike the system`);
+    }
+    const asked = jest.spyOn(Intl.Collator.prototype as { compare: unknown }, "compare", "get");
+    compareNames("Week 10.md", "week 9 (draft).md");
+    expect(asked).not.toHaveBeenCalled();
+    compareNames("Café.md", "Cafe.md");
+    expect(asked).toHaveBeenCalled();
+    asked.mockRestore();
   });
 
   test("two names that count the same still have one order", () => {
