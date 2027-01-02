@@ -441,6 +441,13 @@ export function botComputers(sql, deps) {
       return { ok: true, stopped: true, state: "running" };
     },
 
+    /** Bots is on again (`workspaceStore/botsSwitch.js`): a bot that waited because it was off is tried now. */
+    resume() {
+      sql.exec("UPDATE ws_bot_computer SET try_at = 0, hold = 0, tries = 0 WHERE state = 'waiting' AND reason = 'paused'");
+      retry();
+      arm();
+    },
+
     /** The earliest this needs the alarm, or null. */
     wake() {
       let earliest = null;

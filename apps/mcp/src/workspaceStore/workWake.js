@@ -260,6 +260,14 @@ export function workWake(sql, { cardOf, statusOf, workOf, recent = () => [], tel
       sql.exec("UPDATE ws_work_wakes SET look_at = MIN(look_at, ?) WHERE bot = ?", at, bot);
       arm();
     },
+    /** Bots is on again (`botsSwitch.js`): every bot is looked at now, one in each alarm run, a minute or so apart. */
+    resume(at = now()) {
+      if (!enabled()) return;
+      // full-scan-ok: one row for each managed bot, when a person turns Bots on.
+      const bots = all(sql.exec("SELECT bot FROM ws_work_wakes ORDER BY look_at, bot"));
+      bots.forEach(({ bot }, index) => sql.exec("UPDATE ws_work_wakes SET look_at = MIN(look_at, ?) WHERE bot = ?", at + index * APART_MS, bot));
+      arm();
+    },
     /** When the next bot is due a look, or null when there is none. */
     wake(at = now()) {
       if (!enabled()) return null;
@@ -366,7 +374,7 @@ export function workWakeHere(store, { env, managed, cardOf, tell, arm }) {
     statusOf: (bot) => store.texBatch?.onTex(cardOf(bot)) ? texStatus(store, env, bot, cardOf(bot)) : runnerStatus(store, env, bot),
     workOf: (bot, card, at) => openWork(store, bot, card, at),
     recent: (since) => store.areaRoutines.inbox.checks().filter((each) => each.at >= since).map((each) => each.bot),
-    enabled: () => workWakeOn(env),
+    enabled: () => workWakeOn(env) && store.botsSwitch?.isOn() !== false,
     atRest: (bot, projects) => store.apps?.atRest(bot, projects),
     tell,
     arm,

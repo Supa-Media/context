@@ -52,6 +52,7 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
+import { botsSwitch } from "./workspaceStore/botsSwitch.js";
 import { orgIsOn, orgSaved } from "./workspaceStore/orgChart.js";
 import { orgChartFacts } from "./workspaceStore/orgChartFacts.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
@@ -489,7 +490,10 @@ export class WorkspaceStore {
         },
         today,
       );
-    const tellBot = orTex((message) => {
+    // Off in Settings, Apps, nobody is called (`workspaceStore/botsSwitch.js`).
+    store.botsSwitch = botsSwitch(store, { env: this.env, later: (work) => this.state.waitUntil?.(work) });
+    const { telling, isOn: botsOn } = store.botsSwitch;
+    const tellBot = telling(orTex((message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
       const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
@@ -511,7 +515,7 @@ export class WorkspaceStore {
         });
       this.state.waitUntil?.(sent);
       return sent;
-    });
+    }));
     store.tellTexAgain = tellBot;
     store.texBatch = texBatchHere(store, { runnerCards, getGate: () => this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate, tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
@@ -521,11 +525,11 @@ export class WorkspaceStore {
       tell: tellBot,
       managed: unified,
       waiting: (bot) => apps.waiting(bot),
-      signal: orTex((message) => {
+      signal: telling(orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (sent) this.state.waitUntil?.(sent);
         return sent;
-      }),
+      })),
       findAreasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null,
       // One delegate seat per person routes their areas' mail (`projects/delegate-seat`): "on", or a list of handles.
       seats: () => this.env?.CONTEXT_DELEGATE_SEAT,
@@ -539,7 +543,7 @@ export class WorkspaceStore {
     store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
-    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
+    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()), enabled: botsOn });
     store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
     // An ask to an executive assistant position Tex holds wakes that person's Tex (SUPA-254, asks/texSeatWake.js).
     store.texSeatWake = texSeatWake(store, {
@@ -568,7 +572,7 @@ export class WorkspaceStore {
       routines,
       // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
       // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
-      tell: orTex((message) => {
+      tell: telling(orTex((message) => {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
@@ -586,7 +590,7 @@ export class WorkspaceStore {
           });
         this.state.waitUntil?.(sent);
         return sent;
-      }),
+      })),
     });
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).

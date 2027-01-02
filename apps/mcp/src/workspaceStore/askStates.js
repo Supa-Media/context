@@ -349,6 +349,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       sql.exec("UPDATE ws_ask_states SET escalation_closed_at = ? WHERE escalated_to = ? AND note_key = ? AND escalation_closed_at IS NULL", at, name, key);
       return Number(dead) + Number(escalated);
     },
+    /** Bots is on again (`botsSwitch.js`): each ask nobody could see meanwhile has its whole time to be seen, or its whole hour after escalating. */
+    resume(at = now()) {
+      sql.exec("UPDATE ws_ask_states SET limit_at = MAX(limit_at, ? + limit_at - sent_at), escalated_at = CASE WHEN escalated_at IS NULL THEN NULL ELSE ? END WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0", at, at);
+    },
     /** When the alarm should next run for asks, or null when nothing waits. */
     wake() {
       const retry = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_ask_retry"))[0]?.at ?? null;

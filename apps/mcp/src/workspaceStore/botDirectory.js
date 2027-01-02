@@ -29,7 +29,7 @@ const MEMO_MS = 2_000;
  *
  * @param {{sql?: any, rows: any, facts: any, areasRoot: () => string | null, seats?: () => string | undefined, now?: () => number}} deps
  */
-export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, texSits = () => false, now = Date.now }) {
+export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, texSits = () => false, botsOn = () => true, now = Date.now }) {
   let memo = null;
   const tabled = sql !== null && prepareBotCards(sql, facts);
 
@@ -39,7 +39,9 @@ export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () =>
     const at = now();
     if (memo !== null && memo.root === root && at - memo.at < MEMO_MS) return memo.cards;
     const notes = tabled ? botCardNotes(sql, root) : readNow(root);
-    const found = botCardsOf(notes, botsHome(root));
+    const all = botCardsOf(notes, botsHome(root));
+    // With Bots off every bot is paused, whatever its card says (`botsSwitch.js`).
+    const found = botsOn() ? all : all.map((card) => ({ ...card, props: { ...card.props, paused: "true" } }));
     memo = { root, at, cards: found };
     return found;
   }

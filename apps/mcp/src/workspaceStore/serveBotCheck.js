@@ -47,6 +47,12 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   const after = parseCursor(fields.after);
   const previousAt = inbox.lastCheck(bot);
   const waitMs = Number(fields.waitMs);
+  // Bots is off: nothing is its to do here, and what waits for it stays as it is (`botsSwitch.js`). A held check-in is
+  // held as long as it asked, so a bot that checks again at once does not spin.
+  if (store.botsSwitch?.isOn() === false) {
+    if (waitMs > 0) await cursors.hold(() => store.botsSwitch.isOn(), waitMs);
+    return { served: true, off: true, items: [] };
+  }
   const fullAfterMs = Number(fields.fullAfterMs);
   const fresh = previousAt === null || (Number.isFinite(fullAfterMs) && now() - previousAt > fullAfterMs);
   let held = 0;

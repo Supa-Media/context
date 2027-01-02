@@ -240,7 +240,7 @@ export function personAskWakeHere(store, { env, tell, inbox, arm }) {
   return personAskWake(store, {
     tell,
     judgeFor: (handle) => judgeOf(handleReader(store, store.commentPings, handle)),
-    enabled: () => personAskWakeOn(env),
+    enabled: () => personAskWakeOn(env) && store.botsSwitch?.isOn() !== false,
     lastCheck: (bot) => inbox?.lastCheck?.(bot) ?? null,
     line: (ask) => askLine({ objects: store.objects, rows: store.rows }, ask),
     arm,

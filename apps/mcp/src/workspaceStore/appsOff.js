@@ -7,6 +7,8 @@
 import { startsOff } from "../apps/catalog.js";
 import { chartAppId } from "../apps/chart.js";
 
+/** The app whose switch pauses every bot here (`botsSwitch.js`). */
+export const BOTS = "bots";
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const MAX_APPS = 100;
 
@@ -52,6 +54,7 @@ export function tellAppsOff(store, { off, on }) {
     store.sheets?.switched(changed);
     store.apps?.switched();
     if (changed.includes(chartAppId())) store.obligationsDue?.switched();
+    if (changed.includes(BOTS)) store.botsSwitch?.switched();
     store.areaRoutines?.switched();
   }
   return { served: changed !== null };

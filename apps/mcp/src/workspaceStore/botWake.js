@@ -73,7 +73,7 @@ export function wakeAsk(bot, asks, { reads = () => false, line = () => ({}), urg
  * @param {any} sql
  * @param {{inbox: {unread: (since: number) => {bot: string, at: number, note?: string | null, from?: string | null, thread?: string | null}[]} | null, tell: (message: {type: "wake", bot: string}) => unknown, arm?: () => void, now?: () => number, reads?: (bot: string, path: string) => boolean, line?: (ask: any) => {text?: string, topic?: string}, urgent?: (bot: string, ask: any) => boolean}} deps
  */
-export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, reads = () => false, line = () => ({}), urgent = () => false }) {
+export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, reads = () => false, line = () => ({}), urgent = () => false, enabled = () => true }) {
   for (const statement of SCHEMA) sql.exec(statement);
   let armedUntil = 0;
 
@@ -97,6 +97,7 @@ export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, read
   return {
     /** When the alarm should next run for a wake, or null when no ask waits unwoken. */
     wake(at = now()) {
+      if (!enabled()) return null;
       let next = null;
       for (const each of owed(at).values()) {
         const due = dueAt(each);
@@ -106,6 +107,7 @@ export function botWake(sql, { inbox, tell, arm = () => {}, now = Date.now, read
     },
     /** Each bot whose wake is due now is called once; `[{bot}]`, the bots called. */
     run(at = now()) {
+      if (!enabled()) return [];
       const woke = [];
       for (const [bot, each] of owed(at)) {
         if (woke.length >= MAX_WAKES_PER_RUN) break;

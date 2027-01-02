@@ -52,7 +52,7 @@ function propsOf(json) {
  * @param {any} sql
  * @param {{rows: any, objects: any, facts: any, tell: (message: object) => any, managed?: (bot: string) => boolean, signal?: (message: object) => any, waiting?: (bot?: string) => string[], areasRoot: () => string|null, seats: () => any, orgCore: () => any, cutOver: (handle: string, bots: any) => string|null, arm: () => void, now: () => number}} deps
  */
-export function botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, arm, now }) {
+export function botWork(sql, { rows, objects, facts, tell, managed, signal, waiting, areasRoot, seats, orgCore, cutOver, botsOn = () => true, arm, now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
   // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
@@ -180,9 +180,11 @@ export function botWork(sql, { rows, objects, facts, tell, managed, signal, wait
       sql.exec("DELETE FROM ws_bot_usage WHERE week < ?", weekOf(at - USAGE_KEPT_MS, DEFAULT_ROUTINE_ZONE));
     },
     /** When the asks next need the alarm, or null. */
-    wakeAt: () => states.wake(),
+    wakeAt: () => (botsOn() ? states.wake() : null),
     /** The alarm's turn for the asks. */
     runAsks(at) {
+      // No bot can answer while Bots is off, so no ask is late (`botsSwitch.js`).
+      if (!botsOn()) return;
       // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
       try {
         // Asks whose thread was archived or moved go or follow it first, so no state reads as dropped (`botInbox.js`).
