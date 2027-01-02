@@ -47,9 +47,12 @@ export function waitingWords(display: Display = {}) {
 
 type Answer = WaitingSource["waiting"]["answer"];
 type Question = ReturnType<typeof waitingWords> & { change: PropertyChange; title: string };
+type Layout = "list" | "card";
+type RowQuestion = Question & { target: string };
 const Rows = createContext<{
+  targets: Map<string, HTMLElement>;
   fieldFor: FieldLookup;
-  choose(question: Question): void;
+  choose(question: RowQuestion): void;
   answer: Answer;
 } | null>(null);
 
@@ -77,7 +80,8 @@ export function WaitingRows({ workspaceId, answer, children, fieldFor }: {
 }) {
   const workspace = answer ? workspaceId : undefined;
   const changes = useWaitingChanges(workspace);
-  const [question, choose] = useState<Question | null>(null);
+  const [question, choose] = useState<RowQuestion | null>(null);
+  const targets = useMemo(() => new Map<string, HTMLElement>(), [workspace]);
   // Reset just the question on a workspace switch, before showing the next list.
   const [previous, setPrevious] = useState(workspace);
   if (previous !== workspace) {
@@ -89,19 +93,61 @@ export function WaitingRows({ workspaceId, answer, children, fieldFor }: {
     const byPath = new Map(firstChanges(changes).map(change => [change.path, change]));
     return (path: string) => byPath.get(path);
   }, [changes, fieldFor]);
+  const asking = question !== null && changes.some(change => change.id === question.change.id &&
+    change.theirs !== undefined && change.refused === undefined);
+  // Resolve the path after React commits the new lanes and releases the
+  // dialog's focus trap. The original card may already be gone.
+  const returnTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (question && asking) {
+      returnTo.current = question.target;
+      return;
+    }
+    const key = returnTo.current;
+    returnTo.current = null;
+    if (question) choose(null);
+    if (!key || typeof document === "undefined") return;
+    const restore = () => {
+      if (document.activeElement === document.body) targets.get(key)?.focus({ preventScroll: true });
+    };
+    restore();
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [question, asking, targets]);
   return (
-    <Rows.Provider value={workspace && answer ? { fieldFor: lookup, choose, answer } : null}>
+    <Rows.Provider value={workspace && answer ? { fieldFor: lookup, choose, answer, targets } : null}>
       {children}
-      {answer && question !== null && changes.some(change => change.id === question.change.id && change.theirs !== undefined && change.refused === undefined) ? (
+      {answer && question && asking ? (
         <ConflictDialog {...question} onAnswer={which => answer(question.change, which)} onClose={() => choose(null)} />
       ) : null}
     </Rows.Provider>
   );
 }
 
-export function useWaitingRow(path: string | undefined, title: string, display?: Display, layout: "list" | "card" = "card") {
+// Keep the link registered even after its last sign disappears. Sorting
+// or changing lanes can replace it in a later commit, after the answer.
+export function useWaitingTarget(path: string | undefined, layout: Layout, attach?: (node: unknown) => void) {
+  const targets = useContext(Rows)?.targets;
+  return useMemo(() => {
+    let link: HTMLElement | null = null;
+    const key = layout + ":" + path;
+    return (node: View | null) => {
+      attach?.(node);
+      if (!targets || !path || typeof HTMLElement === "undefined") return;
+      if (link && targets.get(key) === link) targets.delete(key);
+      if (link && document.activeElement === link) {
+        queueMicrotask(() => {
+          if (document.activeElement === document.body) targets.get(key)?.focus({ preventScroll: true });
+        });
+      }
+      link = node instanceof HTMLElement ? (layout === "list" ? node.querySelector<HTMLElement>('[role="link"], [role="button"]') : node) : null;
+      if (link) targets.set(key, link);
+    };
+  }, [attach, layout, path, targets]);
+}
+
+export function useWaitingRow(path: string | undefined, title: string, display?: Display, layout: Layout = "card") {
   const rows = useContext(Rows);
-  const origin = useRef<View>(null);
   const change = path === undefined ? undefined : rows?.fieldFor(path);
   useEffect(() => {
     if (!change) return;
@@ -111,21 +157,14 @@ export function useWaitingRow(path: string | undefined, title: string, display?:
   }, [change, title, display]);
   if (!rows || !change) return null;
   const words = waitingWords(display);
-  // Give Dialog's FocusReturn a lasting control to return to. The action
-  // itself disappears after an answer. PressRow has no ref, so on the web
-  // its following sign locates it while both are still mounted.
-  function focusOrigin() {
-    if (typeof HTMLElement === "undefined" || !(origin.current instanceof HTMLElement)) return;
-    const target = layout === "list" ? origin.current.previousElementSibling : origin.current;
-    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-  }
+  const target = layout + ":" + path;
+  const focusOrigin = () => rows.targets.get(target)?.focus({ preventScroll: true });
   return {
-    origin,
     sync: change.refused !== undefined ? "unsaved" as const : change.theirs !== undefined ? "conflict" as const : "queued" as const,
     sign: <WaitingSign listRow={layout === "list"} change={change} title={title} say={words.say}
       onChoose={() => {
         focusOrigin();
-        rows.choose({ change, title, ...words });
+        rows.choose({ change, title, target, ...words });
       }}
       onDismiss={() => {
         focusOrigin();

@@ -27,7 +27,7 @@ import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { isGroupVisibility, isListToken } from "./types";
 import { RowOpeningBar, useStillOpening } from "./RowOpening";
-import { useWaitingRow } from "../../offline/changes/WaitingRow";
+import { useWaitingRow, useWaitingTarget } from "../../offline/changes/WaitingRow";
 import { RowExtraTrail, useRowEdit, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
 import type { FileEntry } from "./types";
 import { chatServiceMarker, chatServiceOfIcon, useChatHomeTitles } from "./chatHomeTitles";
@@ -202,12 +202,13 @@ export function FolderRow({
     onDrop: drag?.onDrop ?? noopDrop,
     onDragEnd: drag?.onDragEnd ?? noopVoid,
   });
+  const rowRef = useWaitingTarget(target, "list", interactions.ref);
   const isDropTarget = drag !== undefined && drag.target === row.path;
   const intent = useNoteIntent();
   const stillOpening = useStillOpening(opening);
   return (
     <View
-      ref={interactions.ref as never}
+      ref={rowRef}
       collapsable={false}
       style={isDropTarget ? [styles.rowDrop, card && styles.rowDropCard] : undefined}
     >
@@ -425,7 +426,7 @@ export function FolderRow({
       ) : null}
     </PressRow>
     {waiting === null ? null : (
-      <View ref={waiting.origin} style={[styles.waitingSign, {
+      <View style={[styles.waitingSign, {
         paddingLeft: inset + chevron + beforeName,
         paddingRight: card ? space.x4 : roomy && lead !== undefined ? 0 : space.x3,
       }]}>

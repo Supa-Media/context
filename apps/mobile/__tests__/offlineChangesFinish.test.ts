@@ -170,7 +170,7 @@ test.each([
   const page = { workspaceId, source: source(), people: [] };
   await act(async () => root.render(withWaitingRows(page, undefined, card)));
   const drawn = byId("folder-card");
-  expect(drawn.textContent?.match(/Not saved[^·]*·\s*Dismiss/)?.[0].replace(/\s*·\s*/, " · ")).toBe(words + " · Dismiss");
+  expect(drawn.parentElement?.textContent?.match(/Not saved[^·]*·\s*Dismiss/)?.[0].replace(/\s*·\s*/, " · ")).toBe(words + " · Dismiss");
   await press(byLabel("Dismiss: " + title));
   expect(open).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(drawn);

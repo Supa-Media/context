@@ -266,7 +266,7 @@ function Section({
         <Text
           variant="rowTitle"
           style={
-            section.tone === "crit"
+            section.id === "stuck" ? styles.queueText : section.tone === "crit"
               ? styles.critText
               : section.tone === "warn"
                 ? styles.warnText
@@ -442,6 +442,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   action: { color: colors.accent },
   warnText: { color: colors.warnText },
   critText: { color: colors.critText },
+  queueText: { color: colors.text },
 
   scrim: {
     flexGrow: 1,

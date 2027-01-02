@@ -19,7 +19,7 @@
  * palette `surface2` is the page, and the card would vanish.
  */
 
-import { useWaitingRow } from "../../../offline/changes/WaitingRow";
+import { useWaitingRow, useWaitingTarget } from "../../../offline/changes/WaitingRow";
 import { withSyncMark } from "../SyncMarkDot";
 import { useState } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
@@ -100,13 +100,94 @@ export function BoardCard({
   // The step track reads the project's own lifecycle (redesign only).
   const lifecycle = folderApp.board.useCard(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
   const waiting = useWaitingRow(item.target, item.label, actions);
+  const cardRef = useWaitingTarget(item.target, "card");
   const selected = actions.selected === item.path;
   // A card outside the loop the page shows is not drawn at all (the Board's columns stay, empty).
   if (hideUnless !== undefined && !hideUnless(lifecycle)) return null;
+  const frame = [styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab];
+  const details = (
+    <>
+      {redesign && lifecycleSource !== undefined ? (
+        <View style={styles.steps}>
+          <folderApp.board.CardSteps card={lifecycle} />
+        </View>
+      ) : null}
+      {progress === null ? null : (
+        <View
+          style={styles.bar}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={progress.total}
+          aria-valuenow={progress.done}
+          aria-label={`${progress.done} of ${progress.total} done`}
+          testID="folder-card-bar"
+        >
+          <View style={[styles.fill, { width: `${progressPercent(progress.done, progress.total)}%` }]} />
+        </View>
+      )}
+      <View style={styles.line}>
+        {progress === null ? null : (
+          <Text variant="meta" numberOfLines={1} style={styles.fraction} testID="folder-card-progress">
+            {percent !== null ? `${percent}%` : `${progress.done}/${progress.total}`}
+          </Text>
+        )}
+        {area === undefined ? null : (
+          <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-area">
+            {area.label}
+          </Text>
+        )}
+        {due === null ? null : (
+          <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-due">
+            {`Due ${dueWord(due, now)}`}
+          </Text>
+        )}
+        {estimate === null ? null : (
+          <Text variant="meta" style={styles.estimate} accessibilityLabel={estimateLabel(estimate)} testID="folder-card-estimate">
+            {estimate}
+          </Text>
+        )}
+        <View style={styles.push} />
+        {edit === null ? null : (
+          <PropertyValue
+            property="status"
+            value={item.status}
+            choices={actions.choices("status")}
+            sections={actions.statusMenu}
+            onEditList={actions.onEditStatuses}
+            savesTo={item.creates ? NEW_FRONT_NOTE : null}
+            onChoose={(value) => edit(item, "status", value)}
+            variant="meta"
+            style={[styles.meta, styles.why]}
+            quiet={bare}
+            lead={
+              <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+                {why.words}
+              </StatusWords>
+            }
+            glyph
+            testID="folder-card-status"
+          />
+        )}
+        {edit === null && !bare ? (
+          <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+            {why.words}
+          </StatusWords>
+        ) : null}
+        {showFace ? <OwnerFace face={faceFor(actions, owners[0])} /> : null}
+        {showFace && owners.length > 1 ? (
+          <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
+            {`+${owners.length - 1}`}
+          </Text>
+        ) : null}
+      </View>
+    </>
+  );
+  // Keep the whole card as the link when there is no sign. Otherwise the
+  // frame holds the link, the independent action and the details below it.
   return (
-    <View ref={ref as never} style={lifted && styles.lifted} testID="folder-card-drag">
+    <View ref={ref as never} style={[lifted && styles.lifted, waiting && frame]} testID="folder-card-drag">
       <Pressable
-        ref={waiting?.origin}
+        ref={cardRef}
         onPress={() => actions.onOpen(item)}
         onPressIn={item.kind === "note" && intent !== undefined ? hoverIntent.pressIn : undefined}
         onHoverIn={() => {
@@ -120,7 +201,7 @@ export function BoardCard({
         role="link"
         aria-current={selected ? "true" : undefined}
         accessibilityLabel={withSyncMark(item.kind === "folder" ? `${item.label}, folder` : item.label, waiting?.sync)}
-        style={[styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab]}
+        style={waiting ? styles.heading : frame}
         testID="folder-card"
       >
         {/* The redesign's cards carry no priority (the approved mock; the Mock Verifier's grade of main, 2026-12-15, failed
@@ -141,81 +222,14 @@ export function BoardCard({
         <Text variant="body" numberOfLines={2} style={done ? styles.nameDone : styles.name}>
           {item.label}
         </Text>
-        {waiting?.sign}
-        {redesign && lifecycleSource !== undefined ? (
-          <View style={styles.steps}>
-            <folderApp.board.CardSteps card={lifecycle} />
-          </View>
-        ) : null}
-        {progress === null ? null : (
-          <View
-            style={styles.bar}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={progress.total}
-            aria-valuenow={progress.done}
-            aria-label={`${progress.done} of ${progress.total} done`}
-            testID="folder-card-bar"
-          >
-            <View style={[styles.fill, { width: `${progressPercent(progress.done, progress.total)}%` }]} />
-          </View>
-        )}
-        <View style={styles.line}>
-          {progress === null ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.fraction} testID="folder-card-progress">
-              {percent !== null ? `${percent}%` : `${progress.done}/${progress.total}`}
-            </Text>
-          )}
-          {area === undefined ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-area">
-              {area.label}
-            </Text>
-          )}
-          {due === null ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-due">
-              {`Due ${dueWord(due, now)}`}
-            </Text>
-          )}
-          {estimate === null ? null : (
-            <Text variant="meta" style={styles.estimate} accessibilityLabel={estimateLabel(estimate)} testID="folder-card-estimate">
-              {estimate}
-            </Text>
-          )}
-          <View style={styles.push} />
-          {edit === null ? null : (
-            <PropertyValue
-              property="status"
-              value={item.status}
-              choices={actions.choices("status")}
-              sections={actions.statusMenu}
-              onEditList={actions.onEditStatuses}
-              savesTo={item.creates ? NEW_FRONT_NOTE : null}
-              onChoose={(value) => edit(item, "status", value)}
-              variant="meta"
-              style={[styles.meta, styles.why]}
-              quiet={bare}
-              lead={
-                <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
-                  {why.words}
-                </StatusWords>
-              }
-              glyph
-              testID="folder-card-status"
-            />
-          )}
-          {edit === null && !bare ? (
-            <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
-              {why.words}
-            </StatusWords>
-          ) : null}
-          {showFace ? <OwnerFace face={faceFor(actions, owners[0])} /> : null}
-          {showFace && owners.length > 1 ? (
-            <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
-              {`+${owners.length - 1}`}
-            </Text>
-          ) : null}
-        </View>
+        {waiting === null ? details : null}
       </Pressable>
+      {waiting?.sign}
+      {waiting === null ? null : (
+        <Pressable tabIndex={-1} accessible={false} onPress={() => actions.onOpen(item)} style={styles.heading}>
+          {details}
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -233,6 +247,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x3,
       gap: space.x2,
     },
+    heading: { gap: space.x2 },
     cardHover: { borderColor: colors.lineStrong },
     cardSelected: { borderColor: colors.accent },
     // Web only, and not in `ViewStyle`s cursor names: asserted through, as `AppFrame` does for its resize cursor.

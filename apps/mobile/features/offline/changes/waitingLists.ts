@@ -243,7 +243,7 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       // Overlapping presses must resume in press order even if a second
       // storage read would have finished before the first.
       const reading = space.reading ??= store.list().catch(() => null);
-      const pending = await reading;
+      let pending = await reading;
       if (space.reading === reading) delete space.reading;
       if (!active()) return unavailable;
       if (!pending) return online() ? await direct() : failed;
@@ -260,8 +260,18 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
       if (!options?.noteId && (pending.some(editing) || earlier.some(sameNote) || beforeUs.length)) {
         note = await lookup().catch(() => undefined);
         if (!active()) return unavailable;
-        if (!note?.noteId && pending.some((entry) => waits(entry) && editing(entry) && entry.path === path)) return unavailable;
       }
+      const inFlight = earlier;
+      for (const pick of beforeUs) inFlight.push(...(await pick.started).filter(editing));
+      if (!active()) return unavailable;
+      // A preceding press may have joined the queue while we looked up
+      // the note. Decide from its committed value, including a queued undo.
+      if (beforeUs.length) {
+        pending = await store.list();
+        if (!active()) return unavailable;
+      }
+      if (!options?.noteId && !note?.noteId && pending.some(entry =>
+        waits(entry) && editing(entry) && entry.path === path)) return unavailable;
       const knownId = options?.noteId ?? note?.noteId;
       const matches = (change: { key: string; noteId?: string; path: string }) => editing(change) &&
         (knownId ? change.noteId === knownId : change.path === path);
@@ -270,9 +280,6 @@ export function waitingLists(source: Source, { workspaceId, store, online, mine,
         note = await lookup();
         if (!active() || note?.noteId !== knownId) return unavailable;
       }
-      const inFlight = earlier;
-      for (const pick of beforeUs) inFlight.push(...(await pick.started).filter(editing));
-      if (!active()) return unavailable;
       inFlight.reverse();
       // When the first press had only a path, the second press supplies
       // the ID before filing its edit, so sync waits for the first reply.

@@ -101,7 +101,7 @@ test("a row and a card follow one shared read and hear edits made on another lis
   await act(async () => { expect(await source.setProperty!(path, "status", "Done")).toBeNull(); });
   expect(seen.at(-1)).toMatchObject([{ value: "Done" }]);
   expect(byId("folder-row")?.parentElement?.textContent).toContain("Waiting to sync");
-  expect(byId("folder-card")?.textContent).toContain("Waiting to sync");
+  expect(byId("folder-card")?.parentElement?.textContent).toContain("Waiting to sync");
 });
 
 test("the row shows a question before a refusal, keeps it open when unmounted and allows dismissal", async () => {
@@ -136,7 +136,7 @@ test("the card answers one question at a time, without opening the note", async 
   expect(dialog()?.textContent).toContain("Which status?");
   await press("Use Done");
   expect(dialog()).toBeNull();
-  expect(byId("folder-card")?.textContent).toContain("You picked Ada");
+  expect(byId("folder-card")?.parentElement?.textContent).toContain("You picked Ada");
   await press("Choose: " + title);
   expect(dialog()?.textContent).toContain("Which owner?");
   await press("Keep Jon");

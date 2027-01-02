@@ -266,6 +266,29 @@
         "node phone/types.mjs"
       ],
       "breaks": "Somebody presses Choose with a thumb, misses by a hair, and the note opens instead."
+    },
+    {
+      "id": "last",
+      "title": "The last six small things",
+      "needs": [
+        "finish"
+      ],
+      "read": [
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/WaitingRow.tsx",
+        "apps/mobile/features/offline/changes/WaitingSign.tsx",
+        "apps/mobile/features/offline/changes/ConflictDialog.tsx",
+        "apps/mobile/features/console/files/folderPage/BoardCard.tsx",
+        "apps/mobile/features/console/files/SyncSheet.tsx"
+      ],
+      "do": "`finish` holds: the race is gone in 12 shapes, no row changed, and the phone's list scores full marks. What is left: (1) save() reads the waiting changes before it waits for the earlier presses on the same field. If an earlier one ended up in the queue and not on its way, the newer one doesn't see it, goes straight to the server, and the older value is sent after it, or the person is asked to choose between two picks of their own. Read the queue again after that wait, when there was an earlier press, and decide from the fresh answer. (2) On a board, \"Use Done\" moves the card to another column, so the card that had the focus is gone. After an answer the focus goes to the card of that note, found again by its path wherever it now stands; the same for a list that sorts by status. (3) On a card \"Not saved: In progress · Dismiss\" may take two lines like \"You picked\", never cut. In both, the action follows the last word, not at the far right of the card: words and action flow as one text or wrap together. (4) On the card too the sign is a sibling of the pressable, not inside it, drawn inside the card's own frame, so the card looks as it does now. (5) The question's error has 12 above it and says \"That change could not be saved. Try again.\" The sign reads \"Not saved: Done\" with one space. (6) The sheet's line \"4 notes need you\" is ink like the pill, and only its icon is red. Tests in the new file apps/mobile/__tests__/offlineChangesLast.test.ts: (1) offline, two quick picks, the signal back before the second decides, as an undo and as another value, and three picks where the middle one is queued: the last pick wins, the queue is empty and nobody is asked; (2) Use on a board where the card changes column; (4) pressing beside the action on a card doesn't open it; (5) the words.",
+      "prove": [
+        "ls apps/mobile/__tests__/offlineChangesLast.test.*",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Ff]older(Row|View|Page|Board)|[Ss]ync(Sheet|Pill)|[Pp]endingMarks|[Ss]yncMark|offlineCopy|[Ss]tatus)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Two quick picks, and the app asks you to choose between them."
     }
   ]
 }

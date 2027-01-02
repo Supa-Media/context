@@ -85,7 +85,7 @@ function Question({ change, title, say, mark, onAnswer, onClose }: Props) {
             {row("It now says", change.theirs, question.theirs)}
           </View>
         </View>
-        {failed && <Text role="alert" style={[type, { color: colors.crit }]}>That change could not be saved.</Text>}
+        {failed && <Text role="alert" style={[type, { color: colors.crit, marginTop: space.x3 }]}>That change could not be saved. Try again.</Text>}
       </ScrollView>
       <DialogActions>
         <Button kind="quiet" label={question.keep} onPress={() => answer("theirs")} disabled={busy} wrap />

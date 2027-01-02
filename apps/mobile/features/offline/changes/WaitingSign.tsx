@@ -28,41 +28,46 @@ export function WaitingSign({ listRow, change, title, say, onChoose, onDismiss }
     return <StatusWords numberOfLines={1} style={styles.status} tone="waiting" textStyle={type}>Waiting to sync</StatusWords>;
   }
   const refused = kind === "refused";
-  // Leave the action and the sentence around the value intact on a narrow line.
-  const separateValue = (listRow || refused) && change.value !== null;
+  const value = change.value === null ? null : say(change.key, change.value);
   const prefix = refused
-    ? separateValue ? "Not saved: " : "Not saved"
-    : separateValue ? "You picked " : questionOf(change, title, say).row;
+    ? value === null ? "Not saved" : "Not saved: "
+    : value === null ? questionOf(change, title, say).row : "You picked ";
   const label = refused ? "Dismiss" : "Choose";
   const pad = Math.ceil((layout.minTouchTarget - type.lineHeight) / 2);
   return (
-    <View style={[styles.status, styles.row]}>
-      <StatusWords tone="blocked" numberOfLines={listRow ? 1 : 2} textStyle={type} style={listRow || refused ? styles.pick : styles.cardPick}>
+    <View style={[styles.status, styles.row, !listRow && styles.card]}>
+      <StatusWords tone="blocked" textStyle={type} style={styles.pick}>
         {prefix}
       </StatusWords>
-      {separateValue ? (
-        <Text variant="meta" numberOfLines={1} style={[type, styles.value, { color: colors.text }]}>
-          {say(change.key, change.value)}
-        </Text>
-      ) : null}
-      <Text aria-hidden style={type}>·</Text>
-      <PressRow accessibilityLabel={`${label}: ${title}`} hitSlop={{ top: pad, bottom: pad }}
-        onPress={(event) => {
-          event.stopPropagation();
-          if (refused) onDismiss?.();
-          else onChoose();
-        }} style={styles.choose}>
-        <Text style={[type, { color: colors.accent }]}>{label}</Text>
-        <TouchSlop y={pad} />
-      </PressRow>
+      {/* Keep the picked word and its action together when a card runs short.
+          On a list the line stays put, and only the value can shorten. */}
+      <View style={styles.ending}>
+        {value !== null ? (
+          <Text variant="meta" numberOfLines={1} style={[type, styles.value, { color: colors.text }]}>
+            {value}
+          </Text>
+        ) : null}
+        <Text aria-hidden style={[type, value === null && styles.afterClear]}>·</Text>
+        <PressRow accessibilityLabel={`${label}: ${title}`} hitSlop={{ top: pad, bottom: pad }}
+          onPress={(event) => {
+            event.stopPropagation();
+            if (refused) onDismiss?.();
+            else onChoose();
+          }} style={styles.choose}>
+          <Text style={[type, { color: colors.accent }]}>{label}</Text>
+          <TouchSlop y={pad} />
+        </PressRow>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   status: { marginTop: space.x1 },
-  row: { flexDirection: "row", alignItems: "center", gap: space.x1 },
-  cardPick: { alignSelf: "center", flexShrink: 1 },
+  row: { flexDirection: "row", alignItems: "center" },
+  card: { flexWrap: "wrap" },
+  ending: { flexDirection: "row", alignItems: "center", gap: space.x1, minWidth: 0, maxWidth: "100%", flexShrink: 1 },
+  afterClear: { marginLeft: space.x1 },
   pick: { alignSelf: "center", flexShrink: 0 },
   value: { minWidth: 0, flexShrink: 1, fontWeight: "400" },
   choose: { flexShrink: 0, minWidth: layout.minTouchTarget, justifyContent: "center" },
