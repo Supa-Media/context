@@ -1,4 +1,4 @@
-import { VaultLinkScreen } from "../../features/vault/VaultLinkScreen";
+import { VaultLinkScreen } from "../../features/vault/VaultLinkEntry";
 
 /**
  * `/vault/<token>`: the private link Tex texts when it needs a login saved or

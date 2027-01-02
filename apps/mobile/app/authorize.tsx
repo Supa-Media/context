@@ -1,4 +1,4 @@
-import { ConsentScreen } from "../features/consent/ConsentScreen";
+import { ConsentScreen } from "../features/consent/ConsentEntry";
 
 /**
  * `/authorize?request_id=…` — the OAuth consent screen.

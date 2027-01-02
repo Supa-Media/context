@@ -1,4 +1,4 @@
-import { WelcomeScreen } from "../../features/onboarding/WelcomeScreen";
+import { WelcomeScreen } from "../../features/onboarding/WelcomeEntry";
 
 /**
  * `/welcome` — the first run.
