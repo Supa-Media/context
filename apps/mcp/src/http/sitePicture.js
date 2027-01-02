@@ -19,7 +19,7 @@ import { storeForOpenedBinding } from "../session.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { openedForPublishedPicture } from "../store/objectBinding.js";
 import { imageRefFor } from "../tools/readImage.js";
-import { inFlightGate } from "./inFlight.js";
+import { leasedTurns } from "./turns.js";
 
 export const SITE_PICTURE_PATH = "/site/picture";
 /** As many as a picture can be stored with: `MAX_SITE_PICTURE_BYTES` in `@context/shared`. */
@@ -41,7 +41,7 @@ const cannotSay = () => new Response(null, { status: 503, headers: HEADERS });
  * Pictures one isolate reads at once: each holds its bytes up to three times over while it is opened (sealed, plain,
  * answered), and a page's are all asked for together. One that gets no turn is asked of the control plane by the router.
  */
-const reading = inFlightGate(3, 6_000);
+const reading = leasedTurns({ limit: 3, waitMs: 6_000, leaseMs: 12_000 });
 
 /** Which pictures a page publishes, by what was asked: ids and names only, never a credential, and only settled answers. */
 const published = new Map();
@@ -83,7 +83,7 @@ export async function handleSitePicture(request, env, now = Date.now()) {
   const named = await asked(request);
   if (named === null) return none();
   try {
-    return await reading.run(() => readPicture(env, named, now));
+    return (await reading.run(() => readPicture(env, named, now))) ?? cannotSay();
   } catch {
     return cannotSay();
   }

@@ -195,6 +195,8 @@ export interface SitePageAnswer {
   keptUnder: string | null;
   /** Names this copy and no other, so what is made from it is never served for the next one. */
   copy: string | null;
+  /** The copy kept for this revision, in place of an answer Convex calls incomplete. */
+  fallback?: true;
   /** A signed-in member may be shown more than this. */
   memberParts: boolean;
   read: () => Promise<string>;
@@ -297,13 +299,11 @@ async function askSitePage(ask: SitePageAsk, convexOrigin: string, ctx: Executio
   // the copy kept for this same revision is the site, this answer is not.
   if (cache !== null && page.stale && revision !== null) {
     const fallback = await cache.match(pageKey(ask, revision)).catch(() => undefined);
-    if (fallback) return { ...held(fallback, null), copy: null };
+    if (fallback) return { ...held(fallback, null), copy: null, fallback: true };
   } else if (cache !== null && !page.cacheable && revision !== null) {
     // The address answers nothing that may be kept now, so what was kept for it goes.
     ctx.waitUntil(Promise.all([cache.delete(pageKey(ask, revision)), cache.delete(pageKey(ask, revision, "checked"))]).catch(() => undefined));
   }
-  // Not kept, so neither could its pictures be: each would have the page made again. It carries them itself.
-  if (!ask.inline && kind === "page") return await askSitePage({ ...ask, inline: true }, convexOrigin, ctx);
   return { kind, keptUnder: null, copy: null, memberParts, read: async () => address };
 }
 
@@ -377,6 +377,11 @@ export async function sitePageResponse(
     const { revision, stands } = await standing(ask, convexOrigin);
     const page = await readSitePage(ask, convexOrigin, ctx, revision, stands);
     if (page === null) return answer(503, "{}");
+    if (linked && page.kind === "page" && page.keptUnder === null && page.fallback !== true) {
+      // Not kept, so neither could its pictures be: each would have the page made again. It carries them itself.
+      const whole = await readSitePage({ ...ask, inline: true }, convexOrigin, ctx, revision);
+      if (whole !== null) return answer(200, await whole.read(), revision);
+    }
     return answer(200, linked && page.keptUnder !== null ? await linkPictures(ask, await page.read(), page.copy) : await page.read(), revision);
   } catch {
     return answer(503, "{}");

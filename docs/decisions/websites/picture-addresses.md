@@ -47,7 +47,7 @@ that picture for the rest of the 30 seconds.
 
 **An outage is not an answer.** Only a 404 the gateway marks `Site-Picture: none`,
 or Convex's own for a page it could read, drops a kept picture; anything else is
-a 503. The gateway reads three at once in an isolate (`http/inFlight.js`), and the
+a 503. The gateway reads three at once in an isolate (`http/turns.js`), and the
 router passes the bytes on without holding them, because a page's pictures are
 all asked for together and would not all fit in memory.
 

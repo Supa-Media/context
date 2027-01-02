@@ -105,6 +105,8 @@ describe("a page's stored picture", () => {
     inlineAddress = { ...PAGE, images: { [LEAF]: inline } };
     const got = JSON.parse(new TextDecoder().decode((await visit("/_site/page?handle=acme&path=%2Fbrief&pictures=linked")).bytes)) as { images: Record<string, string> };
     expect(got.images[LEAF]).toBe(inline);
+    // An address given out before, or to a signed-in visitor's app, still opens.
+    expect((await visit(picture)).bytes).toEqual(BYTES);
   });
 
   it("is nothing when the gateway says it is not there, and an outage is not kept as that", async () => {
