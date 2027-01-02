@@ -22,7 +22,7 @@
  */
 
 import { injectAgentFront } from "./agentFront";
-import { escapeHtml, HOME_DESCRIPTION, HOME_STRUCTURED_DATA_SCRIPT, HOME_TITLE, OG_CARD_URL, ORIGIN, SITE_NAME } from "./preview/meta";
+import { escapeHtml, HOME_DESCRIPTION, HOME_STRUCTURED_DATA_SCRIPT, HOME_TITLE, LINK_STILL_ALT, LINK_STILL_URL, LINK_VIDEO_TAGS, ORIGIN, SITE_NAME } from "./preview/meta";
 import { GUIDE_PAGES } from "./guides";
 
 /** The element the app reads (`apps/mobile/features/home/homeSnapshot.ts`). */
@@ -384,7 +384,9 @@ export function injectHomeHead(html: string): string {
     `<meta property="og:title" content="${title}">`,
     `<meta property="og:description" content="${description}">`,
     `<meta property="og:url" content="${ORIGIN}/">`,
-    `<meta property="og:image" content="${OG_CARD_URL}">`,
+    `<meta property="og:image" content="${LINK_STILL_URL}">`,
+    `<meta property="og:image:alt" content="${escapeHtml(LINK_STILL_ALT)}">`,
+    LINK_VIDEO_TAGS,
     `<meta name="twitter:card" content="summary_large_image">`,
     HOME_STRUCTURED_DATA_SCRIPT,
   ].join("\n    ");

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   ogCard,
   GENERIC_PREVIEW,
+  LINK_STILL_PATH,
   OG_CARD_PATH,
   escapeHtml,
   isCrawler,
@@ -259,7 +260,7 @@ describe("renderPreviewHtml: the tags crawlers actually read", () => {
   it("gives image URLs absolutely, with the dimensions crawlers want", () => {
     // A relative og:image is dropped by most unfurlers, and a card without
     // declared dimensions renders small while the fetch is still in flight.
-    const expected = `https://context.lc${OG_CARD_PATH}`;
+    const expected = `https://context.lc${LINK_STILL_PATH}`;
     expect(meta(html, "property", "og:image")).toEqual([expected]);
     expect(meta(html, "property", "og:image:secure_url")).toEqual([expected]);
     expect(meta(html, "name", "twitter:image")).toEqual([expected]);
@@ -272,7 +273,7 @@ describe("renderPreviewHtml: the tags crawlers actually read", () => {
   it("shows the product picture on the homepage and no picture on a link that only opens something", () => {
     // An image must not vary by slug either — a per-workspace card would leak
     // through the picture what the text is careful not to say.
-    expect(meta(html, "property", "og:image")).toEqual(["https://context.lc/og/card.png"]);
+    expect(meta(html, "property", "og:image")).toEqual(["https://context.lc/og/less-chaos.png"]);
     for (const path of ["/login", "/@alice", "/nope", "/console/@alice"]) {
       expect(previewHtml(path)).not.toContain("og:image");
       expect(meta(previewHtml(path), "name", "twitter:card")).toEqual(["summary"]);

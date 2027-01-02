@@ -91,7 +91,22 @@ The app's own palette lives in `apps/mobile/features/design/tokens.ts`.
 - **Libron**: note text (`apps/mobile/public/libron.css`, OFL).
 - **JetBrains Mono**: code.
 
+## The link preview
+
+A context.lc page previews with "Less chaos." acted out: nine hand-drawn notes
+sit in the #, it falls into a tangle, and every note goes back to its place. It
+is a muted 8-second loop (`og:video`), and its first frame is the still
+(`og:image`) for the apps that play none. It is the mark, so it has no eyes.
+Source: `infra/router/link-video/scene.cjs`, filmed by
+`infra/router/scripts/render-link-video.mjs`. Apps keep a preview by its
+address, so a changed picture takes a new one.
+
+![The link preview's first frame](../../infra/router/src/og-less-chaos.png)
+
 ## The link preview card
+
+Shown by links shared before the loop, and wherever `/og/card.png` still stands
+in for a card of its own.
 
 Paper ground, "Less chaos." with its line on top, the icon top right, and
 "Context." set huge with the blue period. Source:

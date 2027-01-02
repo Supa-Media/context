@@ -65,6 +65,8 @@
 export {
   ORIGIN,
   SITE_NAME,
+  LINK_STILL_PATH,
+  LINK_VIDEO_PATH,
   OG_CARD_PATH,
   GENERIC_PREVIEW,
   normalisePath,

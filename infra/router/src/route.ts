@@ -58,6 +58,8 @@
 
 import {
   isCrawler,
+  LINK_STILL_PATH,
+  LINK_VIDEO_PATH,
   OG_CARD_PATH,
   linkCardFrom,
   shareCardFrom,
@@ -148,6 +150,8 @@ export type RouteDecision =
   | { kind: "ingest"; target: string }
   // The Worker's own OpenGraph card image, served from the bundle.
   | { kind: "og-card" }
+  | { kind: "link-still" }
+  | { kind: "link-video" }
   /** The picture of one kind of link (`preview/linkCards.ts`). */
   | { kind: "link-card"; name: LinkCardName }
   /** The picture a shared link shows (`preview/shareCards.ts`). */
@@ -318,6 +322,8 @@ export function route(
   if (pathname === OG_CARD_PATH) {
     return { kind: "og-card" };
   }
+  if (pathname === LINK_STILL_PATH) return { kind: "link-still" };
+  if (pathname === LINK_VIDEO_PATH) return { kind: "link-video" };
   // The card a Connect Gmail link unfurls with (`preview/meta.ts`).
   const linkCard = linkCardFrom(pathname);
   if (linkCard !== null) return { kind: "link-card", name: linkCard };

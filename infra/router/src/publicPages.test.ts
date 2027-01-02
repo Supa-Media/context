@@ -606,7 +606,7 @@ describe("the app shell's head on /", () => {
     expect(html).toContain('<link rel="canonical" href="https://context.lc/"');
     expect(html).toContain('<meta property="og:url" content="https://context.lc/">');
     expect(html).toContain(`<meta property="og:description" content="${HOME_DESCRIPTION}">`);
-    expect(html).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+    expect(html).toContain('<meta property="og:image" content="https://context.lc/og/less-chaos.png">');
     expect(html.indexOf('rel="canonical"')).toBeLessThan(html.indexOf("</head>"));
     expect(injectHomeHead(html)).toBe(html);
   });

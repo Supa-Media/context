@@ -89,7 +89,7 @@ describe("every crawler gets server-rendered tags", () => {
     expect(html).toContain('<meta property="og:type" content="website">');
     expect(html).toContain('<meta property="og:site_name" content="Context">');
     expect(html).toContain(
-      '<meta property="og:image" content="https://context.lc/og/card.png">',
+      '<meta property="og:image" content="https://context.lc/og/less-chaos.png">',
     );
     expect(html).toContain(
       '<meta name="twitter:card" content="summary_large_image">',

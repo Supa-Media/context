@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from "vitest/config";
 
 /**
  * Teach Vite the one thing wrangler.jsonc's `rules` entry teaches the Worker
- * build: a `.png` import is the file's BYTES, as an ArrayBuffer.
+ * build: a `.png` or `.mp4` import is the file's BYTES, as an ArrayBuffer.
  *
  * Without this, Vite's own asset handling would resolve `import ogCard from
  * "./og-card.png"` to a URL string, and worker.test.ts would happily assert
@@ -11,14 +11,14 @@ import { defineConfig, type Plugin } from "vitest/config";
  * OpenGraph card. Matching the production semantics here is what makes that
  * test worth having.
  */
-function pngAsArrayBuffer(): Plugin {
+function binaryAsArrayBuffer(): Plugin {
   return {
-    name: "png-as-arraybuffer",
+    name: "binary-as-arraybuffer",
     // Ahead of Vite's built-in asset plugin, which would otherwise win.
     enforce: "pre",
     load(id) {
       const file = id.split("?")[0]!;
-      if (!file.endsWith(".png")) return null;
+      if (!file.endsWith(".png") && !file.endsWith(".mp4")) return null;
       const base64 = readFileSync(file).toString("base64");
       return [
         `const binary = atob(${JSON.stringify(base64)});`,
@@ -31,5 +31,5 @@ function pngAsArrayBuffer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [pngAsArrayBuffer()],
+  plugins: [binaryAsArrayBuffer()],
 });
