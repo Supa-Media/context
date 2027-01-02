@@ -1,0 +1,100 @@
+{
+  "thread": "codex-bots-pages",
+  "goal": "what Bots' screens draw with, and what they borrow from Mail and from Tex's chat, is written in Bots' own package, in its own words. Nobody using the app sees a difference.",
+  "again": [],
+  "owns": [
+    "packages/bots/host/draw.d.ts",
+    "packages/bots/host/draw.js",
+    "packages/bots/host/shell.d.ts",
+    "packages/bots/host/shell.js",
+    "packages/bots/host/faces.d.ts",
+    "packages/bots/host/faces.js",
+    "packages/bots/host/checks.d.ts",
+    "packages/bots/host/checks.js",
+    "packages/bots/host/chat.d.ts",
+    "packages/bots/host/chat.js",
+    "packages/bots/host/mail.d.ts",
+    "packages/bots/host/mail.js",
+    "apps/mobile/features/console/appHosts/bots/draw.ts",
+    "apps/mobile/features/console/appHosts/bots/shell.ts",
+    "apps/mobile/features/console/appHosts/bots/faces.ts",
+    "apps/mobile/features/console/appHosts/bots/checks.ts",
+    "apps/mobile/features/console/appHosts/bots/chat.ts",
+    "apps/mobile/features/console/appHosts/bots/mail.ts",
+    "apps/mobile/__tests__/appBoundary.test.ts",
+    "packages/bots/screens/**"
+  ],
+  "steps": [
+    {
+      "id": "drawing",
+      "title": "Say what Bots draws with",
+      "needs": [],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/bots/draw.ts",
+        "apps/mobile/features/console/appHosts/bots/shell.ts"
+      ],
+      "do": "Write the contracts `packages/bots/host/{draw,shell}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. These are controls, menus, the side panel and the shape of a page. `useOptionalGlobalSearchParams` answers the parts of an address: declare the plain record it gives.",
+      "prove": [
+        "node apps-kit/contracts.mjs bots draw shell",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/bots/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/bots"
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    },
+    {
+      "id": "faces",
+      "title": "Say how Bots shows who somebody is",
+      "needs": [
+        "drawing"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/bots/faces.ts",
+        "apps/mobile/features/console/appHosts/bots/checks.ts"
+      ],
+      "do": "Write the contracts `packages/bots/host/{faces,checks}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. Faces, a picked photo and the little list of checks. `checks` stays a group of its own: joined to another, it would be read by pages that never show it.",
+      "prove": [
+        "node apps-kit/contracts.mjs bots faces checks",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/bots/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/bots"
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    },
+    {
+      "id": "borrowed",
+      "title": "Say what Bots takes from Mail and from Tex's chat",
+      "needs": [
+        "faces"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/bots/mail.ts",
+        "apps/mobile/features/console/appHosts/bots/chat.ts"
+      ],
+      "do": "Write the contracts `packages/bots/host/{mail,chat}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. `mail` is how a bot's page reads and shows its conversations, and `chat` is the writing box and the rows of a chat. Two other conversations are writing Mail's own contracts at the same time. Read Mail's screens where you need to, and change nothing in `packages/mail`, `appDoors/mail` or `appHosts/mail`.",
+      "prove": [
+        "node apps-kit/contracts.mjs bots mail chat",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/bots/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/bots",
+        "test -z \"$(grep -nE 'bots/host/(draw|shell|faces|checks|chat|mail)' apps/mobile/__tests__/appBoundary.test.ts)\""
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "thread": "codex-bots-data",
+  "goal": "what Bots' screens read, save and ask of a bot is written in Bots' own package, in its own words, and Bots knows nothing of Convex. Nobody using the app sees a difference.",
+  "again": [],
+  "owns": [
+    "packages/bots/host/server.d.ts",
+    "packages/bots/host/server.js",
+    "packages/bots/host/start.d.ts",
+    "packages/bots/host/start.js",
+    "packages/bots/host/folder.d.ts",
+    "packages/bots/host/folder.js",
+    "apps/mobile/features/console/appHosts/bots/server.ts",
+    "apps/mobile/features/console/appHosts/bots/start.ts",
+    "apps/mobile/features/console/appHosts/bots/folder.ts",
+    "apps/mobile/__tests__/appBoundary.test.ts",
+    "packages/bots/screens/**",
+    "apps/mobile/features/console/botServer/**",
+    "apps/mobile/features/console/appDoors/bots/server.ts"
+  ],
+  "steps": [
+    {
+      "id": "no-convex",
+      "title": "Keep Convex on the console's side",
+      "needs": [],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "packages/bots/screens/page/PanelBotHook.tsx",
+        "packages/bots/screens/page/HookRows.tsx",
+        "apps/mobile/features/console/appHosts/bots/server.ts",
+        "apps/mobile/__tests__/sessionEndedReads.test.ts"
+      ],
+      "do": "`PanelBotHook.tsx` and `HookRows.tsx` name `convex/react` and Convex's `api`. Write `apps/mobile/features/console/botServer/useBotHooks.ts` with two hooks: `useBotHookList(workspaceId)`, which is the query both files make now, through `useQueryWhileSignedIn`; and `useBotHookSaves(workspaceId, bot)`, which answers `save(address, headerLine, signingKey)`, `test()` and `remove()` with the very calls `BotHookFields` makes now, the header left out where its line is empty. `host/server` offers the two and stops passing on `api`, `Id` and `useQueryWhileSignedIn`. Change nothing in what is read or saved: another thread is moving those calls off Convex, and will change your file and no screen. Take the line out of `STILL_TAKES`.",
+      "prove": [
+        "test -z \"$(grep -rnE 'from \"convex|\\bapi\\.functions\\b' packages/bots/screens)\"",
+        "test -z \"$(grep -nE 'packages/bots/screens' apps/mobile/__tests__/appBoundary.test.ts)\"",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/sessionEndedReads",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/bots/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/bots"
+      ],
+      "breaks": "An error the account server gives carries its words in `error.data.message`, and the panel shows them: let it through untouched. The list is read only while somebody is signed in, as now."
+    },
+    {
+      "id": "run-shapes",
+      "title": "Let Bots say what it asks of a bot's runs",
+      "needs": [
+        "no-convex"
+      ],
+      "read": [
+        "apps/mobile/features/console/botServer/useBotRunIO.ts",
+        "apps/mobile/features/console/appDoors/bots/server.ts",
+        "apps/mobile/features/console/appHosts/mail/bots.ts",
+        "packages/bots/screens/page/runSetup.ts"
+      ],
+      "do": "The pages take a `BotRunIO`, whoever supplies it, so its shape is theirs. Move the types `useBotRunIO.ts` exports (`BotRunIO`, `BotLogins`, `ManagedSetup`, `SetupAnswer`, `TestedProvider`, `SharedLoginCount`, `NetworkSecret`, `NewNetworkSecret`, `Refused`) with their comments, unchanged, to `packages/bots/screens/page/runIO.ts`, a file of types alone. The screens import them from there and no longer from `host/server`. `useBotRunIO.ts` takes them through the door `appDoors/bots/server.ts` and passes the same names on, so Mail, the fixtures and the tests change nothing. No code moves, only types.",
+      "prove": [
+        "test -z \"$(grep -nE '^(export )?(interface|type) (BotRunIO|BotLogins|ManagedSetup|SetupAnswer|TestedProvider|SharedLoginCount|NetworkSecret|NewNetworkSecret|Refused)\\b' apps/mobile/features/console/botServer/useBotRunIO.ts)\"",
+        "test -z \"$(grep -nE '^(export )?(const|let|function|class) |^import [^t]' packages/bots/screens/page/runIO.ts)\"",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark"
+      ],
+      "breaks": "`useBotRunIO.ts` is in the first load. The door must pass these on with `export type`, or the web app reads one more file before anybody opens a bot."
+    },
+    {
+      "id": "server",
+      "title": "Say what Bots needs from the console before and while it asks",
+      "needs": [
+        "run-shapes"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/bots/server.ts",
+        "apps/mobile/features/console/appHosts/bots/start.ts"
+      ],
+      "do": "Write the contracts `packages/bots/host/{server,start}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. `start` is the only group loaded before a page opens, so it gains no import that isn't there now. A computer (`Machine`) is known by the few fields the pages read.",
+      "prove": [
+        "node apps-kit/contracts.mjs bots server start",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/bots/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/bots"
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    },
+    {
+      "id": "folder",
+      "title": "Say what Bots asks of folders, cards and owners",
+      "needs": [
+        "server"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/bots/folder.ts"
+      ],
+      "do": "Write the contracts `packages/bots/host/{folder}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. The biggest group: the cards of bots and people, a folder's rows, the page's host (`FolderPageHost`) and who holds an area. Of `FolderPageHost` declare only the fields Bots reads. An object that is only carried and handed back is declared as the SDK's type, or as a method's argument (see what goes wrong).",
+      "prove": [
+        "node apps-kit/contracts.mjs bots folder",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/bot __tests__/areaBot __tests__/areasBot __tests__/environmentAccounts __tests__/openRouterPicker __tests__/agentMail/bot __tests__/mailBot __tests__/mentionBots __tests__/visitBots __tests__/withoutA __tests__/boxedFields __tests__/oneLoadingMark",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/bots/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/bots",
+        "test -z \"$(grep -nE 'bots/host/(server|start|folder)|packages/bots' apps/mobile/__tests__/appBoundary.test.ts)\""
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    }
+  ]
+}
