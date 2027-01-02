@@ -121,9 +121,9 @@ async function choose(label: string) {
 
 beforeEach(() => {
   Object.assign(native, {
-    photos: async () => mockPhotos,
-    files: async () => mockDocuments,
-    page: async () => jest.requireMock<typeof import("react-native-webview")>("react-native-webview").WebView,
+    photos: async () => ({ launchImageLibraryAsync: mockPhotos }),
+    files: async () => ({ getDocumentAsync: mockDocuments }),
+    page: async () => jest.requireMock("react-native-webview"),
     storage: async () => jest.requireMock("expo-file-system"),
   });
   mockPhotos.mockReset().mockResolvedValue({ canceled: false, assets: [SHOT] });
