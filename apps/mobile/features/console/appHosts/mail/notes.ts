@@ -22,3 +22,6 @@ export const useWriteNote = useWriter as () => (args: InWorkspace<Parameters<Wri
 export function useReadPicture() {
   return useReadNoteImage(useAction(api.functions.files.readNoteImage)) as (workspaceId: string, notePath: string, leaf: string) => Promise<string | null>;
 }
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostNotes = Fits<typeof import("./notes"), typeof import("@context/mail/host/notes")>;

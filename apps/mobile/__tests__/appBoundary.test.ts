@@ -54,8 +54,6 @@ const STILL_BORROWS: readonly string[] = [
   "mail/host/editor.d.ts",
   "mail/host/faces.d.ts",
   "mail/host/files.d.ts",
-  "mail/host/notes.d.ts",
-  "mail/host/offline.d.ts",
   "mail/host/people.d.ts",
   "mail/host/shell.d.ts",
   "mail/host/tex.d.ts",
