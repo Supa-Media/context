@@ -256,8 +256,6 @@ export function itemsFromPaths(
   paths: Iterable<string>,
   loaded: readonly PaletteItem[],
   naming: NoteNaming = {},
-  /** Folders to list whether or not a path is in them. */
-  folders: Iterable<string> = [],
 ): PaletteItem[] {
   const seen = new Set(loaded.map((item) => item.id));
   const added: PaletteItem[] = [];
@@ -274,7 +272,6 @@ export function itemsFromPaths(
       add({ id: at, label: at, kind: "folder" });
     }
   }
-  for (const folder of folders) add({ id: folder, label: folder, kind: "folder" });
   return [...loaded, ...added];
 }
 

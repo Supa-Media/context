@@ -23,7 +23,6 @@
  * the only thing standing between a visitor and a button that lies.
  */
 
-import type { DeviceNames } from "../../../offline/deviceNames";
 import type { Downloads } from "../workspaceExport";
 import type { FolderJobsAnswer } from "../folderJobsView";
 import type { Clipboard } from "../clipboard";
@@ -632,8 +631,6 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * between renders that learned nothing new.
    */
   linkPaths: readonly string[];
-  /** Every note and folder this phone holds, by name. Empty elsewhere: there `listings` has them, or the server is asked. */
-  deviceNames?: DeviceNames;
   /**
    * Whether the note-path index behind `linkPaths` has answered (or settled
    * empty, offline or refused). A clean console path waits for it before

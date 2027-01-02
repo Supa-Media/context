@@ -85,7 +85,7 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
     setIcon: folderIcons.setIcon,
     suggestIcon: folderIcons.suggestIcon,
   };
-  const withBrowserState = { ...bound, ...useBrowserState(bound) };
+  const withBrowserState = { ...bound, ...useBrowserState(bound.workspaceGenerationRef) };
   const withWritesAndImages = { ...withBrowserState, ...useWritesAndImages(withBrowserState) };
   const withQueue = { ...withWritesAndImages, ...useOfflineQueue(withWritesAndImages) };
   // Pictures shown and pasted offline, now that the queue exists.

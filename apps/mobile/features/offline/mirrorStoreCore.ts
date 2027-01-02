@@ -125,15 +125,6 @@ export interface MirrorStore {
    */
   readNote?(scope: CacheScope, workspaceId: string, path: string): Promise<StoredNote | null>;
   /**
-   * The index with only the notes directly in `folders`, plus `beneath`: the first note of each
-   * folder that holds one, with what it inherits. Only the SQLite copy has it, so a screen asks for the folders it
-   * shows and never reads a whole workspace (Dev, 2027-01-01). `null` is no such list; a rejection is "ask the slow
-   * way". Outside the queue, as `readNote` is.
-   */
-  readFolders?(scope: CacheScope, workspaceId: string, folders: readonly string[]): Promise<string | null>;
-  /** Every note's path and the folders the list names, as JSON: `{ paths, folders: [path, visibility][], listedAt }`, the last null while the list is not whole. */
-  readNames?(scope: CacheScope, workspaceId: string): Promise<string | null>;
-  /**
    * Every (scope, workspace) holding anything. Rejects when it cannot list —
    * the same stance `KeyValueStore.keys` takes, for the same reason: every
    * caller is a clear or its verification, and "nothing" means *done* to them.
@@ -162,8 +153,6 @@ export type RawMirrorStore = {
     remove: readonly string[],
     meta: string | null,
   ): Promise<boolean>;
-  readFolders?: MirrorStore["readFolders"];
-  readNames?: MirrorStore["readNames"];
   readBody: MirrorStore["readBody"];
   writeBody(
     scope: CacheScope,
@@ -275,13 +264,6 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
     });
   };
   const { applyIndex } = raw;
-  /** One read outside the queue. What a clear was taking away while it ran is not handed out. */
-  const direct = async <T>(id: string, read: () => Promise<T | null>): Promise<T | null> => {
-    if (blocked(id)) return null;
-    const before = clearRevision(id);
-    const found = await read();
-    return before === clearRevision(id) ? found : null;
-  };
 
   return {
     kind: raw.kind,
@@ -311,13 +293,12 @@ export function guardMirror(raw: RawMirrorStore): MirrorStore {
       }),
     }),
     ...(raw.readNote === undefined ? {} : {
-      readNote: (scope: CacheScope, id: string, path: string) => direct(id, () => raw.readNote!(scope, id, path)),
-    }),
-    ...(raw.readFolders === undefined ? {} : {
-      readFolders: (scope: CacheScope, id: string, folders: readonly string[]) => direct(id, () => raw.readFolders!(scope, id, folders)),
-    }),
-    ...(raw.readNames === undefined ? {} : {
-      readNames: (scope: CacheScope, id: string) => direct(id, () => raw.readNames!(scope, id)),
+      readNote: async (scope: CacheScope, id: string, path: string) => {
+        if (blocked(id)) return null;
+        const before = clearRevision(id);
+        const note = await raw.readNote!(scope, id, path);
+        return before === clearRevision(id) ? note : null;
+      },
     }),
     readIndex: (scope, workspaceId) =>
       run(async () => blocked(workspaceId) ? null : raw.readIndex(scope, workspaceId)).catch(() => null),
