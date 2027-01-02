@@ -8,7 +8,7 @@ Three reviewers checked both branches. They found no change in who can read, app
 
 The combined editor and file declarations originally defined the conflict review through each other. Mail now hands that review back unopened. The console adapter passes the original room and comment state to the editor. The comments hook accepts the same nullable workspace as the console. The combined typecheck passed after these changes.
 
-One follow-up round is open. The attachment tests replace the storage and WebView loaders, so a bad native import could escape those tests. The voice contract describes dictation methods Mail only passes along. The position contract includes parent and areas although the label uses neither. The workers were asked to address these points or document the constraints.
+Both follow-ups are included. Attachment tests now substitute modules and exercise production export selection. The worker verified that selecting the wrong WebView export fails the test. Speech passes through without exposing service methods. Position labels no longer require areas or a parent.
 
 ## Verification
 
