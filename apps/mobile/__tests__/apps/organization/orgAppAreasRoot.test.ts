@@ -22,7 +22,7 @@ const CHART = {
     authorizedHumans: {},
   },
 };
-const mockMetrics = [{ path: "data/metrics/weekly-deploys.md", slug: "weekly-deploys", name: "Weekly deploys", short: "Deploys", formula: "count(github/runs.sha)", every: "7 days", parsed: { ok: false, message: "" } }];
+import "../areas/mockChartMetrics";
 let mockAnswer: Record<string, unknown> = CHART;
 const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
@@ -30,12 +30,6 @@ jest.mock("../../../../../packages/organization/screens/office/useOrgLiveIO", ()
 const mockPeople = new Map<string, string>();
 jest.mock("../../../features/approvals/chart/usePeopleNames", () => ({ usePeopleNames: () => mockPeople }));
 jest.mock("../../../features/approvals/chart/projectAuthority", () => ({ ...(jest.requireActual("../../../features/approvals/chart/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
-jest.mock("../../../features/console/files/folderPage/areas/useWorkspaceMetrics", () => ({
-  trackedMetrics: () => [],
-  useWorkspaceMetrics: () => ({ metrics: { known: true, metrics: mockMetrics, readings: new Map(), worked: new Map(), uses: new Map(), newest: new Map(), sources: [], settled: true } }),
-}));
-jest.mock("../../../features/console/files/folderPage/areas/useReadings", () => ({ useReadings: () => new Map() }));
-
 import { useOrgData, type OrgData } from "../../../../../packages/organization/screens/app/useOrgData";
 
 const note = (path: string, properties: Record<string, unknown>) => ({ path, name: "about.md", properties, lede: "" });

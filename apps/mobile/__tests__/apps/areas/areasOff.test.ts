@@ -25,6 +25,8 @@ jest.mock("convex/react", () => ({
 jest.mock("../../../features/console/files/useReadNote", () => ({ useReadNote: () => async () => ({ ok: true, status: 200 }) }));
 const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
+const mockPeople = new Map<string, string>();
+jest.mock("../../../features/approvals/chart/usePeopleNames", () => ({ usePeopleNames: () => mockPeople }));
 
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";
