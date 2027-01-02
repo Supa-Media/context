@@ -21,7 +21,7 @@ function home(paths: string[], extra: Record<string, unknown> = {}) {
   const root = createRoot(container);
   undo.push(() => (act(() => root.unmount()), container.remove()));
   const source = { notes: paths.map((path) => ({ path, title: path, lede: null, tags: [] })), folders: [], shared: new Set() };
-  act(() => root.render(createElement(PhoneNotes, { source, pins: [], recents: [], opened: [], entries: [], isMe: () => true, ready: true, opening: null, onOpen: () => {}, ...extra } as never)));
+  act(() => root.render(createElement(PhoneNotes, { source, pins: [], recents: [], entries: [], isMe: () => true, ready: true, opening: null, onOpen: () => {}, ...extra } as never)));
   return container.querySelector<HTMLElement>('[data-testid="phone-meetings-row"]');
 }
 

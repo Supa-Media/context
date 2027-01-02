@@ -4,11 +4,11 @@
  * What matters is what it must not read: a body filed at another clearance, an
  * encrypted note's envelope, or anything after the workspace was forgotten.
  */
-import { beforeEach, describe, expect, test } from "@jest/globals";
+import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { currentEpoch } from "../features/offline/epoch";
 import type { CacheScope } from "../features/offline/keys";
 import { NOTHING_NEEDED, forgetMirroredNote, putMirroredNotes, updateIndex } from "../features/offline/mirror";
-import { forgetMirrorLists, mirroredListNotes } from "../features/offline/mirrorLists";
+import { SAVE_EVERY_MS, forgetMirrorLists, mirroredListNotes } from "../features/offline/mirrorLists";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 
 const NOW = Date.parse("2026-09-24T12:00:00Z");
@@ -201,6 +201,23 @@ describe("kept between launches", () => {
     await mirroredListNotes(store, "team", WS, "", true);
     expect(await store.readBody("team", WS, "lists", "notes.json")).not.toContain("Secret");
     expect(await keptText()).toContain("Secret");
+  });
+
+  test("a change is saved at most once in a while, and the next reading after that saves it", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      await put([{ path: "a.md", text: "# First" }]);
+      await mirroredListNotes(store, "private", WS, "", true);
+      await put([{ path: "a.md", text: "# Second", etag: "e-2" }]);
+      const source = await mirroredListNotes(store, "private", WS, "", true);
+      expect(source!.notes[0]!.heading).toBe("Second");
+      expect(await keptText()).not.toContain("Second");
+      clock.mockReturnValue(1_000_000 + SAVE_EVERY_MS);
+      await mirroredListNotes(store, "private", WS, "", true);
+      expect(await keptText()).toContain("Second");
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test("a note sealed since is not in what is kept", async () => {

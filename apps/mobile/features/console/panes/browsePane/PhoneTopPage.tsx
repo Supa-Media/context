@@ -92,7 +92,6 @@ export function PhoneTopPage({
         source={homeSource}
         pins={places.pins}
         recents={places.recents}
-        opened={places.opened}
         entries={data.activity?.entries ?? NO_ENTRIES}
         isMe={isMe}
         ready={(data.activity?.loaded ?? true) && (files.onAMac === true ? homeSource.undated === true : homeSource.notes.length > 0 || landing !== null)}

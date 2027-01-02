@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { currentEpoch } from "../../offline/epoch";
 import { readIndex, treeOf } from "../../offline/mirror";
+import type { MirrorEntry } from "../../offline/mirrorIndex";
 import { onMirrorListed, onMirrorNotesChanged } from "../../offline/mirrorEvents";
 import { mirroredListNotes } from "../../offline/mirrorLists";
 import { openSavedCopies } from "../../offline/savedCopies";
+import type { ListNote } from "../files/listBlock/model";
 import { allTagsOf } from "../files/folderPage/taskProps";
 import { isMarkdown } from "../files/paths";
 import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
@@ -33,6 +35,39 @@ export interface HomeSource {
 }
 
 const EMPTY: HomeSource = { notes: [], folders: [], shared: new Set() };
+
+/** The least between two reads of the whole list, so a phone that is syncing still answers taps. */
+export const HOME_REST_MS = 1_500;
+
+/** What a row was made from, and the row: the same one is handed out until one of those is different. */
+const made = new WeakMap<MirrorEntry, { properties?: ListNote["properties"]; heading?: string | null; row: HomeNote }>();
+
+function homeNoteOf(entry: MirrorEntry, note: ListNote | undefined): HomeNote {
+  const known = made.get(entry);
+  // Read again, a note's properties are a new object, whatever it was that changed in it.
+  if (known !== undefined && known.properties === note?.properties && known.heading === note?.heading) return known.row;
+  const row: HomeNote = {
+    path: entry.path,
+    ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
+    title: noteTitle(entry.path, note?.properties.title, note?.heading),
+    noteType: note?.properties.type,
+    lede: note?.lede ?? null,
+    tags: note === undefined ? [] : allTagsOf(note),
+  };
+  made.set(entry, { properties: note?.properties, heading: note?.heading, row });
+  return row;
+}
+
+function sameSource(a: HomeSource, b: HomeSource): boolean {
+  return (
+    a.notes.length === b.notes.length &&
+    a.folders.length === b.folders.length &&
+    a.shared.size === b.shared.size &&
+    a.notes.every((note, at) => note === b.notes[at]) &&
+    a.folders.every((folder, at) => folder === b.folders[at]) &&
+    [...a.shared].every((folder) => b.shared.has(folder))
+  );
+}
 
 /**
  * What the phone's Home is built from: every note and folder in this
@@ -69,9 +104,10 @@ export function useHomeSource(
     let cancelled = false;
     let running = false;
     let again = false;
+    let resting: ReturnType<typeof setTimeout> | undefined;
     const epoch = currentEpoch();
     const load = async () => {
-      if (running) {
+      if (running || resting !== undefined) {
         again = true;
         return;
       }
@@ -86,29 +122,25 @@ export function useHomeSource(
         if (cancelled || epoch !== currentEpoch()) return;
         const read = new Map((listed?.notes ?? []).map((note) => [note.path, note]));
         const notes: HomeNote[] = [];
-        for (const entry of index.entries.values()) {
-          if (!isMarkdown(entry.path)) continue;
-          const note = read.get(entry.path);
-          notes.push({
-            path: entry.path,
-            ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
-            title: noteTitle(entry.path, note?.properties.title, note?.heading),
-            noteType: note?.properties.type,
-            lede: note?.lede ?? null,
-            tags: note === undefined ? [] : allTagsOf(note),
-          });
-        }
+        for (const entry of index.entries.values()) if (isMarkdown(entry.path)) notes.push(homeNoteOf(entry, read.get(entry.path)));
         const tree = treeOf(index);
         const shared = new Set<string>();
         for (const [folder, listing] of tree) if (listing.folderDefault === "team") shared.add(folder);
-        setMirrored({ notes, folders: [...tree.keys()], shared });
+        const next = { notes, folders: [...tree.keys()], shared };
+        // What is drawn from it is worked out again only when something in it is different.
+        setMirrored((was) => (was !== null && sameSource(was, next) ? was : next));
       } catch {
         // No copy on the device is the listings' answer below, not an error on Home.
       } finally {
         running = false;
-        if (again && !cancelled) {
-          again = false;
-          void load();
+        // A sync says so once for every batch it saves, and each answer reads the whole list: with a rest between.
+        if (!cancelled) {
+          resting = setTimeout(() => {
+            resting = undefined;
+            if (!again) return;
+            again = false;
+            void load();
+          }, HOME_REST_MS);
         }
       }
     };
@@ -120,6 +152,7 @@ export function useHomeSource(
     const stopNotes = onMirrorNotesChanged(mine);
     return () => {
       cancelled = true;
+      clearTimeout(resting);
       stopListed();
       stopNotes();
     };
@@ -127,8 +160,10 @@ export function useHomeSource(
 
   // `null` is nobody asking, on every screen but a phone's: a row for each note would be made and never drawn.
   const asked = workspaceId !== null;
+  // The device's copy answers once it is read, and then these are never drawn.
+  const standIn = mirrored === null;
   const listed = useMemo<HomeSource>(() => {
-    if (!asked) return EMPTY;
+    if (!asked || !standIn) return EMPTY;
     const notes: HomeNote[] = [];
     const folders = new Set<string>();
     const shared = new Set<string>();
@@ -159,7 +194,7 @@ export function useHomeSource(
     }
     if (notes.length === 0 && folders.size === 0 && everyPath === undefined) return EMPTY;
     return { notes, folders: [...folders], shared, ...(everyPath === undefined ? {} : { undated: true }) };
-  }, [asked, listings, everyPath]);
+  }, [asked, standIn, listings, everyPath]);
 
   /*
     The device's copy has no jobs or order on its folders, so they always come

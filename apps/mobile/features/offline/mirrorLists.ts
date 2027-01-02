@@ -34,7 +34,17 @@ interface Held {
   store: MirrorStore;
   epoch: number;
   notes: Map<string, { etag: string; note: ListNote }>;
+  /** Something in it is not in the saved copy yet. */
+  unsaved?: boolean;
+  savedAt?: number;
 }
+
+/**
+ * The least between two saves of what is kept. Each writes every note's title, megabytes in a large workspace, so a
+ * save for every note somebody else changes held the phone up. One not saved yet costs the next launch reading the
+ * few notes changed since. What a note taken away or sealed had said is never kept waiting.
+ */
+export const SAVE_EVERY_MS = 30_000;
 
 const held = new Map<string, Held>();
 
@@ -109,7 +119,8 @@ export async function mirroredListNotes(
   const index = await readIndex(store, scope, workspaceId);
   if (ended() || index === null) return null;
   // A body removed since the last pass removed the record with it; what is still held is written again.
-  let changed = takeKeptListsDropped(scope, workspaceId);
+  let gone = takeKeptListsDropped(scope, workspaceId);
+  let changed = gone;
 
   const notes: ListNote[] = [];
   const wanted = [];
@@ -156,9 +167,12 @@ export async function mirroredListNotes(
     const entry = index.entries.get(path);
     if (entry !== undefined && entry.encrypted !== true && entry.body) continue;
     memo.notes.delete(path);
-    changed = true;
+    changed = gone = true;
   }
-  if (changed) {
+  if (changed) memo.unsaved = true;
+  if (memo.unsaved === true && (gone || Date.now() - (memo.savedAt ?? -Infinity) >= SAVE_EVERY_MS)) {
+    memo.unsaved = false;
+    memo.savedAt = Date.now();
     const json = during("titles-write", () => JSON.stringify({ v: KEPT_VERSION, notes: [...memo.notes.values()] }));
     try {
       await store.writeBody(epoch, scope, workspaceId, "lists", KEPT_PATH, json);
