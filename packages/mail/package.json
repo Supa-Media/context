@@ -21,6 +21,10 @@
     }
   },
   "exports": {
+    "./presentation": {
+      "types": "./presentation.d.ts",
+      "default": "./presentation.js"
+    },
     "./host/*": {
       "types": "./host/*.d.ts",
       "default": "./host/*.js"

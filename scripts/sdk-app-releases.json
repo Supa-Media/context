@@ -8,6 +8,9 @@
   "bots": [
     { "version": "0.1.0", "schemaVersion": 1, "indexes": {}, "bindings": { "bots": "bots" } }
   ],
+  "mail": [
+    { "version": "0.1.0", "schemaVersion": 1, "indexes": {}, "bindings": { "mail": "mail" } }
+  ],
   "organization": [
     { "version": "0.1.0", "schemaVersion": 1, "indexes": {}, "bindings": { "chart": "chart" } }
   ],

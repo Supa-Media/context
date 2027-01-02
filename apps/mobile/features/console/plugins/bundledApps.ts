@@ -12,6 +12,8 @@ export { areasPresentation } from "@context/areas/presentation";
 
 export { botsPresentation } from "@context/bots/presentation";
 
+export { mailPresentation } from "@context/mail/presentation";
+
 export { organizationPresentation } from "@context/organization/presentation";
 
 export { meetingsPresentation as recordingPresentation } from "@context/meetings/presentation";

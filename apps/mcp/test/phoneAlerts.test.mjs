@@ -21,7 +21,8 @@
  *                       keep another sign-in's row in `state` → "her own new sign-in"
  *   phoneSend.js        take no address on `state`          → "somebody else signed in on the phone"
  *                       drop either refusal log, or the retry → "a refusal is logged"
- *   phoneAlertWatch.js  drop the catch around `judged`, or its end → "one message that can't be judged"
+ *   phoneAlertWatch.js  drop either `mailTells`, or its `onSince` → "with Mail off"
+ *                       drop the catch around `judged`, or its end → "one message that can't be judged"
  *                       drop `LATE_MS`                     → "a message that waited an hour"
  *   phoneSend.js        drop `forgetPerson`, or `keepCode`   → "deleting the account"
  *                       forget a code before it is cleared  → "a code that couldn't be deleted"
@@ -324,8 +325,10 @@ test("a tapped alert opens its thread for its own person, and is the same nothin
   assert.deepEqual(await phones.open({ tokenHash: hash("a1"), alert: data.alert }), { opens: null });
 });
 
-test("comments: a mention and a reply in a thread they wrote in alert, a comment on a note they only own does not", { skip }, async (t) => {
+test("comments: a mention and a reply in a thread they wrote in alert, a comment on a note they only own does not, with Mail off too", { skip }, async (t) => {
+  const { appsOff } = await import("../src/workspaceStore/appsOff.js");
   const w = await world(t);
+  appsOff(w.store.sql).told(["mail"]);
   await w.withPhone("bo");
   const id = "0199c000-0000-7000-8000-0000000000b1";
   const alerts = w.store.phoneAlerts;
@@ -581,4 +584,28 @@ test("an address nobody ends is deleted by the object's own alarm, with no other
     assert.deepEqual(keptOf(w, "ada"), []);
     assert.equal(w.personStore("ada").person.phones.clearAt(), null);
   }
+});
+
+test("with Mail off no mail alerts, and what came meanwhile is never told late", { skip }, async (t) => {
+  const { appsOff } = await import("../src/workspaceStore/appsOff.js");
+  const w = await world(t);
+  await w.withPhone("ada");
+  const apps = appsOff(w.store.sql, { now: () => w.clock.now });
+  const said = [line("atlas", "ada", "just before")];
+  await w.write(DIRECT, PAIR, noteOf(said));
+  apps.told(["mail"]);
+  assert.equal((await w.later()).length, 0, "one on its way is not sent");
+  said.push(line("atlas", "ada", "while off", { minute: 20 }));
+  w.clock.now = NOW + 21_000;
+  await w.write(DIRECT, PAIR, noteOf(said));
+  assert.equal(w.queued().filter(({ due }) => due !== null).length, 0);
+  assert.equal((await w.later()).length, 0);
+  assert.ok(w.store.sql.exec("SELECT id FROM ws_mail_messages").toArray().length >= 2, "it is kept all the same");
+  apps.told([]);
+  said.push(line("atlas", "ada", "on again", { minute: 60 }));
+  w.clock.now = NOW + 61_000;
+  await w.write(DIRECT, PAIR, noteOf(said));
+  const sent = await w.later();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body, "Sent you a message", "one message, not three");
 });

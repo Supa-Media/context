@@ -6,6 +6,6 @@ export const startsOff = id => bundledApps.some(({ manifest }) => manifest.id ==
 
 // Historical metric labels for clients still migrating. Unknown app IDs may
 // query, but cannot add a series, change a budget or grant any access.
-const labels = new Set(["mail", "tex", "calendar", "tables",
+const labels = new Set(["tex", "calendar", "tables",
   ...bundledApps.map(app => app.manifest.id)]);
 export const costLabel = (id, fallback) => labels.has(id) ? id : fallback;

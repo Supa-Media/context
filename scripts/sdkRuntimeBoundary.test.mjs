@@ -12,6 +12,8 @@ const apps = new Set(bundledApps.map(({ manifest }) => manifest.id));
 const names = new Set(bundledApps.flatMap(({ manifest }) =>
   [manifest.id, ...manifest.actions.flatMap(a => a.mcp ? [a.mcp.tool] : [])]));
 const gateway = "apps/mcp/src/";
+// The same word for something of Context's own: an icon, and an argument of its `write` tool.
+const NOT_THE_APP = { "packages/sdk/screens/index.d.ts": "mail", [gateway + "apps/savedNote.js"]: "mail" };
 const core = [
   "workspaceStore/sdkBudget.js", "workspaceStore/budgetPressure.js", "workspaceStore/atomicCounters.js",
   "workspaceStore/workspaceIndex.js", "workspaceStore/noteMatches.js", "live/workspaceIndexRoute.js",
@@ -32,7 +34,7 @@ function check(file, source, app = false) {
       const text = node.text;
       const path = text.startsWith(".") ? relative(".", resolve(file, "..", text)) : text;
       if (!app) {
-        assert.ok(!names.has(text), file + " names a bundled app or tool: " + text);
+        assert.ok(!names.has(text) || NOT_THE_APP[file] === text, file + " names a bundled app or tool: " + text);
         for (const id of apps) {
           for (const root of ["packages/", "@context/", gateway]) {
             const target = root + id;

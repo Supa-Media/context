@@ -206,7 +206,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
 /** Where the app shows a payment ask, on a phone and on a computer: Agent Mail of the workspace holding the card. */
 function whereToAnswer(store) {
   const name = (Array.isArray(store?.contexts) ? store.contexts : []).find((entry) => entry?.current)?.name;
-  return `Agent Mail${typeof name === "string" && name !== "" ? ` in ${name}` : ""}, under Needs you, where they press Go ahead or Not now`;
+  return `Agent Mail${typeof name === "string" && name !== "" ? ` in ${name}` : ""}, under Needs you, or the Tex chat there if Mail is off, where they press Go ahead or Not now`;
 }
 
 /**
