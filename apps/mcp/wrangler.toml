@@ -1,22 +1,18 @@
 # Context MCP gateway — the product / self-host Worker config.
 #
-# This deploys the multi-tenant gateway in `src/`: a stateless Worker that holds
-# no database and no bucket of its own. Every request carries an OAuth 2.1
-# access token, the control plane resolves it to a workspace, and that
-# workspace's storage credential is fetched per request and thrown away with the
-# request. Nothing bound here grants access to anything, and that is the point —
-# see the header of `src/session.js` for why there is no cross-request cache.
+# This deploys the multi-tenant gateway in `src/`: a stateless Worker that holds no database and no bucket of its own.
+# Every request carries an OAuth 2.1 access token, the control plane resolves it to a workspace, and that workspace's
+# storage credential is fetched per request and thrown away with the request. Nothing bound here grants access to
+# anything, and that is the point — see the header of `src/session.js` for why there is no cross-request cache.
 #
 # The original single-tenant `brain` Worker (an R2 `BRAIN` binding, a personal
 # calendar cron) now lives on a separate Cloudflare account with its own config.
 # It is no longer this file's subject, and `BRAIN` is not read anywhere in `src/`.
 #
-# One honest note about CI, so nobody is caught out: today
-# `.github/workflows/deploy-mcp.yml` deploys `MCP_WRANGLER_CONFIG`
-# (`wrangler.product.toml`) and *skips* the deploy when that file is absent,
-# rather than falling back to this one. Until that variable is pointed here,
-# production is deployed by hand — and this is the config a self-hoster runs
-# `wrangler deploy` against.
+# One honest note about CI, so nobody is caught out: today `.github/workflows/deploy-mcp.yml` deploys
+# `MCP_WRANGLER_CONFIG` (`wrangler.product.toml`) and *skips* the deploy when that file is absent, rather than falling
+# back to this one. Until that variable is pointed here, production is deployed by hand — and this is the config a
+# self-hoster runs `wrangler deploy` against.
 name = "context-mcp"
 main = "src/index.js"
 compatibility_date = "2026-08-01"
@@ -73,12 +69,10 @@ BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a
 # variables (deploy-mcp.yml). Staging and preview leave them unset, so there the receiver answers 401 and the daily
 # renewal does nothing. Self-hosting with Gmail push: pass both with `wrangler deploy --var`.
 
-# The sharing judge (docs/decisions/privacy-and-sharing/agent-egress.md): an AI
-# client's call that would let more people see something runs only when the
-# person's own words ask for it, as a small model reads them. Needs the AI
-# gateway below: switched on with no model configured, every such call is held
-# (refused, logged as sharing_judge_unconfigured). Leave it out to let such
-# calls run at once.
+# The sharing judge (docs/decisions/privacy-and-sharing/agent-egress.md): an AI client's call that would let more
+# people see something runs only when the person's own words ask for it, as a small model reads them. Needs the AI
+# gateway below: switched on with no model configured, every such call is held (refused, logged as
+# sharing_judge_unconfigured). Leave it out to let such calls run at once.
 SHARING_JUDGE = "on"
 
 # The hand-back judge (docs/decisions/texting-assistant.md): a small
@@ -233,11 +227,9 @@ class_name = "WorkspaceStore"
 tag = "v3-workspace-store"
 new_sqlite_classes = ["WorkspaceStore"]
 
-# One live-socket ticket's spent mark (src/live/ticket.js): an object per
-# ticket, one key, deleted by an alarm two minutes after it was minted. The
-# app's sockets open on a one-use ticket instead of carrying a token.
-# Self-hosting on the free tier: leave it out, and `POST /presence/ticket`
-# answers 501 (the sockets need Durable Objects anyway).
+# One live-socket ticket's spent mark (src/live/ticket.js): an object per ticket, one key, deleted by an alarm two
+# minutes after it was minted. The app's sockets open on a one-use ticket instead of carrying a token. Self-hosting on
+# the free tier: leave it out, and `POST /presence/ticket` answers 501 (the sockets need Durable Objects anyway).
 [[durable_objects.bindings]]
 name = "LIVE_TICKET"
 class_name = "LiveTicket"
@@ -390,51 +382,46 @@ class_name = "UsageBatch"
 tag = "v20-usage-batch"
 new_sqlite_classes = ["UsageBatch"]
 
-# Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
-# and an outcome per turn, never words, a person or a workspace. Read with the
-# account's Analytics Engine SQL API (`SELECT ... FROM tex_timing`). The code
-# shipped but the binding never did, so nothing was written. Leave it
-# out when self-hosting: without it nothing is written.
+# Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind and an outcome per turn, never words, a
+# person or a workspace. Read with the account's Analytics Engine SQL API (`SELECT ... FROM tex_timing`). Leave it out
+# when self-hosting: without it nothing is written.
 [[analytics_engine_datasets]]
 binding = "TEX_TIMING"
 dataset = "tex_timing"
 
-# One point per model call of a turn (`turnStages.js` `callPoints`): its
-# milliseconds and token counts, cache reads and writes included. Optional too.
+# One point per model call of a turn (`turnStages.js` `callPoints`): its milliseconds and token counts, cache reads
+# and writes included. Optional too.
 [[analytics_engine_datasets]]
 binding = "TEX_CALLS"
 dataset = "tex_model_calls"
 
-# One point per named step of a Tex turn (`src/agent/texTiming.js`): the
-# step, its state, its milliseconds and when it started, indexed by workspace
-# so one person's turns and everyone's both add up. Names and times only,
-# never a word anyone wrote. Optional: without it nothing is written.
+# One point per named step of a Tex turn (`src/agent/texTiming.js`): the step, its state, its milliseconds and when it
+# started, indexed by workspace so one person's turns and everyone's both add up. Names and times only, never a word
+# anyone wrote. Optional: without it nothing is written.
 [[analytics_engine_datasets]]
 binding = "TEX_ENTRY"
 dataset = "tex_entry"
 
-# One point per named step of an MCP request (`src/mcp/mcpEntryPoint.js`):
-# the call (`tools/call:orient`, `initialize`, ...), the step or the
-# control-plane route or store operation it timed, its state, its
-# milliseconds and when it started, indexed by workspace. Names, routes and
-# times only, never a path or a word. Optional: without it nothing is written.
+# One point per named step of an MCP request (`src/mcp/mcpEntryPoint.js`): the call (`tools/call:orient`,
+# `initialize`, ...), the step or the control-plane route or store operation it timed, its state, its milliseconds and
+# when it started, indexed by workspace. Names, routes and times only, never a path or a word. Optional: without it
+# nothing is written.
 [[analytics_engine_datasets]]
 binding = "MCP_ENTRY"
 dataset = "mcp_entry"
 
-# One point per outbound connector call (`src/mcp/mcpEntryPoint.js`
-# `writeConnector`, catalog in `src/mcp/connectorCalls.js`): the surface, the
-# call, `connector:send:<action>`, ok or failed, the client and a fixed cause
-# code, indexed by workspace. Alone in a dataset of its own so Analytics Engine
-# does not sample it with `mcp_entry`'s timings: the Call success sheet reads
-# it. Never a message, an address or a word. Optional: without it nothing is
-# written.
+# One point per outbound connector call (`src/mcp/mcpEntryPoint.js` `writeConnector`, catalog in
+# `src/mcp/connectorCalls.js`): the surface, the call, `connector:send:<action>`, ok or failed, the client and a fixed
+# cause code, indexed by workspace. Alone in a dataset of its own so Analytics Engine does not sample it with
+# `mcp_entry`'s timings: the Call success sheet reads it. Never a message, an address or a word. Optional: without it
+# nothing is written.
 [[analytics_engine_datasets]]
 binding = "CONNECTOR_CALLS"
 dataset = "connector_calls"
 
-# The product's own counters and the days a person was active (`src/usage/points.js`), each in a dataset of its own for
-# the same reason. A workspace id or a usage id, fixed words and numbers. Optional: without them nothing is written.
+# The product's own counters and the days a person was active (`src/usage/points.js`), each in a dataset of its own
+# for the same reason. A workspace id or a usage id, fixed words and numbers. Optional: without them nothing is
+# written.
 [[analytics_engine_datasets]]
 binding = "USAGE_COUNTS"
 dataset = "usage_counts"
@@ -443,18 +430,16 @@ dataset = "usage_counts"
 binding = "USAGE_PEOPLE"
 dataset = "usage_people"
 
-# One point per request the gateway answers and per call a workspace object
-# answers (`src/observability/callCounts.js`): a fixed route name or op, the
-# client's kind or the object's caller, indexed by route or by the object's
-# id. Never a path, a slug or a word. Optional: without it nothing is written.
+# One point per request the gateway answers and per call a workspace object answers
+# (`src/observability/callCounts.js`): a fixed route name or op, the client's kind or the object's caller, indexed by
+# route or by the object's id. Never a path, a slug or a word. Optional: without it nothing is written.
 [[analytics_engine_datasets]]
 binding = "CALL_COUNTS"
 dataset = "context_calls"
 
-# The texting Worker's two datasets (its own wrangler config), bound here
-# too because a chat's object runs here once its text arrives here
-# (`src/texChat.js`): each text's wait, and each text in and out. Ids and
-# counts only. Optional: without them nothing is written.
+# The texting Worker's two datasets (its own wrangler config), bound here too because a chat's object runs here once
+# its text arrives here (`src/texChat.js`): each text's wait, and each text in and out. Ids and counts only. Optional:
+# without them nothing is written.
 [[analytics_engine_datasets]]
 binding = "TEX_TEXTS"
 dataset = "tex_text_timing"
@@ -463,53 +448,42 @@ dataset = "tex_text_timing"
 binding = "TEX_COUNTS"
 dataset = "tex_text_counts"
 
-# One point per run of Tex's Nudge step and per answer to one of its offers
-# (Tex's nudges): what it decided (offer, none, or
-# the gate that skipped it), the capability's name, whether the line was sent,
-# and the person's answer (taken, declined, ignored), indexed by workspace so
-# offers and retention add up per person. Names and counts only, never a word
-# anyone wrote. Optional: without it nothing is written.
+# One point per run of Tex's Nudge step and per answer to one of its offers (Tex's nudges): what it decided (offer,
+# none, or the gate that skipped it), the capability's name, whether the line was sent, and the person's answer
+# (taken, declined, ignored), indexed by workspace so offers and retention add up per person. Names and counts only,
+# never a word anyone wrote. Optional: without it nothing is written.
 [[analytics_engine_datasets]]
 binding = "TEX_NUDGES"
 dataset = "tex_nudges"
 
-# One point per Context usage run (`src/data/sync/signupTotal.js`): the number
-# of people signed up, the rows of the usage source's sign-ups sheet, test
-# accounts left out. Tex's Worker reads the newest one for tex.lc's "41/100"
-# counter. A count only, never a person. Optional: without it nothing is
-# written.
+# One point per Context usage run (`src/data/sync/signupTotal.js`): the number of people signed up, the rows of the
+# usage source's sign-ups sheet, test accounts left out. Tex's Worker reads the newest one for tex.lc's "41/100"
+# counter. A count only, never a person. Optional: without it nothing is written.
 [[analytics_engine_datasets]]
 binding = "SIGNUP_TOTALS"
 dataset = "context_signup_totals"
 
-# `write_note` `site: { action: "screenshot" }`: the Worker in infra/site-shots,
-# which photographs a published website page with Browser Rendering. Reached
-# only through this binding, so it has no address and holds no secret. It must
-# exist before this Worker deploys (Cloudflare refuses a binding to a missing
-# script), so the deploy jobs deploy it first. Self-hosting without Browser
-# Rendering: delete this block; screenshots then answer "not available".
+# `write_note` `site: { action: "screenshot" }`: the Worker in infra/site-shots, which photographs a published website
+# page with Browser Rendering. Reached only through this binding, so it has no address and holds no secret. It must
+# exist before this Worker deploys (Cloudflare refuses a binding to a missing script), so the deploy jobs deploy it
+# first. Self-hosting without Browser Rendering: delete this block; screenshots then answer "not available".
 [[services]]
 binding = "SITE_SHOTS"
 service = "context-site-shots"
 
-# Tex's own computer (a Worker in Tex's repository): one sleeping Linux container per
-# person and per group chat, with no internet. Reached only through this
-# binding, so it has no address and holds no secret. It must exist before this
-# Worker deploys. Self-hosting without Containers: delete this block; a turn
-# is then never offered the computer.
+# Tex's own computer (a Worker in Tex's repository): one sleeping Linux container per person and per group chat, with
+# no internet. Reached only through this binding, so it has no address and holds no secret. It must exist before this
+# Worker deploys. Self-hosting without Containers: delete this block; a turn is then never offered the computer.
 [[services]]
 binding = "TEX_COMPUTER"
 service = "context-tex-computer"
 
-# The texting Worker's named entrypoint `TexRoutines` (Tex's Worker). A Tex
-# store's alarm calls `routineDue` on it to run a routine on time
-# (`src/texStore/dispatch.js`); the Lab's Test Set door asks it whether a
-# conversation fits Tex's config (`testSetProblems`, `src/http/texTestSet.js`).
-# A named entrypoint is reachable only through
-# this binding, never over HTTP, so there is no secret to set.
-# Self-hosting without the texting Worker: delete this block; routines then
-# run on the minute's cron, as they always have, and a Test Set write answers
-# that it could not be checked.
+# The texting Worker's named entrypoint `TexRoutines` (Tex's Worker). A Tex store's alarm calls `routineDue` on it to
+# run a routine on time (`src/texStore/dispatch.js`); the Lab's Test Set door asks it whether a conversation fits
+# Tex's config (`testSetProblems`, `src/http/texTestSet.js`). A named entrypoint is reachable only through this
+# binding, never over HTTP, so there is no secret to set. Self-hosting without the texting Worker: delete this block;
+# routines then run on the minute's cron, as they always have, and a Test Set write answers that it could not be
+# checked.
 [[services]]
 binding = "TEXTING"
 service = "context-agent"
@@ -532,13 +506,11 @@ entrypoint = "TexRoutines"
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval"
 
-# The bot runner (infra/bot-runner, projects/bot-runner): a bot whose card says
-# `runs_on: cloudflare` has its mail handed here instead of to a webhook, and its
-# panel's Run and Spend ask it for today's spend. Reached only through this
-# binding, so it has no address and holds no secret; it reaches back through
-# this Worker's `BotRunnerGate` entrypoint. It must exist before this Worker
-# deploys, so the deploy jobs deploy it first. Self-hosting without Containers:
-# delete this block and CONTEXT_BOT_RUNNER; every bot then stays self-hosted.
+# The bot runner (infra/bot-runner, projects/bot-runner): a bot whose card says `runs_on: cloudflare` has its mail
+# handed here instead of to a webhook, and its panel's Run and Spend ask it for today's spend. Reached only through
+# this binding, so it has no address and holds no secret; it reaches back through this Worker's `BotRunnerGate`
+# entrypoint. It must exist before this Worker deploys, so the deploy jobs deploy it first. Self-hosting without
+# Containers: delete this block and CONTEXT_BOT_RUNNER; every bot then stays self-hosted.
 [[services]]
 binding = "BOT_RUNNER"
 service = "context-bot-runner"
@@ -604,12 +576,10 @@ service = "context-bot-runner"
 [ai]
 binding = "AI"
 
-# Tex's example index (`src/agent/graph/nodes/examples.js`): the front door's
-# Training moments, filled by the control plane after each deploy
-# (`apps/convex/functions/texExamplesIndex.ts`). Tex's own, never a workspace's
-# (`context-meaning-<id>`). Read only when a config wires `fd -> examples`;
-# without it, or self-hosting without the index (delete this block), the front
-# door keeps its fixed examples.
+# Tex's example index (`src/agent/graph/nodes/examples.js`): the front door's Training moments, filled by the control
+# plane after each deploy (`apps/convex/functions/texExamplesIndex.ts`). Tex's own, never a workspace's
+# (`context-meaning-<id>`). Read only when a config wires `fd -> examples`; without it, or self-hosting without the
+# index (delete this block), the front door keeps its fixed examples.
 [[vectorize]]
 binding = "TEX_EXAMPLES"
 index_name = "tex-examples"
