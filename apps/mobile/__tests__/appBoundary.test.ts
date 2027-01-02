@@ -52,8 +52,6 @@ const STILL_TAKES: readonly string[] = [
 /** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
 const STILL_BORROWS: readonly string[] = [
   "bots/host/chat.d.ts",
-  "bots/host/checks.d.ts",
-  "bots/host/faces.d.ts",
   "bots/host/folder.d.ts",
   "bots/host/mail.d.ts",
   "bots/host/server.d.ts",
