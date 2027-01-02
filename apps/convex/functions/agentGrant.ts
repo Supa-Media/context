@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { action, type MutationCtx } from "../_generated/server";
 import { internalMutationWriteBehind } from "./lib/rowWatch/mutations";
 import type { ObjectType } from "convex/values";
-import { keepConnection, objectPair, openConnectionsAhead, signedInPerson, notReadyYet } from "./lib/accessHandOff/objectMint";
+import { keepConnection, objectPair, signedInPerson, notReadyYet } from "./lib/accessHandOff/objectMint";
 import { heldConnection, requireSwitched } from "./accessConnections";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -179,16 +179,8 @@ export const mintConsoleGrant = action({
         hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
         expiresAt,
     };
-    const door = openConnectionsAhead(ctx, personal);
-    let made: { granted: string[]; grantId: Id<"oauthGrants">; connection: unknown };
-    try {
-      made = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrantBehind, grant);
-    } catch (error) {
-      await door.settled;
-      throw error;
-    }
-    const { granted, grantId, connection } = made;
-    await keepConnection(ctx, personal, grantId, userId, door.open, connection);
+    const { granted, grantId, connection } = await ctx.runMutation(internal.functions.agentGrant.applyConsoleGrantBehind, grant);
+    await keepConnection(ctx, personal, grantId, userId, undefined, connection);
     return { accessToken, expiresAt, scopes: granted };
   },
 });

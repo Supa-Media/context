@@ -12,12 +12,11 @@
  * Tex key rather than look for it in the bucket (`store/texRouting.js`).
  */
 
-import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { texBucket, texBucketStore } from "../../../mcp/src/texStore/wire.js";
-import { hashToken } from "./crypto";
-import { GATEWAY_SECRET_ENV_VAR, randomOpaqueToken } from "./gatewayAuth";
+import { GATEWAY_SECRET_ENV_VAR } from "./gatewayAuth";
+import { objectTickets } from "./objectTicket";
 import { storageMoverOrigin } from "./storageMover";
 
 const TEX_STORE_PATH = "/internal/tex-store";
@@ -27,14 +26,14 @@ const CALL_TIMEOUT_MS = 30_000;
 type Options = {
   fetchImpl?: typeof fetch;
   env?: Record<string, string | undefined>;
-  /** The owners the minted ticket names; the workspace's own person object when unset. */
+  /** The owners a ticket may be signed for; the workspace's own person object when unset. */
   ticketOwners?: string[];
 };
 
 /**
  * The `texStore` option for a console store of `workspaceId`, or `null` when
- * this deployment cannot reach the gateway. One ticket per store, minted on
- * the first Tex key it meets.
+ * this deployment cannot reach the gateway. One ticket per owner, signed on
+ * the first key of theirs it meets.
  */
 export function consoleTexStore(
   ctx: ActionCtx,
@@ -64,7 +63,7 @@ export function consoleTexRouting(
  * `texBucket` makes it (with `wipe`), or `null` without a way to the gateway.
  */
 export function consoleTexBuckets(
-  ctx: ActionCtx,
+  _ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   options: Options = {},
 ): ((owner: string) => ReturnType<typeof texBucket>) | null {
@@ -73,18 +72,7 @@ export function consoleTexBuckets(
   const secret = env[GATEWAY_SECRET_ENV_VAR];
   if (origin === null || !secret) return null;
   const doFetch = options.fetchImpl ?? fetch;
-  let ticket: Promise<string> | null = null;
-  const ticketNow = () =>
-    (ticket ??= (async () => {
-      const minted = randomOpaqueToken();
-      await ctx.runMutation(internal.functions.texStoreTickets.mint, {
-        hashedTicket: await hashToken(minted),
-        workspaceId,
-        owners: options.ticketOwners ?? [`person:${workspaceId}`],
-        now: Date.now(),
-      });
-      return minted;
-    })());
+  const ticketFor = objectTickets(workspaceId, { env, owners: options.ticketOwners });
   return (owner: string) =>
       texBucket({
         async fetch(request: Request) {
@@ -95,7 +83,7 @@ export function consoleTexBuckets(
               method: "POST",
               headers: {
                 Authorization: `Bearer ${secret}`,
-                "x-tex-ticket": await ticketNow(),
+                "x-tex-ticket": await ticketFor(owner),
                 "x-tex-owner": owner,
                 "x-tex-call": request.headers.get("x-tex-call") ?? "",
               },

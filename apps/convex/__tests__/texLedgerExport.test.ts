@@ -18,7 +18,8 @@ import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { texLedger } from "../../mcp/src/texStore/ledger.js";
 import { serveTexStore } from "../../mcp/src/texStore/wire.js";
 import { LEDGER_EXPORT_PAGE } from "../functions/texLedgerExport";
-import { TEST_GATEWAY_SECRET, addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, addMember, asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -61,12 +62,7 @@ async function chatted(entries: number) {
     GATEWAY_SECRET: TEST_GATEWAY_SECRET,
     TEX_STORE: { idFromName: (name: string) => name, get: (placed: string) => ({ fetch: (request: Request) => serveTexStore(open(placed.replace(/^enam:/, "")), request) }) },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      return ((await response.json()) as { opened: { workspaceId: string; owners: string[] } | null }).opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
   vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => await handleTexStoreDoor(new Request(url, init), env, { controlPlane }));

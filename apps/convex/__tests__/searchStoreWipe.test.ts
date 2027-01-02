@@ -12,9 +12,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { handleSearchStoreWipe } from "../../mcp/src/searchStoreDoor.js";
 import { SearchStore } from "../../mcp/src/searchStore.js";
-import { hashToken } from "../functions/lib/crypto";
 import { deleteWorkspaceCascade } from "../functions/account";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { openTexStoreTicket, signedTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -66,13 +66,7 @@ async function world() {
       }),
     },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      const { opened } = (await response.json()) as { opened: { workspaceId: string; owners: string[] } | null };
-      return opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   const fetchImpl = (async (url: string, init: RequestInit) => {
     const request = new Request(url, init);
     // `wipeWorkspace` wipes Tex's object beside the SearchStore copy; these cases are about the SearchStore half.
@@ -93,23 +87,13 @@ const callDoor = (env: object, controlPlane: object, headers: Record<string, str
 describe("the SearchStore wipe door", () => {
   test("refuses without the secret, without a ticket, a forged ticket, or a ticket not naming this workspace's own object", async () => {
     const { t, workspaceId, env, controlPlane, sql } = await world();
-    await t.mutation(internal.functions.texStoreTickets.mint, {
-      hashedTicket: await hashToken("good"),
-      workspaceId,
-      owners: [`person:${workspaceId}`],
-      now: Date.now(),
-    });
-    await t.mutation(internal.functions.texStoreTickets.mint, {
-      hashedTicket: await hashToken("chat-only"),
-      workspaceId,
-      owners: [`chat:chat-1`],
-      now: Date.now(),
-    });
-    expect((await callDoor(env, controlPlane, { "x-search-ticket": "good" })).status).toBe(401);
-    expect((await callDoor(env, controlPlane, { ...auth, Authorization: "Bearer wrong", "x-search-ticket": "good" })).status).toBe(401);
+    const good = await signedTicket(workspaceId);
+    const chatOnly = await signedTicket(workspaceId, [`chat:chat-1`]);
+    expect((await callDoor(env, controlPlane, { "x-search-ticket": good })).status).toBe(401);
+    expect((await callDoor(env, controlPlane, { ...auth, Authorization: "Bearer wrong", "x-search-ticket": good })).status).toBe(401);
     expect((await callDoor(env, controlPlane, auth)).status).toBe(400);
     expect((await callDoor(env, controlPlane, { ...auth, "x-search-ticket": "forged" })).status).toBe(403);
-    expect((await callDoor(env, controlPlane, { ...auth, "x-search-ticket": "chat-only" })).status).toBe(403);
+    expect((await callDoor(env, controlPlane, { ...auth, "x-search-ticket": chatOnly })).status).toBe(403);
     expect(sql.exec("SELECT COUNT(*) AS n FROM ss_notes").toArray()[0].n).toBe(0);
   });
 
@@ -118,13 +102,8 @@ describe("the SearchStore wipe door", () => {
     sql.exec("INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES ('r1', 'shared/a.md', 'e1', 0, 0, 'secret note text')");
     sql.exec("INSERT INTO ss_word_chunks (row_id, doc) VALUES ('r1', 1)");
     expect(sql.exec("SELECT COUNT(*) AS n FROM ss_notes").toArray()[0].n).toBe(1);
-    await t.mutation(internal.functions.texStoreTickets.mint, {
-      hashedTicket: await hashToken("good"),
-      workspaceId,
-      owners: [`person:${workspaceId}`],
-      now: Date.now(),
-    });
-    const response = await callDoor(env, controlPlane, { ...auth, "x-search-ticket": "good" });
+    const good = await signedTicket(workspaceId);
+    const response = await callDoor(env, controlPlane, { ...auth, "x-search-ticket": good });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, wiped: true, empty: true });
     expect(sql.exec("SELECT COUNT(*) AS n FROM ss_notes").toArray()[0].n).toBe(0);
@@ -133,26 +112,21 @@ describe("the SearchStore wipe door", () => {
 
   test("a deployment without the SearchStore binding answers unavailable, and a store that fails or stays non-empty answers 502", async () => {
     const { t, workspaceId, otherId, env, controlPlane } = await world();
-    await t.mutation(internal.functions.texStoreTickets.mint, {
-      hashedTicket: await hashToken("good"),
-      workspaceId,
-      owners: [`person:${workspaceId}`],
-      now: Date.now(),
-    });
-    const noBinding = await callDoor({ GATEWAY_SECRET: TEST_GATEWAY_SECRET }, controlPlane, { ...auth, "x-search-ticket": "good" });
+    const good = await signedTicket(workspaceId);
+    const noBinding = await callDoor({ GATEWAY_SECRET: TEST_GATEWAY_SECRET }, controlPlane, { ...auth, "x-search-ticket": good });
     expect(noBinding.status).toBe(503);
     expect(await noBinding.json()).toEqual({ ok: false, empty: false });
 
     const failed = await callDoor(
       { ...env, SEARCH_STORE: { idFromName: (n: string) => n, get: () => ({ fetch: async () => new Response("{}", { status: 503 }) }) } },
       controlPlane,
-      { ...auth, "x-search-ticket": "good" },
+      { ...auth, "x-search-ticket": good },
     );
     expect(failed.status).toBe(502);
     const notEmpty = await callDoor(
       { ...env, SEARCH_STORE: { idFromName: (n: string) => n, get: () => ({ fetch: async () => Response.json({ wiped: true, empty: false }) }) } },
       controlPlane,
-      { ...auth, "x-search-ticket": "good" },
+      { ...auth, "x-search-ticket": good },
     );
     expect(notEmpty.status).toBe(502);
     expect(otherId).toBeTruthy();

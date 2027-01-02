@@ -1,12 +1,11 @@
 /**
  * The app's own token for a switched person, from the signed-in call to their object (`functions/agentGrant.ts`,
  * `lib/accessHandOff/objectMint.ts`), against the gateway's real door and a real person object. The mint asks who is
- * signed in and where their access is decided in one trip, and makes the grant and the door's ticket at the same time,
- * so these are the attacks that order could have opened. Every value is fake (example.com).
+ * signed in and where their access is decided in one trip; these are the attacks that could have opened. Every value is fake (example.com).
  *
  * Sabotage, each confirmed to fail a case here: answer `personOf({ signedIn })` without the session check; make the
- * ticket for the workspace asked for rather than the person's own; call the door before the grant is answered; make the
- * ticket only after the grant; answer a connection that is not the grant's; skip the revoke when the object refuses;
+ * ticket for the workspace asked for rather than the person's own; call the door before the grant is answered;
+ * answer a connection that is not the grant's; skip the revoke when the object refuses;
  * store or log the token itself.
  */
 
@@ -16,6 +15,7 @@ import { hashToken } from "../functions/lib/crypto";
 import { ROW_KEYS } from "../../mcp/src/workspaceStore/access.js";
 import { captureError, errorCode, provenSessionFor, type TestConvex } from "./fixtures.helpers";
 import { consoleWorld as world } from "./consoleWorld.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 const PUT = "person.connections.put";
 let logged: string[];
@@ -33,6 +33,7 @@ afterEach(() => {
 
 const grants = (t: TestConvex) => t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).filter((grant) => grant.clientId === "context_console"));
 const tickets = (t: TestConvex) => t.run((ctx) => ctx.db.query("texStoreTickets").collect());
+const ticketOf = (call: { headers: string }) => (JSON.parse(call.headers) as [string, string][]).find(([name]) => name === "x-workspace-ticket")![1];
 
 describe("a switched person's own token", () => {
   test("is kept by their object as the row the control plane holds, over one ticket and one door call", async () => {
@@ -44,8 +45,9 @@ describe("a switched person's own token", () => {
     const { at: _sentAt, ...row } = (JSON.parse(sent[0]!.body) as { rows: Record<string, unknown>[] }).rows[0]!;
     const { at: _readAt, ...held } = (await t.query(internal.functions.accessConnections.connectionOf, { grantId: grant!._id })) as Record<string, unknown>;
     expect(row).toEqual(held);
-    const made = await tickets(t);
-    expect(made.map((ticket) => ticket.workspaceId)).toEqual([personal]);
+    expect(sent).toHaveLength(1);
+    expect(await openTexStoreTicket(ticketOf(sent[0]!))).toEqual({ workspaceId: personal, owners: [`person:${personal}`] });
+    expect(await tickets(t)).toEqual([]);
   });
 
   test("never appears in a URL, a log, a request or a stored row: only its hash does", async () => {
@@ -56,7 +58,7 @@ describe("a switched person's own token", () => {
     const stored = await t.run(async (ctx) => JSON.stringify([await ctx.db.query("oauthGrants").collect(), await ctx.db.query("texStoreTickets").collect(), await ctx.db.query("auditEvents").collect()]));
     for (const place of [stored, logged.join("\n"), JSON.stringify(sent)]) expect(place).not.toContain(secret);
     expect(sent[0]!.body).toContain(await hashToken(accessToken));
-    const ticket = (JSON.parse(sent[0]!.headers) as [string, string][]).find(([name]) => name === "x-workspace-ticket")![1];
+    const ticket = ticketOf(sent[0]!);
     expect(sent[0]!.url).not.toContain(ticket);
     expect(logged.join("\n")).not.toContain(ticket);
     expect(stored).not.toContain(ticket);
@@ -94,11 +96,10 @@ describe("who may have one", () => {
     expect(calls()).toBe(0);
   });
 
-  test("not for a workspace they are not in: the ticket made meanwhile opens only their own object, and is never used", async () => {
-    const { t, personal, others, calls, mint } = await world();
+  test("not for a workspace they are not in: no grant and no door call", async () => {
+    const { t, others, calls, mint } = await world();
     expect(await captureError(() => mint(others))).toBeInstanceOf(Error);
     expect((await grants(t)).filter((grant) => grant.status === "active")).toEqual([]);
-    expect((await tickets(t)).map((ticket) => [ticket.workspaceId, ticket.owners])).toEqual([[personal, [`person:${personal}`]]]);
     expect(calls()).toBe(0);
   });
 

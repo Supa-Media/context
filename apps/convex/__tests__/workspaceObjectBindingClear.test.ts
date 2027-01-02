@@ -21,7 +21,8 @@ import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { bindingRows } from "../../mcp/src/workspaceStore/bindingRows.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { internalMutation } from "../functions/lib/rowWatch/mutations";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, drainScheduled, gatewayPost, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, drainScheduled, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -60,12 +61,7 @@ async function world() {
     GATEWAY_SECRET: TEST_GATEWAY_SECRET,
     WORKSPACE_STORE: { idFromName: (name: string) => name, get: () => ({ fetch: (request: Request) => serveWorkspaceStore(store, request) }) },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      return ((await response.json()) as { opened: { workspaceId: string; owners: string[] } | null }).opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   const ops: string[] = [];
   // Door calls wait on this gate, so the window between a write and its push is pinned open, not raced.
   let open: () => void = () => {};

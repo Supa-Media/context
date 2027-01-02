@@ -1,4 +1,5 @@
 import { globSync, readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
 import { defineConfig } from "vitest/config";
 import { boxedTestWorkers, refuseWholeSuite } from "../../scripts/test-workers.cjs";
 
@@ -103,6 +104,8 @@ export default defineConfig({
       // suite proves it never reaches a response or an audit row — which is
       // only checkable because the tests know what it is.
       GATEWAY_SECRET: "test-gateway-secret-not-a-real-one",
+      // The key sessions and the tickets to a workspace's objects are signed with, made new for every run.
+      JWT_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
       // The key one-time codes are hashed under (`functions/lib/oneTimeCodes.ts`).
       // Obviously fake. A deployment falls back to its auth signing key; the
       // suite sets this so a test that never mints a session can still issue

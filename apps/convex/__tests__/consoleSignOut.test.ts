@@ -155,6 +155,8 @@ describe("phones that get alerts (SUPA-376)", () => {
     // Still queued for the token, with the phone gone already.
     expect(await t.action(async (ctx) => await runTakeAway(ctx, job!._id, never))).toBe("failed");
     expect(addresses()).toEqual([phone("there")]);
+    // Ended here: its next try would reach the next test's object, whose ids are the same.
+    await drain(t);
   });
 
   test("the phone is kept with the time its sign-in runs out", async () => {

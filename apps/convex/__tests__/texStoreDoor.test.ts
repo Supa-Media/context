@@ -2,7 +2,7 @@
  * Tex's notes, reached from this deployment's own stores
  * (`lib/texStore.ts`): through the gateway's door
  * (`apps/mcp/src/texStore/door.js`) with the gateway secret and a ticket this
- * deployment minted, spent at its real `/gateway/tex-store/open`.
+ * deployment signed, opened by the gateway's own check (`apps/mcp/src/texStore/signedTicket.js`).
  *
  * Sabotage, each confirmed to fail a case here: let `mint` accept another
  * workspace's owner, stop `open` refusing an expired ticket, or let the door
@@ -20,7 +20,8 @@ import { storeForBinding } from "../../mcp/src/store/factory.js";
 import { hashToken } from "../functions/lib/crypto";
 import { consoleTexRouting, consoleTexStore } from "../functions/lib/texStore";
 import { TEX_STORE_TICKET_TTL_MS } from "../functions/texStoreTickets";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { openTexStoreTicket, signedTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -64,13 +65,7 @@ async function world() {
       },
     },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      const { opened } = (await response.json()) as { opened: { workspaceId: string; owners: string[] } | null };
-      return opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   const doors: Request[] = [];
   const fetchImpl = (async (url: string, init: RequestInit) => {
     const request = new Request(url, init);
@@ -277,13 +272,13 @@ describe("the gateway's door", () => {
 
   test("refuses without the secret, without a ticket, and for an owner the ticket does not name", async () => {
     const { t, workspaceId, otherId, env, controlPlane } = await world();
-    await t.mutation(internal.functions.texStoreTickets.mint, { hashedTicket: await hashToken("good"), workspaceId, owners: [`person:${workspaceId}`], now: Date.now() });
+    const good = await signedTicket(workspaceId);
     const auth = { Authorization: `Bearer ${TEST_GATEWAY_SECRET}` };
-    expect((await call(env, controlPlane, { "x-tex-ticket": "good", "x-tex-owner": `person:${workspaceId}` })).status).toBe(401);
-    expect((await call(env, controlPlane, { ...auth, Authorization: "Bearer wrong", "x-tex-ticket": "good", "x-tex-owner": `person:${workspaceId}` })).status).toBe(401);
+    expect((await call(env, controlPlane, { "x-tex-ticket": good, "x-tex-owner": `person:${workspaceId}` })).status).toBe(401);
+    expect((await call(env, controlPlane, { ...auth, Authorization: "Bearer wrong", "x-tex-ticket": good, "x-tex-owner": `person:${workspaceId}` })).status).toBe(401);
     expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": "forged", "x-tex-owner": `person:${workspaceId}` })).status).toBe(403);
-    expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": "good", "x-tex-owner": `person:${otherId}` })).status).toBe(403);
-    expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": "good", "x-tex-owner": "../person" })).status).toBe(400);
-    expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": "good", "x-tex-owner": `person:${workspaceId}` })).status).toBe(200);
+    expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": good, "x-tex-owner": `person:${otherId}` })).status).toBe(403);
+    expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": good, "x-tex-owner": "../person" })).status).toBe(400);
+    expect((await call(env, controlPlane, { ...auth, "x-tex-ticket": good, "x-tex-owner": `person:${workspaceId}` })).status).toBe(200);
   });
 });

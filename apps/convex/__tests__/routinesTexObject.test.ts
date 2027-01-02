@@ -28,6 +28,7 @@ import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { noteIdAt, setHome } from "./workspaceObjectWorld.helpers";
+import { openTexStoreTicket } from "./objectTicket.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -86,12 +87,7 @@ async function onObjects(t: TestConvex, workspaceId: Id<"workspaces">, texts: Re
     GATEWAY_SECRET: TEST_GATEWAY_SECRET,
     TEX_STORE: { idFromName: (name: string) => name, get: () => ({ fetch: (request: Request) => serveTexStore(tex, request) }) },
   };
-  const controlPlane = {
-    async openTexStoreTicket(ticket: string) {
-      const response = await gatewayPost(t, "/gateway/tex-store/open", { ticket });
-      return ((await response.json()) as { opened: { workspaceId: string; owners: string[] } | null }).opened;
-    },
-  };
+  const controlPlane = { openTexStoreTicket };
   vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
   vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
   const bucket = globalThis.fetch;
