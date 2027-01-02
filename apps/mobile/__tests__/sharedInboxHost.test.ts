@@ -35,8 +35,15 @@ jest.mock("../features/access/useObjectAccess", () => ({
   ...jest.requireActual<typeof import("../features/access/useObjectAccess")>("../features/access/useObjectAccess"),
   useObjectAccess: (_side: string, _id: string, topic: string) => topic === "shared_seen"
     ? { served: true, rows: { workspaceId: mockWorkspace, seenAt: mockMarker }, run: mockMark }
-    : { served: true, rows: [mockSignal] },
+    : { served: true, rows: mockSignalRows() },
 }));
+
+/** The same array until the object answers again, as the real hook holds it. */
+let mockHeld: unknown[] = [];
+function mockSignalRows() {
+  if (mockHeld[0] !== mockSignal) mockHeld = [mockSignal];
+  return mockHeld;
+}
 
 beforeEach(() => {
   jest.clearAllMocks();

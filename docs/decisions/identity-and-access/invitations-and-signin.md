@@ -24,8 +24,8 @@ The map, settings, welcome and setup guide share the personal object's
 If the account holds more, it includes whole workspaces, smallest first,
 and names the omitted workspaces. A missing device classification excludes
 the affected workspace. A partial list must never imply that the other apps
-are gone. A disconnected socket or an answer too large to identify all
-omissions still uses the old list.
+are gone. A socket that has not come back within ten seconds, or an answer
+too large to identify all omissions, still uses the old list.
 
 A cached workspace list can draw the offline rail without starting grant
 subscriptions. Once membership is live, the management view checks the

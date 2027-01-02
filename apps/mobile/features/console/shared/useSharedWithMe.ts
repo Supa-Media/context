@@ -54,9 +54,12 @@ function useListed(ask: () => Promise<unknown>) {
   const object = useObjectAccess<unknown[]>("person", personal as Id<"workspaces"> | null, "shared_to_me");
   const [failed, setFailed] = useState(false);
   const signal = !paused && on && personal !== null && object.served && !failed ? JSON.stringify([personal, object.rows]) : null;
-  // A -> B -> A must recheck A. Never reuse rows across a disconnect or account change.
-  const request = useMemo(() => signal === null ? null : { signal }, [signal]);
-  const [fetched, setFetched] = useState<{ request: object; items: SharedItem[] } | null>(null);
+  // A -> B -> A must recheck A: an answer stands only for the unbroken stretch of one signal it was asked in.
+  const stretch = useMemo(() => signal === null ? null : { signal }, [signal]);
+  // Each answer from the object asks again, an unchanged one after a reconnect included (every five minutes): a
+  // grant on a note's own list and a note's title never appear in `shared_to_me`.
+  const request = useMemo(() => stretch === null ? null : { stretch, rows: object.rows }, [stretch, object.rows]);
+  const [fetched, setFetched] = useState<{ stretch: object; items: SharedItem[] } | null>(null);
   // Avoid a second list and title check while locating and connecting to the personal object.
   // A refusal, disconnect or failed check goes straight to the live query.
   const connecting = on && !failed && (asked === undefined || (personal !== null && object.pending === true));
@@ -84,7 +87,7 @@ function useListed(ask: () => Promise<unknown>) {
       .then((answer) => {
         const items = (answer as { items?: SharedItem[] })?.items;
         if (!Array.isArray(items)) fallback();
-        else if (current) setFetched({ request, items });
+        else if (current) setFetched({ stretch: request.stretch, items });
       })
       .catch(fallback)
       .finally(() => clearTimeout(wait));
@@ -94,7 +97,7 @@ function useListed(ask: () => Promise<unknown>) {
     };
   }, [request]);
 
-  return { personal: on && asked === undefined ? undefined : personal, live, combined: request && fetched?.request === request ? fetched.items : undefined };
+  return { personal: on && asked === undefined ? undefined : personal, live, combined: stretch && fetched?.stretch === stretch ? fetched.items : undefined };
 }
 
 export interface SharedList {
