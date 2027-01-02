@@ -30,16 +30,18 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
   touched, removed, pending, truncated, pages, objects]`. It never holds the query, a path, a title, a snippet or a
   searcher's id. This replaced the Worker's post of search timing and quality to Convex.
 
-- **The product's own counters are points here** (SUPA-93, 2027-01-02), read by the staff pages through
-  `apps/convex/functions/lib/adminFns/usageCounts.ts`. A `usage` point is a workspace's (its index): `blob2` a metric
-  from the closed list (`packages/shared/src/usageMetrics.cjs`; `mcp.calls`, `mcp.request_tokens` and
-  `mcp.response_tokens` end in the client's family, `mcp.calls.claude`), `double1` how many. A `person-day` point is a
-  person's, by the usage source's MAC and never an account: `blob2` `wrote` or `called`. They replaced three Convex
-  tables (`usageDaily`, `usageActiveDaily`, `usagePeopleDaily`) whose writes were the most frequent calls left on
-  Convex. Nothing writes those rows now. Every reader adds them to the points, and the longest window is 90 days, so
-  from 2027-04-02 nothing needs them. A sandbox and a pull request's preview write none of these points. The control
-  plane holds the analytics token already; a deployment without one shows its rows alone, and a refused read is an
-  error, never a run of zeroes. Tests: `apps/mcp/test/usageBatch.test.mjs`,
+- **The product's own counters are points in two datasets of their own** (SUPA-93, 2027-01-02), written by
+  `apps/mcp/src/usage/points.js` and read by the staff pages through
+  `apps/convex/functions/lib/adminFns/usageCounts.ts`. `usage_counts` takes one point a call, indexed by workspace:
+  `blob1` the client's family, the numbers in the order `USAGE_COLUMNS` names
+  (`packages/shared/src/usageMetrics.cjs`). `usage_people` takes one a person and day, indexed by the usage source's
+  MAC and never an account: `blob1` `wrote` or `called`. They replaced three Convex tables (`usageDaily`,
+  `usageActiveDaily`, `usagePeopleDaily`) whose writes were the most frequent calls left on Convex. Nothing writes
+  those rows now. Every reader adds them to the points, and the longest window is 90 days, so from 2027-04-02 nothing
+  needs them. They are not in `context_calls` because Analytics Engine keeps only a share of that busy dataset's
+  points (weights of 1 to 10 on 2027-01-02), which would drop a quiet person's whole day. A sandbox and a pull
+  request's preview count nothing that production reads. A deployment without the analytics token shows its rows
+  alone, and a refused read is an error, never a run of zeroes. Tests: `apps/mcp/test/usageBatch.test.mjs`,
   `apps/convex/__tests__/usageCounts.test.ts`, `apps/convex/__tests__/usage.test.ts`.
 
 - **The door writes one point for every control-plane call it lets through** (added 2026-11-06, after the first

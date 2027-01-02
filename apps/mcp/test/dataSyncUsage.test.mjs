@@ -435,7 +435,7 @@ test("a person is marked once a day per kind, and the app and Tex are not caller
   const sent = [];
   const deferred = [];
   const store = { defer: (p) => deferred.push(p) };
-  const env = { CALL_COUNTS: { writeDataPoint: (point) => sent.push(point) }, SEARCH_QUALITY_KEY: { idFromName: () => ({}), get: () => ({ fetch: async () => Response.json({ root: "ab".repeat(32) }) }) } };
+  const env = { USAGE_PEOPLE: { writeDataPoint: (point) => sent.push(point) }, SEARCH_QUALITY_KEY: { idFromName: () => ({}), get: () => ({ fetch: async () => Response.json({ root: "ab".repeat(32) }) }) } };
   const session = { actorUserId: "uBea" };
   const now = Date.parse("2026-11-25T10:00:00Z");
   markPersonActive(store, session, env, "called", now);
@@ -447,7 +447,7 @@ test("a person is marked once a day per kind, and the app and Tex are not caller
   // The person's usage id and the word: never the account.
   assert.equal(sent.length, 1);
   assert.match(sent[0].indexes[0], /^[0-9a-f]{16}$/);
-  assert.deepEqual(sent[0].blobs, ["person-day", "called"]);
+  assert.deepEqual(sent[0].blobs, ["called"]);
 
   let marked = [];
   const probe = (clientId) => {

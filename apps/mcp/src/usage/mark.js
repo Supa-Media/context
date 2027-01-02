@@ -4,7 +4,7 @@
  */
 
 import { sandboxGateOf } from "../labSandbox/policy.js";
-import { countPersonDay } from "../observability/callCounts.js";
+import { countPersonDay } from "./points.js";
 import { usagePersonId, usagePersonKeyOf } from "./person.js";
 
 export const PERSON_KINDS = Object.freeze(["wrote", "called"]);

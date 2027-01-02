@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { UsageBatch, counters, sendCounters } from "../src/usage/batch.js";
 import { markPersonActive } from "../src/usage/mark.js";
-import { countPersonDay, countUsage } from "../src/observability/callCounts.js";
+import { countPersonDay, countUsage } from "../src/usage/points.js";
 
 const workspaceId = "workspace1";
 const daily = { workspaceId, metric: "mcp.tool_call" };
@@ -76,13 +76,14 @@ test("an unreadable storage still sends", async () => {
   assert.equal(calls, 1);
 });
 
-/** What a gateway writes to Analytics Engine, as `[index, ...blobs, count]`. */
+const dataset = (points) => ({ writeDataPoint: ({ indexes, blobs, doubles }) => points.push([...indexes, ...blobs, ...doubles]) });
+/** What a gateway writes to Analytics Engine, as `[index, blob, ...numbers]`, the numbers in `USAGE_COLUMNS`' order. */
 const counted = () => {
   const points = [];
-  return { points, env: { CALL_COUNTS: { writeDataPoint: ({ indexes, blobs, doubles }) => points.push([...indexes, ...blobs, ...doubles]) } } };
+  return { points, env: { USAGE_COUNTS: dataset(points), USAGE_PEOPLE: dataset(points) } };
 };
 
-test("the product's counters are points: one a count, tokens and calls by client family, the client's name in none", async () => {
+test("a call is one point with every count in it, by client family, the client's name in none", async () => {
   const { points, env } = counted();
   const plane = { reportUsage: async () => {} };
   await sendCounters(env, plane, [daily, { workspaceId, metric: "search.query" }], [
@@ -90,23 +91,24 @@ test("the product's counters are points: one a count, tokens and calls by client
     { ...hourly, metric: "mcp.failed_calls" },
     { ...hourly, metric: "mcp.images", count: 2 },
   ], "Claude for alice@example.invalid");
-  assert.deepEqual(points, [
-    [workspaceId, "usage", "mcp.tool_call", 1],
-    [workspaceId, "usage", "search.query", 1],
-    [workspaceId, "usage", "mcp.request_tokens.claude", 12],
-    [workspaceId, "usage", "mcp.calls.claude", 1],
-  ]);
+  // tool calls, sessions, searches, writes, tokens in, tokens out, calls.
+  assert.deepEqual(points, [[workspaceId, "claude", 1, 0, 1, 0, 12, 0, 1]]);
+  // A move counts both workspaces, one point each.
+  points.length = 0;
+  await sendCounters(env, plane, [daily, { ...daily, workspaceId: "workspace2" }], [hourly], "Cursor");
+  assert.deepEqual(points, [[workspaceId, "other", 1, 0, 0, 0, 0, 0, 1], ["workspace2", "other", 1, 0, 0, 0, 0, 0, 0]]);
 });
 
 test("a counter off the list, or with no workspace, writes nothing", async () => {
   const { points, env } = counted();
-  countUsage(env, workspaceId, "search.query:how do I fix it");
-  countUsage(env, workspaceId, "mcp.calls");
-  countUsage(env, "not a workspace", "mcp.tool_call");
-  countUsage(env, workspaceId, "mcp.tool_call", 0);
+  countUsage(env, workspaceId, new Map([["search.query:how do I fix it", 1]]));
+  countUsage(env, "not a workspace", new Map([["mcp.tool_call", 1]]));
+  countUsage(env, workspaceId, new Map([["mcp.tool_call", 0], ["mcp.calls", Number.NaN]]));
   countPersonDay(env, "user_alice", "called");
   countPersonDay(env, "0123456789abcdef", "texted");
   assert.deepEqual(points, []);
+  countUsage(env, workspaceId, new Map([["mcp.calls", 1]]), "Claude for alice");
+  assert.deepEqual(points, [[workspaceId, "", 0, 0, 0, 0, 0, 0, 1]]);
 });
 
 test("a preview never reports, and a world keeps its own transport and writes no point", async () => {

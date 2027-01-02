@@ -66,9 +66,9 @@ describe("the staff report", () => {
       const day = `${today} 00:00:00`;
       const data = query.startsWith("SELECT index1")
         ? [{ workspace: alfa }, { workspace: bravo }]
-        : query.startsWith("SELECT blob2")
-          ? [{ metric: "mcp.tool_call", day, n: "7" }, { metric: "mcp.calls.claude", day, n: 3 }]
-          : [{ day, n: 2 }];
+        : query.startsWith("SELECT blob1")
+          ? [{ family: "claude", day, n0: 0, n1: 0, n2: 3 }]
+          : [{ day, active: 2, n0: "7", n1: 0, n2: 0, n3: 0 }];
       return new Response(JSON.stringify({ data }));
     });
     const out = await report();
@@ -77,7 +77,7 @@ describe("the staff report", () => {
     expect(out.activeContexts.points.map((p) => p.count)).toEqual([1, 2]);
     expect(out.activeContexts.distinctInWindow).toBe(2);
     // The totals by client family are asked of the paying workspace alone.
-    expect(asked[1]).toContain(`OR index1 IN ('${bravo}'))`);
+    expect(asked.find((query) => query.startsWith("SELECT blob1"))).toContain(`AND index1 IN ('${bravo}') `);
   });
 
   test("a refusal is an error, never a quiet day", async () => {

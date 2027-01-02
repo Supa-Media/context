@@ -433,6 +433,16 @@ dataset = "mcp_entry"
 binding = "CONNECTOR_CALLS"
 dataset = "connector_calls"
 
+# The product's own counters and the days a person was active (`src/usage/points.js`), each in a dataset of its own for
+# the same reason. A workspace id or a usage id, fixed words and numbers. Optional: without them nothing is written.
+[[analytics_engine_datasets]]
+binding = "USAGE_COUNTS"
+dataset = "usage_counts"
+
+[[analytics_engine_datasets]]
+binding = "USAGE_PEOPLE"
+dataset = "usage_people"
+
 # One point per request the gateway answers and per call a workspace object
 # answers (`src/observability/callCounts.js`): a fixed route name or op, the
 # client's kind or the object's caller, indexed by route or by the object's
@@ -769,6 +779,14 @@ binding = "CONNECTOR_CALLS"
 dataset = "connector_calls_staging"
 
 [[env.staging.analytics_engine_datasets]]
+binding = "USAGE_COUNTS"
+dataset = "usage_counts_staging"
+
+[[env.staging.analytics_engine_datasets]]
+binding = "USAGE_PEOPLE"
+dataset = "usage_people_staging"
+
+[[env.staging.analytics_engine_datasets]]
 binding = "SIGNUP_TOTALS"
 dataset = "context_signup_totals_staging"
 
@@ -958,6 +976,14 @@ dataset = "mcp_entry_preview"
 [[env.preview.analytics_engine_datasets]]
 binding = "CONNECTOR_CALLS"
 dataset = "connector_calls_preview"
+
+[[env.preview.analytics_engine_datasets]]
+binding = "USAGE_COUNTS"
+dataset = "usage_counts_preview"
+
+[[env.preview.analytics_engine_datasets]]
+binding = "USAGE_PEOPLE"
+dataset = "usage_people_preview"
 
 [[env.preview.analytics_engine_datasets]]
 binding = "CALL_COUNTS"

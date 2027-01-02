@@ -25,11 +25,8 @@
  *   indexed by workspace id. Written here since 2026-12-31 instead of posting search telemetry to Convex (SUPA-93).
  *   Never the query, a path, a title, a snippet or a searcher's id.
  *
- * - The gateway writes `usage` for the product's own counters (`usageMetrics.cjs`): the counter's fixed name, the count
- *   in double1, indexed by workspace id; and `person-day` when a person was active: `wrote` (a note saved in the app)
- *   or `called` (an AI client of theirs called a tool), indexed by their usage id (`usage/person.js`), which names no
- *   account. Written here since 2027-01-02 instead of rows in Convex (SUPA-93), and read by the staff console and the
- *   Context usage run (`apps/convex/functions/lib/adminFns/usageCounts.ts`).
+ * - The product's own counters and the days a person was active are not here: each has a dataset of its own, which
+ *   Analytics Engine does not sample as it does this busy one (`usage/points.js`).
  *
  * - The door writes `door` for every control-plane call it lets through: the op and the caller's own fixed label
  *   (`x-door-caller`: `file:<operation>`, `tree`, `facts`, or the calling module's name), indexed by workspace.
@@ -41,7 +38,6 @@
  */
 
 import { appCallOf } from "../../../../packages/shared/src/appCalls.cjs";
-import { CLIENT_FAMILIES, FAMILY_COUNTERS, WORKSPACE_COUNTERS } from "../../../../packages/shared/src/usageMetrics.cjs";
 
 /** Route names, first match wins. Each is a fixed string, so nothing a client sends reaches the dataset. */
 const ROUTES = [
@@ -406,35 +402,5 @@ export function countPersonNote(env, actor, action) {
     });
   } catch {
     // Counting never fails a write.
-  }
-}
-
-const USAGE_COUNTERS = new Set([...WORKSPACE_COUNTERS, ...FAMILY_COUNTERS.flatMap((name) => CLIENT_FAMILIES.map((family) => `${name}.${family}`))]);
-
-/** The gateway's point for one of the product's counters in a workspace. A name off the list, or no count, is skipped. */
-export function countUsage(env, workspaceId, metric, n = 1) {
-  try {
-    const dataset = env?.CALL_COUNTS;
-    if (!dataset || typeof dataset.writeDataPoint !== "function") return;
-    if (typeof workspaceId !== "string" || !SEARCH_WORKSPACE.test(workspaceId) || !USAGE_COUNTERS.has(metric)) return;
-    if (!Number.isFinite(n) || n < 1) return;
-    dataset.writeDataPoint({ indexes: [workspaceId], blobs: ["usage", metric], doubles: [Math.floor(n)] });
-  } catch {
-    // Counting never fails a call.
-  }
-}
-
-const PERSON_DAY_KINDS = new Set(["wrote", "called"]);
-const USAGE_PERSON = /^[0-9a-f]{16}$/;
-
-/** The gateway's point that a person was active today, by their usage id alone. */
-export function countPersonDay(env, person, kind) {
-  try {
-    const dataset = env?.CALL_COUNTS;
-    if (!dataset || typeof dataset.writeDataPoint !== "function") return;
-    if (typeof person !== "string" || !USAGE_PERSON.test(person) || !PERSON_DAY_KINDS.has(kind)) return;
-    dataset.writeDataPoint({ indexes: [person], blobs: ["person-day", kind], doubles: [1] });
-  } catch {
-    // Counting never fails a call.
   }
 }

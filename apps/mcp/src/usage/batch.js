@@ -1,6 +1,5 @@
 /**
- * The counts of one tool call. The product's own counters are Analytics Engine points (`observability/callCounts.js`
- * `countUsage`). The Premium breakdown, by hour, person, agent and model, still goes to the control plane: one
+ * The counts of one tool call. The product's own counters are Analytics Engine points (`points.js`). The Premium breakdown, by hour, person, agent and model, still goes to the control plane: one
  * workspace's burst of it is combined in Cloudflare first, and one the control plane keeps nothing for is asked about
  * once an hour, not on every burst. No durable counts, retries, or alarms; the original deferred
  * requests keep the object alive through its flush.
@@ -8,7 +7,7 @@
 import { createTransport, WORLD_CONTROL_PLANE } from "../controlPlane/client.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { objectByName } from "../objectPlace.js";
-import { countUsage } from "../observability/callCounts.js";
+import { countUsage } from "./points.js";
 import { clientFamily } from "../../../../packages/shared/src/usageMetrics.cjs";
 
 /** Which of the breakdown's counts also make a workspace's total by client family. A failed call returned tokens too. */
@@ -44,10 +43,16 @@ export async function sendCounters(env, plane, events, hourly = [], clientName =
   if (env?.DISABLE_GATEWAY_COUNTERS === "1") return;
   const sandboxed = Boolean(env?.[WORLD_CONTROL_PLANE]) || sandboxGateOf(env) !== null;
   if (!sandboxed) {
-    for (const { workspaceId, metric, count = 1 } of events) countUsage(env, workspaceId, metric, count);
-    for (const { workspaceId, metric, count } of hourly) {
-      if (FAMILY_TOTALS.has(metric)) countUsage(env, workspaceId, `${FAMILY_TOTALS.get(metric)}.${clientFamily(clientName)}`, count);
-    }
+    // One point a workspace (a move counts both), with every number in it.
+    const counts = new Map();
+    const add = (workspaceId, metric, count) => {
+      if (!counts.has(workspaceId)) counts.set(workspaceId, new Map());
+      const own = counts.get(workspaceId);
+      own.set(metric, (own.get(metric) ?? 0) + count);
+    };
+    for (const { workspaceId, metric, count = 1 } of events) add(workspaceId, metric, count);
+    for (const { workspaceId, metric, count } of hourly) if (FAMILY_TOTALS.has(metric)) add(workspaceId, FAMILY_TOTALS.get(metric), count);
+    for (const [workspaceId, own] of counts) countUsage(env, workspaceId, own, clientFamily(clientName));
   }
   if (hourly.length === 0) return;
   if (!env?.USAGE_BATCH || sandboxed || Date.now() % HOUR >= HOUR - WINDOW - 2000) return plane.reportUsage(hourly);

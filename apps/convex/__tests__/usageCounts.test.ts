@@ -8,6 +8,7 @@
  *  - a person's shape not checked: "a person is a 16-hex MAC" fails.
  */
 
+import { USAGE_COLUMNS } from "@context/shared/src/usageMetrics.cjs";
 import { describe, expect, test } from "vitest";
 import { COUNT_ROWS, MOST_WORKSPACES, personDays, usageCounts, workspaceDays } from "../functions/lib/adminFns/usageCounts";
 
@@ -29,29 +30,39 @@ describe("the counters", () => {
   test("a left-out workspace is in no figure, and one with no count is not named", async () => {
     const { asked, fetchImpl } = analytics(
       [{ workspace: "ada" }, { workspace: "test1" }, { workspace: "x') OR (1=1" }],
-      [{ metric: "mcp.tool_call", day: `${DAY} 00:00:00`, n: "12" }, { metric: "made.up", day: `${DAY} 00:00:00`, n: 4 }],
-      [{ day: `${DAY} 00:00:00`, n: 1 }],
+      [{ day: `${DAY} 00:00:00`, active: 1, n0: "12", n1: 0, n2: 3, n3: 0 }],
     );
     const out = await usageCounts(ENV, { firstDay: DAY, leftOut: new Set(["test1", "test2"]), paying: new Set() }, fetchImpl);
-    expect(out).toEqual({ counts: [{ metric: "mcp.tool_call", day: DAY, count: 12 }], active: [{ day: DAY, count: 1 }], workspaces: ["ada"] });
+    expect(out).toEqual({ counts: [{ metric: "mcp.tool_call", day: DAY, count: 12 }, { metric: "search.query", day: DAY, count: 3 }], active: [{ day: DAY, count: 1 }], workspaces: ["ada"] });
     for (const query of asked) {
-      expect(query).toContain("FROM context_calls WHERE");
+      expect(query).toContain("FROM usage_counts WHERE");
       expect(query).toContain(since);
       expect(query).not.toContain("1=1");
     }
     expect(asked[1]).toContain("index1 NOT IN ('test1')");
-    expect(asked[2]).toContain("index1 NOT IN ('test1')");
+    // Nobody pays, so the totals by client family are not asked for.
+    expect(asked).toHaveLength(2);
   });
 
-  test("totals by client family cover the paying alone, and nobody when none is", async () => {
-    const ask = async (paying: string[]) => {
-      const { asked, fetchImpl } = analytics([{ workspace: "ada" }, { workspace: "bo" }]);
-      await usageCounts(ENV, { firstDay: DAY, leftOut: new Set(), paying: new Set(paying) }, fetchImpl);
-      return asked[1];
-    };
-    const family = "(blob2 LIKE 'mcp.calls.%' OR blob2 LIKE 'mcp.request_tokens.%' OR blob2 LIKE 'mcp.response_tokens.%')";
-    expect(await ask(["bo", "idle"])).toContain(`AND (NOT ${family} OR index1 IN ('bo'))`);
-    expect(await ask([])).toContain(`AND NOT ${family} GROUP`);
+  test("totals by client family cover the paying alone, and only families and counters of ours", async () => {
+    const day = `${DAY} 00:00:00`;
+    const { asked, fetchImpl } = analytics([{ workspace: "ada" }, { workspace: "bo" }], [], [{ family: "claude", day, n0: 40, n1: "90", n2: 2 }, { family: "", day, n0: 5, n1: 5, n2: 5 }]);
+    const out = await usageCounts(ENV, { firstDay: DAY, leftOut: new Set(), paying: new Set(["bo", "idle"]) }, fetchImpl);
+    expect(asked[2]).toContain(`${since} AND index1 IN ('bo') GROUP BY family, day`);
+    expect(out?.counts).toEqual([
+      { metric: "mcp.request_tokens.claude", day: DAY, count: 40 },
+      { metric: "mcp.response_tokens.claude", day: DAY, count: 90 },
+      { metric: "mcp.calls.claude", day: DAY, count: 2 },
+    ]);
+  });
+
+  test("each number is read from the column the gateway writes it in", async () => {
+    const { asked, fetchImpl } = analytics([{ workspace: "ada" }]);
+    await usageCounts(ENV, { firstDay: DAY, leftOut: new Set(), paying: new Set(["ada"]) }, fetchImpl);
+    const column = (name: (typeof USAGE_COLUMNS)[number]) => `double${USAGE_COLUMNS.indexOf(name) + 1})`;
+    expect(asked[1]).toContain(`${column("mcp.tool_call")} AS n0, sum(_sample_interval * ${column("mcp.session")} AS n1`);
+    expect(asked[2]).toContain(`${column("mcp.request_tokens")} AS n0`);
+    expect(asked[2]).toContain("sum(_sample_interval * double7) AS n2");
   });
 
   test("no token is null and nothing is asked; a refusal throws; staging reads its own", async () => {
@@ -64,7 +75,7 @@ describe("the counters", () => {
     const full = analytics(Array.from({ length: COUNT_ROWS }, () => ({ workspace: "ada" })));
     await expect(usageCounts(ENV, nobody, full.fetchImpl)).rejects.toThrow(/too many/);
     await usageCounts({ ...ENV, APP_ENV: "staging" }, nobody, quiet.fetchImpl);
-    expect(quiet.asked[0]).toContain("FROM context_calls_staging ");
+    expect(quiet.asked[0]).toContain("FROM usage_counts_staging ");
   });
 });
 
@@ -78,8 +89,7 @@ test("a workspace's days carry its tool calls, and a day of anything else is act
     workspaces: [{ workspaceId: "ada", days: [{ day: DAY, calls: 9 }, { day: "2027-01-03", calls: 0 }] }],
     cut: false,
   });
-  // Analytics Engine refuses an `if` whose two sides are a float and a whole number (tried on production, 2027-01-02).
-  expect(asked[0]).toContain("double1, 0.0))");
+  expect(asked[0]).toContain("sum(_sample_interval * double1) AS calls");
   const full = analytics(Array.from({ length: COUNT_ROWS }, () => ({ workspace: "ada", day: DAY, calls: 1 })));
   expect((await workspaceDays(ENV, DAY, full.fetchImpl)).cut).toBe(true);
   const many = analytics(Array.from({ length: MOST_WORKSPACES + 1 }, (_, i) => ({ workspace: `w${i}`, day: DAY, calls: 1 })));
@@ -107,7 +117,8 @@ describe("a person's days", () => {
       ],
       cut: false,
     });
-    expect(asked[0]).toContain("blob1 = 'person-day'");
+    expect(asked[0]).toContain("blob1 AS kind");
+    expect(asked[0]).toContain("FROM usage_people WHERE");
   });
 
   test("more than the export takes is said to be cut", async () => {

@@ -60,6 +60,7 @@
  *    check — and the cost of keeping it is a branch.
  */
 
+import { FAMILY_COUNTERS, USAGE_COLUMNS } from "../../../packages/shared/src/usageMetrics.cjs";
 import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
@@ -105,7 +106,7 @@ const objects = {};
 /** Every Analytics Engine point the gateway wrote. */
 const points = [];
 function env(origin = CONTROL_PLANE_ORIGIN) {
-  return { CONTROL_PLANE_URL: origin, GATEWAY_SECRET, CALL_COUNTS: { writeDataPoint: (point) => points.push(point) }, ...objects };
+  return { CONTROL_PLANE_URL: origin, GATEWAY_SECRET, USAGE_COUNTS: { writeDataPoint: (point) => points.push(point) }, ...objects };
 }
 
 function mcpRequest(body) {
@@ -126,12 +127,11 @@ function usageBodies(controlPlane) {
     .map((call) => call.body);
 }
 
-const BY_FAMILY = /\.(claude|chatgpt|codex|gemini|other)$/;
 /** The product's own counters, as `{metric, workspaceId}`; the totals by client family apart. */
 function reportedEvents({ families = false } = {}) {
-  return points
-    .filter(({ blobs }) => blobs[0] === "usage" && BY_FAMILY.test(blobs[1]) === families)
-    .map(({ indexes, blobs }) => ({ metric: blobs[1], workspaceId: indexes[0] }));
+  return points.flatMap(({ indexes, blobs, doubles }) =>
+    USAGE_COLUMNS.filter((name, i) => doubles[i] > 0 && FAMILY_COUNTERS.includes(name) === families)
+      .map((name) => ({ metric: families ? `${name}.${blobs[0]}` : name, workspaceId: indexes[0] })));
 }
 
 export async function runUsageReportingChecks(check) {
@@ -228,7 +228,7 @@ export async function runUsageReportingChecks(check) {
       query: "my private diagnosis and the password hunter2",
       prefix: "2-areas/health",
     });
-    const serialized = JSON.stringify([usageBodies(controlPlane), points.filter(({ blobs }) => blobs[0] === "usage")]);
+    const serialized = JSON.stringify([usageBodies(controlPlane), points]);
     check(
       "the query text never leaves the gateway",
       !serialized.includes("diagnosis") && !serialized.includes("hunter2"),
@@ -238,10 +238,10 @@ export async function runUsageReportingChecks(check) {
 
     // Asserted as an exact key set rather than a denylist, because the failure
     // mode is a *new* field arriving and a denylist cannot see one.
-    const written = points.filter(({ blobs }) => blobs[0] === "usage");
+    const written = points;
     check(
-      "a point carries a counter, a workspace and a number, and nothing else",
-      written.length > 0 && written.every((point) => Object.keys(point).sort().join(",") === "blobs,doubles,indexes" && point.blobs.length === 2 && point.indexes.length === 1 && point.doubles.length === 1),
+      "a point carries a client family, a workspace and numbers, and nothing else",
+      written.length > 0 && written.every((point) => Object.keys(point).sort().join(",") === "blobs,doubles,indexes" && /^(claude|chatgpt|codex|gemini|other|)$/.test(point.blobs.join()) && point.indexes.join() === WS && point.doubles.length === USAGE_COLUMNS.length && point.doubles.every(Number.isInteger)),
     );
     check("the control plane is sent the breakdown alone", usageBodies(controlPlane).every((body) => Object.keys(body).join(",") === "hourly"));
   }
@@ -333,7 +333,7 @@ export async function runUsageReportingChecks(check) {
   points.length = 0;
   {
     await call("search_notes", { query: "my private diagnosis hunter2", prefix: "2-areas/health" });
-    const serialized = JSON.stringify([usageBodies(controlPlane), points.filter(({ blobs }) => blobs[0] === "usage")]);
+    const serialized = JSON.stringify([usageBodies(controlPlane), points]);
     check(
       "the breakdown carries no argument, path or tool name",
       !serialized.includes("hunter2") && !serialized.includes("2-areas/health") && !serialized.includes("search_notes"),
