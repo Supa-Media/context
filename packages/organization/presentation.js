@@ -8,7 +8,7 @@ export const organizationPresentation = {
   ui: {
     // On where nobody has chosen (Seyi, 2027-01-02). Off hides its pages and stops its work, and never touches a note.
     description: "Positions, who holds them and approvals",
-    offMeans: "Positions show as ordinary notes. Nobody can mail or approve as one. Nothing is deleted, and open asks wait.",
+    offMeans: "Positions show as ordinary notes. Mail to them and their approvals are refused. Nothing is deleted, and open asks wait.",
     surfaces: [{ id: "chart", view: "chart" }],
   },
 };
