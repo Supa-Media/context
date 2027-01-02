@@ -4,15 +4,9 @@
  * pacing checks are in searchPacing.test.mjs.
  */
 
-import { MANIFEST_KEY, parseManifest, shardKey } from "../src/search/shards.js";
+import { notesOnObjects } from "./objectHomes.mjs";
+import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import {
-  CONTROL_PLANE_ORIGIN,
-  GATEWAY_SECRET,
-  createControlPlaneStub,
-} from "./controlPlaneStub.mjs";
-import {
-  INTERACTIVE_BACKFILL_OPS,
-  PRIVACY_MANIFEST_READ,
   PACING_TOKEN,
   PRIVACY_MANIFEST,
   createBucket,
@@ -57,6 +51,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
     };
     // The census is the tree's names, never the bucket's listing (`search/shards/listing.js`).
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     bucket.resetCounts();
     const logs = await captureLogs(async () => {
@@ -74,16 +69,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
         // not say which one it timed explains nothing.
         traced[0]?.provider === "r2-binding"
     );
-    check(
-      "and carries phase timings, the spend, and the index's own bookkeeping",
-      typeof traced[0]?.ms?.total === "number" &&
-        typeof traced[0]?.ms?.answer === "number" &&
-        typeof traced[0]?.spent === "number" &&
-        // The first search over a bucket with no index answers from the scan,
-        // so what it reports is the scan's own counts. The `index` block
-        // belongs to an indexed answer and is asserted on the warm one below.
-        typeof traced[0]?.scannedCount === "number"
-    );
+    check("and carries its timings", typeof traced[0]?.ms?.total === "number" && typeof traced[0]?.ms?.object === "number");
     // A log line is not a tool result, but it is still somewhere customer data
     // can end up — and this one describes a search over private notes.
     const serialized = JSON.stringify(traced[0]);
@@ -141,95 +127,7 @@ export async function runSearchPacingControlPlaneChecks(check) {
       "and carries no field beyond the ones enumerated here",
       strayTop.length === 0 && strayIndex.length === 0 && strayMs.length === 0
     );
-    check(
-      "the whole of the indexing happened behind the response",
-      bucket.noteGets() > 0 && traced[0]?.maintain === "deferred"
-    );
-    check(
-      "one whole invocation stays inside the deployment budget it was given",
-      bucket.ops - PRIVACY_MANIFEST_READ <= 300
-    );
-
-    // The deferred pass is what makes the cap free: the same request finishes
-    // the index the interactive share could not.
-    const settledManifest = parseManifest(bucket.objects.get(MANIFEST_KEY)?.body ?? "");
-    const indexedDocs = settledManifest
-      ? settledManifest.stats.reduce((total, entry) => total + entry.docCount, 0)
-      : 0;
-    check(
-      "and the deferred pass finished what the interactive share could not",
-      indexedDocs > INTERACTIVE_BACKFILL_OPS
-    );
-
-    // Warm: a converged index must not pay a manifest read and a full listing
-    // per search to discover there is nothing to do.
-    await callTool(env, PACING_TOKEN, "search_notes", { query: "wildebeest" });
-    bucket.resetCounts();
-    const warmLogs = await captureLogs(async () => {
-      await callTool(env, PACING_TOKEN, "search_notes", { query: "wildebeest" });
-    });
-    const warmTrace = warmLogs.find((line) => line.event === "search");
-    check(
-      "a converged bucket, freshly listed, starts no pass at all",
-      warmTrace?.maintain === "none" &&
-        warmTrace?.index?.pending === 0 &&
-        typeof warmTrace?.index?.shardCount === "number"
-    );
-
-    // And a host that offers no `waitUntil` still gets a correct answer. The
-    // deferred pass is an accelerator; it is never where the work happens.
-    const bare = createBucket();
-    bare.seed("privacy.md", PRIVACY_MANIFEST);
-    seedNotes(bare, 150, "wildebeest", 5);
-    controlPlane.addWorkspace("ws_pacing_bare", "pacingbare", {
-      provider: "r2-binding",
-      bindingName: "BARE_BUCKET",
-      capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
-      status: "active",
-    });
-    const bareToken = `cat_pacing_bare_${"0".repeat(19)}`;
-    await controlPlane.addGrant({
-      accessToken: bareToken,
-      workspaceId: "ws_pacing_bare",
-      role: "owner",
-      scopes: ["context:read", "context:private"],
-      clientId: "mcp_client_pacing_bare",
-      userId: "u_pacing_bare",
-    });
-    const bareEnv = {
-      ...env,
-      NATIVE_BINDINGS: "PACING_BUCKET,BARE_BUCKET",
-      BARE_BUCKET: bare,
-    };
-    controlPlane.serveTreesFrom(bareEnv);
-    const bareText = await callTool(
-      bareEnv,
-      bareToken,
-      "search_notes",
-      { query: "wildebeest" },
-      { defer: false }
-    );
-    check(
-      "a host with no waitUntil still answers, and still builds the index",
-      typeof bareText === "string" &&
-        /^\S+\/note-\d+\.md$/m.test(bareText) &&
-        bare.objects.has(MANIFEST_KEY)
-    );
-    check(
-      "and nothing was deferred on it",
-      Boolean(bare.objects.get(MANIFEST_KEY)) &&
-        (parseManifest(bare.objects.get(MANIFEST_KEY).body)?.stats ?? []).reduce(
-          (total, entry) => total + entry.docCount,
-          0
-        ) <= INTERACTIVE_BACKFILL_OPS
-    );
-    // Sanity on the fixture rather than on the code: if the shards were never
-    // written, every count above would be trivially satisfied.
-    check(
-      "the fixtures really did write shard objects",
-      [...bucket.objects.keys()].some((key) => key === shardKey(0)) ||
-        [...bucket.objects.keys()].some((key) => key.startsWith(".context/search/v2/shard-"))
-    );
+    check("and no index is laid in the bucket", ![...bucket.objects.keys()].some((key) => key.startsWith(".context/search/")));
   } finally {
     restore();
   }

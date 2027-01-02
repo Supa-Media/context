@@ -205,12 +205,8 @@ test("a context opened by name reports its search on the parent's surface and wh
     parentStore.actor = { workspaceId: "ws_home", grantId: "grant_ai", userId: "user_1", clientId };
     if (surface !== undefined) parentStore.searchSurface = surface;
     const targetStore = rowsOf(scannedStore({ "areas/renewal.md": "# Renewal\n\nThe renewal plan.\n" }));
-    const manifest = targetStore.treeManifest;
-    const facts = targetStore.treeFacts;
-    cp.readTreeManifest = async (_token, workspaceId, page, options) => {
-      assert.equal(workspaceId, "ws_ops");
-      return manifest(page, options);
-    };
+    const { treeManifest: manifest, treeFacts: facts } = targetStore;
+    targetStore.objectReading = { client: { rows: { manifest: async (page) => await manifest(page) } }, scope: "private", names: [], workspaceId: "ws_ops", userId: "user_1" };
     cp.readTreeFacts = async (_token, workspaceId, request) => {
       assert.equal(workspaceId, "ws_ops");
       return facts(request);

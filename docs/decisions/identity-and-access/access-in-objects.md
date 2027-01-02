@@ -168,7 +168,7 @@ fail when any of this is undone.
 A mutation cannot call an object, so a deletion that touches any scope on
 `object` is queued (`accessTakeAways`) and reported done; an action removes
 the members and invites and revokes the connections in every object it
-touches (on `dual` too), then deletes Convex's rows behind them in one
+touches, then deletes Convex's rows behind them in one
 transaction (`functions/accessTakeAway.ts`). An object that does not answer is
 retried with backoff and the deletion stays queued: Convex never says someone
 is gone before their objects do.

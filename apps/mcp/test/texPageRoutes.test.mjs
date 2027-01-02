@@ -26,6 +26,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 import { ticketNamespace, ticketProtocols } from "./liveTicketFixture.mjs";
 import { createControlPlaneStub, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET } from "./controlPlaneStub.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 import { handleTexPageLive } from "../src/http/texPage/live.js";
 import { PAGE_VIEWER_HEADER } from "../src/texStore/pageLive.js";
 import { actOwned } from "../src/http/texPage/serve.js";
@@ -127,6 +128,7 @@ async function setUp() {
   };
   const tex = texStoreNamespace();
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: tex.namespace, GATEWAY_SECRET, APP_ORIGIN: "https://app.context.test", TEXTING };
+  notesOnObjects(controlPlane, env);
   return { env, tex, texting, settings, controlPlane, restore: () => ((globalThis.fetch = stubbed), restore()) };
 }
 

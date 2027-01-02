@@ -154,15 +154,6 @@ test("a workspace whose notes are not in the object yet carries none", async () 
   assert.equal((await lookupWithBody(ask, PATH)).rows[0].body, undefined);
 });
 
-test("a gateway that still reads the bucket first reads it", async () => {
-  const { store, calls } = await world({ objectHome: "object", gatewayHome: "dual" });
-  const view = store.oneWrite(store);
-  const found = await view.get(PATH);
-  assert.match(await found.text(), /Bucket words\./);
-  // The object carried the body, but the gateway's home says the bucket answers: it is read there (a separate store).
-  assert.deepEqual(calls, ["ws.rows.lookup"]);
-});
-
 test("the carried body serves one read; the next asks the store", async () => {
   const { store, calls } = await world();
   const view = store.oneWrite(store);

@@ -4,6 +4,7 @@
  * and the same through the worker.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -225,6 +226,7 @@ before(async () => {
   };
   controlPlane.addWorkspace("ws_threads", "threadteam", binding, { kind: "shared" });
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   bucket = s3.bucketFor("mail-threads");
   bucket.set("privacy.md", { body: manifest(), etag: "p0" });
   bucket.set("1-projects/caps/about.md", { body: "---\nowner: Capabilities\n---\n\n# Caps\n", etag: "a0" });

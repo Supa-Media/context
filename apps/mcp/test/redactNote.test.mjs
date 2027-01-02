@@ -8,6 +8,7 @@
  *  - skip `purgeHistory` and the removed words are still in the history keys;
  *  - put the phrase in the audit details and the audit check finds it.
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import * as Y from "yjs";
@@ -159,6 +160,7 @@ before(async () => {
     OTHER_BUCKET: other,
   };
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 });
 
 after(() => restore?.());

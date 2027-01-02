@@ -166,11 +166,9 @@ test("a writing guest or group chat asks the object too, so it can make and move
   }
 });
 
-test("a workspace not on its object asks no object", () => {
+test("a reader with no scope, or no way to its object, asks nothing", () => {
   const c = client();
   assert.equal(objectFirstNames(options({ client: c, scope: "public" })), null);
-  assert.equal(objectFirstNames(options({ client: c, home: "bucket" })), null);
-  assert.equal(objectFirstNames(options({ client: c, home: "dual" })), null);
   assert.equal(objectFirstNames(options({ client: null })), null);
 });
 
@@ -214,7 +212,7 @@ test("the object's door answers a writer's names ask once the notes live there, 
   assert.deepEqual(await ws.rows.names({ paths: ["plans/x.md"] }), { served: false });
 });
 
-test("store.treeFacts asks a names ask of objectNames, never of objectFacts, and the control plane where it does not serve", async () => {
+test("store.treeFacts asks a names ask of objectNames, never of objectFacts, and never the control plane", async () => {
   const cp = [];
   const controlPlane = { readTreeFacts: async (_token, _ws, request) => (cp.push(request.ask), { served: true, files: [], folders: [], from: "convex" }) };
   const store = {};
@@ -227,6 +225,6 @@ test("store.treeFacts asks a names ask of objectNames, never of objectFacts, and
   const reader = {};
   Object.defineProperty(reader, "objectFacts", { value: async () => ({ served: true, from: "facts" }) });
   attachLinkCalls(reader, { accessToken: "t", workspaceId: "ws_one" }, controlPlane, {});
-  assert.equal((await reader.treeFacts({ ask: "names", paths: ["a.md"] })).from, "convex");
-  assert.deepEqual(cp, ["names"]);
+  assert.deepEqual(await reader.treeFacts({ ask: "names", paths: ["a.md"] }), { served: false });
+  assert.deepEqual(cp, []);
 });

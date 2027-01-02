@@ -322,13 +322,12 @@ test("the gateway judges the reader itself: a note its rules hold back is never 
   assert.deepEqual(asked.facts, ["areas/a.md"], "facts were asked for a note this reader may not see");
 });
 
-test("a workspace whose notes are not in its object yet is handed to the control plane, its object never asked", async () => {
-  for (const home of ["bucket", "dual", null]) {
-    const { store, asked } = handlerStore([{ path: "areas/a.md" }], { home });
-    const response = await handleFolderNotes(request({ folder: "areas" }), store, TEAM);
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], String(home));
-    assert.equal(asked.manifest, 0, String(home));
-  }
+test("a request with no way to its object says so, and nothing is asked", async () => {
+  const { store, asked } = handlerStore([{ path: "areas/a.md" }]);
+  store.objectReading.client = null;
+  const response = await handleFolderNotes(request({ folder: "areas" }), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  assert.equal(asked.manifest, 0);
 });
 
 test("an object behind on a change hands the page to the control plane", async () => {

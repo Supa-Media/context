@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 /**
  * `dream_now` (`manage` action `dream_now`): the person's own agent starts
  * Tex's dream now instead of at 3 am (owner, 2026-10-17, for onboarding). Tex's own dream dispatcher and its texted-turn listing are Tex's, tested with Tex.
@@ -81,6 +82,8 @@ before(async () => {
   const s3 = createS3Backend(S3_ENDPOINT);
   restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
+  controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
   restoreControlPlane = controlPlane.install();
   controlPlane.addWorkspace("ws_dream", "dreamer", binding("dream-bucket"));
   s3.bucketFor("dream-bucket").set("index.md", { body: "# Front page", etag: "i0" });

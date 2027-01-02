@@ -24,6 +24,7 @@
  * fresh.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   BUGS_NOTE,
   EDITOR_TOKEN,
@@ -35,14 +36,9 @@ import {
   MANIFEST,
   call,
   createBucket,
-  newResponseId,
   pairs,
   parseFormBlocks,
   parseResponsesFile,
-  readDocument,
-  renderResponsesFile,
-  replaceText,
-  responseStamp,
 } from "./fixtures.mjs";
 
 export async function runFormTargetingAndConcurrencyChecks(check, harness) {
@@ -274,32 +270,30 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
     // Between this call's read of the response file and its conditional
     // write, somebody else's response lands. The write must be refused and
     // re-applied over theirs rather than replacing it.
-    bucket.interceptGet = {
-      key: path,
-      async run(store) {
-        // Every writer now uses the same document authority. Land the other
-        // response through that engine rather than mutating raw Markdown
-        // behind it, which would model an unsupported writer and be repaired
-        // from durable collaboration state by design.
-        const base = await readDocument(store, path);
-        const current = base.text;
-        const cfg = parseFormBlocks(REQUESTS_NOTE)[0].config;
-        const parsed = parseResponsesFile(current, cfg);
-        parsed.responses.push({
-          id: newResponseId(),
-          by: "@ed",
-          at: responseStamp(),
-          values: { title: "landed in between", area: "mcp" },
-          votes: [],
-        });
-        await replaceText(store, path, {
-          documentId: base.documentId,
-          expectedEtag: base.etag,
-          text: renderResponsesFile(cfg, parsed.responses),
-        });
+    // Theirs goes in through the door, as soon as this call has read the file.
+    let landed = false;
+    const real = env.WORKSPACE_STORE;
+    const racing = {
+      ...env,
+      WORKSPACE_STORE: {
+        idFromName: (name) => real.idFromName(name),
+        get: (id) => ({
+          async fetch(request) {
+            const said = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+            const answer = await real.get(id).fetch(request);
+            if (landed || said.op !== "get" || !(await answer.clone().text()).includes("form responses id=requests")) return answer;
+            landed = true;
+            const theirs = await call(env, OWNER_TOKEN, "submit_form", {
+              path: "3-resources/requests.md",
+              values: pairs({ title: "landed in between", area: "mcp" }),
+            });
+            check("somebody else's response lands while this one is being written", !theirs.isError);
+            return answer;
+          },
+        }),
       },
     };
-    const raced = await call(env, MEMBER_TOKEN, "submit_form", {
+    const raced = await call(racing, MEMBER_TOKEN, "submit_form", {
       path: "3-resources/requests.md",
       values: pairs({ title: "mine, written over theirs", area: "app" }),
     });
@@ -578,6 +572,7 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
     };
     weakBucket.seed("privacy.md", MANIFEST);
     controlPlane.serveTreesFrom(weakEnv);
+    notesOnObjects(controlPlane, weakEnv);
     await call(weakEnv, WEAK_TOKEN, "write_note", {
       path: "3-resources/bugs.md",
       content: BUGS_NOTE,

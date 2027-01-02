@@ -13,7 +13,7 @@ const SHOWN = 5;
 /** The originals still open to people who lost their note, asked of the object: `{open, paths, closed}`, or null where there is none to ask. Throws when the object refuses or fails the question. */
 export async function originalsOf(store, note) {
   const reading = store?.objectReading;
-  if (reading?.home !== "object" || typeof reading.client?.write?.originals !== "function") return null;
+  if (typeof reading?.client?.write?.originals !== "function") return null;
   const answer = await reading.client.write.originals(note === undefined ? {} : { note });
   if (answer?.ok !== true) throw new Error("the object could not say which originals are open");
   return { open: answer.originals ?? 0, paths: answer.paths ?? [], closed: answer.closed ?? [] };

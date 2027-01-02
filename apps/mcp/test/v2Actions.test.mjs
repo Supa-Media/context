@@ -540,7 +540,7 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
       args: { source: "1-projects/v2-move-from.md", destination: "1-projects/v2-move-to.md" },
     });
     assert.equal(moved.isError, undefined, textOf(moved));
-    assert.match(textOf(moved), /^moved: 1-projects\/v2-move-from\.md → 1-projects\/v2-move-to\.md/);
+    assert.match(textOf(moved), /^moved note: 1-projects\/v2-move-from\.md → 1-projects\/v2-move-to\.md/);
     const read = await tool(TOKEN_MCP, "read_note", { path: "1-projects/v2-move-to.md" });
     assert.match(textOf(read), /# moved/);
   });

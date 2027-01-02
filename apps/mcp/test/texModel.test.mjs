@@ -28,6 +28,7 @@
  *     → "each purpose only on its own grant" and "a round's body is checked" fail
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -103,6 +104,7 @@ before(async () => {
   controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texmodel_dev", "texmodeldev", storage("texmodel-dev"));
   controlPlane.addWorkspace("ws_texmodel_eve", "texmodeleve", storage("texmodel-eve"));
   s3.bucketFor("texmodel-dev").set("index.md", { body: "# Dev", etag: "d0" });

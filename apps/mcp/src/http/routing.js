@@ -8,7 +8,6 @@
 import { MACHINE_DOOR, machineDoorFor } from "../machines/texTools.js";
 import { renderAppFor } from "./renderApp.js";
 import { objectFirstChildren, objectFirstManifest } from "../store/objectManifest.js";
-import { HOMES } from "../workspaceStore/api.js";
 import { attachHomeRoutineReports } from "../notes/chatHomeSeal.js";
 import { deliverMail } from "../mail/deliver.js";
 import { runLabModel } from "../tools/runModel.js";
@@ -340,22 +339,20 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
-  // The tree, for the agent tools that list (`tree/served.js`): the workspace's
-  // object where its notes live there (`store/objectManifest.js`).
-  const readControlManifest = (page, options) => controlPlane.readTreeManifest(session.accessToken, session.workspaceId, page, options);
+  // The tree, for the agent tools that list (`tree/served.js`), from the workspace's object (`store/objectManifest.js`).
   Object.defineProperty(store, "treeManifest", {
-    value: store.objectReading ? objectFirstManifest(readControlManifest, store.objectReading) : readControlManifest,
+    value: objectFirstManifest(store.objectReading ?? {}),
     enumerable: false,
     writable: false,
     configurable: true,
   });
-  // The name guards' one-level question (`tree/twins.js`), where the notes live in the workspace's object.
+  // The name guards' one-level question (`tree/twins.js`).
   const treeChildren = store.objectReading ? objectFirstChildren(store.objectReading) : null;
   if (treeChildren !== null) {
     Object.defineProperty(store, "treeChildren", { value: treeChildren, enumerable: false, writable: false, configurable: true });
   }
-  // Its facts: a move's link candidates and the chaos score's extras (`tree/facts.js`). Where the notes live in the
-  // workspace's object, their links and props are asked there (`store/objectLookup.js` `objectFirstFacts`).
+  // Its facts: a move's link candidates and the chaos score's extras (`tree/facts.js`). Links and
+  // props are asked of the workspace's object (`store/objectLookup.js` `objectFirstFacts`).
   Object.defineProperty(store, "treeFacts", {
     value: async (request) => {
       // A writer's names ask goes to the object too (`objectFirstNames`).
@@ -369,8 +366,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
             : null;
       if (fromObject !== null) return fromObject;
       // Only the chaos score, whose history Convex keeps, and a forwarding ledger the object has not been handed are
-      // asked there for a workspace on its object.
-      if (store.objectReading?.home === HOMES.OBJECT && !CONTROL_PLANE_FACTS.has(request?.ask)) return { served: false };
+      // asked there.
+      if (!CONTROL_PLANE_FACTS.has(request?.ask)) return { served: false };
       return await controlPlane.readTreeFacts(session.accessToken, session.workspaceId, request);
     },
     enumerable: false,

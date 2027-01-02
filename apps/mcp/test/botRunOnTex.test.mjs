@@ -7,6 +7,7 @@
  * Sabotage record (2026-12-24, temporary local edits, reverted): letting a helper or a group chat pass as a bot's run
  * fails "nobody but a bot's own run" and "a bot's run learns its own session".
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -153,6 +154,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_botontex", "botontex", { provider: "s3", endpoint: S3, region: "auto", bucket: "bot-on-tex", accessKeyId: "AKIAEXAMPLEEXAMPLEBT", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEBT", forcePathStyle: true, capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" }, status: "active" });
   s3.bucketFor("bot-on-tex").set("index.md", { body: "# Home", etag: "i0" });
   const who = { workspaceId: "ws_botontex", role: "owner", userId: "user_botontex" };

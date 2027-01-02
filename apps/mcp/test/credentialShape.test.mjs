@@ -30,6 +30,7 @@
  * return, not for a hand-built copy of what they returned when this was written.
  */
 
+import { silentObjects } from "./objectHomes.mjs";
 import { resolveSession, sessionForContext, storeForSession } from "../src/session.js";
 import { readEncryptionKey } from "../src/store/keyDescriptors.js";
 import { storeForBinding } from "../src/store/factory.js";
@@ -46,6 +47,8 @@ const BINDING = Object.freeze({
   provider: "s3",
   status: "active",
   workspaceId: "ws_home",
+  notesHome: "object",
+  notesBackfilledAt: 1,
   endpoint: "https://s3.example-credential-shape.test",
   region: "auto",
   bucket: "example-bucket",
@@ -173,7 +176,7 @@ export async function runCredentialShapeChecks(check) {
   }
   check("a malformed group field is refused rather than coerced", malformedRefused);
 
-  const store = await storeForSession(session, {}, controlPlane);
+  const store = await storeForSession(session, { WORKSPACE_STORE: silentObjects() }, controlPlane);
 
   check("the store carries its notes' key by name", store.encryptionKey?.keys.g1 === DATA_KEY);
   check("but the key is not one of the store's own keys", !exposedKeys(store).includes("encryptionKey"));

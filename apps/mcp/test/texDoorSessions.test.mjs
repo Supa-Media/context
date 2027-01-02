@@ -40,6 +40,7 @@
  *     → "a kept session is the whole answer" and the two checks after it fail
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -91,6 +92,7 @@ before(async () => {
   stub = createControlPlaneStub();
   stub.install();
   stub.serveTreesFrom(null, { s3 });
+  notesOnObjects(stub, env);
   stub.addWorkspace("ws_doorsess_dev", "doorsessdev", storage("doorsess-dev"));
   stub.addWorkspace("ws_doorsess_eve", "doorsesseve", storage("doorsess-eve"));
   s3.bucketFor("doorsess-dev").set("index.md", { body: "# Dev", etag: "d0" });

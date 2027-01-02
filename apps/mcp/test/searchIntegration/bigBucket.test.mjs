@@ -3,21 +3,18 @@
  * its budget across searches, one unreadable note that must not park it,
  * fetching in parallel waves, and the write-side byte cap that refuses an
  * oversized shard or manifest unparsed and never writes past it either. See
- * searchIntegration.test.mjs for the module overview and the
- * sabotage-testing record.
+ * searchIntegration.test.mjs for the module overview.
  */
 
 import { withServedTree } from "../servedTree.mjs";
 import {
   BIG_TOKEN,
   PRIVACY_MANIFEST,
-  PRIVACY_MANIFEST_READ,
   R2Store,
   RANK_CAP,
   SEARCH_INDEX_KEY,
   SEARCH_RESULT_LIMIT,
   SEARCH_SUBREQUEST_BUDGET,
-  SUBREQUEST_LIMIT,
   createBucket,
   createSearchBudget,
   searchIndex,
@@ -37,52 +34,20 @@ export async function runSearchIntegrationBigBucketChecks(check, harness) {
       );
     }
 
-    big.resetCounts();
+    const behind = await searchText(env, BIG_TOKEN, { query: "widget" });
+    check(
+      "a search over more notes than one search indexes says it is still catching up, and carries no count",
+      behind.includes("still catching up") && !/still catching up[^\]]*\d/.test(behind)
+    );
     const bigFirst = await searchText(env, BIG_TOKEN, { query: "widget" });
-    const bigFirstOps = big.ops;
-    check(
-      "one search on a 65-note context stays inside the subrequest budget",
-      bigFirstOps - PRIVACY_MANIFEST_READ <= SEARCH_SUBREQUEST_BUDGET &&
-        bigFirstOps < SUBREQUEST_LIMIT
-    );
-    check(
-      "and it answers rather than failing on the notes it did reach",
-      typeof bigFirst === "string" && bigFirst.includes("1-projects/bulk/note-")
-    );
-
-    // The floor language belongs to the *indexed* answer, and the first search
-    // over a bucket with no index is the literal scan — which has its own
-    // honest sentence and a different one. What the deferred pass built by then
-    // is what the second search reads, and it is genuinely partial: 65 notes do
-    // not fit in one invocation's budget.
-    big.resetCounts();
-    const bigSecond = await searchText(env, BIG_TOKEN, { query: "widget" });
-    check(
-      "a backfill that ran out of budget says so, in the floor language the census uses",
-      bigSecond.includes("still catching up")
-    );
-    check(
-      "and the floor carries no count, which would be a fact about notes the caller may not see",
-      !/still catching up[^\]]*\d/.test(bigSecond)
-    );
-    check(
-      "the second search on that context is bounded too, and continues the backfill",
-      // Every write is behind the response now, and which ones they are is the
-      // point: a shard the backfill landed in, the manifest over it, and the
-      // diff under it. A pass that wrote only the manifest would be vouching
-      // for docs no shard holds.
-      big.ops - PRIVACY_MANIFEST_READ <= SEARCH_SUBREQUEST_BUDGET && big.counts.put >= 2
-    );
     check(
       "results stay bounded at the result limit however many notes match",
-      (bigSecond.match(/^1-projects\/bulk\//gm) || []).length <= SEARCH_RESULT_LIMIT
+      (bigFirst.match(/^1-projects\/bulk\//gm) || []).length === SEARCH_RESULT_LIMIT
     );
 
     // The module directly, where `pending` is visible as a number rather than
     // as a sentence.
     const bigStore = withServedTree(new R2Store(big));
-    // From no index at all, which is what a first search on a context this size
-    // actually faces — the two searches above have already backfilled part of it.
     big.remove(SEARCH_INDEX_KEY);
     const pass = await syncIndex(bigStore, {
       budget: createSearchBudget(SEARCH_SUBREQUEST_BUDGET),

@@ -25,17 +25,19 @@ again, and is not given another store's answer.
 
 A control-plane lookup that is not served now says `note id lookup not served`, not `malformed note id entries`.
 
-## Still asked of the control plane, and moved next
+## What was still asked of the control plane, until 2027-01-01
 
-These are questions the object can't yet settle on its own. They aren't failures:
+These were the questions the object couldn't settle on its own. They weren't failures:
 
 - a built-in folder's default name (`inbox/…`) and a new note's Tex home (`workspaceStore/lookupMiss.js`);
-- a row the object doesn't plainly hold (an ambiguous id, a key that isn't a note's);
+- a row the object didn't plainly hold (an ambiguous id, a key that isn't a note's);
 - a check-in's `changedSince` listing (Convex's change index);
 - a keyed write's `wrote` or a new note's `adopt` that the object defers or fails;
 - the control plane's own tree reads through the door.
 
-The next step moves each of these into the object, or removes it.
+None of them is asked now of the control plane. The gateway opens a workspace only on its object, a row
+question or a listing with no way to the object is refused, and the control plane's tree routes answer only the chaos
+score's history, the moves ledger and a page's cover (`apps/mcp/src/http/routing.js` `CONTROL_PLANE_FACTS`).
 
 ## The object pushes the change signal (2026-11-06)
 

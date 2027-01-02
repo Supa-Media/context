@@ -27,6 +27,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects, versionOf } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-one-version.test";
 const AGENT = `cat_one_version_agent_${"0".repeat(18)}`;
@@ -64,6 +65,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_site", "site", {
     provider: "s3",
     endpoint: S3_ENDPOINT,
@@ -104,7 +106,7 @@ test("the etag a write hands out changes the note's visibility", async () => {
   assert.equal(changed.isError, false, changed.text);
   assert.match(changed.text, /^visibility changed: projects\/plan\.md/);
   // And the etag the answer names is the one a read hands out next.
-  assert.equal(etagOf(changed.text.split("\n").at(-1)), (await read(PLAN)).etag);
+  assert.equal(versionOf(etagOf(changed.text.split("\n").at(-1))), versionOf((await read(PLAN)).etag));
 });
 
 test("once the note changes, the old tag is a conflict everywhere", async () => {
@@ -121,7 +123,7 @@ test("once the note changes, the old tag is a conflict everywhere", async () => 
   assert.match(staleMove.text, /conflict/);
   const current = await call(AGENT, "set_visibility", { path: PLAN, visibility: "private", expected_etag: now });
   assert.equal(current.isError, false, current.text);
-  assert.equal((await read(PLAN)).etag, now, "a visibility change is not a new version of the text");
+  assert.equal(versionOf((await read(PLAN)).etag), versionOf(now), "a visibility change is not a new version of the text");
 });
 
 test("a move accepts the etag a read handed out, before and after it moved", async () => {
@@ -129,7 +131,7 @@ test("a move accepts the etag a read handed out, before and after it moved", asy
   const created = await write({ path: fresh, content: "# Fresh\n\nNothing edited it together.\n" });
   assert.equal(created.isError, false, created.text);
   const read1 = await read(fresh);
-  assert.equal(read1.etag, etagOf(created.text));
+  assert.equal(versionOf(read1.etag), versionOf(etagOf(created.text)));
   const moved = await call(AGENT, "move_note", { source: fresh, destination: "projects/fresh-moved.md", expected_source_etag: read1.etag });
   assert.equal(moved.isError, false, moved.text);
   const read2 = await read("projects/fresh-moved.md");

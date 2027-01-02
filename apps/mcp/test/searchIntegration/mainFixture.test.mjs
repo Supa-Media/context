@@ -1,27 +1,18 @@
 /**
  * The main fixture: a team note and a private note sharing one term. The
  * budget, the op count, and the two privacy channels a search must not leak
- * through. See searchIntegration.test.mjs for the module overview and the
- * sabotage-testing record.
+ * through. See searchIntegration.test.mjs for the module overview.
  */
 
-import { withServedTree } from "../servedTree.mjs";
 import {
-  MANIFEST_KEY,
   OWNER_TOKEN,
   PRIVACY_MANIFEST,
-  PRIVACY_MANIFEST_READ,
-  R2Store,
-  SEARCH_SUBREQUEST_BUDGET,
   TEAM_TOKEN,
   TEAM_CHATGPT_TOKEN,
   callTool,
-  convergeV2,
   defaultIsIndexable,
-  indexedPaths,
   searchIndex,
   searchText,
-  storedManifest,
 } from "./fixtures.mjs";
 
 export async function runSearchIntegrationMainFixtureChecks(check, harness) {
@@ -53,28 +44,18 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
     bucket.seed(".obsidian/app.json", "{}");
     bucket.seed(".history/index.md.2020-01-01.md", "# Front page\n\nZEBRAFISH once lived here.\n");
 
-    // (a) the first search builds the index and answers from it
+    // (a) the workspace's object answers the first search, and no index is laid in the bucket for it
     bucket.resetCounts();
     const firstOwner = await searchText(env, OWNER_TOKEN, { query: "zebrafish" });
-    const firstOps = bucket.ops;
-    const builtManifest = storedManifest(bucket);
-    const builtPaths = indexedPaths(bucket);
+    const noIndexInBucket = () => ![...bucket.objects.keys()].some((key) => key.startsWith(".context/search/"));
     check(
-      "the first search builds a valid manifest and its shards, and answers from them",
-      builtManifest !== null &&
-        builtManifest.shardCount >= 1 &&
-        builtPaths.length > 0 &&
-        typeof firstOwner === "string" &&
-        firstOwner.includes("1-projects/alpha/protocol.md")
+      "the first search is answered from the workspace's object and writes no index into the bucket",
+      typeof firstOwner === "string" && firstOwner.includes("1-projects/alpha/protocol.md") && noIndexInBucket()
     );
     check(
-      "the index never holds a plumbing key, whatever is sitting beside the notes",
-      builtPaths.every(
-        (key) =>
-          key.endsWith(".md") &&
-          key !== "privacy.md" &&
-          !key.split("/").some((segment) => segment.startsWith("."))
-      )
+      "plumbing sitting beside the notes is never found",
+      !firstOwner.includes(".history") &&
+        (await searchText(env, OWNER_TOKEN, { query: "legacy" })).includes("(no matches)")
     );
     check(
       "and the module's standalone note filter agrees with the gateway's plumbing rule",
@@ -86,18 +67,12 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
         !defaultIsIndexable("1-projects/alpha/diagram.png")
     );
 
-    // (b) the second search re-uses the index: no O(N) body reads
+    // (b) and no search reads the bucket
     bucket.resetCounts();
     const secondOwner = await searchText(env, OWNER_TOKEN, { query: "zebrafish" });
-    const ownerHitCount = (secondOwner.match(/^1-projects\//gm) || []).length;
+    check("a search reads no note out of the bucket, and writes nothing there", bucket.counts.noteGets.length === 0 && bucket.counts.put === 0);
     check(
-      "a second search re-uses the index rather than re-reading the bucket",
-      bucket.counts.noteGets.length <= ownerHitCount &&
-        bucket.counts.noteGets.length < builtPaths.length &&
-        bucket.counts.put === 0
-    );
-    check(
-      "and it still answers, so the reuse is not an empty answer",
+      "and it still answers, so that is not an empty answer",
       secondOwner.includes("1-projects/alpha/protocol.md") &&
         secondOwner.includes("1-projects/vault/secret.md")
     );
@@ -169,52 +144,8 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
     );
     const afterDelete = await searchText(env, OWNER_TOKEN, { query: "pangolin" });
     check(
-      "a deleted note disappears from results and from the index",
-      afterDelete.includes("(no matches)") &&
-        !indexedPaths(bucket).includes("1-projects/alpha/notes.md")
-    );
-
-    // (f) a corrupt manifest is a rebuild, never a throw and never a wrong
-    // answer. The manifest is the diff surface, so garbage there is the whole
-    // index gone as far as the next pass is concerned — v1's single object
-    // wearing v2's shape.
-    bucket.seed(MANIFEST_KEY, "{ this is not the manifest you are looking for");
-    const afterCorrupt = await searchText(env, OWNER_TOKEN, { query: "zebrafish" });
-    check(
-      "a corrupt manifest still answers correctly",
-      afterCorrupt.includes("1-projects/alpha/protocol.md") &&
-        afterCorrupt.includes("1-projects/vault/secret.md")
-    );
-    check(
-      "and is replaced with a valid one, with the notes back in its shards",
-      storedManifest(bucket) !== null && indexedPaths(bucket).length > 0
-    );
-
-    // (g) a conditional-put conflict is a skipped write, not a retry loop. The
-    // manifest is v2's concurrency point — shards are written unconditionally
-    // under it — so the race is run on the manifest and counted there.
-    bucket.seed("1-projects/beta/plan.md", "# Beta plan\n\nA CUTTLEFISH joins the milestone.\n");
-    bucket.resetCounts();
-    let manifestPuts = 0;
-    bucket.setBeforePut((key, options) => {
-      // Somebody else's sync landed between our read and our write. Changing the
-      // stored etag makes the real precondition fail, rather than simulating it.
-      if (key !== MANIFEST_KEY) return;
-      manifestPuts += 1;
-      if (options?.onlyIf) {
-        const stored = bucket.objects.get(key);
-        if (stored) stored.etag = `${stored.etag}-raced`;
-      }
-    });
-    const afterConflict = await searchText(env, OWNER_TOKEN, { query: "cuttlefish" });
-    bucket.setBeforePut(null);
-    check(
-      "a lost conditional write still answers the query it was serving",
-      afterConflict.includes("1-projects/beta/plan.md")
-    );
-    check(
-      "and does not retry: one attempt, then on with the query",
-      manifestPuts === 1 && bucket.ops - PRIVACY_MANIFEST_READ <= SEARCH_SUBREQUEST_BUDGET
+      "a deleted note disappears from results",
+      afterDelete.includes("(no matches)")
     );
 
     // The count's floor is read off what the caller can see, and this is the
@@ -240,8 +171,8 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
         `# Vault bulk ${n}\n\nZEBRAFISH again, privately, number ${n}.\n`
       );
     }
-    const bucketStore = withServedTree(new R2Store(bucket));
-    await convergeV2(bucketStore);
+    // Fifty-five notes arriving at once are more than one search indexes: the first says it is catching up.
+    await searchText(env, OWNER_TOKEN, { query: "zebrafish" });
     const teamAfterBulk = await searchText(env, TEAM_TOKEN, { query: "zebrafish" });
     const ownerAfterBulk = await searchText(env, OWNER_TOKEN, { query: "zebrafish" });
     check(
@@ -277,13 +208,11 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
       "1-projects/alpha/marsupials.md",
       "# Field notes\n\nThe QUOKKATRON survey ran all summer.\n"
     );
-    await convergeV2(bucketStore);
     const teamBeforePlant = await searchText(env, TEAM_TOKEN, { query: "quokka" });
     bucket.seed(
       "1-projects/vault/expedition.md",
       "# Vault\n\nThe QUOKKA itself is filed privately and must never leave.\n"
     );
-    await convergeV2(bucketStore);
     const teamAfterPlant = await searchText(env, TEAM_TOKEN, { query: "quokka" });
     check(
       "a private note appearing does not change what a team connection's own query answers",
@@ -307,7 +236,6 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
     // a list every path in which the caller may read.
     bucket.seed("2-areas/aa-wombat.md", "# Wombat census\n\nCounting burrows.\n");
     bucket.seed("2-areas/zz-numbat.md", "# Numbat census\n\nCounting termites.\n");
-    await convergeV2(bucketStore);
     const orderOf = (text) =>
       (text.match(/^2-areas\/(?:aa-wombat|zz-numbat)\.md$/gm) || []).join(",");
     const teamOrderBefore = orderOf(await searchText(env, TEAM_TOKEN, { query: "wombat numbat" }));
@@ -317,7 +245,6 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
         `# Vault wombat ${n}\n\nA private WOMBAT sighting, number ${n}.\n`
       );
     }
-    await convergeV2(bucketStore);
     const teamOrderAfter = orderOf(await searchText(env, TEAM_TOKEN, { query: "wombat numbat" }));
     check(
       "and notes it cannot see do not reorder the ones it can",
@@ -342,7 +269,6 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
     // link graph could separate them.
     bucket.seed("2-areas/aa-bilby.md", "# Bilby east\n\nEastern BILBY survey.\n");
     bucket.seed("2-areas/zz-bilby.md", "# Bilby west\n\nWestern BILBY survey.\n");
-    await convergeV2(bucketStore);
     const bilbyOrder = (text) =>
       (text.match(/^2-areas\/(?:aa|zz)-bilby\.md$/gm) || []).join(",");
     const teamBilbyBefore = bilbyOrder(await searchText(env, TEAM_TOKEN, { query: "bilby" }));
@@ -354,7 +280,6 @@ export async function runSearchIntegrationMainFixtureChecks(check, harness) {
         `# Citation ${n}\n\nSee [the west](../../2-areas/zz-bilby.md) for the private workup.\n`
       );
     }
-    await convergeV2(bucketStore);
     const teamBilbyAfter = bilbyOrder(await searchText(env, TEAM_TOKEN, { query: "bilby" }));
     check(
       "and private notes citing a visible one do not promote it for a team connection",

@@ -350,8 +350,8 @@ grant nobody can see, and a refusal that names what failed is an oracle for
 whether a handle exists. A reset to inherit by an editor, on a row with an
 owner's list, is `FORBIDDEN`, since it changes the list. The gateway's
 `accessWrite.test.mjs` and `objectAddGrantees.test.mjs` fail if either is
-reverted. The gateway's `setAccessBody.test.mjs` fails if
-it sends `grantees` for a tier.
+reverted. Both changes are made in the workspace's object alone; the gateway
+has no way left to ask Convex for one (2027-01-01).
 
 ## An edit grant lets a member write one note's body
 

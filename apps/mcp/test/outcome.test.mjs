@@ -24,6 +24,7 @@ import { outcomeOf } from "../src/mcp/outcome.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects, versionOf } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-outcome.test";
 const AGENT = `cat_outcome_agent_${"0".repeat(22)}`;
@@ -69,6 +70,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_site", "site", {
     provider: "s3",
     endpoint: S3_ENDPOINT,
@@ -115,9 +117,9 @@ test("a visibility change says the visibility it left, and the version it is at"
     expected_etag: etag,
   });
   assert.equal(changed.isError, false, changed.text);
-  assert.deepEqual(changed.outcome, { applied: true, path: "projects/outcome.md", visibility: "team", etag });
+  assert.deepEqual({ ...changed.outcome, etag: versionOf(changed.outcome.etag) }, { applied: true, path: "projects/outcome.md", visibility: "team", etag: versionOf(etag) });
   const again = await call(AGENT, "set_visibility", { path: "projects/outcome.md", visibility: "team", expected_etag: etag });
-  assert.deepEqual(again.outcome, { applied: true, unchanged: true, path: "projects/outcome.md", visibility: "team", etag });
+  assert.deepEqual({ ...again.outcome, etag: versionOf(again.outcome.etag) }, { applied: true, unchanged: true, path: "projects/outcome.md", visibility: "team", etag: versionOf(etag) });
 });
 
 test("a stale change says it did not apply, and why", async () => {
@@ -152,7 +154,7 @@ test("a remembered fact says where it went and the version it left", async () =>
   assert.equal(remembered.isError, false, remembered.text);
   assert.equal(remembered.outcome.applied, true);
   assert.equal(remembered.outcome.path, "projects/outcome.md");
-  assert.equal(remembered.outcome.etag, (await read("projects/outcome.md")).etag);
+  assert.equal(versionOf(remembered.outcome.etag), versionOf((await read("projects/outcome.md")).etag));
 });
 
 /*

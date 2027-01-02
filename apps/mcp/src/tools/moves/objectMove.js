@@ -17,7 +17,7 @@
  * follow in Convex when it is told of the move (`functions/objectRowsMirror.ts` `tree`).
  */
 
-import { withoutOwnFolder } from "../../privacy/engine.js";
+import { effectiveVisibility, withoutOwnFolder } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
 import { readOnlyRow } from "../../store/readOnlyRows.js";
 import { phase, phaseTook } from "../../mcp/phase.js";
@@ -75,9 +75,12 @@ export const FOLLOWING_LINE = "\nreferences: updated in the background (old link
  * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
  * `twins` are the Archive's own moves that went with it (`archiveTwinMoves.js`): their addresses, icons and search follow
  * too, and nobody is told of them.
+ * `privacy` is the rules the names are judged by. A caller that read them again after the move hands the ones from
+ * before it as `rulesBefore` (null when it has none), which alone know who could open the note at its old name.
+ * `toTeam` is the object's own word that everything landed where the team sees it.
  * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, twins = [], carried = [], details = {} }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, twins = [], carried = [], details = {}, rulesBefore = privacy, toTeam = false }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -85,6 +88,9 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
     recordChange(store, action, scope, paths, {
       rowed: true,
       object: true,
+      team_visible: toTeam === true && seenByTeam([...pairs, ...files], rulesBefore),
+      // Who saw it where it was, so the consoles showing it there are told it went (`activity/changes.js` `treeHintOf`).
+      ...(pairs.length === 1 && kind === "note" ? sawAtSource(pairs[0], rulesBefore) : {}),
       ...details,
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
@@ -98,6 +104,22 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
       remapIcons(store, every),
     ]);
   }));
+}
+
+/**
+ * Whether a teammate's change list may name this move (`activity/changes.js` `toolListChanges`): every old name was the
+ * team's by the rules from before the move, and the object said every new one is, by the rules it left (`toTeam`,
+ * `workspaceStore/moveToTeam.js`). With no rules to judge by, it may not.
+ */
+function seenByTeam(moves, privacy) {
+  if (!Array.isArray(privacy?.rules)) return false;
+  return moves.length > 0 && moves.every(({ from }) => typeof from === "string" && effectiveVisibility(from, privacy.rules, privacy.overrides) === "team");
+}
+
+/** `source_visibility`: who could open the note at its old name, by the rules from before the move. */
+function sawAtSource({ from }, privacy) {
+  if (!Array.isArray(privacy?.rules) || typeof from !== "string") return {};
+  return { source_visibility: effectiveVisibility(from, privacy.rules, privacy.overrides) };
 }
 
 /**
@@ -170,7 +192,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   const known = pairs.filter((pair) => landed(pair.to));
   const files = moved.flatMap((move, index) => (!landed(pairs[index].to) ? [] : Array.isArray(move?.files) ? move.files : [pairs[index]]));
   if (known.length > 0) await afterObjectMoves(store, scope, {
-    action, kind, privacy, pairs: known, files,
+    action, kind, privacy, pairs: known, files, toTeam: answer.toTeam,
     twins: moved.flatMap((move) => move?.twins ?? []),
     carried: moved.flatMap((move) => (Array.isArray(move?.carriedMoves) ? move.carriedMoves : [])),
   });
@@ -196,7 +218,7 @@ export function objectServesMoves(store) {
 function objectFor(store) {
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || typeof reading.client?.write?.move !== "function") return null;
-  if (reading.home !== "object" || reading.canWrite !== true) return null;
+  if (reading.canWrite !== true) return null;
   return reading;
 }
 
@@ -306,12 +328,13 @@ export async function startObjectMove(store, scope, source, destination, expecte
   const files = Array.isArray(answer.files) ? answer.files : [{ from: source, to: destination }];
   const pair = [{ from: source, to: destination }];
   const carried = Array.isArray(answer.carriedMoves) ? answer.carriedMoves : [];
-  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, twins: answer.twins, carried });
+  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, twins: answer.twins, carried, toTeam: answer.toTeam });
   const text =
     kind === "folder"
       ? `moved folder: ${source}/ → ${destination}/ (${files.length} objects)\nEvery app shows it at the new name now.`
       : action === "archive_note"
       ? `archived: ${source} → ${destination}`
       : `moved note: ${source} → ${destination}`;
-  return withActivityHint(toolText(text + FOLLOWING_LINE), { moves: pair });
+  // A folder is its notes on the live map, as a note is itself.
+  return withActivityHint(toolText(text + FOLLOWING_LINE), { moves: kind === "folder" ? files : pair });
 }

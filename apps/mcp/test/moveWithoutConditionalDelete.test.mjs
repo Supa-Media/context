@@ -1,77 +1,28 @@
 /**
- * Moving a note on storage that does not enforce a conditional delete.
+ * Moving and archiving a note whatever its workspace's bucket can enforce.
  *
  * ## WHY THIS SUITE EXISTS
  *
- * A move is copy-then-delete. The delete was required to carry `If-Match`, so
- * an edit landing between the two halves produced a clean refusal instead of
- * destroying work — the right rule, and the reason `moveSafetyRefusal` existed.
+ * A move used to be copy-then-delete in the bucket, and R2 does not enforce
+ * `If-Match` on DELETE, so the gateway claimed the source with a conditional
+ * write first and refused a bucket that could enforce neither. A workspace's
+ * notes live in its own object now (decided by the owner, 2026-11-01), where a
+ * move changes the note's row and never copies its text. What the old guard
+ * protected is still owed, and is what is asked here:
  *
- * **R2 does not enforce `If-Match` on DELETE.** Not assumed: the capability
- * probe declares it, tests it, and every binding in production answered
- * `conditionalDelete: false`. So the guard meant *no note could be moved,
- * anywhere, on the storage this product actually runs on* — single notes,
- * batches, folders and cross-workspace moves alike, each refused with a message
- * blaming the storage provider. `conditionalWrite` and `conditionalCreate` were
- * true the whole time.
- *
- * `retireMovedSource` substitutes the conditional write for the conditional
- * delete: claim the source path with a zero-byte marker under `If-Match`, which
- * is atomic and fails if anybody touched the note, and only then delete — by
- * which point the bytes at that path are ours and cannot be somebody's lost
- * edit.
- *
- * What is proved here:
- *
- *  1. a single note moves on a store with no conditional delete, and the source
- *     is really gone rather than left behind as a duplicate;
- *  2. the conflict this replaces is still a conflict — a stale etag refuses,
- *     the source survives, and no destination is created;
- *  3. a store with **neither** conditional still refuses, naming both, because
- *     "degrade honestly" is the rule and there is no safe move without one;
- *  4. (a move into another workspace is the control plane's engine now, which
- *     writes through its own adapter: `crossContext/moveNote.test.mjs`);
- *  4b. `archive_note` is copy-then-delete too, and its delete was unconditional
- *     before this change: it now takes the same guard, and still archives on a
- *     bucket that can enforce neither conditional;
- *  5. thousands of objects move: a folder past the logical threshold cuts over
- *     immediately and materializes in bounded, resumable batches, on a store
- *     with no conditional delete and no server-side copy.
- *
- * ## Sabotage record
- *
- * Run as temporary local edits and reverted. Counts are as measured, against a
- * 3,614-check baseline:
- *
- *  1. **`retireMovedSource` deletes unconditionally**, dropping the `If-Match`
- *     claim — 3 checks failed, all of them the mid-move race: the move reported
- *     success, the destination kept the pre-edit bytes, and the editor's work
- *     was deleted. That is the data loss this design exists to prevent.
- *  2. **`moveSafetyRefusal` stops checking for either conditional** — 1 check
- *     failed: a store that can create safely but not claim safely was allowed
- *     to attempt a move it cannot finish without an unconditional delete.
- *  3. **The trash copy is taken after the source is claimed** rather than
- *     before (reading the key back, as an "after" implementation would have
- *     to) — 1 check failed: trash held the zero-byte marker, which is a backup
- *     of nothing.
- *  4. **`deleteObjectForMove` keeps its old `conditionalDelete` requirement** —
- *     3 checks failed, all in the bulk move: the folder cut over logically and
- *     then could never materialize, leaving every source in place. A move that
- *     starts and cannot finish is worse than one that refuses up front.
- *  5. **`archive_note` goes back to its unconditional delete** — 3 checks
- *     failed: the mid-archive edit was destroyed and the archive kept the older
- *     text. This is the one sabotage that reproduces a fault that was live in
- *     `main` rather than one this change could have introduced.
- *
- * Worth recording, because the first version of this file measured zero on
- * sabotage 1: the stale-etag check a caller supplies is enforced *before*
- * anything is copied, so asserting it proves nothing about the delete-time
- * guard. Only a write that lands mid-request reaches that code, which is why
- * the hook exists.
+ *  1. a single note moves, and the source is really gone rather than left
+ *     behind as a duplicate;
+ *  2. a stale etag refuses, the source survives, and no destination is made;
+ *  3. an edit that lands while a move or an archive is under way is never
+ *     lost: the note arrives with the editor's text;
+ *  4. a bucket that enforces no conditional at all makes no difference, since
+ *     it holds only the backup copy;
+ *  5. a folder of thousands moves whole, in one step, with no job left behind.
  *
  * Every value here is obviously fake. This repository is public.
  */
 
+import { notesOnObjects, objectsAnswering } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -167,32 +118,16 @@ const textOf = (result) => result?.content?.[0]?.text || "";
 
 export async function runMoveWithoutConditionalDeleteChecks(check) {
   const s3 = createS3Backend(S3_ENDPOINT);
-  // A seam for one check: something has to be able to edit a note *during* a
-  // move, because that is the race the conditional guard exists for and it
-  // cannot be produced from outside the request. Same device as
-  // `crossContext.test.mjs` uses.
-  const hooks = [];
-  const originalHandle = s3.handle;
-  s3.handle = async (url, init = {}) => {
-    for (const hook of [...hooks]) await hook(url, init);
-    return originalHandle(url, init);
-  };
   const restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   const restoreControlPlane = controlPlane.install();
 
   controlPlane.addWorkspace("ws_r2like", "r2like", binding("move-r2like", "AA"));
   controlPlane.addWorkspace("ws_second", "second", binding("move-second", "BB"));
-  // Conditional *create* left on deliberately, so this fixture isolates the new
-  // guard rather than tripping the older create check one line above it. A real
-  // B2 or Wasabi binding enforces neither and is refused by that first check,
-  // which the suite already covers; what has never been covered is a store that
-  // can create safely and cannot claim safely, which is precisely the case the
-  // fallback must not attempt.
   controlPlane.addWorkspace(
     "ws_unsafe",
     "unsafe",
-    binding("move-unsafe", "CC", { conditionalWrite: false })
+    binding("move-unsafe", "CC", { conditionalWrite: false, conditionalCreate: false })
   );
 
   await controlPlane.addGrant({
@@ -247,6 +182,23 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
     GATEWAY_SECRET,
   };
   controlPlane.serveTreesFrom(env, { s3 });
+  const homes = notesOnObjects(controlPlane, env);
+  /*
+    An edit that lands while a move is under way, which nothing outside the
+    request can produce: it is saved the instant before the object makes the
+    move, after the gateway has read everything it decides from.
+  */
+  let editBefore = null;
+  env.WORKSPACE_STORE = objectsAnswering(env, async (op) => {
+    if (editBefore === null || !/move|archive/i.test(op)) return undefined;
+    const { path, body } = editBefore;
+    editBefore = null;
+    const { rows, objects } = homes.open("ws_r2like").store;
+    const row = rows.byPath(path);
+    const { etag } = await objects.put(row.storageKey, new TextEncoder().encode(body));
+    rows.put([{ ...row, etag, size: body.length, uploaded: Date.now(), at: Date.now() }]);
+    return undefined;
+  }).WORKSPACE_STORE;
 
   /* ------------------------------ 1. one note ----------------------------- */
 
@@ -257,7 +209,7 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
   });
   check(
     "a note moves on a store with no conditional delete",
-    !moved?.isError && /moved: /.test(textOf(moved))
+    !moved?.isError && /^moved note: /.test(textOf(moved))
   );
   check(
     "...and the destination holds the bytes",
@@ -307,70 +259,35 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
   );
 
   /*
-    THE RACE THE GUARD ACTUALLY EXISTS FOR, AND THE ONLY WAY TO STAGE IT.
-
-    An etag the caller passed is checked before the copy. The dangerous edit is
-    the one that lands *after* the source has been read and copied, while the
-    move is still in flight — nothing outside the request can produce that, so
-    the hook edits the note the instant the destination is written.
-
-    Without the conditional claim in `retireMovedSource` this is the data loss
-    the whole design is about: the move reports success, the destination holds
-    the OLD bytes, and the editor's work is deleted. With it, the move refuses
-    and their edit is what survives.
+    THE RACE, AND THE ONLY WAY TO STAGE IT. An etag the caller passed is checked
+    first. The dangerous edit is the one that lands after the gateway has read
+    the source and before the move is made: a move that carried the text it read
+    would deliver the OLD bytes and report success over the editor's work.
   */
   primary.set("1-projects/inflight.md", { body: "INFLIGHT-ORIGINAL", etag: "p9" });
-  let edited = false;
-  const editDuringMove = async (url, init = {}) => {
-    if ((init.method || "GET").toUpperCase() !== "PUT") return;
-    if (!url.includes("/move-r2like/1-projects/inflight-moved.md")) return;
-    if (edited) return;
-    edited = true;
-    primary.set("1-projects/inflight.md", { body: "INFLIGHT-EDIT", etag: "p9-edited" });
-  };
-  hooks.push(editDuringMove);
+  editBefore = { path: "1-projects/inflight.md", body: "INFLIGHT-EDIT" };
   const inflight = await callTool(env, TOKEN_OWNER, "move_note", {
     source: "1-projects/inflight.md",
     destination: "1-projects/inflight-moved.md",
   });
-  hooks.splice(hooks.indexOf(editDuringMove), 1);
-  check("an edit that lands mid-move is a conflict, not a silent overwrite", edited && inflight?.isError === true);
-  check(
-    "...and it is the editor's version that survives",
-    primary.get("1-projects/inflight.md")?.body === "INFLIGHT-EDIT"
-  );
-  check(
-    "...and the half-written destination is rolled back",
-    (await callTool(env, TOKEN_OWNER, "read_note", {
-      path: "1-projects/inflight-moved.md",
-    }))?.isError === true
-  );
+  const inflightRead = textOf(await callTool(env, TOKEN_OWNER, "read_note", { path: "1-projects/inflight-moved.md" }));
+  check("an edit that lands mid-move is carried by the move, not lost to it",
+    editBefore === null && !inflight?.isError && inflightRead.includes("INFLIGHT-EDIT"));
+  check("...and there is one note, not two", primary.get("1-projects/inflight.md") === undefined);
 
   /* --------------------- 3. neither conditional at all -------------------- */
 
-  unsafe.set("1-projects/nope.md", { body: "NOPE-MARKER", etag: "u1" });
-  const refused = await callTool(env, TOKEN_UNSAFE, "move_note", {
-    source: "1-projects/nope.md",
-    destination: "1-projects/nope-moved.md",
+  unsafe.set("1-projects/kept.md", { body: "KEPT-MARKER", etag: "u1" });
+  const onUnsafe = await callTool(env, TOKEN_UNSAFE, "move_note", {
+    source: "1-projects/kept.md",
+    destination: "1-projects/kept-moved.md",
   });
-  check(
-    "a backend enforcing neither conditional is refused",
-    refused?.isError === true && /conditional/i.test(textOf(refused))
-  );
-  check(
-    "...and its note is left exactly where it was",
-    unsafe.get("1-projects/nope.md")?.body === "NOPE-MARKER"
-  );
+  check("a bucket enforcing neither conditional moves a note the same way, since it holds only the backup", !onUnsafe?.isError);
+  check("...with every byte, and once",
+    unsafe.get("1-projects/kept-moved.md")?.body === "KEPT-MARKER" && unsafe.get("1-projects/kept.md") === undefined);
 
-  /* ------------------------ 4b. archive is a move too --------------------- */
+  /* ------------------------ 4. archive is a move too ---------------------- */
 
-  /*
-    `archive_note` copies into the archive and deletes the source, which is a
-    move — and its delete was unconditional long before any of this, so it had
-    the hazard with none of the guard. These two checks are why it is in this
-    suite rather than left for later: the fix is the same helper, and the
-    behaviour to preserve is that a bucket which could always archive still can.
-  */
   primary.set("1-projects/retiring.md", { body: "RETIRING-MARKER", etag: "pa1" });
   const archived = await callTool(env, TOKEN_OWNER, "archive_note", {
     path: "1-projects/retiring.md",
@@ -394,36 +311,15 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
   );
 
   primary.set("1-projects/edited-while-archiving.md", { body: "ARCH-ORIGINAL", etag: "pa2" });
-  let archiveEdited = false;
-  const editDuringArchive = async (url, init = {}) => {
-    if ((init.method || "GET").toUpperCase() !== "PUT") return;
-    if (!url.includes("/move-r2like/4-archive/")) return;
-    if (archiveEdited) return;
-    archiveEdited = true;
-    primary.set("1-projects/edited-while-archiving.md", {
-      body: "ARCH-EDIT",
-      etag: "pa2-edited",
-    });
-  };
-  hooks.push(editDuringArchive);
+  editBefore = { path: "1-projects/edited-while-archiving.md", body: "ARCH-EDIT" };
   const archiveRaced = await callTool(env, TOKEN_OWNER, "archive_note", {
     path: "1-projects/edited-while-archiving.md",
   });
-  hooks.splice(hooks.indexOf(editDuringArchive), 1);
-  check(
-    "an edit landing mid-archive is a conflict rather than a lost edit",
-    archiveEdited && archiveRaced?.isError === true
-  );
-  check(
-    "...and the editor's version is still there",
-    primary.get("1-projects/edited-while-archiving.md")?.body === "ARCH-EDIT"
-  );
-  check(
-    "...and the archive copy is rolled back rather than left as a stale twin",
-    !(await callTool(env, TOKEN_OWNER, "list_notes", {
-      prefix: "4-archive/",
-    }))?.content?.[0]?.text?.includes("edited-while-archiving.md")
-  );
+  const racedTo = /→ (\S+)/.exec(textOf(archiveRaced))?.[1];
+  check("an edit landing mid-archive is in the archived note rather than lost",
+    editBefore === null && !archiveRaced?.isError && racedTo !== undefined &&
+      textOf(await callTool(env, TOKEN_OWNER, "read_note", { path: racedTo })).includes("ARCH-EDIT"));
+  check("...and there is one note, not two", primary.get("1-projects/edited-while-archiving.md") === undefined);
 
   /* -------------------------- 5. thousands of them ------------------------ */
 
@@ -434,22 +330,19 @@ export async function runMoveWithoutConditionalDeleteChecks(check) {
       etag: `b${n}`,
     });
   }
-  /*
-    `move_folder` no longer writes a move job for a folder this size: the
-    Convex move queue carries it, and with no queue (this harness) it is
-    refused (2026-10-13). Replaces "a folder of thousands cuts over logically
-    instead of refusing" and "...and names the move it can be resumed with".
-  */
   const folder = await callTool(env, TOKEN_OWNER, "move_folder", {
     source: "3-teams/big",
     destination: "3-teams/moved",
   });
+  const keys = [...primary.keys()];
   check(
-    "a folder of thousands the queue cannot take is refused, and nothing moves",
-    folder?.isError === true &&
-      /could not queue this move/.test(textOf(folder)) &&
-      ![...primary.keys()].some((key) => key.startsWith("3-teams/moved/") || key.startsWith(".context/moves/"))
+    "a folder of thousands moves whole, in one step",
+    !folder?.isError &&
+      keys.filter((key) => key.startsWith("3-teams/moved/")).length === BULK &&
+      !keys.some((key) => key.startsWith("3-teams/big/"))
   );
+  check("...each note with its own text, and no job left to finish",
+    primary.get("3-teams/moved/note-0777.md")?.body === "BULK-777" && !keys.some((key) => key.startsWith(".context/moves/")));
   restoreControlPlane();
   restoreS3();
 }

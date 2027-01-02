@@ -7,6 +7,7 @@
  * with it the floors. See orientation.test.mjs for the module overview.
  */
 
+import { objectsAnswering } from "../objectHomes.mjs";
 import { callText, orientText, PRIVACY_MANIFEST, OWNER_TOKEN, TEAM_TOKEN } from "./fixtures.mjs";
 
 export async function runOrientationBudgetedWalkChecks(check, harness) {
@@ -77,18 +78,10 @@ export async function runOrientationBudgetedWalkChecks(check, harness) {
   check("orient carries the customer's own front page", owner.includes("Shipping the gateway."));
 
   // A workspace the tree does not serve: orient says so, still carries the
-  // front page, and lists nothing from the bucket.
-  const listed = [];
-  const realList = bucket.list;
-  bucket.list = async (options) => {
-    listed.push(options?.prefix ?? "");
-    return realList(options);
-  };
-  controlPlane.stopServing("ws_large");
-  const unserved = await orientText(env, OWNER_TOKEN);
-  const listing = await callText(env, OWNER_TOKEN, "list_notes", {});
-  controlPlane.resumeServing("ws_large");
-  bucket.list = realList;
+  // front page.
+  const unlisted = objectsAnswering(env, (op) => (op === "ws.rows.manifest" || op === "ws.orient.survey" ? { served: false } : undefined));
+  const unserved = await orientText(unlisted, OWNER_TOKEN);
+  const listing = await callText(unlisted, OWNER_TOKEN, "list_notes", {});
   check(
     "a workspace the tree does not serve is told so, with its front page and no map",
     unserved.includes("Map not drawn") && unserved.includes("Shipping the gateway.") && !unserved.includes("1-projects/bulk/")
@@ -97,11 +90,6 @@ export async function runOrientationBudgetedWalkChecks(check, harness) {
     "...and list_notes says the file list cannot be read just now",
     /could not be read just now/.test(listing) && !listing.includes("1-projects/")
   );
-  check(
-    "...and neither listed the bucket",
-    listed.every((prefix) => prefix.startsWith("."))
-  );
-
   const member = await orientText(env, TEAM_TOKEN);
   check("a team connection is not shown a private folder's notes", !member.includes("old-secret"));
   check(
@@ -109,11 +97,10 @@ export async function runOrientationBudgetedWalkChecks(check, harness) {
     /^- 2-areas\/ \(1 note\)$/m.test(member)
   );
   // "0 notes" is a claim about the folder; all we know is that nothing in it
-  // reached this connection. The folder is still named — it is somewhere a
-  // colleague may file something — but it is named without a number.
+  // reached this connection. It is named only as the folder that does its job.
   check(
     "a folder with nothing visible in it is named without a count",
-    /^- 3-resources\/$/m.test(member) && !member.includes("3-resources/ — 0")
+    member.includes("Resources `3-resources/`") && !/3-resources\/ (?:\(|— )\d/.test(member)
   );
   check("the owner sees the same folder counted", /^- 3-resources\/ \(1 note\)$/m.test(owner));
 }

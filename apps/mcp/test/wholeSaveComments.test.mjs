@@ -10,6 +10,7 @@
  * Taking `commentsOwn` from the call's arguments fails none: the tools' schemas refuse an unknown argument first, so the
  * switch is out of a call's reach twice over. The case for it holds the outcome, whichever of the two is lost.
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -75,6 +76,7 @@ before(async () => {
   }
   env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, NATIVE_BINDINGS: "KEEP_BUCKET", KEEP_BUCKET: store };
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 });
 after(() => restore?.());
 

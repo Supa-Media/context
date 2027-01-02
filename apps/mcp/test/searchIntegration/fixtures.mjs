@@ -1,9 +1,9 @@
 /**
  * Shared fixtures for `test/searchIntegration/*.test.mjs`, split out of the
- * original searchIntegration.test.mjs — see searchIntegration.test.mjs for
- * the module overview and the sabotage-testing record.
+ * original searchIntegration.test.mjs — see searchIntegration.test.mjs for the module overview.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import { R2Store } from "../../src/store/r2.js";
 import {
@@ -46,7 +46,6 @@ export const TEAM_TOKEN = `cat_searchidx_member_${"0".repeat(15)}`;
 // OpenAI dialect for a bare `search`.
 export const TEAM_CHATGPT_TOKEN = `cat_searchidx_member_chatgpt_${"0".repeat(8)}`;
 export const BIG_TOKEN = `cat_searchidx_big_${"0".repeat(18)}`;
-export const BROKEN_TOKEN = `cat_searchidx_broken_${"0".repeat(15)}`;
 export const DEEP_TOKEN = `cat_searchidx_deep_${"0".repeat(17)}`;
 
 export const PRIVACY_MANIFEST =
@@ -274,7 +273,6 @@ export async function createSearchIntegrationHarness() {
   const restore = controlPlane.install();
   const bucket = createBucket();
   const big = createBucket();
-  const broken = createBucket();
   // Its own bucket, so the per-note cap's fixtures cannot disturb the counts
   // the shared one is asserted on.
   const deep = createBucket();
@@ -282,7 +280,6 @@ export async function createSearchIntegrationHarness() {
   for (const [workspace, slug, binding] of [
     ["ws_search", "search", "SEARCH_BUCKET"],
     ["ws_search_big", "searchbig", "BIG_BUCKET"],
-    ["ws_search_broken", "searchbroken", "BROKEN_BUCKET"],
     ["ws_search_deep", "searchdeep", "DEEP_BUCKET"],
   ]) {
     controlPlane.addWorkspace(workspace, slug, {
@@ -296,7 +293,6 @@ export async function createSearchIntegrationHarness() {
     [OWNER_TOKEN, "ws_search", "owner", ["context:read", "context:write", "context:private"], "owner", "u_owner"],
     [TEAM_TOKEN, "ws_search", "editor", ["context:read"], "member", "u_member"],
     [BIG_TOKEN, "ws_search_big", "owner", ["context:read", "context:private"], "big", "u_big"],
-    [BROKEN_TOKEN, "ws_search_broken", "owner", ["context:read", "context:private"], "broken", "u_broken"],
     [DEEP_TOKEN, "ws_search_deep", "owner", ["context:read", "context:private"], "deep", "u_deep"],
   ]) {
     await controlPlane.addGrant({
@@ -322,15 +318,15 @@ export async function createSearchIntegrationHarness() {
   const env = {
     CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN,
     GATEWAY_SECRET,
-    NATIVE_BINDINGS: "SEARCH_BUCKET,BIG_BUCKET,BROKEN_BUCKET,DEEP_BUCKET",
+    NATIVE_BINDINGS: "SEARCH_BUCKET,BIG_BUCKET,DEEP_BUCKET",
     SEARCH_BUCKET: bucket,
     BIG_BUCKET: big,
-    BROKEN_BUCKET: broken,
     DEEP_BUCKET: deep,
   };
   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 
-  return { controlPlane, restore, bucket, big, broken, deep, env };
+  return { controlPlane, restore, bucket, big, deep, env };
 }
 

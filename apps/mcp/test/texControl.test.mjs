@@ -20,6 +20,7 @@
  *    facts as data" fails.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -75,6 +76,7 @@ before(async () => {
   stub = createControlPlaneStub();
   restoreControlPlane = stub.install();
   stub.serveTreesFrom(null, { s3 });
+  notesOnObjects(stub, env);
   stub.addWorkspace("ws_texctl_dev", "texctldev", storage("texctl-dev"));
   stub.addWorkspace("ws_texctl_eve", "texctleve", storage("texctl-eve"));
   for (const bucket of ["texctl-dev", "texctl-eve"]) s3.bucketFor(bucket).set("index.md", { body: "# Home", etag: "i0" });

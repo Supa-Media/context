@@ -22,6 +22,7 @@ import { CONTROL_PLANE_SITE_TIMEOUT_MS, CONTROL_PLANE_TIMEOUT_MS } from "../src/
 import { ControlPlaneError, createControlPlane } from "../src/controlPlane.js";
 import { toolSiteAction } from "../src/tools/notes/site.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { withNotesOnObjects } from "./objectHomes.mjs";
 
 const EDITOR_TOKEN = `cat_site_editor_${"0".repeat(16)}`;
 const MEMBER_TOKEN = `cat_site_member_${"0".repeat(16)}`;
@@ -177,6 +178,8 @@ export async function runSiteActionChecks(check) {
         },
       },
     };
+    controlPlane.serveTreesFrom(env);
+    withNotesOnObjects(controlPlane, env);
     const before = JSON.stringify([...bucket.objects.entries()]);
     const sent = () => controlPlane.siteCalls.at(-1);
 

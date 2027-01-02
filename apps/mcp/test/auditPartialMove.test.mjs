@@ -1,31 +1,16 @@
 /**
- * A MOVE THAT PARTLY APPLIED IS A CHANGE, AND A CHANGE IS A ROW.
+ * A MOVE IS WHOLE OR IT IS NOTHING, AND A MOVE THAT HAPPENED IS ONE ROW.
  *
- * CLAUDE.md: *"Audit records the acting identity, not just the scope."* The
- * point of the trail is that a person can account for what happened in their
- * own bucket, and this gateway already states the principle at a system path:
- * without an audit line for the capability re-probe, *"the owner would find
- * probe objects appearing and disappearing under `.context/` in a bucket they
- * are told they own, with nothing in their trail that accounts for it."*
+ * CLAUDE.md: *"Audit records the acting identity, not just the scope."* The point of the trail is that a person can
+ * account for what happened in their own notes.
  *
- * The batch doors break that, and only on the path where it matters most.
- * `move_notes` and `move_folder` copy every destination first and then retire
- * the sources one at a time. If a retire fails partway — a concurrent write
- * changes a source's etag, which any member with write access can cause — the
- * tool returns `partially applied`, and it returns **before `recordChange`**.
- * So the bucket has changed (every destination written, some sources gone) and
- * the trail says nothing happened at all.
- *
- * The single-note door is the contrast that makes this a defect rather than a
- * design: every post-mutation failure in `toolMoveNote` *rolls back* — it
- * deletes the destination it created and returns — so the bucket is unchanged
- * and no row is owed. The batch doors cannot roll back, and then do not record.
- *
- * Driven, not argued: the fixture lets the first source's conditional
- * tombstone through and races the second with a 412, which is exactly what a
- * concurrent writer produces.
+ * Until 2027-01-01 the batch doors copied every destination and retired the sources one at a time, so a race could
+ * leave a batch half moved, and this file held the row such a batch owed. A batch and a folder are now one step in the
+ * workspace's object: a source that changed since the caller read it stops the whole batch, nothing has moved, and no
+ * row is owed.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -34,7 +19,6 @@ import {
   createS3Backend,
 } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
-import { isLogicalDeleteMarker } from "../src/store/logicalDelete.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 
 const S3_ENDPOINT = "https://s3.example-audit-partial.test";
@@ -125,52 +109,15 @@ export async function runAuditPartialMoveChecks(check) {
   const bucket = s3.bucketFor("audit-partial");
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
 
-  /*
-    Refuse ONE conditional tombstone write, the second source's, exactly as a
-    racing writer would: the etag it was copied under is no longer the etag on
-    the key. Installed over the S3 fake's own fetch, the way the projection
-    suite layers its counters.
-  */
-  const refuse = { key: null, seen: 0 };
-  const beneath = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    const url = typeof input === "string" ? input : input.url;
-    const method = (init?.method || "GET").toUpperCase();
-    const headers = new Headers(init?.headers);
-    if (
-      refuse.key !== null &&
-      refuse.seen === 0 &&
-      method === "PUT" &&
-      headers.get("content-type") === "application/x-context-logical-tombstone" &&
-      url.startsWith(S3_ENDPOINT) &&
-      decodeURIComponent(new URL(url).pathname).endsWith(refuse.key)
-    ) {
-      refuse.seen += 1;
-      const current = s3.bucketFor("audit-partial").get(refuse.key);
-      s3.bucketFor("audit-partial").set(refuse.key, {
-        body: `${current?.body || ""}\nConcurrent edit\n`,
-        etag: `${current?.etag || "race"}-edited`,
-        contentType: current?.contentType,
-      });
-      return new Response("", { status: 412 });
-    }
-    return beneath(input, init);
-  };
-  // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
 
-  /*
-    A known etag per seeded note, because `move_notes` requires
-    `expected_source_etag` on every applied move — a batch without one never
-    opens the door at all, which is the vacuity this suite would otherwise
-    measure instead of the audit row.
-  */
-  const etagOf = (path) => `seed-${path}`;
-  const seed = (path, body) => bucket.set(path, { body, etag: etagOf(path) });
-  const move = (source, destination) => ({
+  const seed = (path, body) => bucket.set(path, { body, etag: `seed-${path}` });
+  /** One move of a batch, from the version the caller read. */
+  const move = async (source, destination) => ({
     source,
     destination,
-    expected_source_etag: etagOf(source),
+    expected_source_etag: (await callTool(env, "read_note", { path: source })).match(/etag: (\S+)/)?.[1],
   });
   const auditKeys = () => [...bucket.keys()].filter((key) => key.startsWith(".context/audit/"));
   // The gateway puts the row as a JSON string; the fake keeps whatever it was
@@ -192,8 +139,8 @@ export async function runAuditPartialMoveChecks(check) {
     const beforeWhole = auditRows().length;
     const whole = await callTool(env, "move_notes", {
       moves: [
-        move("1-projects/alpha.md", "3-resources/alpha.md"),
-        move("1-projects/beta.md", "3-resources/beta.md"),
+        await move("1-projects/alpha.md", "3-resources/alpha.md"),
+        await move("1-projects/beta.md", "3-resources/beta.md"),
       ],
     });
     check("a batch move that applies in full is reported as moved", /moved notes: 2/.test(whole));
@@ -205,111 +152,65 @@ export async function runAuditPartialMoveChecks(check) {
         wholeRows[0]?.actor_client_id === "mcp_client_auditpart",
     );
 
-    /* -- 2. the partial apply ---------------------------------------------- */
+    /* -- 2. a source that changed after it was read stops the batch -------- */
     seed("1-projects/gamma.md", "# Gamma\n");
     seed("1-projects/delta.md", "# Delta\n");
-    refuse.key = "1-projects/delta.md";
-    refuse.seen = 0;
-    const beforePartial = auditRows().length;
-    const partial = await callTool(env, "move_notes", {
-      moves: [
-        move("1-projects/gamma.md", "3-resources/gamma.md"),
-        move("1-projects/delta.md", "3-resources/delta.md"),
-      ],
-    });
-    refuse.key = null;
+    const stale = [await move("1-projects/gamma.md", "3-resources/gamma.md"), await move("1-projects/delta.md", "3-resources/delta.md")];
+    bucket.set("1-projects/delta.md", { body: "# Delta\n\nConcurrent edit\n", etag: "seed-delta-edited" });
+    const beforeStale = auditRows().length;
+    const stopped = await callTool(env, "move_notes", { moves: stale });
+    check("a batch holding a note that changed since it was read is a conflict", /conflict/.test(stopped));
     check(
-      "a batch whose source cleanup stops says so",
-      /partially applied/.test(partial) && refuse.seen > 0,
+      "...and none of it moved, the unchanged note included",
+      bucket.has("1-projects/gamma.md") && bucket.has("1-projects/delta.md") &&
+        !bucket.has("3-resources/gamma.md") && !bucket.has("3-resources/delta.md") &&
+        /not found/.test(await callTool(env, "read_note", { path: "3-resources/gamma.md" })),
     );
-    // The bucket really did change: the first move completed, while the failed
-    // second destination was rolled back. Tombstones remain physical protocol
-    // records, so observe note visibility through the gateway and assert the
-    // first source's exact marker separately.
-    const gammaDestination = await callTool(env, "read_note", {
-      path: "3-resources/gamma.md",
-    });
-    const deltaDestination = await callTool(env, "read_note", {
-      path: "3-resources/delta.md",
-    });
+    check("...and no row is written, because nothing changed", since(beforeStale).filter((row) => row.action === "move_notes").length === 0);
+    const beforeAgain = auditRows().length;
+    await callTool(env, "move_notes", { moves: [await move("1-projects/gamma.md", "3-resources/gamma.md"), await move("1-projects/delta.md", "3-resources/delta.md")] });
+    const againRows = since(beforeAgain).filter((row) => row.action === "move_notes");
     check(
-      "...and only the completed first move is visible after rollback",
-      gammaDestination.includes("# Gamma") &&
-        /not found/.test(deltaDestination) &&
-        isLogicalDeleteMarker(bucket.get("1-projects/gamma.md")?.body) &&
-        bucket.has("1-projects/delta.md"),
-    );
-    const partialRows = since(beforePartial).filter((row) => row.action === "move_notes");
-    check("...and the change that happened is in the audit trail", partialRows.length === 1);
-    check(
-      "...marked partial, with what applied and what was planned",
-      partialRows[0]?.details?.partial === true &&
-        partialRows[0]?.details?.moved === 1 &&
-        partialRows[0]?.details?.planned === 2 &&
-        partialRows[0]?.details?.copies_without_source_removed === 0,
-    );
-    check(
-      "...naming only the move that changed durable note paths",
-      (partialRows[0]?.paths || []).includes("1-projects/gamma.md") &&
-        (partialRows[0]?.paths || []).includes("3-resources/gamma.md") &&
-        !(partialRows[0]?.paths || []).includes("1-projects/delta.md") &&
-        !(partialRows[0]?.paths || []).includes("3-resources/delta.md"),
-    );
-    check(
-      "...and the acting identity, which is the whole point of the row",
-      partialRows[0]?.actor_user_id === "user_auditpart",
+      "the same batch read again moves whole, in one row naming both notes and who moved them",
+      againRows.length === 1 && againRows[0].actor_user_id === "user_auditpart" && againRows[0].details?.partial !== true &&
+        ["1-projects/gamma.md", "3-resources/gamma.md", "1-projects/delta.md", "3-resources/delta.md"].every((path) => againRows[0].paths.includes(path)),
     );
 
-    /* -- 3. the same door, one folder at a time ---------------------------- */
+    /* -- 3. a folder is one step too --------------------------------------- */
     seed("1-projects/team/one.md", "# One\n");
     seed("1-projects/team/two.md", "# Two\n");
-    refuse.key = "1-projects/team/two.md";
-    refuse.seen = 0;
     const beforeFolder = auditRows().length;
-    const folder = await callTool(env, "move_folder", {
-      source: "1-projects/team",
-      destination: "3-resources/team",
-    });
-    refuse.key = null;
-    check("a folder move whose cleanup stops says so", /partially applied/.test(folder));
+    const folder = await callTool(env, "move_folder", { source: "1-projects/team", destination: "3-resources/team" });
     check(
-      "...and the bucket changed",
-      bucket.has("3-resources/team/one.md") &&
-        isLogicalDeleteMarker(bucket.get("1-projects/team/one.md")?.body),
+      "a folder moves with every note in it",
+      /moved folder/.test(folder) && bucket.has("3-resources/team/one.md") && bucket.has("3-resources/team/two.md") &&
+        !bucket.has("1-projects/team/one.md") && !bucket.has("1-projects/team/two.md"),
     );
     const folderRows = since(beforeFolder).filter((row) => row.action === "move_folder");
-    check("...and there is a row for it", folderRows.length === 1);
-    check(
-      "...marked partial, with the acting identity",
-      folderRows[0]?.details?.partial === true &&
-        folderRows[0]?.actor_user_id === "user_auditpart",
-    );
+    check("...and there is one row for it, with the acting identity", folderRows.length === 1 && folderRows[0].actor_user_id === "user_auditpart");
 
-    /* -- 5. the row the fix adds is itself a disclosure surface ------------ */
+    /* -- 4. the row is itself a disclosure surface ------------------------- */
     //
     // `list_changes` shows a team connection only the rows whose
     // `team_visible` was TRUE when they were written, and anything without the
-    // flag fails closed. A new row that omitted the flag would be safe and
-    // wrong in a quieter way — a partly-applied move of team notes would
-    // vanish from the trail of the people it affected — and a new row that set
-    // it carelessly would publish a private path. Both directions, measured.
+    // flag fails closed. A row that omitted the flag would be safe and wrong in
+    // a quieter way (from the object's first moves to 2027-01-01 none of a
+    // team's moves reached its own trail), and one that set it carelessly would
+    // publish a private path. Both directions, measured.
     const teamSees = await callTool(env, "list_changes", { limit: 50 }, TOKEN_TEAM);
     check(
-      "a team connection sees the partial move of team notes",
+      "a team connection sees the move of team notes",
       teamSees.includes("3-resources/gamma.md"),
     );
 
     seed("1-projects/zeta.md", "# Zeta\n");
     seed("1-projects/eta.md", "# Eta\n");
-    refuse.key = "1-projects/eta.md";
-    refuse.seen = 0;
     await callTool(env, "move_notes", {
       moves: [
-        move("1-projects/zeta.md", "2-areas/zeta.md"),
-        move("1-projects/eta.md", "2-areas/eta.md"),
+        await move("1-projects/zeta.md", "2-areas/zeta.md"),
+        await move("1-projects/eta.md", "2-areas/eta.md"),
       ],
     });
-    refuse.key = null;
     const afterPrivate = await callTool(env, "list_changes", { limit: 50 }, TOKEN_TEAM);
     check(
       "...and never the one whose destinations are private",
@@ -320,7 +221,7 @@ export async function runAuditPartialMoveChecks(check) {
       (await callTool(env, "list_changes", { limit: 50 })).includes("2-areas/zeta.md"),
     );
 
-    /* -- 6. the two standing rules about the trail itself ------------------ */
+    /* -- 5. the two standing rules about the trail itself ------------------ */
     //
     // Leakage, and integrity. Both are one line of code away from being false
     // and neither had a check of its own at this door.
@@ -359,7 +260,7 @@ export async function runAuditPartialMoveChecks(check) {
       !auditKeys().some((key) => key.includes("forged")),
     );
 
-    /* -- 4. the contrast: a rollback owes no row --------------------------- */
+    /* -- 6. the contrast: a refusal owes no row --------------------------- */
     //
     // `move_notes` refuses a destination that already exists with different
     // content, before anything is written. Nothing changed, so nothing is
@@ -369,7 +270,7 @@ export async function runAuditPartialMoveChecks(check) {
     seed("3-resources/epsilon.md", "# Something else\n");
     const beforeRefused = auditRows().length;
     const refused = await callTool(env, "move_notes", {
-      moves: [move("1-projects/epsilon.md", "3-resources/epsilon.md")],
+      moves: [await move("1-projects/epsilon.md", "3-resources/epsilon.md")],
     });
     check("a batch refused before it writes anything is an error", /conflict/.test(refused));
     check(
@@ -381,7 +282,6 @@ export async function runAuditPartialMoveChecks(check) {
       bucket.has("1-projects/epsilon.md"),
     );
   } finally {
-    globalThis.fetch = beneath;
     restoreControlPlane();
     restoreS3();
   }

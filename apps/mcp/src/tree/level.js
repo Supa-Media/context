@@ -24,9 +24,8 @@ const PAGES = 50;
  * The keys under `folder` the tree hands this grant, as listed objects, narrowed where the workspace's object can
  * narrow them: `depth` levels of the folder and a deeper folder's front note (`workspaceStore/manifest.js`
  * `withinDepth`), or `only: "abouts"` for the `about.md` notes alone. The object then reads and judges only those
- * rows, not every file beside them. **The narrowing is a saving, never a filter**: the control plane's listing does
- * not narrow and answers the whole subtree, so the caller keeps the keys it wants and judges each with `canSee`, as it
- * did the whole listing. Throws `TreeUnavailable` as the served listing does.
+ * rows, not every file beside them. **The narrowing is a saving, never a filter**: the caller still keeps
+ * only the keys it wants and judges each with `canSee`, as it would a whole listing. Throws `TreeUnavailable` as the served listing does.
  *
  * @param {object} store a session-bound store
  * @param {string} folder not the root

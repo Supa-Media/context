@@ -2,14 +2,12 @@
 // workspace object first (`ws.write.access` with `mode: "add"`), with a handle the object has not been told resolved
 // by the control plane once (`resolveHandles`) and the answer sent back with the write. Proves: a cached handle is one
 // object call; RESOLVE then resolved is two object calls; a handle nobody holds is GRANTEE_NOT_FOUND with nothing more
-// written; NOT_READY is asked again, never added in the control plane; a non-owner, a no-write caller or a mixed
+// written; NOT_READY is asked again, never answered as done; a non-owner, a no-write caller or a mixed
 // entry never reaches the object; a malformed address is refused, a valid one is lower-cased; a throwing
-// client refuses the change and logs no path or handle; without the object's home, the control plane's
-// function is returned as it was.
+// client refuses the change and logs no path or handle.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HOMES } from "../src/workspaceStore/api.js";
 import { objectFirstAddGrantees } from "../src/store/objectAccess.js";
 import { StorageUnavailable } from "../src/store/factory.js";
 
@@ -33,16 +31,6 @@ function objectClient(...answers) {
   };
 }
 
-/** The control plane's `addGrantees`, answering `{ok: true, version: 9}` unless told otherwise. */
-function controlAdd(answer = { ok: true, version: 9 }) {
-  const asked = [];
-  const addGrantees = async (change) => {
-    asked.push(change);
-    return answer;
-  };
-  return { asked, addGrantees };
-}
-
 /** The control plane's `resolveHandles`: `resolved` is what it answers, `[{handle, grantee}]`. */
 function controlResolve(resolved) {
   const asked = [];
@@ -53,12 +41,11 @@ function controlResolve(resolved) {
   return { asked, resolveHandles };
 }
 
-// A resolver is always passed by default: with none, the object path is off (asserted in the last test), which would
-// make the object-path cases below pass for the wrong reason.
-const wire = ({ client, home = HOMES.OBJECT, role = "owner", canWrite = true, add, resolve = controlResolve([]), log, workspaceKind }) =>
-  objectFirstAddGrantees(add.addGrantees, resolve.resolveHandles, {
+// A resolver is always passed by default: with none, every change is refused to be tried again, which would make the
+// cases below pass for the wrong reason.
+const wire = ({ client, role = "owner", canWrite = true, resolve = controlResolve([]), log, workspaceKind }) =>
+  objectFirstAddGrantees(resolve.resolveHandles, {
     client,
-    home,
     role,
     canWrite,
     userId: ACTOR.userId,
@@ -69,48 +56,40 @@ const wire = ({ client, home = HOMES.OBJECT, role = "owner", canWrite = true, ad
   });
 
 test("a cached handle is one object call and no control-plane call", async () => {
-  const add = controlAdd();
   const resolve = controlResolve([]);
   const object = objectClient({ ok: true, version: 8 });
-  const answer = await wire({ client: object, add, resolve })({ path: PATH, entries: [{ handle: "@ana", role: "view" }] });
+  const answer = await wire({ client: object, resolve })({ path: PATH, entries: [{ handle: "@ana", role: "view" }] });
   assert.deepEqual(answer, { ok: true, version: 8 });
   assert.deepEqual(object.asked, [
     { path: PATH, mode: "add", handles: [{ handle: "@ana", role: "view" }], actor: { role: "owner", userId: "u1", clientId: "client-1" } },
   ]);
   assert.deepEqual(resolve.asked, []);
-  assert.deepEqual(add.asked, []);
 });
 
 test("RESOLVE, then resolved: the control plane's answer is sent back, and the second object call carries it", async () => {
-  const add = controlAdd();
   const resolve = controlResolve([{ handle: "@ana", grantee: { kind: "user", id: "user-ana" } }]);
   const object = objectClient({ ok: false, code: "RESOLVE", handles: ["@ana"] }, { ok: true, version: 9 });
-  const answer = await wire({ client: object, add, resolve })({ path: PATH, entries: [{ handle: "@ana", role: "view" }] });
+  const answer = await wire({ client: object, resolve })({ path: PATH, entries: [{ handle: "@ana", role: "view" }] });
   assert.deepEqual(answer, { ok: true, version: 9 });
   assert.deepEqual(resolve.asked, [["@ana"]]);
   assert.equal(object.asked.length, 2);
   assert.equal(object.asked[0].resolved, undefined, "the first call asks without a resolution");
   assert.deepEqual(object.asked[1].resolved, [{ handle: "@ana", kind: "user", id: "user-ana" }]);
   assert.deepEqual(object.asked[1].handles, [{ handle: "@ana", role: "view" }]);
-  assert.deepEqual(add.asked, []);
 });
 
-test("a handle nobody holds is GRANTEE_NOT_FOUND: no second object call, no control add", async () => {
-  const add = controlAdd();
+test("a handle nobody holds is GRANTEE_NOT_FOUND: no second object call", async () => {
   const resolve = controlResolve([{ handle: "@nobody", grantee: null }]);
   const object = objectClient({ ok: false, code: "RESOLVE", handles: ["@nobody"] });
-  const answer = await wire({ client: object, add, resolve })({ path: PATH, entries: [{ handle: "@nobody", role: "edit" }] });
+  const answer = await wire({ client: object, resolve })({ path: PATH, entries: [{ handle: "@nobody", role: "edit" }] });
   assert.deepEqual(answer, { ok: false, code: "GRANTEE_NOT_FOUND" });
   assert.equal(object.asked.length, 1, "only the first, unresolved call");
-  assert.deepEqual(add.asked, []);
 });
 
-test("NOT_READY from the object is asked again, never added in the control plane; NO_ROW is not found", async () => {
-  const add = controlAdd();
+test("NOT_READY from the object is asked again, never answered as done; NO_ROW is not found", async () => {
   const change = { path: PATH, entries: [{ email: "ana@example.com", role: "view" }] };
-  await assert.rejects(wire({ client: objectClient({ ok: false, code: "NOT_READY" }), add })(change), StorageUnavailable);
-  assert.deepEqual(await wire({ client: objectClient({ ok: false, code: "NO_ROW" }), add })(change), { ok: false, code: "NOT_FOUND" });
-  assert.deepEqual(add.asked, []);
+  await assert.rejects(wire({ client: objectClient({ ok: false, code: "NOT_READY" }) })(change), StorageUnavailable);
+  assert.deepEqual(await wire({ client: objectClient({ ok: false, code: "NO_ROW" }) })(change), { ok: false, code: "NOT_FOUND" });
 });
 
 test("a non-owner, a caller without context:write, or a mixed entry is refused before the object", async () => {
@@ -120,42 +99,35 @@ test("a non-owner, a caller without context:write, or a mixed entry is refused b
     { code: "INVALID", role: "owner", canWrite: true, entries: [{ handle: "@ana", email: "ana@example.com", role: "view" }] },
   ];
   for (const { code, role, canWrite, entries } of cases) {
-    const add = controlAdd();
     const resolve = controlResolve([]);
     const object = objectClient({ ok: true, version: 8 });
     const change = { path: PATH, entries };
-    const answer = await wire({ client: object, role, canWrite, add, resolve })(change);
+    const answer = await wire({ client: object, role, canWrite, resolve })(change);
     assert.deepEqual(answer, { ok: false, code }, JSON.stringify({ role, canWrite, entries }));
     assert.deepEqual(object.asked, [], JSON.stringify({ role, canWrite, entries }));
-    assert.deepEqual(add.asked, []);
   }
 });
 
 test("a malformed address is refused; a valid one is sent lower-cased as an email grantee", async () => {
-  const bad = controlAdd();
   const badChange = { path: PATH, entries: [{ email: "not-an-email", role: "view" }] };
   const badObject = objectClient({ ok: true, version: 8 });
-  assert.deepEqual(await wire({ client: badObject, add: bad })(badChange), { ok: false, code: "INVALID" });
-  assert.deepEqual([...badObject.asked, ...bad.asked], []);
+  assert.deepEqual(await wire({ client: badObject })(badChange), { ok: false, code: "INVALID" });
+  assert.deepEqual(badObject.asked, []);
 
-  const good = controlAdd();
   const goodObject = objectClient({ ok: true, version: 10 });
-  const answer = await wire({ client: goodObject, add: good })({ path: PATH, entries: [{ email: " Ana.Lee@Example.com ", role: "edit" }] });
+  const answer = await wire({ client: goodObject })({ path: PATH, entries: [{ email: " Ana.Lee@Example.com ", role: "edit" }] });
   assert.deepEqual(answer, { ok: true, version: 10 });
   assert.equal(goodObject.asked.length, 1);
   assert.deepEqual(goodObject.asked[0].grantees, [{ kind: "email", id: "ana.lee@example.com", role: "edit" }]);
   assert.equal(goodObject.asked[0].handles, undefined);
-  assert.deepEqual(good.asked, []);
 });
 
 test("a client that throws refuses the change, to be tried again, and the log carries no path or handle", async () => {
-  const add = controlAdd({ ok: true, version: 12 });
   const logged = [];
   const log = (event, fields) => logged.push({ event, fields });
   const object = objectClient(new TypeError("secret-path-x handle @secretname leaked"));
   const change = { path: "secret-path-x.md", entries: [{ handle: "@secretname", role: "view" }] };
-  await assert.rejects(wire({ client: object, add, log })(change), StorageUnavailable);
-  assert.deepEqual(add.asked, []);
+  await assert.rejects(wire({ client: object, log })(change), StorageUnavailable);
   assert.equal(logged.length, 1);
   assert.equal(logged[0].event, "workspace_object_people_failed");
   assert.equal(logged[0].fields.error, "TypeError");
@@ -164,27 +136,12 @@ test("a client that throws refuses the change, to be tried again, and the log ca
   assert.equal(text.includes("secretname"), false, text);
 });
 
-test("without the object's home, the control plane's function is returned as it was", () => {
-  const add = controlAdd();
-  const resolve = controlResolve([]);
-  const object = objectClient({ ok: true, version: 8 });
-  for (const home of [HOMES.BUCKET, HOMES.DUAL, null]) {
-    assert.equal(
-      objectFirstAddGrantees(add.addGrantees, resolve.resolveHandles, { client: object, home, role: "owner", canWrite: true, workspaceId: WS }),
-      add.addGrantees,
-      String(home),
-    );
-  }
-});
-
 test("the workspace's kind goes with the add, so the object can refuse an edit grant in a person's Tex folder", async () => {
-  const add = controlAdd();
   const object = objectClient({ ok: false, code: "FORBIDDEN" }, { ok: true, version: 8 });
-  const refused = await wire({ client: object, add, workspaceKind: "personal" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
+  const refused = await wire({ client: object, workspaceKind: "personal" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
   assert.deepEqual(refused, { ok: false, code: "FORBIDDEN" });
   assert.equal(object.asked[0].workspaceKind, "personal");
-  assert.equal(add.asked.length, 0, "a refusal is not retried at the control plane");
-  await wire({ client: object, add, workspaceKind: "shared" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
+  await wire({ client: object, workspaceKind: "shared" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
   assert.equal(object.asked[1].workspaceKind, "shared");
 });
 
@@ -198,7 +155,7 @@ test("a member's own address is sent as the member, and stays an address when th
     const client = { write: { access: async (body) => { calls.push(body); return { ok: true, version: 7 }; } } };
     const asked = [];
     const resolve = async (handles, users) => { asked.push([handles, users]); if (answer === null) throw new Error("down"); return answer; };
-    const add = objectFirstAddGrantees(async () => assert.fail("never the control plane's own list"), resolve, { client, home: "object", role: "owner", canWrite: true, workspaceId: WS });
+    const add = objectFirstAddGrantees(resolve, { client, role: "owner", canWrite: true, workspaceId: WS });
     assert.deepEqual(await add({ path: PATH, entries: [{ email: "Ana@example.test", role: "view" }, { email: "cy@example.test", role: "view" }] }), { ok: true, version: 7 });
     assert.deepEqual(asked, [[[], ["ana@example.test", "cy@example.test"]]]);
     assert.deepEqual(calls[0].grantees.map(({ kind, id }) => [kind, id]), sent);

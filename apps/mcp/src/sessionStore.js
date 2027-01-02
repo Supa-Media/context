@@ -26,7 +26,7 @@ import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
 import { readEncryptionKey, readRotation } from "./store/keyDescriptors.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { ControlPlaneError } from "./controlPlane.js";
-import { SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from "./session.js";
+import { SCOPE_CAPTURE, SCOPE_WRITE, TEX_SETUP_CLIENTS, hasScope, participatesInForms } from "./session.js";
 import { withPrivacyAuthority } from "./store/privacyAuthority.js";
 import { objectFirstAddGrantees, objectFirstSetAccess } from "./store/objectAccess.js";
 import { attachMeaningSearch } from "./search/storeIndexes.js";
@@ -273,23 +273,24 @@ async function openSessionStore(session, env, controlPlane) {
     throw new StorageUnavailable("workspace mismatch");
   }
 
+  if (binding.notesHome !== HOMES.OBJECT) throw new StorageUnavailable("notes not in their object");
+
   // `privacy.md` decided by the control plane's rules where they are the
   // authority, and every write of it reported there (`store/privacyAuthority.js`).
-  // An object-home workspace with no rules at all (its copy stopped, and the object held none for this reader) is a
+  // A workspace with no rules at all (its copy stopped, and the object held none for this reader) is a
   // refusal, not an authority over null rules: the store reads `held.notes` and `held.folders` from them.
-  if (binding.notesHome === "object" && typeof controlPlane.privacyAuthority === "function" && (opened.privacy === null || opened.privacy === undefined)) {
+  if (typeof controlPlane.privacyAuthority === "function" && (opened.privacy === null || opened.privacy === undefined)) {
     throw new StorageUnavailable("privacy rules not held");
   }
   const controlAuthority =
     typeof controlPlane.privacyAuthority === "function"
       ? controlPlane.privacyAuthority({ accessToken: session.accessToken }, session.workspaceId, opened.privacy ?? null)
       : null;
-  // A tier change, or people added by name or address, in an object-home workspace is decided there alone
+  // A tier change, or people added by name or address, is decided in the workspace's object alone
   // (`store/objectAccess.js`); the control plane only resolves a handle the object has not been told. The actor is
   // this request's own grant.
   const objectAccessOptions = {
     client: workspaceClient(env, session.workspaceId),
-    home: binding.notesHome ?? null,
     role: session.role,
     userId: session.actorUserId ?? null,
     clientId: session.actorClientId ?? null,
@@ -299,25 +300,19 @@ async function openSessionStore(session, env, controlPlane) {
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
   const authority =
-    controlAuthority === null || typeof controlAuthority.setAccess !== "function"
-      ? controlAuthority
+    controlAuthority === null
+      ? null
       : {
           ...controlAuthority,
-          setAccess: objectFirstSetAccess(controlAuthority.setAccess.bind(controlAuthority), objectAccessOptions),
-          ...(typeof controlAuthority.addGrantees === "function"
-            ? {
-                addGrantees: objectFirstAddGrantees(
-                  controlAuthority.addGrantees.bind(controlAuthority),
-                  typeof controlAuthority.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null,
-                  objectAccessOptions,
-                ),
-              }
-            : {}),
+          setAccess: objectFirstSetAccess(objectAccessOptions),
+          addGrantees: objectFirstAddGrantees(
+            typeof controlAuthority.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null,
+            objectAccessOptions,
+          ),
         };
   // Who reads, as the workspace's object judges them: its row questions and the agent tools' listing go there first.
   const objectReading = {
     client: workspaceClient(env, session.workspaceId),
-    home: binding.notesHome ?? null,
     scope: session.scope,
     names: session.grantedGroups,
     chatNames: session.chatNames ?? null,
@@ -336,7 +331,10 @@ async function openSessionStore(session, env, controlPlane) {
     // Whether the object may record this session's saves as the control plane would (`store/objectLookup.js`): a grant
     // that may write, as it was granted, with a role its record takes: a member writes form
     // answers. A guest's saves hang on it. Which notes each may write is the gateway's own gate.
-    recordsWrites: participatesInForms(session) && ["owner", "editor", "member"].includes(session.role),
+    // A capture-only grant's one write is the note `/inbox` files (`ingestion/inboxRoute.js`), and that is recorded too.
+    recordsWrites:
+      (participatesInForms(session) && ["owner", "editor", "member"].includes(session.role)) ||
+      (hasScope(session, SCOPE_CAPTURE) && ["owner", "editor"].includes(session.role)),
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
   // A writer's "is that name taken?" and the cap's count, unfiltered and so only where this grant may write.
@@ -347,7 +345,7 @@ async function openSessionStore(session, env, controlPlane) {
   // closed busy instead of falling back note-by-note, while word/meaning fall back to today's path.
   const searchRoute = searchServeOn(env, session);
   const splitReader = judgedOf(objectReading);
-  const searchSplit = searchRoute && objectReading.home === HOMES.OBJECT ? searchStoreClient(env, session.workspaceId, splitReader) : null;
+  const searchSplit = searchRoute ? searchStoreClient(env, session.workspaceId, splitReader) : null;
   const searchRollback = searchRollbackOn(env);
   objectReading.split = searchSplit;
   objectReading.rollback = searchRollback;
@@ -408,14 +406,14 @@ async function openSessionStore(session, env, controlPlane) {
   // Notes' links and props from the object that holds their text, before the control plane (`http/routing.js` `treeFacts`).
   // Its word search from the same object (`search/objectSearch.js`), where the notes live there.
   Object.defineProperty(store, "objectSearch", {
-    value: objectReading.home === "object" ? objectReading.client : null,
+    value: objectReading.client,
     enumerable: false,
     writable: false,
     configurable: true,
   });
   // And its search by meaning (`search/meaning/objectMeaning.js`).
   Object.defineProperty(store, "objectMeaning", {
-    value: objectReading.home === "object" ? objectReading.client : null,
+    value: objectReading.client,
     enumerable: false,
     writable: false,
     configurable: true,

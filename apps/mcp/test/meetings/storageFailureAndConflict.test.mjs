@@ -40,7 +40,7 @@ export async function runMeetingStorageFailureChecks(check, harness) {
 
   // The bucket refuses exactly the note write, which is the interesting moment:
   // the session has been claimed, and the note has not been written.
-  harness.failPut = (url) => (url.includes("/meet-recorder/meetings/") ? 500 : null);
+  harness.failNotes = true;
   const brokenFinalize = await meetingRequest(
     env,
     TOKEN_OWNER,
@@ -53,7 +53,7 @@ export async function runMeetingStorageFailureChecks(check, harness) {
   );
   check("and no note is left behind", keysIn(recorder, "meetings/").length === 1);
 
-  harness.failPut = null;
+  harness.failNotes = false;
   const retried = await meetingRequest(
     env,
     TOKEN_OWNER,
@@ -533,14 +533,14 @@ export async function runMeetingStorageFailureChecks(check, harness) {
     },
   });
   const inboxBeforeRetry = keysIn(recorder, "meetings/").length;
-  harness.failPut = (url) => (url.includes("/meet-recorder/meetings/") ? 500 : null);
+  harness.failNotes = true;
   const doomed = await meetingRequest(
     env,
     TOKEN_OWNER,
     `/meetings/sessions/${SESSION_FAILED_THEN_RETRIED}/finalize`,
     { body: {} }
   );
-  harness.failPut = null;
+  harness.failNotes = false;
   check("sanity: the finalize this one gives up on really did fail", doomed.status === 503);
   const claimedPath = JSON.parse(recorder.get(`${MEETING_PREFIX}${SESSION_FAILED_THEN_RETRIED}.json`).body).notePath;
   check("...having claimed a path on the way", typeof claimedPath === "string");

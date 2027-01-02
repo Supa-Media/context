@@ -15,6 +15,48 @@ import { durableSqlite } from "./durableSqlite.mjs";
 
 export const workspaceId = "ws_moves";
 
+/**
+ * One repair pass over a workspace object's notes, as `lib/nodes/movedLinks.ts` runs it. `between` runs after a page is
+ * read, before it is saved; `mirrored` stands for the control plane taking what the object owes it.
+ */
+export async function repairLinks({ client, raw, mirrored = () => {}, saved = () => {}, between = async () => {}, pages = 40 }) {
+  for (let page = 0; page < pages; page += 1) {
+    const read = await client.links.waiting();
+    if (read.served !== true || read.behind) return read;
+    if (read.notes.length === 0 && !read.more) return { done: true };
+    const replay = moveReplay(read.rows);
+    const heldRules = raw.rows.rules("member");
+    const parsed = heldRules === null ? null : parsedRules(heldRules);
+    for (const note of read.notes) {
+      const asked = [];
+      const wire = recordFromWire(note.record);
+      const movedOwn =
+        replay.back(note.path, wire.saved) !== note.path ||
+        read.rows.some((row) => row.seq > wire.saved && (under(note.path, row.from) || (row.to !== null && under(note.path, row.to))));
+      // The same reach the repair and the sweep judge: could this note's readers open the target, by its rules now
+      // and the narrowest visibility it had on the way here?
+      const reach = (target, seen) => {
+        if (parsed === null) return false;
+        if (!canSee(target, "private", parsed.rules, parsed.overrides, null)) return false;
+        const reader = effectiveVisibility(note.path, parsed.rules, parsed.overrides);
+        return readerReaches(reader, effectiveVisibility(target, parsed.rules, parsed.overrides), seen);
+      };
+      const plan = (live) => isEncryptedNote(note.text)
+        ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), reach, { place: note.path, replay, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv), rulesVersion: heldRules?.accessVersion ?? null }), targets: [] }
+        : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv) });
+      plan((path) => (asked.push(path), false));
+      const { live } = await client.links.live({ at: read.tip, paths: asked });
+      await between(note);
+      const done = plan((path) => live[asked.indexOf(path)] === true);
+      const base = { key: note.key, etag: note.etag, rev: note.rev, record: recordToWire(done.record) };
+      if (done.text === null) await client.links.settle({ base: read.base, losses: read.losses, notes: [base] });
+      else saved(await client.links.save({ ...base, base: read.base, losses: read.losses, tip: read.tip, text: done.text, targets: done.targets }));
+      mirrored();
+    }
+  }
+  return { done: false };
+}
+
 export async function world(notes = {}, { flag = "on", ledger = [], rules = {} } = {}) {
   const real = durableSqlite();
   const db = { broken: null };
@@ -127,44 +169,8 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
     },
     stats: () => raw.moveLinks.sweep.stats(),
     marks: (path) => raw.sql.exec("SELECT link FROM ws_link_state WHERE key = ? AND mark = 1 ORDER BY link", keyOf(w.idAt(path))).toArray().map((row) => row.link.slice(1)),
-    /** One repair pass, as `lib/nodes/movedLinks.ts` runs it. `between` runs after a page is read, before it is saved. */
-    async repair({ between = async () => {}, pages = 40 } = {}) {
-      for (let page = 0; page < pages; page += 1) {
-        const read = await client.links.waiting();
-        if (read.served !== true || read.behind) return read;
-        if (read.notes.length === 0 && !read.more) return { done: true };
-        const replay = moveReplay(read.rows);
-        const heldRules = raw.rows.rules("member");
-        const parsed = heldRules === null ? null : parsedRules(heldRules);
-        for (const note of read.notes) {
-          const asked = [];
-          const wire = recordFromWire(note.record);
-          const movedOwn =
-            replay.back(note.path, wire.saved) !== note.path ||
-            read.rows.some((row) => row.seq > wire.saved && (under(note.path, row.from) || (row.to !== null && under(note.path, row.to))));
-          // The same reach the repair and the sweep judge: could this note's readers open the target, by its rules now
-          // and the narrowest visibility it had on the way here?
-          const reach = (target, seen) => {
-            if (parsed === null) return false;
-            if (!canSee(target, "private", parsed.rules, parsed.overrides, null)) return false;
-            const reader = effectiveVisibility(note.path, parsed.rules, parsed.overrides);
-            return readerReaches(reader, effectiveVisibility(target, parsed.rules, parsed.overrides), seen);
-          };
-          const plan = (live) => isEncryptedNote(note.text)
-            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), reach, { place: note.path, replay, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv), rulesVersion: heldRules?.accessVersion ?? null }), targets: [] }
-            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv) });
-          plan((path) => (asked.push(path), false));
-          const { live } = await client.links.live({ at: read.tip, paths: asked });
-          await between(note);
-          const done = plan((path) => live[asked.indexOf(path)] === true);
-          const base = { key: note.key, etag: note.etag, rev: note.rev, record: recordToWire(done.record) };
-          if (done.text === null) await client.links.settle({ base: read.base, losses: read.losses, notes: [base] });
-          else w.last = await client.links.save({ ...base, base: read.base, losses: read.losses, tip: read.tip, text: done.text, targets: done.targets });
-          mirrored();
-        }
-      }
-      return { done: false };
-    },
+    /** One repair pass. `between` runs after a page is read, before it is saved. */
+    repair: async (options = {}) => await repairLinks({ client, raw, mirrored, saved: (answer) => void (w.last = answer), ...options }),
     /** The id of the note each link in the note at `path` opens now, in order. */
     opens: (path) =>
       parseLinks(textOf(w.idAt(path))).map((link) => {

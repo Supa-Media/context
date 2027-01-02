@@ -27,6 +27,7 @@ import { loadPrivacyState } from "../src/privacy/state.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
+import { openedOn, silentObjects } from "./objectHomes.mjs";
 
 const HOME = "tex/groups/orbit-lamp-river";
 const HOME_TOKEN = "@#00000000-0000-7000-8000-0000000000a1";
@@ -101,9 +102,9 @@ test("names passed as undefined or null are never the reader's: a check about so
 test("the store a session opens serves its rules with that session's names, and none to a session without", async () => {
   const { storeForSession } = await import("../src/sessionStore.js");
   const bucket = { get: async () => null, head: async () => null, put: async () => ({}), delete: async () => {}, list: async () => ({ objects: [], truncated: false }) };
-  const env = { NATIVE_BINDINGS: "BUCKET", BUCKET: bucket };
-  const binding = { provider: "r2-binding", bindingName: "BUCKET", workspaceId: "w1", conditionalWrite: true, conditionalCreate: true, status: "active" };
-  const controlPlane = { getStorageBinding: async () => ({ binding }), privacyAuthority: () => ({ rules: RULES }) };
+  const env = { NATIVE_BINDINGS: "BUCKET", BUCKET: bucket, WORKSPACE_STORE: silentObjects() };
+  const binding = { provider: "r2-binding", bindingName: "BUCKET", workspaceId: "w1", notesHome: "object", conditionalWrite: true, conditionalCreate: true, status: "active" };
+  const controlPlane = { getStorageBinding: async () => ({ ...openedOn(binding), privacy: RULES }), privacyAuthority: () => ({ rules: RULES }) };
   const namesOf = async (session) => readerNamesOf((await loadPrivacyState(await storeForSession(session, env, controlPlane))).rules);
   const names = new Set([HOME_TOKEN]);
   assert.equal(await namesOf({ workspaceId: "w1", accessToken: "tok", scope: "private", grantedGroups: names }), names);

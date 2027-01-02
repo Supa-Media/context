@@ -10,6 +10,7 @@ import { storeForBinding } from "../src/store/factory.js";
 import { withIdLayout } from "../src/store/idLayout.js";
 import { splitTexKey, texKeyFor, TexStoreUnavailable } from "../src/store/texRouting.js";
 import { isIdKey, isPlumbing, isTexKey } from "../src/privacy/engine.js";
+import { openedOn, silentObjects } from "./objectHomes.mjs";
 
 let DatabaseSync = null;
 try {
@@ -46,7 +47,7 @@ function world() {
     const held = objects.get(owner);
     return new R2Store(texBucket({ fetch: (request) => serveTexStore(held, request) }));
   };
-  const env = { NATIVE_BINDINGS: "BUCKET", BUCKET: bucket };
+  const env = { NATIVE_BINDINGS: "BUCKET", BUCKET: bucket, WORKSPACE_STORE: silentObjects() };
   const binding = { provider: "r2-binding", bindingName: "BUCKET", workspaceId: "w1", conditionalWrite: true, conditionalCreate: true };
   return { bucketObjects, objects, opened, texStore, env, binding };
 }
@@ -230,8 +231,8 @@ test("the chat id a session carries comes only from the control plane's grant, u
 test("the store a session is built with opens its own chat's object and no other: the wiring from the session", { skip }, async () => {
   const { storeForSession } = await import("../src/sessionStore.js");
   const { env, binding } = world();
-  const active = { ...binding, status: "active", workspaceId: "w1" };
-  const controlPlane = { getStorageBinding: async () => ({ binding: active }) };
+  const active = { ...binding, status: "active", workspaceId: "w1", notesHome: "object" };
+  const controlPlane = { getStorageBinding: async () => openedOn(active) };
   // No Durable Object namespace on this Worker: a chat's key that is allowed is refused for want of one, and any
   // other is refused as another workspace's. Which of the two a session gets is the wiring under test.
   const reasonFor = async (session) => {
@@ -277,10 +278,10 @@ test("a person's store opens a chat's object only when the control plane says it
 test("only a person's own session asks where a chat's home is: a chat's turn and Tex's clients never do", { skip }, async () => {
   const { storeForSession } = await import("../src/sessionStore.js");
   const { env, binding } = world();
-  const active = { ...binding, status: "active", workspaceId: "w1" };
+  const active = { ...binding, status: "active", workspaceId: "w1", notesHome: "object" };
   const asked = [];
   const controlPlane = {
-    getStorageBinding: async () => ({ binding: active }),
+    getStorageBinding: async () => openedOn(active),
     texChatHome: async (token, workspaceId, chat) => {
       asked.push([token, workspaceId, chat]);
       return true;

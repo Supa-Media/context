@@ -13,12 +13,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { storeForSession } from "../src/sessionStore.js";
 import { createControlPlane } from "../src/controlPlane/index.js";
+import { openedOn, silentObjects } from "./objectHomes.mjs";
 
 const BINDING = {
   status: "active",
   workspaceId: "w1",
   provider: "r2-binding",
   bindingName: "TEST_BUCKET",
+  notesHome: "object",
   capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: false },
 };
 
@@ -47,8 +49,8 @@ function bucket() {
 }
 
 async function storeWith(extra) {
-  const controlPlane = { getStorageBinding: async () => ({ binding: BINDING, idLayout: null, ...extra }) };
-  return storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, controlPlane);
+  const controlPlane = { getStorageBinding: async () => openedOn(BINDING, { idLayout: null, ...extra }) };
+  return storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket(), WORKSPACE_STORE: silentObjects() }, controlPlane);
 }
 
 test("every store carries the vault proxy, with or without the retired switch", async () => {

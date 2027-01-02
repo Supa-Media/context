@@ -22,6 +22,7 @@ import { createBucket } from "./orientation/fixtures.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { ORIENT_RECENT_LIMIT } from "../src/orient/render.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const HOME_TOKEN = `cat_orient_v2_home_${"0".repeat(18)}`;
 const MEMBER_TOKEN = `cat_orient_v2_member_${"0".repeat(15)}`;
@@ -90,6 +91,7 @@ before(async () => {
   // Bound to a bucket this Worker was never allowed: it cannot be opened.
   controlPlane.addWorkspace("ws_v2_broken", "broken", bindingFor("V2_UNLISTED_BUCKET"), { kind: "shared" });
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
 
   home.seed("privacy.md", HOME_MANIFEST, new Date(NOW - HOUR));
   home.seed("index.md", "# Home\n\nThe home base for every personal project.\n\nSECOND-HOME-PARAGRAPH.\n", new Date(NOW));

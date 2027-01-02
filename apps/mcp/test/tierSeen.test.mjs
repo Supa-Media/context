@@ -4,7 +4,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { createPrivacyMethods } from "../src/controlPlane/privacy.js";
 import { createSession } from "../../../packages/meetings/src/session.js";
 import { AUDIT_PREFIX } from "../../../packages/shared/src/storageLayout.cjs";
 import { effectiveVisibility, PrivacyOverrides } from "../src/privacy/engine.js";
@@ -83,8 +82,8 @@ async function through(at, between, role, call) {
     return answer;
   };
   const held = structuredClone(at.rows.rules("member"));
-  const setAccess = objectFirstSetAccess(async () => assert.fail("the object decides"), {
-    client: { write: { access: async (body) => at.write(body) } }, home: "object", role, userId: `user-${role}`, canWrite: true, workspaceId: "ws", workspaceKind: "shared",
+  const setAccess = objectFirstSetAccess({
+    client: { write: { access: async (body) => at.write(body) } }, role, userId: `user-${role}`, canWrite: true, workspaceId: "ws", workspaceKind: "shared",
   });
   const store = withPrivacyAuthority(served, { rules: held, setAccess });
   const overrides = new PrivacyOverrides();
@@ -229,10 +228,3 @@ test("a path with no row yet is judged by what waits for it", () => {
   assert.throws(() => at.write({ path, base: "team", saw: "private", actor: editor }));
 });
 
-test("the control plane is sent what the caller saw", async () => {
-  const sent = [];
-  const authority = createPrivacyMethods({ post: async (_route, body) => (sent.push(body), { ok: true, version: 2 }) }).privacyAuthority({ accessToken: "token" }, "ws", {});
-  await authority.setAccess({ path: PATH, base: "team", tier: "team", saw: "team" });
-  await authority.setAccess({ path: PATH, base: "team", tier: "team" });
-  assert.deepEqual(sent.map((body) => body.saw), ["team", undefined]);
-});

@@ -4,6 +4,7 @@
  * context with no site. See orientation.test.mjs for the module overview.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import { orientText, createBucket, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET } from "./fixtures.mjs";
 import { WEBSITE_GUIDE, websiteGuideFor } from "../../src/orient/websiteGuide.js";
 
@@ -32,7 +33,8 @@ export async function runOrientationWebsiteGuideChecks(check, harness) {
       userId: `user_${id}`,
     });
     const bucket = createBucket();
-    bucket.seed("privacy.md", MANIFEST);
+    // A folder with a rule is a folder that exists, so a context with no website has no rule for one.
+    bucket.seed("privacy.md", Object.keys(files).some((key) => key.startsWith("website/")) ? MANIFEST : MANIFEST.replace(/ *website: \w+\n/, ""));
     bucket.seed("index.md", "# Front page");
     for (const [key, text] of Object.entries(files)) bucket.seed(key, text);
     const env = {
@@ -42,6 +44,7 @@ export async function runOrientationWebsiteGuideChecks(check, harness) {
       [`${id.toUpperCase()}_BUCKET`]: bucket,
     };
     controlPlane.serveTree(id, bucket);
+    notesOnObjects(controlPlane, env);
     return await orientText(env, token, { about: "website" });
   };
 

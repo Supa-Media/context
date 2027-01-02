@@ -1,12 +1,12 @@
 /**
- * The Convex tree, read for the agent tools (`../tree/served.js`).
+ * What the control plane still keeps about a workspace's notes: the chaos score's history, the forwarding ledger it
+ * writes, and a page's cover. The tree itself is the workspace object's (`../store/objectManifest.js`).
  *
  * Spends the same two proofs `/gateway/site` does: the gateway secret, and the
  * person's own access token. The control plane chooses the workspace from the
  * token's grant and the clearance from the person's role in it, so nothing
  * this gateway concludes about either can widen what comes back.
  */
-import { ControlPlaneError } from "./client.js";
 
 /** A manifest page is a few thousand names; a slow one costs the tool its answer, and it says so. */
 export const TREE_MANIFEST_TIMEOUT_MS = 6_000;
@@ -21,35 +21,6 @@ export const TREE_RESPONSE_BYTE_CAP = 16_000_000;
 export function createTreeMethods({ post }) {
   return {
     /**
-     * One page of the keys this grant may see in the workspace, from the
-     * Convex tree: `{ served: true, entries, cursor }`, or `{ served: false }`
-     * where the tree does not serve it (and for every refusal). Asked only for a workspace whose notes are not at
-     * home in an object, which production has none of: Convex's route for it is gone (2027-01-01).
-     *
-     * @param {string} accessToken
-     * @param {string} expectedWorkspaceId
-     * @param {{cursor?: string, folder?: string}} page
-     * @param {{timeoutMs?: number}} [options] a longer wait, for a reader nobody is waiting on (a check-in)
-     */
-    async readTreeManifest(accessToken, expectedWorkspaceId, page = {}, { timeoutMs = TREE_MANIFEST_TIMEOUT_MS } = {}) {
-      const parsed = await post(
-        "/gateway/tree/manifest",
-        {
-          accessToken,
-          expectedWorkspaceId,
-          ...(typeof page.cursor === "string" ? { cursor: page.cursor } : {}),
-          ...(typeof page.folder === "string" ? { folder: page.folder } : {}),
-        },
-        { timeoutMs, maxBytes: TREE_RESPONSE_BYTE_CAP }
-      );
-      if (!parsed || parsed.served !== true) return { served: false };
-      if (!Array.isArray(parsed.entries) || !(parsed.cursor === null || typeof parsed.cursor === "string")) {
-        throw new ControlPlaneError("malformed tree manifest");
-      }
-      return { served: true, entries: parsed.entries, cursor: parsed.cursor };
-    },
-
-    /**
      * The tree's facts for this grant (`/gateway/tree/facts`): a move's link
      * candidates (`{ ask: "links", sources, names }`) or the chaos score's
      * extras and history (`{ ask: "chaos", today? }`), notes' props
@@ -59,7 +30,7 @@ export function createTreeMethods({ post }) {
      * `../tree/names.js`). `{ served: false }`
      * where the tree does not serve it, and for every refusal. Convex itself answers only the chaos score and the
      * forwarding ledger (`apps/convex/functions/lib/nodes/gatewayFacts.ts`); the rest is the workspace
-     * object's answer, and is asked here only for a workspace not on its object, which production has none of.
+     * object's answer, and is never asked here (`../http/routing.js` `CONTROL_PLANE_FACTS`).
      *
      * @param {string} accessToken
      * @param {string} expectedWorkspaceId

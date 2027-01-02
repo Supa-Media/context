@@ -57,5 +57,5 @@ export function searchStoreServing(env) {
 export function searchRouteAllowed(store) {
   const reading = store?.objectReading;
   if (reading === undefined || reading === null) return true;
-  return reading.home === "object";
+  return Boolean(reading.client);
 }

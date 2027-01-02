@@ -16,10 +16,10 @@ import { TEX_CLIENTS } from "./quality.js";
 /** An id the opens log keeps as it is (`workspaceStore/opens.js`), or null: one it would refuse is dropped, not the open. */
 const idOrNull = (value) => (typeof value === "string" && /^[A-Za-z0-9_:.-]{1,128}$/.test(value) ? value : null);
 
-/** The object client of a store whose notes live in its workspace object, or null. */
+/** The object client of a store opened on its workspace object, or null. */
 function objectOf(store) {
   const reading = store?.objectReading;
-  return reading && reading.home === "object" && reading.client?.opens ? reading.client : null;
+  return reading?.client?.opens ? reading.client : null;
 }
 
 /** Record a successful AI read of a note in its workspace's object, behind the response. Never throws. */

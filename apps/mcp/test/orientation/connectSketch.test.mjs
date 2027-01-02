@@ -56,6 +56,8 @@ export async function runOrientationConnectSketchChecks(check, harness) {
   // the default, `1-projects\legacy/` because a backslash is not a path
   // separator and it is therefore its own unlisted root, and `privacy.md`
   // because it is plumbing.
+  bucket.seed("2-areas/rota.md", "# Rota\n");
+  bucket.seed("3-resources/style.md", "# Style\n");
   const teamConnect = await connect(TEAM_TOKEN);
   check(
     "a team connection still gets a sketch",

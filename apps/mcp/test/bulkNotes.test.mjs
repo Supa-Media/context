@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 /**
  * BULK NOTES, AND A SAVE THAT DOES NOT WAIT FOR THE CHAOS SCORE (2026-11-03).
  *
@@ -47,6 +48,7 @@ async function setUp() {
   const controlPlane = createControlPlaneStub();
   const restores = [s3.install(), controlPlane.install()];
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, ENV);
   controlPlane.addWorkspace(WS, "bulk", s3Binding("bulk-bucket"));
   await controlPlane.addGrant({
     accessToken: TOKEN,

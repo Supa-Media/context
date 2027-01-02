@@ -65,7 +65,7 @@ test("a job can't start an area routine, by either name or beside another change
   await heldBothWays("set_area", { ...RUN, area: "areas/finance", modes: ["improve"] }, START);
   await heldBothWays("manage", { action: "area", args: RUN }, START);
   // An ordinary AI client's reaches the routine code (this world keeps no routines).
-  assert.match(textOf(await call(world.env, TOKEN_MCP, "set_area", RUN)), /routines aren't in its own store/);
+  assert.match(textOf(await call(world.env, TOKEN_MCP, "set_area", RUN)), /no routine at .* that this connection can read/);
 });
 
 test("a job can't send a bot's mail to an outside address", async () => {
@@ -156,7 +156,7 @@ test("nobody else is held by this: another AI client, Tex, or a bot's own run, o
     assert.notEqual(shared.isError, true, textOf(shared));
     assert.equal(world.teamVisible(path), true);
   }
-  assert.match(textOf(await call(world.env, TOKEN_BOT, "set_area", RUN)), /routines aren't in its own store/);
+  assert.match(textOf(await call(world.env, TOKEN_BOT, "set_area", RUN)), /no routine at .* that this connection can read/);
 });
 
 test("each held call writes one log line naming the tool and the rule, never its arguments", async () => {

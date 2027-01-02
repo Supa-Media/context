@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 /**
  * ONE MOVE FOR NOTES AND FOLDERS, ONE OR MANY (Dev, 2026-12-13).
  *
@@ -47,6 +48,7 @@ async function setUp() {
   const controlPlane = createControlPlaneStub();
   const restores = [s3.install(), controlPlane.install()];
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, ENV);
   controlPlane.addWorkspace(WS, "moves", s3Binding("moves-bucket"));
   for (const [accessToken, scopes, clientId] of [
     [TOKEN, ["context:read", "context:write", "context:private"], "mcp_client_move"],

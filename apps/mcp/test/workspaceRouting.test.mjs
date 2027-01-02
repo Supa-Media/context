@@ -1,6 +1,6 @@
-// Note texts routed to the workspace object by the binding's home
-// (src/store/workspaceRouting.js): bucket untouched, dual mirrors, object
-// reads the object and keeps the bucket written behind.
+// Note texts routed to the workspace object
+// (src/store/workspaceRouting.js): the object is read, and the bucket is a
+// copy written behind.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -39,37 +39,17 @@ function sqlStore(objectOptions = {}) {
 
 const KEY = "notes/0199a000-0000-7000-8000-000000000001.md";
 
-function setup(home, backfilledAt = null, objectOptions = {}) {
+function setup(backfilledAt = null, objectOptions = {}) {
   const bucket = sqlStore();
   const object = sqlStore(objectOptions);
-  let asked = 0;
-  const client = { bodies: object, state: async () => (asked++, { home }) };
+  const client = { bodies: object };
   const logs = [];
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client, known: { home, backfilledAt }, log: (event) => logs.push(event) });
-  return { bucket, object, routed, logs, asked: () => asked };
+  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client, known: { backfilledAt }, log: (event) => logs.push(event) });
+  return { bucket, object, routed, logs };
 }
 
-test("with no home on the binding, the store is the bucket's own and the object is never called", { skip }, async () => {
-  const bucket = sqlStore();
-  const client = { bodies: null, state: async () => assert.fail("asked") };
-  assert.equal(withWorkspaceRouting(bucket, { workspaceId: "ws", client, known: {} }), bucket);
-  assert.equal(withWorkspaceRouting(bucket, { workspaceId: "ws", client, known: { home: "bucket" } }), bucket);
-});
-
-test("dual: the bucket is read and decides conditional writes; every write and delete reaches the object too", { skip }, async () => {
-  const { bucket, object, routed } = setup("dual");
-  const first = await routed.put(KEY, "one");
-  assert.equal(await (await object.get(KEY)).text(), "one");
-  await assert.rejects(() => routed.put(KEY, "two", { onlyIf: { etagMatches: "nope" } }).then((answer) => answer ?? Promise.reject(new Error("refused"))));
-  assert.equal(await (await bucket.get(KEY)).text(), "one");
-  assert.equal((await routed.get(KEY)).etag, first.etag);
-  await routed.delete(KEY);
-  assert.equal(await object.get(KEY), null);
-  assert.equal(await bucket.get(KEY), null);
-});
-
 test("object: reads come from the object, and the bucket keeps a copy written behind", { skip }, async () => {
-  const { bucket, object, routed } = setup("object", 1);
+  const { bucket, object, routed } = setup(1);
   await routed.put(KEY, "fresh");
   assert.equal(await (await bucket.get(KEY)).text(), "fresh");
   await bucket.put(KEY, "bucket only");
@@ -79,7 +59,7 @@ test("object: reads come from the object, and the bucket keeps a copy written be
 
 test("a put a beforePut listener rewrites is mirrored to the bucket as it was stored, etag and all", { skip }, async () => {
   const rewrite = (key, bytes) => (key === KEY && new TextDecoder().decode(bytes) === "before" ? new TextEncoder().encode("after") : undefined);
-  const { bucket, object, routed } = setup("object", 1, { beforePut: rewrite });
+  const { bucket, object, routed } = setup(1, { beforePut: rewrite });
   const written = await routed.put(KEY, "before");
   assert.equal(await (await object.get(KEY)).text(), "after");
   const backup = await bucket.get(KEY);
@@ -89,7 +69,7 @@ test("a put a beforePut listener rewrites is mirrored to the bucket as it was st
 });
 
 test("object before backfill: a note missing from the object is read from the bucket and copied in", { skip }, async () => {
-  const { bucket, object, routed, logs } = setup("object", null);
+  const { bucket, object, routed, logs } = setup(null);
   await bucket.put(KEY, "old note");
   assert.equal(await (await routed.get(KEY)).text(), "old note");
   assert.equal(await (await object.get(KEY)).text(), "old note");
@@ -97,13 +77,13 @@ test("object before backfill: a note missing from the object is read from the bu
 });
 
 test("object after backfill: a note missing from the object is missing, and the bucket is not read", { skip }, async () => {
-  const { bucket, routed } = setup("object", 5);
+  const { bucket, routed } = setup(5);
   await bucket.put(KEY, "stale");
   assert.equal(await routed.get(KEY), null);
 });
 
 test("a delete removes both copies, so nothing can be read back from the bucket", { skip }, async () => {
-  const { bucket, object, routed } = setup("object", null);
+  const { bucket, object, routed } = setup(null);
   await routed.put(KEY, "x");
   await routed.delete(KEY);
   assert.equal(await bucket.get(KEY), null);
@@ -111,18 +91,16 @@ test("a delete removes both copies, so nothing can be read back from the bucket"
   assert.equal(await routed.get(KEY), null);
 });
 
-test("a failed mirror is logged and never fails the write", { skip }, async () => {
-  const bucket = sqlStore();
-  const broken = { put: async () => { throw new Error("down"); }, delete: async () => { throw new Error("down"); }, get: async () => null, head: async () => null };
-  const logs = [];
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: broken }, known: { home: "dual" }, log: (event) => logs.push(event) });
+test("a failed backup write is logged and never fails the save", { skip }, async () => {
+  const { bucket, object, routed, logs } = setup(1);
+  bucket.put = async () => { throw new Error("down"); };
   await routed.put(KEY, "kept");
-  assert.equal(await (await bucket.get(KEY)).text(), "kept");
+  assert.equal(await (await object.get(KEY)).text(), "kept");
   assert.deepEqual(logs, ["workspace_mirror_failed"]);
 });
 
 test("keys other than note texts and editing history never leave the bucket", { skip }, async () => {
-  const { object, routed } = setup("object", 1);
+  const { object, routed } = setup(1);
   await routed.put("files/x.png", "img");
   await routed.put("notes/plain-name.md", "legacy");
   assert.equal(await object.get("files/x.png"), null);
@@ -139,7 +117,7 @@ function objectHome({ later = 0 } = {}) {
   const bucket = sqlStore();
   const object = sqlStore();
   const client = { bodies: object };
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client, known: { home: "object", backfilledAt: 1 }, now: () => Date.now() + later });
+  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client, known: { backfilledAt: 1 }, now: () => Date.now() + later });
   return { bucket, object, routed };
 }
 
@@ -180,15 +158,6 @@ test("object: a listing that reaches saved versions is the bucket's, which holds
   assert.deepEqual(await keys("notes/"), []);
 });
 
-test("dual: a document's state saved never prunes anything (the bucket is still the truth)", { skip }, async () => {
-  const bucket = sqlStore();
-  const object = sqlStore();
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { home: "dual" }, now: () => Date.now() + 11 * 60 * 1000 });
-  await routed.put(revisionKey("r-1"), "v1", { onlyIf: { absent: true } });
-  await routed.put(stateKey, JSON.stringify({ revision: "r-2" }));
-  assert.equal(await (await object.get(revisionKey("r-1"))).text(), "v1");
-});
-
 // A mirror write that fails is logged and never fails the caller's write, so the object can hold a version the
 // bucket does not. Pruning it then destroys the only copy of customer-owned editing history, and neither parity
 // side would see the gap afterwards: side 0 skips the bucket's older revisions, and side 1 no longer has the key.
@@ -225,22 +194,8 @@ test("object: a large saved version the bucket lacks is left for a sweep, not co
 
 const HISTORY = ".context/collaboration/v1/documents/doc1/operations/op1.json";
 
-test("dual: a conditional delete the bucket refuses keeps the object's copy too", { skip }, async () => {
-  const { bucket, object, routed } = setup("dual");
-  await routed.put(HISTORY, "op");
-  // A newer write won the race: the caller's etag no longer matches, so the bucket keeps the key.
-  assert.equal(await routed.delete(HISTORY, { onlyIf: { etagMatches: "an-older-version" } }), null);
-  assert.equal(await (await bucket.get(HISTORY)).text(), "op");
-  assert.equal(await (await object.get(HISTORY)).text(), "op");
-  // The same delete on the current version removes both.
-  const current = await routed.get(HISTORY);
-  await routed.delete(HISTORY, { onlyIf: { etagMatches: current.etag } });
-  assert.equal(await bucket.get(HISTORY), null);
-  assert.equal(await object.get(HISTORY), null);
-});
-
 test("object: a conditional delete is decided by the object, and the bucket's copy follows only when it went", { skip }, async () => {
-  const { bucket, object, routed } = setup("object", 1);
+  const { bucket, object, routed } = setup(1);
   await routed.put(HISTORY, "op");
   assert.equal(await routed.delete(HISTORY, { onlyIf: { etagMatches: "an-older-version" } }), null);
   assert.equal(await (await object.get(HISTORY)).text(), "op");
@@ -276,12 +231,12 @@ function backupHeldBy(bucket, release, { hold = (call) => call === 1 } = {}) {
 function objectHomeWithDefer(defer) {
   const bucket = sqlStore();
   const object = sqlStore();
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { home: "object", backfilledAt: 1 }, defer });
+  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { backfilledAt: 1 }, defer });
   return { bucket, object, routed };
 }
 
 test("object: one document's saved versions are listed and deleted by the version a read gives, sealed backup or not", { skip }, async () => {
-  const { bucket, object, routed } = setup("object", 1);
+  const { bucket, object, routed } = setup(1);
   for (const revision of ["r-held", "r-old"]) await routed.put(revisionKey(revision), `words ${revision}`, { onlyIf: { absent: true } });
   // The backup's copy is sealed, so its version is not the object's; and the older one has left the object.
   await bucket.put(revisionKey("r-held"), "sealed bytes");
@@ -435,7 +390,7 @@ test("object: the sweep leaves a document with no state, or a large state, as it
   const logs = [];
   const bucket = sqlStore();
   const object = sqlStore();
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { home: "object", backfilledAt: 1 }, now: () => Date.now() + 11 * 60 * 1000, log: (event) => logs.push(event) });
+  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { backfilledAt: 1 }, now: () => Date.now() + 11 * 60 * 1000, log: (event) => logs.push(event) });
   await routed.put(otherRevision("r-1"), "v r-1", { onlyIf: { absent: true } });
   for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
   assert.deepEqual(await otherLeft(object), [otherRevision("r-1")], "no state: nothing is guessed at");
@@ -449,18 +404,6 @@ test("object: the sweep leaves a document with no state, or a large state, as it
   assert.ok(logs.includes("workspace_revision_sweep_skipped"));
 });
 
-test("dual: the sweep never runs (the bucket is still the truth)", { skip }, async () => {
-  forgetSweepCursors();
-  const bucket = sqlStore();
-  const object = sqlStore();
-  const routed = withWorkspaceRouting(bucket, { workspaceId: "ws", client: { bodies: object }, known: { home: "dual" }, now: () => Date.now() + 11 * 60 * 1000 });
-  await object.put(otherRevision("r-1"), "v r-1");
-  await bucket.put(otherRevision("r-1"), "v r-1");
-  await object.put(otherState, JSON.stringify({ revision: "r-3" }));
-  for (let i = 0; i < 3; i += 1) await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
-  assert.deepEqual(await otherLeft(object), [otherRevision("r-1")]);
-});
-
 // The saver rides on a note write (SUPA-254): a routed key under `notes/`, or one whose name ends in `.md` as written.
 // `.MD` got no saver before the check moved to `isNotePath`, and still gets none.
 test("put: the saver is passed for note keys and keys ending in .md as written, and not for .MD", async () => {
@@ -471,17 +414,14 @@ test("put: the saver is passed for note keys and keys ending in .md as written, 
     [".context/collaboration/x.MD", false],
     [".context/collaboration/x", false],
   ];
-  for (const home of ["object", "dual"]) {
-    for (const [key, saved] of cases) {
-      const writes = [];
-      const side = (name) => ({ put: async (k, v, o) => (writes.push([name, k, o ?? {}]), "e1"), get: async () => null });
-      const object = side("object");
-      const routed = withWorkspaceRouting(side("bucket"), { workspaceId: "ws", client: { bodies: object, state: async () => ({ home }) }, known: { home }, log: () => {} });
-      routed.actor = { userId: "acct-jon" };
-      await routed.put(key, "hello");
-      const primary = writes.find(([name]) => name === (home === "object" ? "object" : "bucket"));
-      assert.ok(primary, `${home} ${key}: the primary side was written`);
-      assert.equal(primary[2].saver, saved ? "acct-jon" : undefined, `${home} ${key}`);
-    }
+  for (const [key, saved] of cases) {
+    const writes = [];
+    const side = (name) => ({ put: async (k, v, o) => (writes.push([name, k, o ?? {}]), "e1"), get: async () => null });
+    const routed = withWorkspaceRouting(side("bucket"), { workspaceId: "ws", client: { bodies: side("object") }, known: {}, log: () => {} });
+    routed.actor = { userId: "acct-jon" };
+    await routed.put(key, "hello");
+    const primary = writes.find(([name]) => name === "object");
+    assert.ok(primary, `${key}: the object was written`);
+    assert.equal(primary[2].saver, saved ? "acct-jon" : undefined, key);
   }
 });

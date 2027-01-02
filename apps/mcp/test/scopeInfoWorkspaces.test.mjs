@@ -17,6 +17,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-scope-info.test";
 const TOKEN_OWNER = `cat_scope_owner_${"0".repeat(24)}`;
@@ -70,6 +71,8 @@ before(async () => {
   restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_mine", "mine", binding("scope-mine", "AA"));
   controlPlane.addWorkspace("ws_team", "team-kind", binding("scope-team", "BB"), { kind: "shared" });
   controlPlane.addWorkspace("ws_stranger", "stranger", binding("scope-stranger", "CC"), { kind: "shared" });

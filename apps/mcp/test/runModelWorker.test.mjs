@@ -15,6 +15,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-run-model.test";
 const TOKEN_EDITOR = `cat_runmodel_editor_${"0".repeat(20)}`;
@@ -64,6 +65,8 @@ before(async () => {
   restore.push(s3.install());
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_mine", "mine", binding("rm-mine"));
   controlPlane.addWorkspace("ws_pinned", "context-lc", binding("rm-pinned"), { kind: "shared" });
   const scopes = ["context:read", "context:write", "context:private"];

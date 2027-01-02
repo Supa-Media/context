@@ -6,7 +6,7 @@
 //
 // Sabotage (each run alone, reverted): the gateway's `canSee` removed fails "an entry the object should not have
 // named is dropped"; its `folderVisibleAtScope` removed fails "a folder the object should not have named is dropped";
-// the home check in `objectReader` bypassed fails "a workspace whose notes are not in its object yet".
+// the missing-client check in `objectReader` bypassed fails "a store with no way to its object".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -15,7 +15,7 @@ import { handleTreeManifest, TREE_MANIFEST_PATH } from "../src/live/treeManifest
 
 const entry = (path, visibility = "team") => ({ path, etag: `e-${path}`, size: 3, updatedAt: 7, noteId: `n-${path}`, visibility, inherited: visibility, exception: false, readOnly: false });
 
-function handlerStore(page, { home = "object", rules = [{ prefix: "areas", vis: "team" }] } = {}) {
+function handlerStore(page, { rules = [{ prefix: "areas", vis: "team" }] } = {}) {
   const asked = [];
   const client = {
     rows: {
@@ -28,7 +28,7 @@ function handlerStore(page, { home = "object", rules = [{ prefix: "areas", vis: 
   return {
     asked,
     store: {
-      objectReading: { client, home, behind: false, scope: "team", names: [], workspaceId: "w1", userId: "u1" },
+      objectReading: { client, behind: false, scope: "team", names: [], workspaceId: "w1", userId: "u1" },
       get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules, overrides: new PrivacyOverrides() } } : null),
     },
   };
@@ -82,12 +82,10 @@ test("a folder the object should not have named is dropped by the gateway's own 
   assert.deepEqual(body.folders.map((each) => each.path), ["", "areas"]);
 });
 
-test("a workspace whose notes are not in its object yet is unavailable, its object never asked", async () => {
-  for (const home of ["bucket", "dual", null]) {
-    const { store, asked } = handlerStore(served([entry("areas/a.md")]), { home });
-    assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 503);
-    assert.equal(asked.length, 0);
-  }
+test("a store with no way to its object is unavailable, never an empty tree", async () => {
+  const { store } = handlerStore(served([entry("areas/a.md")]));
+  store.objectReading.client = null;
+  assert.equal((await handleTreeManifest(request({}), store, TEAM)).status, 503);
 });
 
 test("an object behind on a change, or one that does not serve the page, is unavailable, never an empty tree", async () => {
@@ -322,10 +320,10 @@ test("a privacy disagreement or incomplete page gives no paths and no cursor", a
   }
 });
 
-test("note names are unavailable, never handed to another reader, for a workspace not on its object", async () => {
-  for (const home of ["bucket", "dual", null, "object"]) {
-    const { store } = handlerStore(served([]), { home });
-    const response = await handleTreeManifest(request({ paths: "notes" }), store, TEAM);
-    assert.equal(response.status, home === "object" ? 200 : 503, String(home));
+test("note names are unavailable, never handed to another reader, with no way to the object", async () => {
+  for (const reached of [true, false]) {
+    const { store } = handlerStore(served([]));
+    if (!reached) store.objectReading.client = null;
+    assert.equal((await handleTreeManifest(request({ paths: "notes" }), store, TEAM)).status, reached ? 200 : 503);
   }
 });

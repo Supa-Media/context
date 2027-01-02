@@ -80,7 +80,7 @@ function cloudEnd({ session, store }) {
   };
 }
 
-const canTrash = ({ store }) => store?.objectReading?.home === "object" && Boolean(store.objectReading.client);
+const canTrash = ({ store }) => Boolean(store?.objectReading?.client);
 
 /** What a note brings with it that a move between workspaces does not carry. */
 function leftBehind(text) {

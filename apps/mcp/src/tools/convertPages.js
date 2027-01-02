@@ -153,7 +153,7 @@ async function keepCopy(run, page, copy) {
 /** Has the workspace's object close the original with its note from here on (`workspaceStore/pageCopies.js`). */
 async function tieCopy({ store }, note, copy) {
   const reading = store.objectReading;
-  if (reading?.home !== "object") return false;
+  if (!reading?.client) return false;
   const answer = await reading.client.write.pageCopy({ note, copy: copy.path, actor: { role: store.actor.role } });
   return answer?.ok === true;
 }

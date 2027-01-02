@@ -9,7 +9,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { withPrivacyAuthority } from "../../src/store/privacyAuthority.js";
-import { createPrivacyMethods } from "../../src/controlPlane/privacy.js";
 import { loadPrivacyState } from "../../src/privacy/state.js";
 import { PRIVACY_KEY, PRIVACY_RULES_BEGIN, PRIVACY_RULES_END } from "../../src/privacy/engine.js";
 import { StorageUnavailable } from "../../src/store/factory.js";
@@ -148,25 +147,3 @@ test("a tier that landed is still said when the workspace does not answer for th
   assert.match(text(result), /visibility changed[\s\S]*nobody was named: the people could not be added/);
 });
 
-test("the control plane body is the op, the path and the entries", async () => {
-  const sent = [];
-  const authority = createPrivacyMethods({
-    post: async (path, body) => {
-      sent.push({ path, body });
-      return { ok: true, version: 2 };
-    },
-  }).privacyAuthority({ accessToken: "token-not-real" }, "ws-test", null);
-  await authority.addGrantees({ path: "a.md", entries: [{ email: "x@example.invalid", role: "view" }] });
-  assert.deepEqual(sent, [
-    {
-      path: "/gateway/privacy",
-      body: {
-        accessToken: "token-not-real",
-        expectedWorkspaceId: "ws-test",
-        op: "addGrantees",
-        path: "a.md",
-        entries: [{ email: "x@example.invalid", role: "view" }],
-      },
-    },
-  ]);
-});

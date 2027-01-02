@@ -1,4 +1,4 @@
-import { check, objects, storedText, env, accessTokenFor, worker } from "./harness.mjs";
+import { check, contextStore, objects, storedText, env, accessTokenFor, worker } from "./harness.mjs";
 
 export async function runInboxCaptureChecks() {
   // -- inbox (the per-person capture route; every write goes through the session)
@@ -42,11 +42,33 @@ export async function runInboxCaptureChecks() {
       granolaNote.includes("https://app.granola.ai/notes/granola-note-123") &&
       granolaNote.includes('"calendar_event": "Weekly Leadership Sync"')
   );
+  // Edited since it was filed: the retry must leave it, though this grant can write the inbox and not read it.
+  await contextStore.put(granolaBody.path, `${granolaNote}\nEdited by its owner.\n`);
   const granolaRetry = await worker.fetch(granolaRequest(), env, { waitUntil() {} });
   const granolaRetryBody = await granolaRetry.json();
   check(
     "structured inbox capture deduplicates provider retries",
-    granolaRetryBody.ok && granolaRetryBody.duplicate === true && granolaRetryBody.path === granolaBody.path
+    granolaRetryBody.ok && granolaRetryBody.duplicate === true && granolaRetryBody.path === granolaBody.path &&
+      storedText(granolaBody.path).includes("Edited by its owner.")
+  );
+  // With no external id nothing says two captures are one: the same title in the same second is two notes.
+  const RealDate = globalThis.Date;
+  const at = RealDate.parse("2027-01-01T12:00:00Z");
+  globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [at])); } };
+  let twins;
+  try {
+    twins = await Promise.all(["first words", "second words", "third words", "fourth words", "fifth words"].map(async (text) => (await worker.fetch(new Request("https://x/inbox", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessTokenFor("inbox-token")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Same title", text }),
+    }), env, { waitUntil() {} })).json()));
+  } finally {
+    globalThis.Date = RealDate;
+  }
+  check(
+    "captures with one title in one second are each kept, and none is called a duplicate",
+    twins.every((one) => one.ok && one.duplicate !== true) && new Set(twins.map((one) => one.path)).size === 5 &&
+      ["first", "second", "third", "fourth", "fifth"].every((word, index) => storedText(twins[index].path)?.includes(`${word} words`))
   );
   const invalidInboxJson = await worker.fetch(
     new Request("https://x/inbox", {

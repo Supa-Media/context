@@ -182,14 +182,13 @@ test("a control plane that doesn't say who they are leaves nothing written", asy
   }
 });
 
-test("a workspace not served by its object is unavailable, and never asked", async () => {
-  for (const options of [{ home: "bucket" }, { home: "dual" }]) {
-    const { calls, store } = storeWith(OK, options);
-    const response = await handleNoteVisibility(post(BODY), store, OWNER);
-    assert.equal(response.status, 503, JSON.stringify(options));
-    assert.deepEqual(await response.json(), { error: "unavailable" });
-    assert.equal(calls.length, 0);
-  }
+test("a request with no way to its object is unavailable, and nothing is asked", async () => {
+  const { calls, store } = storeWith(OK);
+  store.objectReading.client = null;
+  const response = await handleNoteVisibility(post(BODY), store, OWNER);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "unavailable" });
+  assert.equal(calls.length, 0);
   assert.equal((await handleNoteVisibility(post(BODY), {}, OWNER)).status, 503);
 });
 

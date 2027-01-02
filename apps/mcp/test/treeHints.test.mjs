@@ -11,6 +11,7 @@
  * "a note held back from a shared folder moves without telling the team".
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { R2Store } from "../src/store/r2.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
@@ -90,6 +91,7 @@ export async function runTreeHintChecks(check) {
       CONTEXT_BUCKET: bucket,
     };
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
 
     let id = 0;
     async function call(name, args = {}) {

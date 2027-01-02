@@ -4,6 +4,9 @@
  * the module overview and the sabotage-testing record.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
+import { repairLinks } from "../moveLinks.helpers.mjs";
+import { workspaceClient } from "../../src/workspaceStore/api.js";
 import worker from "../../src/index.js";
 import { R2Store } from "../../src/store/r2.js";
 import { withLogicalDelete } from "../../src/store/logicalDelete.js";
@@ -35,7 +38,6 @@ export const PASSPHRASE_VECTOR = JSON.parse(
 /** A bucket stub with the same shape `test.mjs`'s has, and no more. */
 export function makeBucket() {
   const objects = new Map();
-  const controls = { crashAfterEncryptedWrite: null };
   let etagCounter = 0;
   const encoder = new TextEncoder();
   return {
@@ -61,11 +63,6 @@ export function makeBucket() {
               : new Uint8Array(value);
         const etag = `e${++etagCounter}`;
         objects.set(key, { bytes, etag });
-        if (controls.crashAfterEncryptedWrite === key &&
-            isEncryptedNote(new TextDecoder().decode(bytes))) {
-          controls.crashAfterEncryptedWrite = null;
-          throw new Error("injected crash after ciphertext write");
-        }
         return { etag };
       },
       async delete(key) {
@@ -102,7 +99,6 @@ export function makeBucket() {
         };
       },
     },
-    controls,
   };
 }
 
@@ -270,8 +266,44 @@ export async function createEncryptionGatewayHarness() {
       NATIVE_BINDINGS: "BUCKET_A,BUCKET_B",
       BUCKET_A: a.bucket,
       BUCKET_B: b.bucket,
+      CONTEXT_MOVE_LOG: "on",
     };
     controlPlane.serveTreesFrom(env);
+    const homes = notesOnObjects(controlPlane, env);
+    // The next sealed text an object keeps lands, and the gateway never hears that it did.
+    const controls = { crashAfterEncryptedWrite: false };
+    const real = env.WORKSPACE_STORE;
+    env.WORKSPACE_STORE = {
+      idFromName: (name) => real.idFromName(name),
+      get: (objectId) => ({
+        async fetch(request) {
+          const sealed = controls.crashAfterEncryptedWrite && request.headers.get("x-tex-call").includes("%22put%22") && isEncryptedNote(await request.clone().text());
+          const answer = await real.get(objectId).fetch(request);
+          if (!sealed) return answer;
+          controls.crashAfterEncryptedWrite = false;
+          return new Response(null, { status: 500 });
+        },
+      }),
+    };
+    /** What workspace A's object keeps under `.context/collaboration/`, as `{key, text}`. */
+    const historyA = async () => {
+      const { objects } = homes.open("ws_enc_a").store;
+      const { objects: listed } = await objects.list({ prefix: ".context/collaboration/", limit: 1000 });
+      return await Promise.all(listed.map(async ({ key }) => ({ key, text: await new Response((await objects.get(key)).body).text() })));
+    };
+    /** A note's stored bytes in workspace A's object, whatever its row says of them. */
+    const storedA = async (path) => {
+      const { rows, objects } = homes.open("ws_enc_a").store;
+      return await new Response(objects.get(rows.byPath(path).storageKey).body).text();
+    };
+    /** One pass of the link repair that follows a move (`moveLinks.helpers.mjs`), over workspace A. */
+    const followLinksA = async () => {
+      const raw = homes.open("ws_enc_a").store;
+      const mirrored = () => raw.mirror.drop(raw.mirror.pending(1000).map((change) => change.seq));
+      mirrored();
+      await repairLinks({ client: workspaceClient(env, "ws_enc_a"), raw, mirrored });
+      await homes.push("ws_enc_a");
+    };
 
     let id = 0;
     async function call(token, name, args = {}) {
@@ -319,6 +351,11 @@ export async function createEncryptionGatewayHarness() {
   return {
     a,
     b,
+    homes,
+    controls,
+    historyA,
+    followLinksA,
+    storedA,
     controlPlane,
     restore,
     env,

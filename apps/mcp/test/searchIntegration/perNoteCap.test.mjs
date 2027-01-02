@@ -2,8 +2,7 @@
  * The per-note index cap: a giant note indexed by its head rather than its
  * whole body, the cap pinned at 2,048 characters in both directions, and the
  * miss text that says a long note might be the reason. See
- * searchIntegration.test.mjs for the module overview and the
- * sabotage-testing record.
+ * searchIntegration.test.mjs for the module overview.
  */
 
 import { withServedTree } from "../servedTree.mjs";
@@ -12,7 +11,6 @@ import {
   NOTE_INDEX_CHAR_CAP,
   PRIVACY_MANIFEST,
   R2Store,
-  convergeV2,
   createBucket,
   createSearchBudget,
   searchIndex,
@@ -82,42 +80,11 @@ export async function runSearchIntegrationPerNoteCapChecks(check, harness) {
       );
     }
 
-    // -- a miss says why it might be a miss, and truncation is one of the whys
-    //
-    // Indexing a note by its head is a new way for a search to be incomplete,
-    // and the advice on a miss enumerated the others while leaving this one
-    // out: "try the term the user would have typed, drop the prefix, call
-    // orient". A term 5KB into a saved session answers to none of those, and
-    // the agent concludes it is not written down — about a note it can read in
-    // full. Deliberately no count and no per-query signal: which notes are
-    // long is a fact about the whole bucket, private ones included.
-    {
-      deep.seed("privacy.md", PRIVACY_MANIFEST);
-      deep.seed(
-        "1-projects/session.md",
-        `# Session\n\nopening prose\n${"filler words here ".repeat(600)}\nThe PLATYPUS is 10KB in.\n`
-      );
-      // Indexed first, deliberately. A search reads a ready index and there is
-      // none here yet, and the bounded literal scan that answers instead reads
-      // whole notes — so it *finds* a term the index cannot, which is the right
-      // behaviour and the wrong fixture for a check about the index's own
-      // recall limit.
-      await convergeV2(withServedTree(new R2Store(deep)));
-      const missed = await searchText(env, DEEP_TOKEN, { query: "platypus" });
-      check(
-        "a term past the per-note cap misses, and the advice says a long note is indexed by its head",
-        missed.includes("(no matches)") &&
-          /indexed by (its|their) open/i.test(missed) &&
-          // The number in the sentence is the constant, not a retyped copy of
-          // it: prose saying 2,000 while the code says 2,048 is the "two
-          // copies of a rule" failure with nothing running both.
-          missed.includes(NOTE_INDEX_CHAR_CAP.toLocaleString("en-US"))
-      );
-      const hit = await searchText(env, DEEP_TOKEN, { query: "opening" });
-      check(
-        "and that sentence is on the miss, not appended to every answer",
-        hit.includes("1-projects/session.md") && !/indexed by (its|their) open/i.test(hit)
-      );
-    }
-
+    // The workspace's object, which answers every search through the gateway, holds a long note whole.
+    deep.seed("privacy.md", PRIVACY_MANIFEST);
+    deep.seed(
+      "1-projects/session.md",
+      `# Session\n\nopening prose\n${"filler words here ".repeat(600)}\nThe PLATYPUS is 10KB in.\n`
+    );
+    check("a term 10KB into a long note is found", (await searchText(env, DEEP_TOKEN, { query: "platypus" })).includes("1-projects/session.md"));
 }

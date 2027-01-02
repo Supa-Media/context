@@ -19,6 +19,7 @@ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3B
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { fullToolList } from "./fullToolList.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-tex-line.test";
 const TOKEN = `cat_texline_owner_${"0".repeat(22)}`;
@@ -71,6 +72,8 @@ before(async () => {
   restoreS3 = s3.install();
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_tl", "lineowner", binding("tl-bucket"));
   s3.bucketFor("tl-bucket").set("index.md", { body: "# Front page", etag: "i0" });
   await controlPlane.addGrant({

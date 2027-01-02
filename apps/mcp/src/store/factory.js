@@ -226,20 +226,20 @@ export function storeForBinding(binding, env, options = {}) {
   // Durable Object, under the id layer so every holder of a row's key reaches
   // it, and refused when `options.texStore` cannot open one.
   const texRouted = withTexRouting(withLogicalDelete(probed), { workspaceId: options.texWorkspaceId ?? binding.workspaceId, chats: options.texChats ?? [], homeChat: options.texHomeChat ?? null, texStore: options.texStore ?? null });
-  // Note texts and shared-editing history, to the workspace's object by its home (`workspaceRouting.js`). Only when
+  // Note texts and shared-editing history, to the workspace's object (`workspaceRouting.js`). Only when
   // the caller passed `workspaceStore`: a caller that must see the bucket alone (the copy and compare) leaves it out.
   const routed = withObjectRouting(texRouted, binding, options);
   return withNoteCap(withNoteLayout(routed, options.idLayout), options.noteCap, options.noteCount ?? null);
 }
 
-/** Note texts and shared-editing history to the workspace's object by its home; the store as it is without a way there. */
+/** Note texts and shared-editing history to the workspace's object; the bucket's own store for a caller that passes no way there. */
 function withObjectRouting(store, binding, options) {
   const client = typeof options.workspaceStore === "function" ? routingClient(binding, options.workspaceStore) : null;
   if (client === null) return store;
   return withWorkspaceRouting(store, {
     workspaceId: binding.workspaceId,
     client,
-    known: { home: binding.notesHome, backfilledAt: binding.notesBackfilledAt ?? null },
+    known: { backfilledAt: binding.notesBackfilledAt ?? null },
     defer: options.defer ?? null,
     readAhead: options.readAhead ?? null,
     // A failed mirror must be seen: a caller that passes no log still gets the structured line (ids only).
@@ -248,13 +248,12 @@ function withObjectRouting(store, binding, options) {
 }
 
 /**
- * The workspace object's client for a binding whose notes live there (`dual` or `object`), or `null` for one on the
- * bucket. A binding that names such a home and cannot be routed (no workspace on it, or no way to its object) is
- * refused, never built over the bucket alone: a store built that way writes where no reader of the object looks, which
- * is how every note the app made in an object-home workspace became unreadable to the gateway until 2026-11-02.
+ * The workspace object's client for a binding. One whose notes are not in their object, that names no workspace, or
+ * that has no way to its object is refused, never built over the bucket alone: a store built that way writes where no reader of the object looks, which
+ * is how every note the app made in such a workspace became unreadable to the gateway until 2026-11-02.
  */
 function routingClient(binding, workspaceStore) {
-  if (binding.notesHome !== "dual" && binding.notesHome !== "object") return null;
+  if (binding.notesHome !== "object") throw new StorageUnavailable("notes not in their object");
   if (typeof binding.workspaceId !== "string" || binding.workspaceId === "") {
     throw new StorageUnavailable("notes live in the workspace object, and the binding names no workspace");
   }

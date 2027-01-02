@@ -17,6 +17,7 @@ import { CONNECTOR_CALLS, CONNECTOR_CAUSES, connectorOf, connectorResultCause } 
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { withNotesOnObjects } from "./objectHomes.mjs";
 
 function dataset() {
   const points = [];
@@ -181,10 +182,11 @@ const TOKEN = `cat_mcp_entry_${"0".repeat(24)}`;
 const MANIFEST = "---\nrole: privacy-manifest\n---\n\n<!-- BEGIN BRAIN PRIVACY RULES -->\n\n```yaml\ndefault_visibility: private\n\nfolder_defaults:\n  index.md: team\n  1-projects: team\n\nnote_overrides:\n  # none\n```\n\n<!-- END BRAIN PRIVACY RULES -->\n";
 const binding = (bucket, key) => ({ provider: "s3", endpoint: S3, region: "auto", bucket, accessKeyId: `AKIAEXAMPLEEXAMPLE${key}`, secretAccessKey: `wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLE${key}`, forcePathStyle: true, capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" }, status: "active" });
 
+let controlPlane;
 before(async () => {
   const s3 = createS3Backend(S3);
   s3.install();
-  const cp = createControlPlaneStub();
+  const cp = (controlPlane = createControlPlaneStub());
   cp.install();
   cp.serveTreesFrom(undefined, { s3 });
   cp.addWorkspace("ws_entry", "entry-mine", binding("b-entry", "01"));
@@ -198,7 +200,7 @@ before(async () => {
 
 async function post(payload, token = TOKEN, extraEnv = {}) {
   const MCP_ENTRY = dataset();
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, MCP_ENTRY, ...extraEnv };
+  const env = withNotesOnObjects(controlPlane, { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, MCP_ENTRY, ...extraEnv });
   const { ctx, settle } = createWorkerCtx();
   const response = await worker.fetch(
     new Request(MCP_URL, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
@@ -247,8 +249,8 @@ test("a call naming another workspace times that open too", async () => {
   const { status, points } = await post({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "fetch", arguments: { id: "1-projects/a.md", context: "@entry-other" } } });
   assert.equal(status, 200);
   assert.ok(steps(points).includes("open_other_context"), steps(points).join(", "));
-  // And again by where its binding came from, and why: here no workspace object, so the control plane.
-  assert.ok(steps(points).includes("open_other_context:control_plane:no_object"), steps(points).join(", "));
+  // And again by where its binding came from, and why: here the object holds no storage binding yet, so the control plane.
+  assert.ok(steps(points).includes("open_other_context:control_plane:access_not_in_object"), steps(points).join(", "));
   assert.doesNotMatch(JSON.stringify(points), /entry-other|ws_other/);
 });
 

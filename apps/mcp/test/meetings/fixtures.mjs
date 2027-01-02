@@ -4,6 +4,7 @@
  * sabotage-testing record.
  */
 
+import { notesOnObjects, objectsAnswering } from "../objectHomes.mjs";
 import worker from "../../src/index.js";
 import {
   CONTROL_PLANE_ORIGIN,
@@ -341,6 +342,8 @@ export async function createMeetingHarness() {
      * it is not interested in down the chain.
      */
     failPut: null,
+    /** Whether the workspace's object is refusing to keep a note's text: what a storage failure mid-finalize is now. */
+    failNotes: false,
     /**
      * The transcription service, when a check has configured one.
      *
@@ -429,6 +432,9 @@ export async function createMeetingHarness() {
 
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET };
   controlPlane.serveTreesFrom(env, { s3 });
+  harness.homes = notesOnObjects(controlPlane, env);
+  const keepsText = (op, call) => /^ws\.(create|collab\.replace)$/.test(op) || (op === "put" && call.key?.startsWith("notes/"));
+  env.WORKSPACE_STORE = objectsAnswering(env, (op, call) => (harness.failNotes && keepsText(op, call) ? new Response(null, { status: 500 }) : undefined)).WORKSPACE_STORE;
 
   harness.recorder = recorder;
   harness.neighbour = neighbour;

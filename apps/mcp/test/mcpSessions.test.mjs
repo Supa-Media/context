@@ -41,6 +41,7 @@ import { revokeAnywhere } from "../src/oauth/objectGrants.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend, sha256Hex } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-mcp-sessions.test";
 const KEPT_TOKEN = `cat_mcpsess_kept_${"0".repeat(22)}`;
@@ -81,6 +82,8 @@ before(async () => {
   stub = createControlPlaneStub();
   stub.install();
   stub.serveTreesFrom(null, { s3 });
+  notesOnObjects(stub, base);
+  env.WORKSPACE_STORE = base.WORKSPACE_STORE;
   stub.addWorkspace("ws_mcpsess_dev", "mcpsessdev", storage("mcpsess-dev"));
   stub.addWorkspace("ws_mcpsess_eve", "mcpsesseve", storage("mcpsess-eve"));
   s3.bucketFor("mcpsess-dev").set("index.md", { body: "# Dev", etag: "d0" });
@@ -133,12 +136,12 @@ test("project authority is scoped to the resolved workspace of a Codex connectio
   const chart = { name: "manage", arguments: { action: "project_authority", args: { action: "chart" } } };
   const enabled = await mcp(CODEX_TOKEN, scoped, "tools/call", chart);
   assert.equal(enabled.status, 200);
-  // This fixture has no decision object. The authority handler still receives the call.
-  assert.match(enabled.text, /Project authority is unavailable for this request/);
+  // The authority handler receives the call: a workspace with no chart yet.
+  assert.match(enabled.text, /"chart\\?":null/);
 
   const other = await mcp(CODEX_TOKEN, scoped, "tools/call", chart, "/@mcpsesseve/mcp");
   assert.equal(other.status, 200);
-  assert.doesNotMatch(other.text, /Project authority is unavailable for this request/);
+  assert.doesNotMatch(other.text, /"chart\\?":null/);
   assert.match(other.text, /project_authority/);
 
   const routed = await mcp(CODEX_TOKEN, scoped, "tools/call", {
@@ -148,7 +151,7 @@ test("project authority is scoped to the resolved workspace of a Codex connectio
   assert.match(routed.text, /unknown tool: project_authority/);
 
   const legacy = await mcp(CODEX_TOKEN, { ...base, CONTEXT_AUTHORITY_PREVIEW: "on" }, "tools/call", chart);
-  assert.doesNotMatch(legacy.text, /Project authority is unavailable for this request/);
+  assert.doesNotMatch(legacy.text, /"chart\\?":null/);
   assert.match(legacy.text, /project_authority/);
 
   const listed = await mcp(CODEX_TOKEN, scoped, "tools/list", {}, "/mcp/chatgpt/v2");

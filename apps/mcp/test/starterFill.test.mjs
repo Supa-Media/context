@@ -12,6 +12,7 @@
  * and "a web starter is never filled". Removing the `fillsStarters` call in `write.js` failed the first case.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -86,6 +87,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_starters", "starters", BINDING);
   await controlPlane.addGrant({
     workspaceId: "ws_starters",

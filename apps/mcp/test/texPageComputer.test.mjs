@@ -31,6 +31,7 @@ import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { browserOwner, groupBrowserOwner } from "../../../packages/shared/src/texContract/browserOwner.cjs";
 import { forgetChatPeople } from "../src/http/texPage/browser.js";
 import { browserHash } from "../../../packages/shared/src/texContract/browserHandback.cjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const tok = (name) => `cat_texpc_${name}_`.padEnd(40, "0");
 const T = { alice: tok("alice"), bob: tok("bob") };
@@ -91,6 +92,7 @@ async function setUp() {
     },
   };
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, APP_ORIGIN: "https://app.context.test", SITE_SHOTS, TEXTING };
+  notesOnObjects(controlPlane, env);
   return { env, shots, asked, handedBack, restore: () => ((globalThis.fetch = stubbed), restore()) };
 }
 

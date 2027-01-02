@@ -16,6 +16,7 @@
  *     → "a write answers with the note's app link" fails
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -69,6 +70,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_links", "linker", binding("links-bucket"));
   s3.bucketFor("links-bucket").set(literal, { body: "# Plan\n", etag: "literal" });
   s3.bucketFor("links-bucket").set("index.md", { body: "# Front page", etag: "i0" });

@@ -1,8 +1,7 @@
 /**
- * A row's tier written in the workspace object (`ws.write.access`, `workspaceStore/accessWrite.js`), for a workspace
- * whose notes live there (home `object`), and nowhere else (`docs/decisions/storage-and-credentials/object-row-writes.md`).
- * Convex's rows say nothing about such a workspace, so a change the object did not make is refused, never written there:
- * it used to be, and was answered as done while nobody's access had changed.
+ * A row's tier written in the workspace object (`ws.write.access`, `workspaceStore/accessWrite.js`), and nowhere else
+ * (`docs/decisions/storage-and-credentials/object-row-writes.md`). A change the object did not make is refused, never
+ * answered as done while nobody's access had changed.
  *
  * Answers, as `setRowTier` (`store/privacyAuthority.js`) reads them:
  * - `{ok: true, version}`: the object's version, which the request holds from here on.
@@ -16,7 +15,6 @@
  * `canWrite` is the grant's own right, judged before the object is asked: an owner or editor holding `context:write`.
  */
 
-import { HOMES } from "../workspaceStore/api.js";
 import { StorageUnavailable } from "./factory.js";
 
 /** The object's refusals, passed through unchanged. */
@@ -25,11 +23,9 @@ const REFUSED = new Set(["CONFLICT", "FORBIDDEN", "NOT_FOUND", "INVALID", "PENDI
 const notAnswered = () => new StorageUnavailable("the workspace did not take the change; try again");
 
 /**
- * @param {(change: object) => Promise<object>} controlSetAccess
- * @param {{client: object|null, home?: string|null, role: string, userId?: string|null, clientId?: string|null, canWrite: boolean, workspaceId: string, workspaceKind?: string|null, log?: (event: string, fields: object) => void}} options
+ * @param {{client: object|null, role: string, userId?: string|null, clientId?: string|null, canWrite: boolean, workspaceId: string, workspaceKind?: string|null, log?: (event: string, fields: object) => void}} options
  */
-export function objectFirstSetAccess(controlSetAccess, { client = null, home = null, role, userId = null, clientId = null, canWrite, workspaceId, workspaceKind = null, log = () => {} }) {
-  if (home !== HOMES.OBJECT) return controlSetAccess;
+export function objectFirstSetAccess({ client = null, role, userId = null, clientId = null, canWrite, workspaceId, workspaceKind = null, log = () => {} }) {
   return async (change) => {
     if (!canWrite) return { ok: false, code: "FORBIDDEN" };
     // A tier only: people are added one by one (`objectFirstAddGrantees`).
@@ -80,8 +76,7 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,63}$/;
  * Owner only. Refused and thrown as `objectFirstSetAccess` does; an entry that is not a plain name or address is
  * `INVALID`.
  */
-export function objectFirstAddGrantees(controlAddGrantees, controlResolveHandles, { client = null, home = null, role, userId = null, clientId = null, canWrite, workspaceId, workspaceKind = null, log = () => {} }) {
-  if (home !== HOMES.OBJECT) return controlAddGrantees;
+export function objectFirstAddGrantees(controlResolveHandles, { client = null, role, userId = null, clientId = null, canWrite, workspaceId, workspaceKind = null, log = () => {} }) {
   return async (change) => {
     const entries = Array.isArray(change.entries) ? change.entries : [];
     if (!canWrite || role !== "owner") return { ok: false, code: "FORBIDDEN" };

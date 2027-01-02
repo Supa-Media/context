@@ -14,7 +14,7 @@ import { callTool, textOf, TOKEN_EDITOR, TOKEN_OWNER_BOTH } from "./fixtures.mjs
 
 /** @param {(label: string, ok: boolean) => void} check */
 export async function runCrossContextMoveNoteChecks(check, harness) {
-  const { mine, theirs, stranger, env, controlPlane } = harness;
+  const { mine, theirs, stranger, env, controlPlane, versionIn } = harness;
   const asks = controlPlane.moves.asks;
   /* ------------------------ cross-context move_note ------------------------ */
 
@@ -28,7 +28,7 @@ export async function runCrossContextMoveNoteChecks(check, harness) {
     destination: "1-projects/from-personal.md",
     source_context: "@mine",
     destination_context: "@theirs",
-    expected_source_etag: "m-move-1",
+    expected_source_etag: await versionIn("ws_own", "2-areas/personal-to-shared.md"),
   });
   check(
     "cross-context move_note moves a personal note into a shared workspace through the engine when the caller owns the source and can write the destination",
@@ -108,7 +108,7 @@ export async function runCrossContextMoveNoteChecks(check, harness) {
     destination: "2-areas/from-owned-both.md",
     source_context: "@stranger",
     destination_context: "@mine",
-    expected_source_etag: "s-move-1",
+    expected_source_etag: await versionIn("ws_stranger", "1-projects/owned-both.md"),
   });
   check(
     "cross-context move_note allows shared-to-personal when the caller owns both contexts",

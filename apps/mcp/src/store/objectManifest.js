@@ -1,9 +1,9 @@
 /**
- * The agent tools' listing (`tree/served.js` `store.treeManifest`), answered by the workspace's object where its notes
- * live there (`workspaceStore/manifest.js`). Convex's listing of the same rows is gone (2027-01-01).
+ * The agent tools' listing (`tree/served.js` `store.treeManifest`), answered by the workspace's object, where its notes
+ * live (`workspaceStore/manifest.js`), and by nothing else (2027-01-01).
  *
  * Which reader goes to the object, and when it may not, is the row lookup's own rule (`objectLookup.js`
- * `objectReader`): notes at home there, and a known scope. The object says itself when a change is on its way,
+ * `objectReader`): an object to ask, and a known scope. The object says itself when a change is on its way,
  * so a share just taken back is never listed from the object's older rows.
  *
  * A reader the object cannot judge (no rules held, a chat whose names are not known) and a malformed answer are
@@ -11,7 +11,6 @@
  * the owner, 2026-11-06).
  */
 
-import { HOMES } from "../workspaceStore/api.js";
 import { objectReader, WorkspaceBusy } from "./objectLookup.js";
 
 /** Whether an object's answer is a listing page the served listing can take. */
@@ -20,14 +19,13 @@ function wellFormed(answer) {
 }
 
 /**
- * `store.treeManifest`. `readControl(page, options)` lists a workspace whose notes are not at home in an object.
+ * `store.treeManifest`. Without an object to ask it serves nothing, which a listing says rather than showing no notes.
  *
- * @param {(page?: object, options?: object) => Promise<object>} readControl
  * @param {Parameters<typeof objectReader>[0]} options
  */
-export function objectFirstManifest(readControl, options) {
+export function objectFirstManifest(options) {
   const reader = objectReader(options);
-  if (reader === null) return options.home === HOMES.OBJECT ? async () => ({ served: false }) : readControl;
+  if (reader === null) return async () => ({ served: false });
   const { client, workspaceId, log, judged, settledBehind } = reader;
 
   return async (page = {}) => {

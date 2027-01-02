@@ -47,10 +47,12 @@
  * sabotage landed.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
+import { repairLinks } from "./moveLinks.helpers.mjs";
+import { workspaceClient } from "../src/workspaceStore/api.js";
 import worker from "../src/index.js";
 import { R2Store } from "../src/store/r2.js";
 import { withLogicalDelete } from "../src/store/logicalDelete.js";
-import { readDocument, replaceText } from "@context/collaboration";
 import {
   codeRanges,
   dirOf,
@@ -410,8 +412,19 @@ async function runWiredChecks(check) {
     GATEWAY_SECRET,
     NATIVE_BINDINGS: "CONTEXT_BUCKET",
     CONTEXT_BUCKET: bucket,
+    CONTEXT_MOVE_LOG: "on",
   };
   controlPlane.serveTree("ws_links", withLogicalDelete(store)); // live notes only: a delete leaves a marker, which the control plane never holds
+  const homes = notesOnObjects(controlPlane, env);
+  // A move is the object's own, and answers before any link is rewritten: the control plane's repair does that after it
+  // (`lib/nodes/movedLinks.ts`), from the object's move log. `follow` is one pass of that repair.
+  const follow = async (options = {}) => {
+    const raw = homes.open("ws_links").store;
+    const mirrored = () => raw.mirror.drop(raw.mirror.pending(1000).map((change) => change.seq));
+    mirrored();
+    return await repairLinks({ client: workspaceClient(env, "ws_links"), raw, mirrored, ...options });
+  };
+  const FOLLOWING = "references: updated in the background (old links forward to the new path meanwhile)";
 
   let id = 0;
   async function call(token, name, args = {}) {
@@ -456,14 +469,12 @@ async function runWiredChecks(check) {
     destination: "1-projects/alpha/summary.md",
   });
   const movedText = moved?.content?.[0]?.text ?? "";
+  check("move_note says its references follow in the background", !moved?.isError && movedText.includes(FOLLOWING));
+  await follow();
   check(
-    "move_note reports how many references it rewrote",
-    !moved?.isError && /references: 4 links updated in 3 notes/.test(movedText)
-  );
-  check(
-    "a relative wikilink and a relative inline link both follow the rename",
+    "a relative wikilink and a relative inline link both follow the rename, written from the top",
     read("1-projects/beta/notes.md") ===
-      "# beta\n\npoints at [[../alpha/summary]] and [x](../alpha/summary.md)\n"
+      "# beta\n\npoints at [[1-projects/alpha/summary]] and [x](1-projects/alpha/summary.md)\n"
   );
   check(
     "a rooted link follows the rename and stays rooted",
@@ -472,7 +483,7 @@ async function runWiredChecks(check) {
   check(
     "an owner's move reaches the private note too",
     read("2-areas/private/secret.md") ===
-      "# secret\n\nprivate note pointing at [[../../1-projects/alpha/summary]]\n"
+      "# secret\n\nprivate note pointing at [[1-projects/alpha/summary]]\n"
   );
   check(
     "the note that moved keeps its own links working",
@@ -493,24 +504,27 @@ async function runWiredChecks(check) {
 
   await store.put("1-projects/race-target.md", "# target\n");
   await store.put("2-areas/race-ref.md", "# ref\n\n[[1-projects/race-target]]\n");
-  const raceBase = await readDocument(store, "2-areas/race-ref.md");
-  bucket.beforePut = {
-    key: `.context/collaboration/v1/documents/${raceBase.documentId}.json`,
-    async run() {
-      await replaceText(store, "2-areas/race-ref.md", {
-        documentId: raceBase.documentId,
-        expectedEtag: raceBase.etag,
-        text: `${raceBase.text}\nA human inserted this while the move was rewriting links.\n`,
-      });
-    },
-  };
   const racedMove = await call(OWNER, "move_note", {
     source: "1-projects/race-target.md",
     destination: "1-projects/race-target-renamed.md",
   });
+  // The edit lands after the repair read the note and before it saves.
+  let raced = false;
+  await follow({
+    between: async () => {
+      if (raced) return;
+      raced = true;
+      const now = await call(OWNER, "read_note", { path: "2-areas/race-ref.md" });
+      await call(OWNER, "write_note", {
+        path: "2-areas/race-ref.md",
+        expected_etag: now.content[0].text.match(/etag: (\S+)/)[1],
+        content: "# ref\n\nA human inserted this while the move was rewriting links.\n\n[[1-projects/race-target]]\n",
+      });
+    },
+  });
   check(
     "a generated link rewrite merges a human edit that lands after its read",
-    !racedMove?.isError &&
+    !racedMove?.isError && raced &&
       read("2-areas/race-ref.md")?.includes("[[1-projects/race-target-renamed]]") &&
       read("2-areas/race-ref.md")?.includes("A human inserted this"),
   );
@@ -521,16 +535,17 @@ async function runWiredChecks(check) {
     source: "1-projects/alpha",
     destination: "4-archive/alpha",
   });
-  check("move_folder reports its rewrite too", !folder?.isError && /references: \d+ links updated in \d+ notes/.test(folder?.content?.[0]?.text ?? ""));
+  check("move_folder says its references follow too", !folder?.isError && (folder?.content?.[0]?.text ?? "").includes(FOLLOWING));
+  await follow();
   check(
     "a note carried by the folder move has its own relative links recomputed",
     read("4-archive/alpha/summary.md") ===
-      "# alpha\n\nsee [[../../1-projects/beta/notes]] and [[../../2-areas/practice]]\n"
+      "# alpha\n\nsee [[1-projects/beta/notes]] and [[../../2-areas/practice]]\n"
   );
   check(
     "and the notes pointing into the folder follow it",
     read("1-projects/beta/notes.md") ===
-      "# beta\n\npoints at [[../../4-archive/alpha/summary]] and [x](../../4-archive/alpha/summary.md)\n"
+      "# beta\n\npoints at [[4-archive/alpha/summary]] and [x](4-archive/alpha/summary.md)\n"
   );
 
   /* -- privacy: a team caller's rewrite stops at what it can see ----------- */
@@ -547,21 +562,20 @@ async function runWiredChecks(check) {
   );
   check(
     "nor is it counted in what the caller is told",
-    /references: 1 link updated in 1 note/.test(teamMove?.content?.[0]?.text ?? "")
+    (teamMove?.content?.[0]?.text ?? "").includes(FOLLOWING) && !/\d+ (?:links?|notes?)/.test(teamMove?.content?.[0]?.text ?? "")
   );
+  await follow();
 
   /* -- archive_note ------------------------------------------------------- */
 
   await store.put("1-projects/gamma/keep.md", "# keep\n\n[[../beta/log]]\n");
   const archived = await call(OWNER, "archive_note", { path: "1-projects/beta/log.md" });
-  check(
-    "archive_note rewrites the links into what it retired",
-    !archived?.isError && /references: \d+ links? updated in \d+ notes?/.test(archived?.content?.[0]?.text ?? "")
-  );
+  check("archive_note says the links into what it retired follow", !archived?.isError && (archived?.content?.[0]?.text ?? "").includes(FOLLOWING));
+  await follow();
   check(
     "and the link now names where the note actually went",
     // Archive keeps the workspace's shape (`archiveMirror.cjs`): the note sits at its own path inside it.
-    read("1-projects/gamma/keep.md") === "# keep\n\n[[../../4-archive/1-projects/beta/log]]\n"
+    read("1-projects/gamma/keep.md") === "# keep\n\n[[4-archive/1-projects/beta/log]]\n"
   );
 
   /* -- forwarding: the references a rewrite cannot reach ------------------- */
@@ -642,6 +656,7 @@ async function runWiredChecks(check) {
   await store.put("2-areas/private/box/plan.md", "# the plan\n");
   await store.put("2-areas/private/log.md", "[[2-areas/private/box/plan]] and [it](2-areas/private/box/plan.md)\n");
   const surfaced = await call(OWNER, "move_note", { source: "2-areas/private/box/plan.md", destination: "plan.md" });
+  await follow();
   check(
     "a link to a note moved to the top level says where it is, when a nearer note has its name",
     !surfaced?.isError && read("2-areas/private/log.md") === "[[/plan]] and [it](../../plan.md)\n"
