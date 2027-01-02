@@ -25,6 +25,7 @@ import { isProductMandatedPath } from "../../../../packages/shared/src/productPa
 import { previewChildrenFrom } from "../../../../packages/shared/src/shareTitle.cjs";
 import { HOMES } from "./api.js";
 import { TOKEN_HASH } from "./access.js";
+import { hasTable } from "./hasTable.js";
 import { judgedReader } from "./members.js";
 import { DEFAULT_COLLECT_CAP, entryRowOf, isLiveLink, tokenOf } from "./shareLinks.js";
 import { bringShareLinks } from "./shareCarry.js";
@@ -47,6 +48,13 @@ export const SHARE_OPEN_OPS = Object.freeze({
   /** `{noteId, leaf}` → `{served}`: a page's newest cover, onto its links. */
   COVER: "ws.sharelinks.cover",
 });
+
+/**
+ * What an object that was never a workspace answers a link, or null for one that was: whoever holds a link names the
+ * object it is asked of, and a made-up name must not have a workspace's tables made for it.
+ */
+export const neverHeldLinks = (sql, op) =>
+  (op === SHARE_OPEN_OPS.OPEN || op === SHARE_OPEN_OPS.CARD) && !hasTable(sql, "ws_rows") ? Response.json({ served: false, held: false }) : null;
 
 const NEAR_CAP = 0.8;
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");

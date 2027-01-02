@@ -70,6 +70,7 @@ import { grantInboxes, isGrantInboxCall } from "./workspaceStore/grantInbox.js";
 import { grantNews } from "./workspaceStore/grantNews.js";
 import { reachClient } from "./workspaceStore/reachClient.js";
 import { shareIndexClient } from "./workspaceStore/shareIndex.js";
+import { neverHeldLinks } from "./workspaceStore/shareLinkOpens.js";
 import { isShareIndexCall } from "./workspaceStore/shareTokens.js";
 import { workspaceShareLinks } from "./workspaceStore/shareLinks.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
@@ -765,6 +766,8 @@ export class WorkspaceStore {
     // made for it: they were about 255 rows written for each new token (SUPA-399).
     // An old share link's is the same (`shareIndex.js`), and the red-main mail's (`redMainIndex.js`).
     if (isTokenIndexCall(opOf(request)) || isShareIndexCall(opOf(request)) || isRedMainCall(opOf(request)) || isGrantInboxCall(opOf(request))) return await serveWorkspaceStore({ sql: this.sql() }, request);
+    const nobodys = this.store === null ? neverHeldLinks(this.sql(), opOf(request)) : null;
+    if (nobodys !== null) return nobodys;
     const store = this.ready();
     if (new URL(request.url).pathname === MOVE_PATH) return await answerHostingMove(store, request);
     if (new URL(request.url).pathname === DEVICE_PATH) return await this.devices.fetch(request);

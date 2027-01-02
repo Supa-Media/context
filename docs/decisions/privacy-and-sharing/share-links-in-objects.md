@@ -65,9 +65,10 @@ ask the gateway, with no sign-in or with the app's own: no other client's
 sign-in opens a link as somebody. The gateway finds the workspace, by the token
 or by asking Convex whose a handle or an older token is, and the object judges.
 What it refuses is one answer (no view, no title, a 404), and a 503 is kept for
-when nothing could say, so an outage never reads as a link that is gone. An address
-anybody could guess gets no 503, which would say a handle is somebody's. A
-token naming a workspace that never held a link is no link: none was ever made
+when nothing could say, so an outage never reads as a link that is gone. A card
+asked for by an address anybody could guess gets no 503 once its workspace was
+found, which would say the handle is somebody's; an open by a short name does,
+so that its reader can try again. A token naming a workspace that never held a link is no link: none was ever made
 there. Taking a form's answer has no route yet; it comes with the switch. A
 picture is read only after the link opened a note that shows it.
 

@@ -460,6 +460,7 @@ test("an owner lists and changes share links over the socket; anybody else is to
   await ops.share_link_name(reader("u1"), { shareId, slug: "q1" });
   await ops.share_link_name(reader("u1"), { shareId, slug: "q1" });
   await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone", collect: true } });
+  await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone", collect: true } });
   await ops.share_link_collect(reader("u1"), { shareId, on: true });
   assert.deepEqual((await topics.share_links.rows(reader("u1"))).map((link) => [link.shareId, link.slug, link.collecting]), [[shareId, "q1", true]]);
   await expectCode(ops.share_link_name(reader("u1"), { shareId, slug: "no spaces" }), "bad_name");
@@ -468,12 +469,13 @@ test("an owner lists and changes share links over the socket; anybody else is to
   for (const [op, args] of [["make", { link: { path: "plans/q1.md", audience: "members" } }], ["end", { shareId }], ["name", { shareId, slug: null }], ["collect", { shareId, on: false }]]) await expectCode(ops[`share_link_${op}`](reader("u2"), args), "not_found");
 
   await ops.share_link_name(reader("u1"), { shareId, slug: null });
+  rows.put([{ id: "r1", noteId: "n1", path: "plans/q2.md", kind: "file", at: 2 }]);
   fails = 1;
   await ops.share_link_collect(reader("u1"), { shareId, on: false });
   fails = 2;
   await ops.share_link_end(reader("u1"), { shareId });
   assert.deepEqual(await topics.share_links.rows(reader("u1")), []);
-  assert.deepEqual(told.map(([workspaceId, { did, by, path, slug }]) => [workspaceId, did, by, path, slug]), [["w1", "made", "u1", "plans/q1.md", undefined], ["w1", "named", "u1", "plans/q1.md", "q1"], ["w1", "collecting", "u1", "plans/q1.md", undefined], ["w1", "unnamed", "u1", "plans/q1.md", "q1"], ["w1", "closed", "u1", "plans/q1.md", undefined]], "what changed, once each, and nothing for what did not");
+  assert.deepEqual(told.map(([workspaceId, { did, by, path, slug }]) => [workspaceId, did, by, path, slug]), [["w1", "made", "u1", "plans/q1.md", undefined], ["w1", "named", "u1", "plans/q1.md", "q1"], ["w1", "collecting", "u1", "plans/q1.md", undefined], ["w1", "unnamed", "u1", "plans/q1.md", "q1"], ["w1", "closed", "u1", "plans/q2.md", undefined]], "what changed, once each, and nothing for what did not");
   assert.ok(told.every(([, change]) => !JSON.stringify(change).includes("cst1.")), "never a token");
   assert.deepEqual(log.filter(([event]) => event === "share_link_not_recorded"), [["share_link_not_recorded", { did: "ended" }]], "the change stands when its line is lost");
   assert.ok(changed.some((topicsOf) => topicsOf?.includes("share_links")));

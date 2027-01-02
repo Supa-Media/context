@@ -186,13 +186,13 @@ test("a card says a link's title, what it opens and its page's cover, and every 
   for (const body of [{ slug: "team", path: PLAN }, { slug: "team", path: "areas/none.md" }, { slug: "nobody", path: PAGE }, { slug: "team" }, {}]) assert.deepEqual(await card("/share/note", body), none, JSON.stringify(body));
   for (const body of [{ token: "f".repeat(64) }, { token: "no" }, {}]) assert.deepEqual(await card("/share/preview", body), { title: null, openToAnyone: false, cover: null, card: null });
   for (const slug of ["hidden", "none"]) assert.deepEqual(await card("/share/short", { handle: "team", slug }), { title: null, cardVersion: null, cover: false, card: null });
-  for (const [path, body] of [["/share/card", link], ["/share/card", {}], ["/share/short/card", { handle: "team", slug: "plan" }], ["/share/short/card", { handle: "team", slug: "about" }]]) assert.equal((await post(path, body)).status, 404, path);
+  for (const [path, body] of [["/share/card", link], ["/share/card", {}], ["/share/card", { handle: "team", slug: "launch" }], ["/share/short/card", { handle: "team", slug: "plan" }], ["/share/short/card", { handle: "team", slug: "about" }]]) assert.equal((await post(path, body)).status, 404, path);
 });
 
 test("when nothing can say, the answer is a failure and never \"no such link\"", async () => {
   const link = await held("Plan", { slug: "plan" });
   w.down = true;
-  for (const [path, body] of [["/share/open", link], ["/share/preview", link], ["/share/card", link], ["/share/open", { handle: "team", slug: "plan" }], ["/share/picture", { ...link, leaf: SHOWN }]]) assert.equal((await post(path, body)).status, 503, path);
+  for (const [path, body] of [["/share/open", link], ["/share/preview", link], ["/share/card", link], ["/share/short", { handle: "team", slug: "plan" }], ["/share/note", { slug: "team", path: PAGE }], ["/share/open", { handle: "team", slug: "plan" }], ["/share/picture", { ...link, leaf: SHOWN }]]) assert.equal((await post(path, body)).status, 503, path);
   w.down = false;
   assert.match((await open(link)).view.text, /^# Plan/, "and the links come over when they can");
 });
@@ -210,6 +210,14 @@ test("a workspace whose notes are not on its object yet says so, and nothing a s
     const [real, nobodys] = path === "/share/note" ? [{ slug: "team", ...body }, { slug: "nobody", ...body }] : [{ handle: "team", ...body }, { handle: "nobody", ...body }];
     assert.deepEqual(await told(path, real), await told(path, nobodys), path);
   }
+});
+
+test("a picture whose storage can't be opened is not a picture that is not there", async () => {
+  const link = await held("Plan");
+  await open(link);
+  const env = { ...w.env, GATEWAY_SECRET: undefined };
+  const ask = async (given) => (await handleShareLinks(new Request("https://gateway.test/share/picture", { method: "POST", body: JSON.stringify({ ...link, leaf: SHOWN }) }), given, "/share/picture")).status;
+  assert.deepEqual([await ask(w.env), await ask(env)], [200, 503]);
 });
 
 test("a token naming a workspace that never was is no link, and an old token nobody made leaves nothing behind", async () => {
