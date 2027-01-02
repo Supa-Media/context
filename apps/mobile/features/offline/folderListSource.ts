@@ -14,7 +14,7 @@ import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { serverFrontNotes, tableListNotes, type ServerListIO } from "./serverLists";
 import { keepsCompleteTree } from "./keepCompleteTree";
 import { isServerRefusal } from "../console/files/browser/errors";
-import { isReadCancelled, passiveFolderReadQueue, ReadCancelled, type FolderReadOptions, type FolderReadQueue } from "../console/files/folderReadQueue";
+import { isReadCancelled, ReadCancelled, type FolderReadOptions } from "../console/files/readCancelled";
 
 /**
  * Where the console's folder lists read their notes, and the one road a list
@@ -54,16 +54,11 @@ export interface FolderListIO extends ServerListIO {
    */
   peekNote?(path: string, signal?: AbortSignal): Promise<{ text: string; encrypted: boolean } | null>;
   /** The front notes of `folders` (no text), read the quick way; `null` where it could not answer, and `readNotes` is asked. */
-  frontNotes?(folders: readonly string[], options?: FrontNotesOptions): Promise<ListNote[] | null>;
+  frontNotes?(folders: readonly string[], options?: FolderReadOptions): Promise<ListNote[] | null>;
   /** Every `about.md` beneath `folder`, read the quick way; `null` where it could not answer, and the folder is listed. */
   aboutNotes?(folder: string, signal?: AbortSignal): Promise<ListSource | null>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
   writeNote(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true, expectedNoteId?: string): Promise<{ path: string }>;
-}
-
-/** What `frontNotes` may carry: the page's priority and signal, and the shared queue the gateway parent reads join. */
-export interface FrontNotesOptions extends FolderReadOptions {
-  readonly queue?: FolderReadQueue;
 }
 
 export interface FolderListInputs {
@@ -83,8 +78,6 @@ export interface FolderListInputs {
    * Absent or false, online lists wait for the server, as a browser tab does.
    */
   deviceFirst?: boolean;
-  /** The shared folder-read queue (`folderReadQueue.ts`); absent or disabled runs every read at once, as before. */
-  queue?: FolderReadQueue;
 }
 
 /** How long a server answer stands before a reload asks again behind it. */
@@ -105,26 +98,16 @@ export interface ListWriteBack {
   remember?(written: readonly string[], gone: readonly string[]): Promise<void>;
 }
 
-export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, needed, online, deviceFirst = false, queue: providedQueue }: FolderListInputs): FolderListSource & ListWriteBack {
+export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, needed, online, deviceFirst = false }: FolderListInputs): FolderListSource & ListWriteBack {
   // A delayed write-back belongs to the session that opened this source.
   const epoch = currentEpoch();
-  const queue = providedQueue ?? passiveFolderReadQueue();
   let changeCount = 0;
   const listeners = new Set<() => void>();
   const changed = () => {
     changeCount += 1;
     for (const listener of [...listeners]) listener();
   };
-  const runRead = <T>(key: string, options: FolderReadOptions | undefined, task: (signal: AbortSignal) => Promise<T>): Promise<T> =>
-    queue.run(
-      key,
-      {
-        priority: options?.priority ?? "page",
-        epoch: options?.epoch ?? changeCount,
-        ...(options?.signal === undefined ? {} : { signal: options.signal }),
-      },
-      task,
-    );
+  const signalFor = (options?: FolderReadOptions) => options?.signal ?? new AbortController().signal;
   type Listed = Awaited<ReturnType<typeof tableListNotes>>;
   /*
     Device-first lists (owner, 2026-11-09: the phone's copy answers first).
@@ -181,7 +164,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     const latest = latestEpoch.get(key);
     if (latest === undefined || runEpoch > latest) latestEpoch.set(key, runEpoch);
     const entry: { epoch: number; promise: Promise<Listed> } = { epoch: runEpoch, promise: Promise.resolve({ notes: [], complete: false }) };
-    const request = runRead(`load:${key}`, { ...(options ?? {}), epoch: runEpoch }, (signal) => tableListNotes(io, folder, subfolders, depth, signal)).then(
+    const request = tableListNotes(io, folder, subfolders, depth, signalFor(options)).then(
       (answer) => {
         if (asking.get(key) === entry) asking.delete(key);
         // A newer request superseded this one: answer its own caller without touching shared state or the epoch.
@@ -209,7 +192,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     const key = JSON.stringify([folder, subfolders, depth ?? null]);
     const served = answered.get(key);
     if (served !== undefined) {
-      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders, depth, { priority: "readAhead", epoch: changeCount }).catch(() => {});
+      if (Date.now() - served.at >= LIST_REFRESH_MS) void ask(key, folder, subfolders, depth, { epoch: changeCount }).catch(() => {});
       return served.list;
     }
     const request = ask(key, folder, subfolders, depth, options);
@@ -240,7 +223,6 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   });
   return {
     tabKey: `${scope}:${workspaceId}`,
-    readQueue: queue,
     changeEpoch: () => changeCount,
     load: async (folder, subfolders, depth, options) => {
       if (online() && deviceFirst) return loadDeviceFirst(folder, subfolders, depth, options);
@@ -250,7 +232,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           // One query a page; where the server cannot answer yet the List is
           // drawn incomplete rather than read note by note from the bucket —
           // or, where it answered completely before, as it did then.
-          return keepComplete(key, await runRead(`load:${key}`, options, (signal) => tableListNotes(io, folder, subfolders, depth, signal)));
+          return keepComplete(key, await tableListNotes(io, folder, subfolders, depth, signalFor(options)));
         } catch (error) {
           if (isReadCancelled(error)) throw error;
           // The last complete answer this session, where there is one: what the server said a moment ago.
@@ -275,12 +257,11 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       };
       if (!online()) return device();
       try {
-        const answer = await runRead(`abouts:${folder}`, options, async (signal) => {
-          if (signal.aborted) throw new ReadCancelled();
-          const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder, signal);
-          if (signal.aborted) throw new ReadCancelled();
-          return quick ?? aboutsOf(await tableListNotes(io, folder, true, undefined, signal));
-        });
+        const signal = signalFor(options);
+        if (signal.aborted) throw new ReadCancelled();
+        const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder, signal);
+        if (signal.aborted) throw new ReadCancelled();
+        const answer = quick ?? aboutsOf(await tableListNotes(io, folder, true, undefined, signal));
         return keepComplete(key, answer);
       } catch (error) {
         if (isReadCancelled(error)) throw error;
@@ -306,12 +287,9 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         const key = JSON.stringify(folders);
         try {
           // A gateway that failed throws here, to the device's copy: never the control plane, which asks the same object.
-          // The gateway's parent reads join the shared queue (`frontNotesThroughGateway`), so `loadFront` is not queued
-          // again here (that would nest one queue slot inside another and could exhaust the limit). They carry this
-          // source's change epoch so a read after a write never joins a pre-change parent job.
-          const frontOptions: FrontNotesOptions = { ...(options ?? {}), queue, epoch: options?.epoch ?? changeCount };
+          const frontOptions: FolderReadOptions = { ...options, epoch: options?.epoch ?? changeCount };
           const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders, frontOptions);
-          const front = quick ?? (await runRead(`fronts-server:${JSON.stringify([...folders].sort())}`, frontOptions, (signal) => serverFrontNotes(io, folders, signal)));
+          const front = quick ?? (await serverFrontNotes(io, folders, signalFor(frontOptions)));
           lastFront.set(key, front);
           return front;
         } catch (error) {
@@ -332,27 +310,27 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         at exactly the clearance the lists are (`mirroredListNotes`' rule), so
         a team reader is never handed a body filed under private.
       */
-      const fromServer = () =>
-        runRead(`body:${path}`, options, async (signal) => {
+      const fromServer = async () => {
+        const signal = signalFor(options);
+        if (signal.aborted) throw new ReadCancelled();
+        const quick = io.peekNote === undefined ? null : await io.peekNote(path, signal).catch((error: unknown) => {
+          if (isReadCancelled(error)) throw error;
           if (signal.aborted) throw new ReadCancelled();
-          const quick = io.peekNote === undefined ? null : await io.peekNote(path, signal).catch((error: unknown) => {
-            if (isReadCancelled(error)) throw error;
-            if (signal.aborted) throw new ReadCancelled();
-            return null;
-          });
-          if (signal.aborted) throw new ReadCancelled();
-          if (quick !== null) return { text: quick.encrypted ? "" : quick.text, encrypted: quick.encrypted };
-          let note: Awaited<ReturnType<FolderListIO["readNote"]>>;
-          try {
-            note = await io.readNote(path, signal);
-          } catch (error) {
-            if (isReadCancelled(error)) throw error;
-            if (signal.aborted) throw new ReadCancelled();
-            throw error;
-          }
-          if (signal.aborted) throw new ReadCancelled();
-          return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
+          return null;
         });
+        if (signal.aborted) throw new ReadCancelled();
+        if (quick !== null) return { text: quick.encrypted ? "" : quick.text, encrypted: quick.encrypted };
+        let note: Awaited<ReturnType<FolderListIO["readNote"]>>;
+        try {
+          note = await io.readNote(path, signal);
+        } catch (error) {
+          if (isReadCancelled(error)) throw error;
+          if (signal.aborted) throw new ReadCancelled();
+          throw error;
+        }
+        if (signal.aborted) throw new ReadCancelled();
+        return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
+      };
       if (online()) {
         try {
           return await fromServer();

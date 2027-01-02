@@ -149,9 +149,8 @@ export type NoteBody =
   | { readonly kind: "missing" }
   | { readonly kind: "none" };
 
-/** How one folder read is scheduled: the page being opened goes before read-ahead preloads. */
+/** Which change a folder read observes and when to stop reading. */
 export interface FolderReadOptions {
-  readonly priority?: "page" | "readAhead";
   readonly epoch?: number;
   readonly signal?: AbortSignal;
 }

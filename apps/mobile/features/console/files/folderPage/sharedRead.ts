@@ -1,4 +1,4 @@
-import { ReadCancelled } from "../folderReadQueue";
+import { ReadCancelled } from "../readCancelled";
 
 export interface ReadingEntry {
   promise: Promise<unknown>;

@@ -11,7 +11,7 @@ import { createRoot } from "react-dom/client";
 import type { NotePage, NoteQueryInput } from "@context/sdk/data";
 import { createParts, TogetherProvider } from "@context/sdk/together";
 import { announceBucketWrite } from "../features/console/files/bucketWrites";
-import { ReadCancelled } from "../features/console/files/folderReadQueue";
+import { ReadCancelled } from "../features/console/files/readCancelled";
 import type { ContextPluginsView } from "../features/console/plugins/contextPlugins";
 import { LIST_SIGNAL_FLOOR_MS } from "../features/offline/folderListSource";
 import { publishMirrorListed, publishMirrorNotesChanged } from "../features/offline/mirrorEvents";

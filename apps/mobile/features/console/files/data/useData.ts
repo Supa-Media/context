@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { parseSheet } from "../../../../../mcp/src/sheets/csv.js";
 import type { FolderListSource, ListNote } from "../listBlock/model";
 import { cachedFolder, pageCacheGeneration, readFolder } from "../folderPage/pageCache";
-import { isReadCancelled } from "../folderReadQueue";
+import { isReadCancelled } from "../readCancelled";
 import type { Sheet } from "./workOut";
 
 export type ReadBody = NonNullable<FolderListSource["readBody"]>;
