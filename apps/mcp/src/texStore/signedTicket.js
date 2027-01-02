@@ -85,6 +85,7 @@ async function readKeys(base, { itself, fetchImpl }) {
  * that began it, and one whose caller left never ends, so a call waiting on it would wait for good.
  */
 async function keysFrom(base, { itself, now, fetchImpl }) {
+  const askedBefore = held.get(base)?.askedAt;
   let keys;
   try {
     keys = await readKeys(base, { itself, fetchImpl });
@@ -92,7 +93,9 @@ async function keysFrom(base, { itself, now, fetchImpl }) {
     console.warn(JSON.stringify({ event: "control_plane_failed", route: KEYS_PATH, reason: String(error?.name ?? "Error"), message: String(error?.message ?? "").slice(0, 120) }));
     throw error;
   }
-  held.set(base, { keys, at: now, askedAt: itself ? now : held.get(base)?.askedAt ?? -Infinity });
+  // The control plane's own answer, had by another call while this one read the data center's copy, is the newer one.
+  const askedAt = held.get(base)?.askedAt;
+  if (itself || askedAt === askedBefore) held.set(base, { keys, at: now, askedAt: itself ? now : askedAt ?? -Infinity });
   return keys;
 }
 

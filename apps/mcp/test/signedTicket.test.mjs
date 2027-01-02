@@ -173,6 +173,26 @@ test("while a key is changing, a call looking at the old keys as another finds t
   assert.ok(other);
 });
 
+test("a slow read of the data center's old copy never puts the old key back over the new one", async () => {
+  const ticket = await ticketFor();
+  const env = { CONTROL_PLANE_URL: BASE, GATEWAY_SECRET: SECRET };
+  const waiting = [];
+  const fetchImpl = async (url, init) => {
+    if (init.cf === undefined) return Response.json({ keys: [OURS.jwk] });
+    await new Promise((resolve) => waiting.push(resolve));
+    return Response.json({ keys: [THEIRS.jwk] });
+  };
+  const controlPlane = createControlPlane(env, { fetchImpl });
+  const quick = controlPlane.openTexStoreTicket(ticket);
+  const slow = controlPlane.openTexStoreTicket(ticket);
+  while (waiting.length < 2) await new Promise((resolve) => setImmediate(resolve));
+  waiting[0]();
+  assert.notEqual(await quick, null);
+  waiting[1]();
+  assert.notEqual(await slow, null);
+  assert.notEqual(await controlPlane.openTexStoreTicket(ticket), null);
+});
+
 test("a key of another kind published beside ours is passed over", async () => {
   const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   assert.notEqual(await world(() => [publicKey.export({ format: "jwk" }), OURS.jwk]).controlPlane.openTexStoreTicket(await ticketFor()), null);
