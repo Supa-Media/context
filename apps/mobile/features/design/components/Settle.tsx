@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from "react";
-import { Animated, Easing, Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { motion } from "../tokens/motion";
-import { useSharedReducedMotion } from "./Reveal";
+import { AT_ITS_HEIGHT, useSharedReducedMotion } from "./Reveal";
 
 /**
  * A block whose contents load in pieces, easing to each new height instead of
@@ -94,8 +94,18 @@ function NativeSettle({ children, style, contentStyle, testID }: SettleProps): J
     Animated.timing(box, { toValue: height, duration: motion.layoutMs, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: false }).start();
   };
   return (
-    <Animated.View style={[box && { height: box, overflow: "hidden" }, style]} testID={testID}>
-      <View style={contentStyle} onLayout={settled}>{children}</View>
-    </Animated.View>
+    <View style={style} testID={testID}>
+      <Animated.View style={box && [styles.clip, { height: box }]}>
+        {/* Out of the flow once the box has a height: in it, iOS lays the contents out no taller than that, for good. */}
+        <View style={[contentStyle, box && styles.contents]} onLayout={settled}>{children}</View>
+      </Animated.View>
+    </View>
   );
 }
+
+/** Room at either side for what bleeds past the column, as the highlighter does: only the height is clipped. */
+const BLEED = 16;
+const styles = StyleSheet.create({
+  clip: { overflow: "hidden", marginHorizontal: -BLEED },
+  contents: { ...AT_ITS_HEIGHT, left: BLEED, right: BLEED },
+});

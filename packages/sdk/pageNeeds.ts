@@ -32,6 +32,8 @@ export interface Drawn<V = unknown> {
   readonly open: readonly string[];
   /** Those of them nobody had answered at all: drawn with what to draw without them. */
   readonly without: readonly string[];
+  /** The clearance it was drawn for. */
+  readonly as?: string;
 }
 
 export type Turn<V> =

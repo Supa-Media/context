@@ -254,7 +254,7 @@ export function useHomeSource(
   const names = question?.names;
   const answered = device !== null && names !== undefined && (names.paths.length > 0 || device.notes.length === 0);
   if (answered && device.notes.length > 0) named.current = of;
-  const ready = question?.settled !== false && read !== null && read.key === question?.key && (device === null || answered || named.current === of);
+  const ready = read !== null && read.key === question?.key && (device === null || answered || named.current === of);
   const settled = workspaceId == null || ready;
   const standIn = mirrored === null && !answered;
   const listed = useMemo<HomeSource>(() => {

@@ -487,6 +487,9 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
   }
 }
 
+/** The workspaces the last list named. */
+let wereKnown: readonly string[] = [];
+
 /**
  * Forget every context that is not in the person's list any more.
  *
@@ -543,7 +546,9 @@ export async function forgetDepartedContexts(
   // A workspace this person is no longer in keeps no page memory either (SUPA-527).
   forgetPageReturnExcept(known);
   forgetPageScrolls();
-  forgetPages();
+  // Said on every change of the list: with nobody gone, no open page is made to read itself again.
+  if (wereKnown.some((id) => !known.includes(id))) forgetPages();
+  wereKnown = [...known];
   return withDeadline(clearDeparted(known), "departed contexts", () => ({
     verdict: "unmeasured",
   }));

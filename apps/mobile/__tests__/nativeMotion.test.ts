@@ -83,7 +83,11 @@ const laidOut = async (is: number) => {
   });
 };
 const box = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const tall = (id: string) => parseFloat(box(id)!.style.height);
+/** The box that is given a height: the thing itself, or the one in it. */
+const given = (id: string) => (box(id)!.style.height === "" && id === "head" ? (box(id)!.firstElementChild as HTMLElement) : box(id)!);
+const tall = (id: string) => parseFloat(given(id).style.height);
+/** In the flow, iOS would lay it out no taller than its box. jsdom lays nothing out, so this is asked instead. */
+const inside = (id: string) => getComputedStyle(given(id).firstElementChild!);
 const aside = (id: string) => Number(/translateX\((-?[\d.]+)px\)/.exec(box(id)!.style.transform)?.[1] ?? 0);
 
 test("a row arriving starts from nothing and eases to its own height", async () => {
@@ -92,6 +96,7 @@ test("a row arriving starts from nothing and eases to its own height", async () 
   expect(box("row")).toBeNull();
   draw(row(true));
   expect(tall("row")).toBe(0);
+  expect(inside("row").position).toBe("absolute");
   await laidOut(40);
   wait(60);
   expect(tall("row")).toBeGreaterThan(0);
@@ -130,6 +135,7 @@ test("a block that grows is its old height first, and eases to the new one", asy
   draw(createElement(Settle, { testID: "head", children: words("One") }));
   await laidOut(40);
   expect(tall("head")).toBe(40);
+  expect(inside("head").position).toBe("absolute");
   await laidOut(90);
   expect(tall("head")).toBeLessThan(50);
   wait(300);

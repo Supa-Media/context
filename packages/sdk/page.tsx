@@ -25,6 +25,7 @@ export const LATE_MS = 2_500;
 export function Page<const N extends Needs>({
   name,
   of,
+  as = "",
   needs,
   words,
   refused = null,
@@ -32,8 +33,10 @@ export function Page<const N extends Needs>({
 }: {
   /** What page this is: "home". */
   name: string;
-  /** Whose: everything that makes this page's answers its own, as the workspace, the folder and the reader's clearance. */
+  /** Whose: everything that makes this page's answers its own, as the workspace and the folder. */
   of: string;
+  /** The reader's clearance there. What was drawn for another one is not drawn again, and not left standing. */
+  as?: string;
   needs: N;
   /** What is happening, for a screen reader: "Opening Home". */
   words: string;
@@ -49,7 +52,12 @@ export function Page<const N extends Needs>({
   // Both are for one page: another one starts its own wait.
   const [late, setLate] = useState<string | null>(null);
   const [stayed, setStayed] = useState<string | null>(null);
-  const last = memory.read(key) as Drawn<Values<N>> | null;
+  // What it drew is its own as well as the memory's, which keeps nothing once a session is over: without it a page that
+  // drew late would be put back to waiting, over and over.
+  const mine = useRef<{ key: string; round: number; drawn: Drawn } | null>(null);
+  const held = mine.current?.key === key && mine.current.round === memory.round() ? mine.current.drawn : null;
+  const kept = memory.read(key) ?? held;
+  const last = (kept?.as === as ? kept : null) as Drawn<Values<N>> | null;
   const now = turn(needs, last, late === key);
   const waits = now.draw === "waiting" || (now.draw === "page" && now.held);
   useEffect(() => {
@@ -65,14 +73,17 @@ export function Page<const N extends Needs>({
   }, [empty, key]);
 
   // The page as it was last drawn. The element, not its values: drawn again, it would be under the next one's name.
-  const before = useRef<{ page: ReactElement | null; round: number } | null>(null);
+  const before = useRef<{ page: ReactElement | null; round: number; key: string } | null>(null);
   const drawn = now.draw === "page" ? children(now.drawn.values) : null;
   useLayoutEffect(() => {
     if (now.draw === "page") {
-      memory.keep(key, now.drawn);
-      before.current = { page: drawn, round: memory.round() };
+      const keeps = { ...now.drawn, as };
+      memory.keep(key, keeps);
+      mine.current = { key, round: memory.round(), drawn: keeps };
+      before.current = { page: drawn, round: memory.round(), key };
     } else if (now.draw === "refused") {
       memory.forget(key);
+      mine.current = null;
       before.current = null;
     } else if (stayed === key) before.current = null;
   });
@@ -90,7 +101,7 @@ export function Page<const N extends Needs>({
   }, [empty]);
 
   if (now.draw === "refused") return <>{refused}</>;
-  const stays = empty && stayed !== key && before.current?.round === memory.round() ? before.current.page : null;
+  const stays = empty && stayed !== key && before.current?.round === memory.round() && before.current.key !== key ? before.current.page : null;
   return (
     <>
       {/* One place for the page and the one that stays, so staying is not drawing it again. */}

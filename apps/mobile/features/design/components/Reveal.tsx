@@ -154,6 +154,9 @@ function WebReveal({
   );
 }
 
+/** What is inside a box that is another height than it: as tall as it wants to be, from the top. */
+export const AT_ITS_HEIGHT: ViewStyle = { position: "absolute", top: 0, left: 0, right: 0 };
+
 function NativeReveal({
   open,
   appear,
@@ -209,6 +212,8 @@ function NativeReveal({
       style={[moving && { overflow: "hidden", opacity: moving, height: moving.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }, style]}
     >
       <View
+        // Out of the flow while it moves: in it, iOS lays what is inside out no taller than the box, which starts at 0.
+        style={moving && AT_ITS_HEIGHT}
         onLayout={({ nativeEvent }) => {
           measured.current = nativeEvent.layout.height;
           if (now !== "entering") return;

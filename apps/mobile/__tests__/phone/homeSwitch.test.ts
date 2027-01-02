@@ -71,7 +71,7 @@ async function home(role = "owner") {
     useLayoutEffect(() => void handed.push({ ws, titles: source.notes.map((note) => note.title), recents: places.recents.map((each) => each.path) }));
     // A note open takes Home down, as the console does.
     return note ? null : createElement(PageMemoryProvider, { value: memory }, createElement(Page, {
-      name: "home", of: `${ws} ${role}`, words: "Opening Home", needs: homeNeeds(places, feed, source),
+      name: "home", of: ws, as: role, words: "Opening Home", needs: homeNeeds(places, feed, source),
       children: (all: { places: { pins: never[]; recents: never[] }; entries: readonly InboxActivity[]; source: typeof source }) =>
         createElement(PhoneNotes, { source: all.source, ...all.places, entries: all.entries, isMe, ready: true, opening: null, onOpen: () => {} }),
     } as never));

@@ -10,6 +10,8 @@
  *  5. `before` not cleared when refused.       → "what was refused is not drawn again"
  *  6. `without` not asked of a page drawn before. → "it waits once for what nobody can say"
  *  7. The round not compared.                  → "once everything is forgotten"
+ *  9. What it drew kept only in the memory.    → "with a memory that keeps nothing"
+ * 10. `as` not compared.                       → "what was drawn for another clearance"
  *  8. `late` left out of `partly`.             → "a need asked again keeps its last answer"
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
@@ -31,9 +33,9 @@ afterEach(() => {
   box.remove();
   jest.useRealTimers();
 });
-const page = (of: string, needs: Needs) =>
-  createElement(Page as never, { name: "p", of, needs, words: "Opening", refused: "refused", children: (values: Record<string, unknown>) => createElement("p", null, Object.values(values).join("+")) } as never);
-const draw = (of: string, needs: Needs) => act(() => root.render(createElement(PageMemoryProvider, { value: memory }, page(of, needs))));
+const page = (of: string, needs: Needs, as?: string) =>
+  createElement(Page as never, { name: "p", of, as, needs, words: "Opening", refused: "refused", children: (values: Record<string, unknown>) => createElement("p", null, Object.values(values).join("+")) } as never);
+const draw = (of: string, needs: Needs, as?: string) => act(() => root.render(createElement(PageMemoryProvider, { value: memory }, page(of, needs, as))));
 const wait = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
 const shown = () => box.querySelector("p")?.textContent ?? null;
 const loading = () => box.querySelector('[data-testid="p-page-loading"]') !== null;
@@ -106,6 +108,23 @@ test("a need asked again keeps its last answer, and holds the rest no longer tha
   // And from there on what changes is drawn as it comes.
   draw("a", { one: unanswered("none"), two: answered("2 newer") });
   expect(shown()).toBe("1+2 newer");
+});
+
+test("with a memory that keeps nothing, a page that drew late stays drawn", () => {
+  memory.keep = () => undefined;
+  draw("a", { one: answered("1"), two: unanswered("none") });
+  wait(LATE_MS);
+  expect(shown()).toBe("1+none");
+  for (let each = 0; each < 3; each += 1) {
+    wait(LATE_MS);
+    expect([shown(), box.querySelector("[inert]")]).toEqual(["1+none", null]);
+  }
+});
+
+test("what was drawn for another clearance is neither left standing nor drawn again", () => {
+  draw("a", { one: answered("private") }, "owner");
+  draw("a", { one: unanswered() }, "member");
+  expect(shown()).toBeNull();
 });
 
 test("once everything is forgotten, nothing drawn before it comes back", () => {
