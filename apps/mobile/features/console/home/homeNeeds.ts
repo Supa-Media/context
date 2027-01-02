@@ -15,6 +15,7 @@ const wroteIn = (recents: readonly HomeRecent[]): boolean => recents.some((recen
  */
 export function homeNeeds(
   { pins, recents, settled, checking }: Pick<HomePlaces, "pins" | "recents" | "settled" | "checking">,
+  /** Absent where there is no feed, as for a workspace on a Mac. */
   activity: { readonly loaded: boolean; readonly entries: readonly InboxActivity[] } | undefined,
   source: HomeSource,
 ): { places: Need<{ pins: readonly HomePin[]; recents: readonly HomeRecent[] }>; entries: Need<readonly InboxActivity[]>; source: Need<HomeSource> } {

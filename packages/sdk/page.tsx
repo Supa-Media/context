@@ -7,7 +7,7 @@
  * half-loaded state to draw.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Loading } from "@context/sdk/screens";
 import { createPageMemory, turn, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
@@ -65,24 +65,31 @@ export function Page<const N extends Needs>({
   }, [empty, key]);
 
   // The page as it was last drawn. The element, not its values: drawn again, it would be under the next one's name.
-  const before = useRef<ReactElement | null>(null);
+  const before = useRef<{ page: ReactElement | null; round: number } | null>(null);
   const drawn = now.draw === "page" ? children(now.drawn.values) : null;
   useLayoutEffect(() => {
     if (now.draw === "page") {
       memory.keep(key, now.drawn);
-      before.current = drawn;
+      before.current = { page: drawn, round: memory.round() };
     } else if (now.draw === "refused") {
       memory.forget(key);
       before.current = null;
     } else if (stayed === key) before.current = null;
   });
 
+  useLayoutEffect(() => (empty ? memory.waits() : undefined), [empty, memory]);
+  // React Native Web passes on neither of the two below, and only `inert` keeps the Tab key out.
+  const place = useRef<View | null>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS === "web") (place.current as unknown as HTMLElement | null)?.toggleAttribute("inert", empty);
+  }, [empty]);
+
   if (now.draw === "refused") return <>{refused}</>;
-  const stays = empty && stayed !== key ? before.current : null;
+  const stays = empty && stayed !== key && before.current?.round === memory.round() ? before.current.page : null;
   return (
     <>
       {/* One place for the page and the one that stays, so staying is not drawing it again. */}
-      <View style={[styles.page, empty && styles.stays]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
+      <View ref={place} style={[styles.page, empty && styles.stays]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
         {empty ? stays : drawn}
       </View>
       {empty ? <Loading key={key} words={words} place="pane" style={styles.over} testID={`${name}-page-loading`} /> : null}

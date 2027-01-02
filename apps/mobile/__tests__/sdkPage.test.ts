@@ -8,7 +8,9 @@
  *  3. `partly` always false.                   → "newer answers are drawn together"
  *  4. The memory not read.                     → "going back before the next page came waits for nothing"
  *  5. `before` not cleared when refused.       → "what was refused is not drawn again"
- *  6. `last.late` not asked.                   → "it waits once for what nobody can say"
+ *  6. `without` not asked of a page drawn before. → "it waits once for what nobody can say"
+ *  7. The round not compared.                  → "once everything is forgotten"
+ *  8. `late` left out of `partly`.             → "a need asked again keeps its last answer"
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { createPageMemory, answered, LATE_MS, Page, PageMemoryProvider, refused, STAY_MS, unanswered, type Needs } from "@context/sdk/page";
@@ -49,11 +51,12 @@ test("another page never draws this one's answers: this one stays, not to be pre
   draw("a", { one: answered("A") });
   draw("b", { one: unanswered() });
   expect(shown()).toBe("A");
-  expect(getComputedStyle(box.querySelector("p")!.parentElement!).pointerEvents).toBe("none");
+  const staying = box.querySelector("p")!.parentElement!;
+  expect([getComputedStyle(staying).pointerEvents, staying.hasAttribute("inert")]).toEqual(["none", true]);
   wait(STAY_MS);
   expect([shown(), loading()]).toEqual([null, true]);
   draw("b", { one: answered("B") });
-  expect(shown()).toBe("B");
+  expect([shown(), staying.hasAttribute("inert")]).toEqual(["B", false]);
 });
 
 test("going back before the next page came waits for nothing", () => {
@@ -92,6 +95,25 @@ test("it waits once for what nobody can say, and what was answered is never swap
   draw("a", { one: unanswered("none") });
   wait(LATE_MS * 2);
   expect(shown()).toBe("1");
+});
+
+test("a need asked again keeps its last answer, and holds the rest no longer than the wait", () => {
+  draw("a", { one: answered("1"), two: answered("2") });
+  draw("a", { one: unanswered("none"), two: answered("2 new") });
+  expect(shown()).toBe("1+2");
+  wait(LATE_MS);
+  expect(shown()).toBe("1+2 new");
+  // And from there on what changes is drawn as it comes.
+  draw("a", { one: unanswered("none"), two: answered("2 newer") });
+  expect(shown()).toBe("1+2 newer");
+});
+
+test("once everything is forgotten, nothing drawn before it comes back", () => {
+  draw("a", { one: answered("A") });
+  draw("b", { one: answered("B") });
+  memory.clear();
+  draw("a", { one: unanswered() });
+  expect(shown()).toBeNull();
 });
 
 test("what was refused is not drawn again", () => {

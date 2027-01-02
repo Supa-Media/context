@@ -90,7 +90,7 @@ export function PhoneTopPage({
   // The phone's tabs have their own Notes: names and times, by day.
   if (shell !== null && data.visitor === undefined) {
     return (
-      <Page name="home" of={`${data.selectedContextId ?? ""} ${current?.role ?? ""}`} needs={homeNeeds(places, data.activity, homeSource)} words="Opening Home">
+      <Page name="home" of={`${data.selectedContextId ?? ""} ${current?.role ?? ""}`} needs={homeNeeds(places, current?.hosting === "local" ? undefined : data.activity, homeSource)} words="Opening Home">
         {({ places: { pins, recents }, entries, source }) => (
       <PhoneNotes
         source={source}

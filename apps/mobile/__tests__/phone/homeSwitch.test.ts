@@ -89,7 +89,7 @@ async function home(role = "owner") {
     see();
     await settle();
   };
-  return { open, drawn, handed, feed: (next: typeof feed) => void (feed = next), close: () => act(async () => (watch.disconnect(), root.unmount(), container.remove())) };
+  return { open, drawn, handed, refuse: (ws: Ws) => void (names[ws] = { ...names[ws]!, paths: [], folders: [] }), feed: (next: typeof feed) => void (feed = next), close: () => act(async () => (watch.disconnect(), root.unmount(), container.remove())) };
 }
 
 const DAY = 86_400_000;
@@ -189,6 +189,16 @@ test("with no edit of theirs in Recent, the feed is waited for before the newest
   page.feed({ loaded: true, entries: [{ at: new Date().toISOString(), kind: "revised", by: "@me", via: null, paths: ["home/mine-b.md"] } as unknown as InboxActivity] });
   await page.open("ws_b");
   expect(only(page.drawn)).toEqual(["Mine B"]);
+  await page.close();
+});
+
+test("the server refusing the workspace takes its notes off the page at once", async () => {
+  const page = await home();
+  await page.open("ws_b");
+  expect(page.drawn.at(-1)).toContain("Mine B");
+  page.refuse("ws_b");
+  await page.open("ws_b");
+  expect(page.drawn.at(-1)).not.toContain("Mine B");
   await page.close();
 });
 

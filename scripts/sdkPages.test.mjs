@@ -18,3 +18,9 @@ test("a new one fails, a moved page lowers its count, and writing never raises o
   assert.equal(problems({}, { "a.tsx": 1 }).length, 1);
   assert.deepEqual(lowered({ "a.tsx": 3, "b.tsx": 1 }, { "a.tsx": 2, "c.tsx": 1 }), { "a.tsx": 2 });
 });
+
+test("a file that moved keeps its count, and gains none on the way", () => {
+  assert.deepEqual(problems({ "new/a.tsx": 2 }, { "old/a.tsx": 2 }), []);
+  assert.equal(problems({ "new/a.tsx": 3 }, { "old/a.tsx": 2 }).length, 1);
+  assert.deepEqual(lowered({ "new/a.tsx": 2 }, { "old/a.tsx": 2 }), { "new/a.tsx": 2 });
+});

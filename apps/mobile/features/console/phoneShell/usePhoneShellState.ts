@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { PageMemory } from "@context/sdk/page";
+import { sessionPageMemory } from "../../sdk/pageMemory";
 import type { Side } from "./dragTrackContract";
 import type { PhoneShellApi, ToolsPane, WorkPage } from "./PhoneShellContext";
 
@@ -14,14 +16,16 @@ export interface PhoneShellState extends Omit<PhoneShellApi, "search" | "work"> 
   /** Profile: the tab that lies over the console and is no page of its own. */
   over: "you" | null;
   setOver: (over: "you" | null) => void;
-  /** Puts Profile away once the page under it has changed, so the one it was over is not seen again on the way. */
+  /** Puts Profile away once the page under it has changed and drawn, so the one it was over is not seen again on the way. */
   awayWithPage: () => void;
+  /** What the pages were last drawn from (`<Page>`). */
+  pages: PageMemory;
   /** Begins a message while Mail's list is on screen, and `null` while it is not. */
   mailNew: ((kind: "message" | "group") => void) | null;
 }
 
-/** The longest Profile waits for the page under it. */
-const AWAY_MS = 1_000;
+/** The longest Profile waits for the page under it: a little past when the page before gives way (`STAY_MS`). */
+const AWAY_MS = 1_200;
 
 /**
  * Where the shell is held back to its own screen: a fixture build (`EXPO_PUBLIC_E2E_FIXTURE`) and a test run
@@ -41,6 +45,8 @@ export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; 
   const [selecting, setSelecting] = useState(false);
   const [workPage, setWorkPage] = useState<WorkPage | null>(null);
   const [mailNew, setMailNew] = useState<PhoneShellState["mailNew"]>(null);
+  const [{ memory: pages, stop }] = useState(sessionPageMemory);
+  useEffect(() => stop, [stop]);
   const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const setOver = useCallback((next: PhoneShellState["over"]) => {
     clearTimeout(leaving.current);
@@ -56,8 +62,11 @@ export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; 
   useEffect(() => {
     setSide("page");
     setSelecting(false);
-    if (leaving.current !== undefined) setOver(null);
-  }, [page, setOver]);
+    if (leaving.current === undefined) return undefined;
+    return pages.whenDrawn(() => {
+      if (leaving.current !== undefined) setOver(null);
+    });
+  }, [page, pages, setOver]);
   const openFiles = useCallback(() => setSide("left"), []);
   const openTools = useCallback((next?: ToolsPane) => {
     if (next !== undefined) setPane(next);
@@ -65,5 +74,5 @@ export function usePhoneShellState({ phone, signedIn, page }: { phone: boolean; 
   }, []);
   // A function in state is called when it is set, so it goes in wrapped.
   const setMailList = useCallback((onNew: PhoneShellState["mailNew"]) => setMailNew(() => onNew), []);
-  return useMemo(() => ({ on, side, setSide, pane, setPane, over: on ? over : null, setOver, awayWithPage, selecting, setSelecting, mailNew, workPage, setWorkPage, openFiles, openTools, setMailList }), [on, side, pane, over, selecting, mailNew, workPage, setOver, awayWithPage, openFiles, openTools, setMailList]);
+  return useMemo(() => ({ on, side, setSide, pane, setPane, over: on ? over : null, setOver, awayWithPage, pages, selecting, setSelecting, mailNew, workPage, setWorkPage, openFiles, openTools, setMailList }), [on, side, pane, over, selecting, mailNew, workPage, setOver, awayWithPage, pages, openFiles, openTools, setMailList]);
 }

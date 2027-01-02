@@ -8,7 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const { APP_SCREENS } = createRequire(import.meta.url)("./app-screens.cjs");
@@ -35,8 +35,21 @@ export function counted() {
   return Object.fromEntries(ROOTS.flatMap(files).sort().map((path) => [path, loadingByHand(readFileSync(path, "utf8"))]).filter(([, count]) => count > 0));
 }
 
+/** The counts kept, under the new path of a file that moved with its name: its loading states are not new ones. */
+function moved(now, kept) {
+  const gone = Object.keys(kept).filter((path) => !(path in now) && !existsSync(path));
+  const names = new Map();
+  for (const path of Object.keys(now)) {
+    if (path in kept) continue;
+    const at = gone.findIndex((was) => basename(was) === basename(path));
+    if (at >= 0) names.set(gone.splice(at, 1)[0], path);
+  }
+  return Object.fromEntries(Object.entries(kept).map(([path, count]) => [names.get(path) ?? path, count]));
+}
+
 /** What is wrong with `now` against the counts kept: a file over its count, or one that got lower without the list saying so. */
-export function problems(now, kept) {
+export function problems(now, before) {
+  const kept = moved(now, before);
   return [...new Set([...Object.keys(now), ...Object.keys(kept)])].sort().flatMap((path) => {
     const [is, was] = [now[path] ?? 0, kept[path] ?? 0];
     if (is > was) return [`${path}: ${is - was} new loading state${is - was === 1 ? "" : "s"} written by hand. Say what the page needs and draw it with <Page> from @context/sdk/page.`];
@@ -45,7 +58,7 @@ export function problems(now, kept) {
 }
 
 /** The counts after a page has moved: lower ones taken, higher ones left as they were, so writing can't let one in. */
-export const lowered = (now, kept) => Object.fromEntries(Object.entries(kept).map(([path, was]) => [path, Math.min(was, now[path] ?? 0)]).filter(([, count]) => count > 0));
+export const lowered = (now, kept) => Object.fromEntries(Object.entries(moved(now, kept)).map(([path, was]) => [path, Math.min(was, now[path] ?? 0)]).filter(([, count]) => count > 0));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const now = counted();

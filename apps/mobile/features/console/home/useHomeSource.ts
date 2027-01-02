@@ -140,6 +140,8 @@ export function useHomeSource(
     setDevice(null);
     setRead(null);
   }
+  /** The names were here for the notes this device read: none after that is that they went, and no wait. */
+  const named = useRef<string | null>(null);
   const asking = useRef(question);
   asking.current = question;
   const askAgain = useRef(() => {});
@@ -251,7 +253,8 @@ export function useHomeSource(
   // Without the names its counts would all say nothing: the listings stand in until both are here.
   const names = question?.names;
   const answered = device !== null && names !== undefined && (names.paths.length > 0 || device.notes.length === 0);
-  const ready = question?.settled !== false && read !== null && read.key === question?.key && (device === null || answered);
+  if (answered && device.notes.length > 0) named.current = of;
+  const ready = question?.settled !== false && read !== null && read.key === question?.key && (device === null || answered || named.current === of);
   const settled = workspaceId == null || ready;
   const standIn = mirrored === null && !answered;
   const listed = useMemo<HomeSource>(() => {
