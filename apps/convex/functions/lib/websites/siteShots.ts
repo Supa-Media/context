@@ -23,7 +23,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { APP_ORIGIN_ENV_VAR } from "../gatewayAuth";
 import { tryConsumeRateLimit } from "../rateLimit";
-import { websiteHrefFor } from "./links";
+import { websiteHrefFor } from "../../../../../packages/website/src/links";
 
 /**
  * Screenshot requests one workspace may make an hour; each covers up to three pictures. Twice what it was before a

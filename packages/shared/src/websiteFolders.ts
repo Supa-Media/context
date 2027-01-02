@@ -13,7 +13,7 @@
  * the same clearance as every other page; nothing here widens it.
  */
 
-import { DEFAULT_WEBSITE_ROOT } from "./websiteRoutes";
+import { DEFAULT_WEBSITE_ROOT } from "./websiteRoutes.ts";
 
 /** At most this many notes join a site through folder pages, all of them together. */
 export const MAX_REFERENCED_WEBSITE_NOTES = 300;

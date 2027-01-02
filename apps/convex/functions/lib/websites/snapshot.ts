@@ -43,7 +43,7 @@ import { PUBLICATION_CLEARANCE } from "./publication";
 import { normalizedHandle } from "./resolver";
 import { readPublishedEmoji } from "./emoji";
 import { readPublishedImages } from "./images";
-import { withFolderList, type FolderPage } from "./folders";
+import { withFolderList, type FolderPage } from "../../../../../packages/website/src/folders";
 
 /** Whose `website/` folder is the homepage. A self-host names its own. */
 export function homeSiteHandle(): string {

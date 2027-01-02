@@ -17,7 +17,7 @@
  *    answers the question before it is asked (the owner's mockup, 2026-10-08).
  *  - **Website moves like the rest** since 2026-10-21: the site keeps naming
  *    its pages `website/...` and reads them wherever the folder is
- *    (`apps/convex/functions/lib/websites/siteRoot.ts`).
+ *    (`packages/website/src/root.ts`).
  *  - **Tex's own folders stay where they are** (transcripts, routines, ...;
  *    `TEX_PARTS`, owner 2026-10-21): Rename and Move to are dimmed with the
  *    reason, Tex filing into each by name. The data folder's own `metrics`

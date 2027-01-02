@@ -74,6 +74,7 @@ import { shareIndexClient } from "./workspaceStore/shareIndex.js";
 import { neverHeldLinks } from "./workspaceStore/shareLinkOpens.js";
 import { isShareIndexCall } from "./workspaceStore/shareTokens.js";
 import { workspaceShareLinks } from "./workspaceStore/shareLinks.js";
+import { workspaceSite } from "./workspaceStore/siteRows.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeChanges } from "./workspaceStore/treeChanges.js";
@@ -327,6 +328,8 @@ export class WorkspaceStore {
       pageCopies: pageCopies(sql),
       // Share links, by their tokens' hashes alone (`workspaceStore/shareLinks.js`).
       shareLinks: workspaceShareLinks(sql),
+      // Its website: whether it is on, and what Publish kept (`workspaceStore/siteRows.js`).
+      site: workspaceSite(sql),
       // What a link's token is worked out from (`workspaceStore/shareTokens.js`).
       shareKey: this.env?.GATEWAY_SECRET,
       // The links the control plane held for this workspace, asked for once (`workspaceStore/shareCarry.js`).

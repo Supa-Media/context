@@ -17,18 +17,11 @@
  * features should not hold the whole site hostage.
  */
 
-import {
-  DEFAULT_WEBSITE_ROOT,
-  MAX_REFERENCED_WEBSITE_NOTES,
-  isWebsiteRootKey,
-  buildWebsiteRouteStatuses,
-  referencedWebsiteKey,
-  websiteFolderReference,
-  websiteRouteLookupKey,
-  type WebsiteRouteStatus,
-} from "@context/shared";
-import { websiteHrefFor } from "./links";
-import { scanError } from "./releases";
+import type { WebsiteRouteStatus } from "../../shared/src/websiteContract";
+import { MAX_REFERENCED_WEBSITE_NOTES, isWebsiteRootKey, referencedWebsiteKey, websiteFolderReference } from "../../shared/src/websiteFolders.ts";
+import { buildWebsiteRouteStatuses } from "../../shared/src/websiteMetadata.ts";
+import { DEFAULT_WEBSITE_ROOT, websiteRouteLookupKey } from "../../shared/src/websiteRoutes.ts";
+import { websiteHrefFor } from "./links.ts";
 
 type Page = { objectKey: string; markdown: string };
 
@@ -38,6 +31,8 @@ export async function referencedWebsitePages(
   /** Every Markdown path under a folder that the scan's clearance may list. */
   list: (folder: string) => Promise<string[]>,
   read: (keys: string[]) => Promise<{ pages: Page[]; etags: Map<string, string> }>,
+  /** What a folder of too many notes fails the scan with. */
+  refuse: (message: string) => Error,
 ): Promise<{ statuses: WebsiteRouteStatus[]; pages: Page[]; etags: Map<string, string> }> {
   const markdownOf = new Map(ownPages.map((page) => [page.objectKey, page.markdown]));
   /** Each named folder is listed once, however many pages name it. */
@@ -58,7 +53,7 @@ export async function referencedWebsitePages(
   }
   if (virtualKey.size === 0) return { statuses: [], pages: [], etags: new Map() };
   if (virtualKey.size > MAX_REFERENCED_WEBSITE_NOTES) {
-    throw scanError(
+    throw refuse(
       `The folders this website's pages name hold more than ${MAX_REFERENCED_WEBSITE_NOTES} notes.`,
     );
   }

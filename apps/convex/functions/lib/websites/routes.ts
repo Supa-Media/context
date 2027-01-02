@@ -14,8 +14,8 @@ import { isEncryptedNote } from "../noteEncryption";
 import { websiteTextRestricts } from "./changes";
 import { workspaceNotFound } from "../workspaceAuth";
 import { PUBLICATION_CLEARANCE, ensureWebsitePublicationRule } from "./publication";
-import { narrowedRows } from "./narrowing";
-import { referencedWebsitePages } from "./folders";
+import { narrowedRows } from "../../../../../packages/website/src/narrowing";
+import { referencedWebsitePages } from "../../../../../packages/website/src/folders";
 import {
   READ_BATCH,
   commitPublicationSnapshot,
@@ -83,7 +83,7 @@ export async function scanWebsiteRoutes(
     barrier at the same clearance as the pages, so a note `privacy.md` holds
     back was never listed above and is not here either.
   */
-  const referenced = await referencedWebsitePages(own, pages, list, read);
+  const referenced = await referencedWebsitePages(own, pages, list, read, scanError);
   for (const [key, etag] of referenced.etags) etags.set(key, etag);
   const statuses = [...own, ...referenced.statuses];
   const allPages = [...pages, ...referenced.pages];

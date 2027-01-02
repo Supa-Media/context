@@ -50,7 +50,7 @@ async function publishRowsDefault(
   const actorUserId =
     args.actorUserId ?? (await ctx.runQuery(internal.functions.websites.publicationRepairActor, { workspaceId: args.workspaceId }));
   if (actorUserId === null) throw new Error("PUBLICATION_REPAIR_NO_OWNER");
-  // The row is the website's folder wherever it is nested now (`./siteRoot.ts`).
+  // The row is the website's folder wherever it is nested now (`packages/website/src/root.ts`).
   const root = await siteRootFor(ctx, args.workspaceId);
   const answer = await objectSetTier(ctx, args.workspaceId, { path: root, base: "team", kind: "folder", expectedRow: UNTOUCHED });
   // Somebody has settled it already, and that stands. Anything else throws, so the repair is tried again.

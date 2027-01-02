@@ -18,7 +18,7 @@ import { linkRowsOf } from "../../mcp/src/tree/links.js";
 import { propsOf } from "../../mcp/src/tree/props.js";
 import { canSee } from "../functions/lib/privacy";
 import { mirrorRules } from "../functions/lib/nodes/log";
-import { realSitePath } from "../functions/lib/websites/siteRoot";
+import { realSitePath } from "../../../packages/website/src/root";
 import type { PublishedRow } from "../functions/lib/websites/siteNotes";
 import type { TestConvex } from "./fixtures.helpers";
 import { latestS3Of } from "./storeStub.helpers";

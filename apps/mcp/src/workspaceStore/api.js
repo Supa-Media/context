@@ -287,6 +287,13 @@ export function workspaceClient(env, workspaceId, slug = null) {
       take: async (request) => await ask("ws.sharelinks.take", request),
       cover: async ({ noteId, leaf }) => await ask("ws.sharelinks.cover", { noteId, leaf }),
     },
+    // The website (`serveSite.js`): `by` is the signed-in person, whom the object checks is an owner or an editor.
+    site: {
+      revision: async () => await ask("ws.site.revision"),
+      page: async (request) => await ask("ws.site.page", request),
+      publish: async ({ by }) => await ask("ws.site.publish", { by }),
+      switch: async ({ by, on }) => await ask("ws.site.switch", { by, on }),
+    },
     // An outsider's grant judged in this object (`grantView.js`): the row it reaches, the names held, and a folder's children.
     grants: {
       view: async ({ userId, emails, blocked = [], noteId = null, path = null, list = false }) =>

@@ -7,7 +7,7 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { workspacePaying } from "../customDomains/handlers";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
-import type { WebsiteLinkCatalogEntry } from "./links";
+import type { WebsiteLinkCatalogEntry } from "../../../../../packages/website/src/links";
 
 export interface WebsiteLinkCatalog {
   entries: WebsiteLinkCatalogEntry[];

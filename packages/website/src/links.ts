@@ -1,15 +1,8 @@
 /** Turn author-written note links into public, current-host website links. */
 
-import {
-  indexByName,
-  parseLinks,
-  publishedFileIn,
-  resolveLink,
-  siteFileAddress,
-  websiteFileAddressAlias,
-  websiteRouteLookupKey,
-  type Link,
-} from "@context/shared";
+import { indexByName, parseLinks, resolveLink, type Link } from "../../shared/src/links.ts";
+import { publishedFileIn, siteFileAddress } from "../../shared/src/publishedFiles.ts";
+import { websiteFileAddressAlias, websiteRouteLookupKey } from "../../shared/src/websiteRoutes.ts";
 
 export interface WebsiteLinkCatalogEntry {
   kind: "route" | "share";
@@ -49,7 +42,7 @@ function safeAnchor(target: string): string | null {
     : null;
 }
 
-function normalizedRoutePath(raw: string): string | null {
+function linkedRoutePath(raw: string): string | null {
   if (
     !raw.startsWith("/") ||
     raw.startsWith("//") ||
@@ -110,7 +103,7 @@ function directRoute(
   if (anchor === null) return null;
   if (file.startsWith("/") && !file.startsWith("//")) {
     const decoded = decodedRoutePath(file);
-    const routePath = decoded === null ? null : normalizedRoutePath(decoded);
+    const routePath = decoded === null ? null : linkedRoutePath(decoded);
     return routePath === null ? null : { routePath, anchor };
   }
 
@@ -135,7 +128,7 @@ function directRoute(
     return null;
   }
   const decoded = decodedRoutePath(routePath);
-  const normalized = decoded === null ? null : normalizedRoutePath(decoded);
+  const normalized = decoded === null ? null : linkedRoutePath(decoded);
   return normalized === null ? null : { routePath: normalized, anchor };
 }
 

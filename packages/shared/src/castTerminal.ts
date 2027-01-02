@@ -30,7 +30,7 @@
  * and dependency-free, like the rest of the grammar (`websiteCast.ts`).
  */
 
-import { ACTOR, AGENT_NAME, actor, clip, indentedBody } from "./castNames";
+import { ACTOR, AGENT_NAME, actor, clip, indentedBody } from "./castNames.ts";
 import type { CastActor, CastStep } from "./websiteCast";
 
 /** The steps only a terminal has. */

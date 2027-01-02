@@ -41,6 +41,7 @@ import { ACTIVITY_LATEST_OP, ACTIVITY_SEEN_OP, activityLatest, activitySeen } fr
 import { shareCall } from "./serveShares.js";
 import { serveShareLinks } from "./shareLinks.js";
 import { serveShareOpens } from "./shareLinkOpens.js";
+import { serveSite } from "./serveSite.js";
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
@@ -377,9 +378,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // The share reads the share links and dialog make, unfiltered (`serveShares.js`).
     const share = shareCall(store, op, fields);
     if (share !== null) return share;
-    // This workspace's share links, and what one opens (`shareLinks.js`, `shareLinkOpens.js`).
-    const shareLink = (await serveShareLinks(store, op, fields)) ?? (await serveShareOpens(store, op, fields));
-    if (shareLink !== null) return Response.json(shareLink);
+    // This workspace's share links, what one opens, and its website (`shareLinks.js`, `shareLinkOpens.js`, `serveSite.js`).
+    const shown = (await serveShareLinks(store, op, fields)) ?? (await serveShareOpens(store, op, fields)) ?? (await serveSite(store, op, fields));
+    if (shown !== null) return Response.json(shown);
     // An outsider's grant, judged here from this object's own grant rows (`grantView.js`).
     const grant = await grantCall(store, op, fields);
     if (grant !== null) return grant;

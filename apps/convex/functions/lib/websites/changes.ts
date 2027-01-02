@@ -9,7 +9,7 @@ import type {
 } from "../filesFns/operationTypes";
 
 /**
- * Under the website's folder: `root` is where it is now (`./siteRoot.ts`), and
+ * Under the website's folder: `root` is where it is now (`packages/website/src/root.ts`), and
  * its default name counts too, as a write by that name lands in the folder.
  */
 function isUnder(path: string, root: string): boolean {

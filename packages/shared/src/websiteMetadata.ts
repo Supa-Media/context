@@ -8,16 +8,16 @@ import {
   DEFAULT_WEBSITE_ROOT,
   type WebsiteRouteDiagnostic,
   type WebsiteRouteOptions,
-} from "./websiteRoutes";
+} from "./websiteRoutes.ts";
 import { stripComments } from "./comments.cjs";
-import { devlogPromiseProblems, isDevlogObjectKey } from "./devlog";
+import { devlogPromiseProblems, isDevlogObjectKey } from "./devlog.ts";
 import {
   WEBSITE_LAYOUT_NAME,
   websiteCodeBlock,
   websiteCodeLanguage,
   type WebsiteCodeRole,
-} from "./siteDesign/codeNotes";
-import { siteTemplateProblems } from "./siteDesign/template";
+} from "./siteDesign/codeNotes.ts";
+import { siteTemplateProblems } from "./siteDesign/template.ts";
 
 /** The route-affecting subset of one ordinary Markdown note. */
 export interface ParsedWebsitePage {

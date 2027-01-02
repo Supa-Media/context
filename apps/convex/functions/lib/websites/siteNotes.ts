@@ -23,7 +23,7 @@ import { storePrivacyAuthority } from "../nodes/storeAuthority";
 import { canSee } from "../privacy";
 import { objectDoor } from "../rowWatch/objectDoor";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
-import { namesWebsite, realSitePath } from "./siteRoot";
+import { namesWebsite, realSitePath } from "../../../../../packages/website/src/root";
 
 /** One note the publication clearance may see. */
 export type PublishedRow = {
@@ -49,7 +49,7 @@ async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, optio
   return root ?? DEFAULT_WEBSITE_ROOT;
 }
 
-/** Where the website's folder is now, wherever it is nested (`./siteRoot.ts`). Throws where nobody can say, `timeoutMs` at most. */
+/** Where the website's folder is now, wherever it is nested (`packages/website/src/root.ts`). Throws where nobody can say, `timeoutMs` at most. */
 export async function siteRootFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: { timeoutMs?: number } = {}): Promise<string> {
   // With no storage there are no folders, so nothing was moved.
   return (await onObject(ctx, workspaceId)) ? await rootInObject(ctx, workspaceId, options) : DEFAULT_WEBSITE_ROOT;

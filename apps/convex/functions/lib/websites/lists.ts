@@ -14,7 +14,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { isEncryptedNote } from "../noteEncryption";
 import { websiteTextRestricts } from "./changes";
-import { websiteHrefFor, type WebsiteLinkCatalogEntry } from "./links";
+import { websiteHrefFor, type WebsiteLinkCatalogEntry } from "../../../../../packages/website/src/links";
 import { treeRows, type RowFacts, type TreeRow } from "./treeFacts";
 
 export { readBatches } from "./treeFacts";

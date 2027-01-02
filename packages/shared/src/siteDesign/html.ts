@@ -34,9 +34,9 @@
  * Sanitizing the output again returns it unchanged.
  */
 
-import { decodeEntities, escapeHtml } from "./entities";
-import { SITE_ID_PREFIX, googleFontsUrl, isPictureData, sanitizeStyleAttribute, type SiteRemoval } from "./css";
-import { sitePlayer, sitePlayerHtml } from "./players";
+import { decodeEntities, escapeHtml } from "./entities.ts";
+import { SITE_ID_PREFIX, googleFontsUrl, isPictureData, sanitizeStyleAttribute, type SiteRemoval } from "./css.ts";
+import { sitePlayer, sitePlayerHtml } from "./players.ts";
 
 export interface SiteHtmlOptions {
   /** A relative picture name to a `data:image/…` URL, or null to drop it. */

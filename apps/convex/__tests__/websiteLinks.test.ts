@@ -5,7 +5,7 @@ import {
   rewriteWebsiteLinks,
   websiteReferencedSharePaths,
   type WebsiteLinkCatalogEntry,
-} from "../functions/lib/websites/links";
+} from "../../../packages/website/src/links";
 
 const catalog: WebsiteLinkCatalogEntry[] = [
   {
