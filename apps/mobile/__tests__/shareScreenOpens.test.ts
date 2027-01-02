@@ -6,7 +6,7 @@
  * The share page, from who is reading to what it shows (`features/share/ShareScreen.tsx`, `openLink.ts`).
  *
  * SABOTAGE: ask before the list of workspaces has loaded, and "waits" fails; treat an unread list as an empty one, and
- * "could not be read" fails; drop the place redirect, and "the team's link" fails.
+ * "could not be read" fails; sign in with a workspace that isn't theirs, and "only the workspace everybody" fails; drop the place redirect, and "the team's link" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -92,8 +92,11 @@ describe("who is reading", () => {
     expect(sent.map(({ as }) => as)).toEqual(["Bearer held"]);
   });
 
-  test("somebody with no workspace sets one up and comes back to the link", async () => {
-    mockMine = [];
+  test.each([
+    ["nothing", []],
+    ["only the workspace everybody is shown", [{ workspaceId: "w9", kind: "shared", role: "member", pinned: true }]],
+  ])("somebody with no workspace of their own, %s, sets one up and comes back to the link", async (_who, mine) => {
+    mockMine = mine;
     await open();
     expect(sent.map(({ as }) => as)).toEqual([undefined]);
     expect(mockGone.at(-1)).toBe(`/welcome?next=${encodeURIComponent(`/s/${TOKEN}`)}`);

@@ -28,7 +28,7 @@ export type Opened = { kind: "content"; note: SharedNote } | { kind: "place"; wo
 
 /** The reader's sign-in. `again` names one the gateway has just refused. */
 export type SignIn = (again?: GrantRefresh) => Promise<string>;
-/** Who is reading. Without a `signIn`, somebody signed in has no workspace to be signed in to. */
+/** Who is reading. Without a `signIn`, somebody signed in has no workspace of their own yet. */
 export interface Reader { signedIn: boolean; signIn: SignIn | null }
 
 const TIMEOUT_MS = 20_000;
@@ -104,14 +104,14 @@ export async function openLinkPicture(picture: LinkAsk & { leaf: string }, reade
 const NO_QUERIES: RequestForQueries = {};
 const MINE: RequestForQueries = { mine: { query: api.functions.workspaces.listMyWorkspaces, args: {} } };
 
-/** Who is reading, for `openLink`, or null until that is known. Any workspace of theirs signs them in: what it says to a link is who they are. */
+/** Who is reading, for `openLink`, or null until that is known. Their own workspace signs them in, as the app is signed in for nobody without one. */
 export function useLinkReader(signedIn: boolean | undefined): Reader | null {
   const mint = useConsoleGrant();
   const held = useRef(mint);
   useEffect(() => void (held.current = mint), [mint]);
   const mine: unknown = useQueries(signedIn === true ? MINE : NO_QUERIES).mine;
   const rows = Array.isArray(mine) ? (mine as { workspaceId: string; kind: string; role: string }[]) : [];
-  const workspaceId = (rows.find((row) => row.kind === "personal" && row.role === "owner") ?? rows[0])?.workspaceId ?? null;
+  const workspaceId = rows.find((row) => row.kind === "personal" && row.role === "owner")?.workspaceId ?? null;
   // A list that could not be read is no sign of having none.
   const unread = signedIn === true && mine !== undefined && !Array.isArray(mine);
   const signIn = useCallback<SignIn>(
