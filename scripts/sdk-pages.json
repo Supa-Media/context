@@ -30,6 +30,7 @@
   "apps/mobile/features/console/phoneShell/PhoneFiles.tsx": 1,
   "apps/mobile/features/console/plugins/areasOn.ts": 1,
   "apps/mobile/features/console/plugins/contextPlugins.ts": 1,
+  "apps/mobile/features/console/plugins/organizationOn.ts": 1,
   "apps/mobile/features/console/plugins/useContextPlugins.ts": 1,
   "apps/mobile/features/console/plugins/usePlugins.ts": 1,
   "apps/mobile/features/console/presence/useNoteRoom.ts": 1,
