@@ -60,6 +60,7 @@ export const openStorageBindingReturns = v.union(
     rotation: v.optional(keyRotationValidator),
     noteCap: v.optional(v.number()),
     managedEncryption: v.optional(managedEncryptionSiblingValidator),
+    unsure: v.optional(v.literal(true)),
   }),
 );
 

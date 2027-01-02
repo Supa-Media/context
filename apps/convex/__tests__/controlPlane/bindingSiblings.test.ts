@@ -7,6 +7,7 @@
  * Run as temporary local edits and reverted:
  *  - `openStorageBinding` answering a failed note-cap read as a failed binding: "a note cap that cannot be read" fails.
  *  - `bindingSiblingsFor` reading the rotation from a row that is not `in_progress`: "the same answers" fails.
+ *  - `unsure` dropped from `openStorageBinding`: "a note cap that cannot be read" fails (the object would keep the guess).
  */
 
 import { describe, expect, test, vi } from "vitest";
@@ -87,8 +88,13 @@ describe("the binding answer's siblings, in one query", () => {
       const body = await bodyOf(await gatewayPost(t, "/gateway/binding", { accessToken, expectedWorkspaceId: null }));
       expect(body.binding).toBeTruthy();
       expect(body.noteCap).toBeUndefined();
+      // Said, so the workspace's object never keeps "no cap" for the next day.
+      expect(body.unsure).toBe(true);
     } finally {
       spy.mockRestore();
     }
+    const read = await bodyOf(await gatewayPost(t, "/gateway/binding", { accessToken, expectedWorkspaceId: null }));
+    expect(read.binding).toBeTruthy();
+    expect(read).not.toHaveProperty("unsure");
   });
 });

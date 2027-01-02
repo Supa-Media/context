@@ -285,6 +285,8 @@ export function bindingAnswerOf(parsed, required) {
     // Managed-storage encryption, a sixth sibling: `{mode}` for a managed
     // bucket being encrypted or already encrypted, absent otherwise.
     managedEncryption: parsed.managedEncryption ?? null,
+    // One of these could not be read, so its absence says nothing: used for this request, never kept (`store/objectBinding.js`).
+    ...(parsed.unsure === true ? { unsure: true } : {}),
     // An eighth sibling: the access rules the rows render for this reader (`store/privacyAuthority.js`).
     privacy: parsed.privacy ?? null,
     // Its stand-in, only to a request that said it holds the object's rules: `"object"` when the control plane did

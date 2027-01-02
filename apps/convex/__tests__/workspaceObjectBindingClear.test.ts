@@ -7,7 +7,8 @@
  * hourly sweep finds one that was lost. Sabotage, each confirmed to fail a case here: drop the binding tables (the data
  * keys among them) from the watch (nothing is owed), drop the scheduled clear (the copy survives), take the mark off
  * before the object answered (a failed clear is never made), drop the owner's zone from the watch (a zone change leaves
- * the copy, and the zone it carries, in place).
+ * the copy, and the zone it carries, in place), drop the plan or the search switch from the binding tables (a payment or a
+ * switch would reach requests up to a day late).
  */
 
 import { createRequire } from "node:module";
@@ -144,11 +145,35 @@ describe("a binding change clears the object's kept copy", () => {
     expect(kept.get()).toMatchObject({ sealed: null, epoch: 2 });
   });
 
+  test("the plan (its note cap) and the search switch, made, changed and removed, each clear it", async () => {
+    const { t, workspaceId, owner, kept } = await world();
+    await setHome(t, workspaceId, "object");
+    const now = Date.now();
+    let epoch = 0;
+    const clears = async (write: (db: MutationCtx["db"]) => Promise<unknown>) => {
+      kept.put({ sealed: "v1.aaaa.bbbb", at: Date.now(), epoch });
+      await watched(t, write);
+      expect(await owed(t, workspaceId)).toEqual(expect.any(Number));
+      await drainScheduled(t);
+      epoch += 1;
+      expect(kept.get()).toMatchObject({ sealed: null, epoch });
+    };
+    let plan!: Id<"workspacePlans">;
+    await clears(async (db) => (plan = await db.insert("workspacePlans", { workspaceId, managedStorage: true, fastSearch: false, status: "none", createdAt: now, updatedAt: now } as never)));
+    await clears((db) => db.patch(plan, { status: "active", updatedAt: now }));
+    await clears((db) => db.delete(plan));
+    let meaning!: Id<"meaningIndexes">;
+    await clears(async (db) => (meaning = await db.insert("meaningIndexes", { workspaceId, enabled: true, enabledBy: owner, enabledAt: now, status: "ready", createdAt: now, updatedAt: now })));
+    await clears((db) => db.patch(meaning, { enabled: false, optedOut: true, status: "off", updatedAt: now }));
+    await clears((db) => db.delete(meaning));
+  });
+
   test("a field no store is built from leaves the copy alone", async () => {
     const { t, workspaceId, kept } = await world();
     await setHome(t, workspaceId, "object");
     const row = await bindingRow(t, workspaceId);
     await watched(t, (db) => db.patch(row._id, { scaffoldQueuedAt: Date.now() }));
+    await watched(t, (db) => db.patch(row._id, { noteCount: 12, noteCountedAt: Date.now(), noteCountTruncated: false }));
     expect(await owed(t, workspaceId)).toBeUndefined();
     expect(kept.get().sealed).not.toBeNull();
   });

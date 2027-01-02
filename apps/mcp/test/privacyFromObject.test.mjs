@@ -53,7 +53,7 @@ function namespace() {
   };
 }
 
-import { FRESH_MS, openedFromObject } from "../src/store/objectBinding.js";
+import { REFRESH_MS, openedFromObject } from "../src/store/objectBinding.js";
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
 /** The object's rules for a member, and the control plane's (another etag), so the test can tell which one judged. */
@@ -181,7 +181,7 @@ test("a refresh behind a stale-served open asks for the binding alone", { skip }
   const w = await world({ mode: "object" });
   await openStore(w);
   const row = w.object.store.binding.get();
-  w.object.store.binding.put({ sealed: row.sealed, at: Date.now() - FRESH_MS - 1000, epoch: row.epoch });
+  w.object.store.binding.put({ sealed: row.sealed, at: Date.now() - REFRESH_MS - 1000, epoch: row.epoch });
   const store = await openStore(w);
   assert.equal(store.bindingFrom.reason, "stale_served");
   assert.deepEqual(w.asks, [{ privacyFromObject: true }, { privacyFromObject: true }]);

@@ -353,6 +353,8 @@ export const openStorageBinding = internalAction({
       rotation,
       noteCap,
       managedEncryption,
+      // A sibling that failed is answered as absent for this request; the workspace's object must not keep that.
+      ...(siblings !== null && siblings.meaningOn.ok && siblings.rotation.ok && siblings.noteCap.ok ? {} : { unsure: true as const }),
     };
   },
 });

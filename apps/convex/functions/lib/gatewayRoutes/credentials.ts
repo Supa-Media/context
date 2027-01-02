@@ -99,6 +99,9 @@ export async function gatewayBindingHandler(
     // The workspace object keeps it in its sealed copy, cleared when the zone changes (`lib/rowWatch/watch.ts`
     // `OWNER_ZONE_TABLE`).
     ...(ownerTimeZone === undefined ? {} : { ownerTimeZone }),
+    // Something above could not be read and is absent for that reason alone: good for this request, never kept in the
+    // workspace's object (`apps/mcp/src/store/objectBinding.js` `keepable`).
+    ...(opened.unsure === true || ownerTimeZone === undefined ? { unsure: true as const } : {}),
     // Ninth: reads use the id keys (`notes/<id>.md`, `files/<id><ext>`), the only layout there is (`notes-by-id.md`).
     idLayout: "keys",
     // Tenth: every workspace is keyed (2026-10-22): its notes live at id keys. The
