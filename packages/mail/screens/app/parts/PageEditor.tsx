@@ -7,11 +7,11 @@ import type { NoteEditorProps } from "@context/mail/host/notes";
 import type { PageHead } from "../ports";
 import { commentIn } from "./pageComment";
 
-// Mail carries the original presence room without reading its collaboration state.
+// The room and comment state go back to the editor exactly as the host supplied them.
 interface PageBody {
   render(props: NoteEditorProps): ReactNode;
 }
-const renderPage: PageBody["render"] = (props: NoteEditorProps & Pick<ComponentProps<typeof NoteEditor>, "presence">) => <NoteEditor {...props} />;
+const renderPage: PageBody["render"] = (props: NoteEditorProps & Pick<ComponentProps<typeof NoteEditor>, "presence" | "texInNote">) => <NoteEditor {...props} />;
 
 export function PageEditor({ editor, title, onHead }: { editor: NoteEditorProps; title?: string; onHead: (head: PageHead) => void }) {
   const host = useRef<View>(null);

@@ -2,7 +2,6 @@
 import type { ReactNode } from "react";
 import type { PropertyChanges } from "@context/sdk/data";
 import type { FolderListSource as FolderReads } from "@context/sdk/folder";
-import type { useNoteComments } from "./comments";
 import type { Presence } from "./people";
 
 export type { PropertyChanges };
@@ -57,7 +56,7 @@ export interface NoteEditorProps {
   say?(message: string): void;
   visibility?: Visibility;
   people?: readonly string[];
-  texInNote?: ReturnType<typeof useNoteComments>;
+  texInNote?: object | null;
   sheetRow?: string;
   commenter?: string | null;
   commentModerator?: boolean;
