@@ -184,7 +184,7 @@ export const operationValidator = v.union(
   /** The subset of these this scope may see now. See `lib/fileOps/visiblePaths.ts`. */
   v.object({ kind: v.literal("visiblePaths"), paths: v.array(v.string()) }),
   /** The small files' import and write (`lib/smallData/sync.ts`); scheduled only. */
-  v.object({ kind: v.literal("nodesSmallData") }),
+  v.object({ kind: v.literal("nodesSmallData"), iconsOnly: v.optional(v.boolean()) }),
   /** A folder List's notes from the object's facts (`folderNotes.ts`). */
   v.object({ kind: v.literal("folderNotes"), folder: v.string(), subfolders: v.boolean(), cursor: v.optional(v.string()) }),
   /** The chaos score for this reader (`chaosOps.ts`). */

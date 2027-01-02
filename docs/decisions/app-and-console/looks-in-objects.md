@@ -41,7 +41,7 @@ asks through the door, goes on filtering by the workspace's rules
 **The file is still written.** `.context/folder-icons.json` follows each change
 in the format it always had (`workspaceStore/looksFile.js`), from whoever made
 the change, and nothing reads it back. A write that fails stays owed and goes
-with the next change or sync. After a storage move it is owed to the
+with the next change or sync. That write touches no other file. After a storage move it is owed to the
 new bucket (`iconsVersion` in `smallDataState`, paid by the sync), and the emoji names stay, with the pictures the move copies. A change landing while the file is written, or a slower
 writer putting an older file down last, sends it round again.
 

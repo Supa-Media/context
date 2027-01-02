@@ -77,3 +77,17 @@ export async function runSmallDataSync(ctx: ActionCtx, workspaceId: Id<"workspac
     return false;
   }
 }
+
+/**
+ * The icons' file alone, behind one change to an icon (`looks.ts`). It holds no lease, so it leaves the ledger's file
+ * to the sync that does: two writers of that one could put an older ledger over a newer.
+ */
+export async function writeIconsFile(ctx: ActionCtx, workspaceId: Id<"workspaces">, store: FileStore): Promise<boolean> {
+  try {
+    const client = looksClient(ctx, workspaceId);
+    return client !== null && (await fileIcons(client, store));
+  } catch {
+    console.error("smallData.icons_file_failed", { workspaceId });
+    return false;
+  }
+}

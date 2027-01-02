@@ -95,5 +95,5 @@ export async function changeLooks(ctx: Ctx & Pick<ActionCtx, "scheduler">, works
   if (!answer.carried && (await carryLooks(ctx, workspaceId, client))) answer = await ask(client, change);
   if (!answer.carried) throw new Error("the workspace's object holds no looks yet");
   if (answer.owed !== true) return;
-  await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, { workspaceId, scope: "private", operation: { kind: "nodesSmallData" } });
+  await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, { workspaceId, scope: "private", operation: { kind: "nodesSmallData", iconsOnly: true } });
 }

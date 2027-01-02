@@ -317,6 +317,24 @@ describe("an object that misses one call", () => {
     expect(parseFolderIcons(fileText(f, FOLDER_ICONS_KEY))).toEqual({ "1-projects": "🚀" });
   });
 
+  test("the write behind an icon leaves the ledger's file to the sync that holds the lease", async () => {
+    const f = await fixture();
+    await sync(f);
+    await f.t.run(async (ctx) => {
+      const { recordForwardingMoves } = await import("../../functions/lib/smallData/forwarding");
+      await recordForwardingMoves(ctx, f.workspaceId, [{ from: "a.md", to: "b.md", kind: "note" }], 1);
+      // Another sync holds the lease, and has not written yet.
+      const state = (await ctx.db.query("smallDataState").collect()).find((row) => row.workspaceId === f.workspaceId)!;
+      await ctx.db.patch(state._id, { syncAt: Date.now() });
+    });
+    const before = fileText(f, FORWARDING_PATH);
+    await f.t.action(internal.functions.files.runFileOperation, { workspaceId: f.workspaceId, scope: "private", operation: { kind: "nodesSmallData", iconsOnly: true } });
+    const state = await f.t.run(async (ctx) => (await ctx.db.query("smallDataState").collect()).find((row) => row.workspaceId === f.workspaceId)!);
+    expect(fileText(f, FORWARDING_PATH)).toBe(before);
+    expect(state.syncAt).toBeTypeOf("number");
+    expect(state.forwardingExported).toBeLessThan(state.forwardingVersion);
+  });
+
   test("a change is asked again, and moves that feed one another are not", async () => {
     const f = await fixture();
     await asUser(f.t, f.owner).action(api.functions.folderIcons.set, { workspaceId: f.workspaceId, path: "1-projects", icon: "🚀" });

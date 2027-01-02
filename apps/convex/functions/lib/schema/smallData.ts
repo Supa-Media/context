@@ -18,7 +18,8 @@ import { v } from "convex/values";
  *
  * Since 2027-01-02 the icons and emoji names belong to the workspace's object
  * (`docs/decisions/app-and-console/looks-in-objects.md`): their rows here wait
- * only to be carried there, and the icons' versions say nothing any more.
+ * only to be carried there, and the icons' versions say only whether a bucket
+ * the workspace moved to is owed their file.
  *
  * Names and paths only, never note text. Who may see a row is decided when
  * served, by `canSee` over the workspace's rules, and never stored on it.
