@@ -10,6 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { AWAY_MS } from "../src/projects/rules.js";
 
 const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] };
@@ -30,6 +31,7 @@ async function world() {
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
   const object = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
   const store = object.ready();
+  projectsOnHere(store.sql);
   store.rows.pinWorkspace("ws_fake");
   store.rows.put([
     { id: "folder-0", path: "projects", kind: "folder", at: 1 },

@@ -212,6 +212,35 @@ test("off and on again: an alert already sent still escalates", { skip }, () => 
   assert.deepEqual(told.map((each) => each.bot), ["ops-bot", "keeper"]);
 });
 
+// Sabotage: take it back with `clear`, or leave `askAgain` empty → fails here.
+test("off takes back only its own alert, and on again it is sent again with a new hour to answer", { skip }, () => {
+  const { sql, told, inbox, write, save, watch, at, now } = world();
+  const waits = (bot = "ops-bot") => inbox.check(bot).map((each) => each.from ?? each.kind).sort();
+  write("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  write("p2", "projects/moved/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  at(Date.parse("2026-12-06T13:01:00Z"));
+  watch.run();
+  inbox.add({ bot: "ops-bot", noteId: "p1", note: "projects/launch/about.md", kind: "mail", from: "@nora", at: now(), ask: true, addressed: "one", thread: "t1" });
+  assert.deepEqual(waits(), ["@nora", "context", "context"]);
+  watch.letGo();
+  watch.letGo();
+  assert.deepEqual(waits(), ["@nora"]);
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM ws_bot_events WHERE event = 'answered'").toArray()[0].n, 0);
+  // One of them moves on meanwhile.
+  save("p2", "projects/moved/about.md", "Ops Bot", "in progress", [["ship", ET("11:00 PM")]]);
+  at(Date.parse("2026-12-06T18:00:00Z"));
+  watch.askAgain();
+  watch.askAgain();
+  assert.deepEqual(waits(), ["@nora", "context"]);
+  assert.deepEqual(told.map((each) => each.note), ["projects/launch/about.md", "projects/moved/about.md", "projects/launch/about.md"]);
+  watch.run();
+  assert.equal(told.length, 3, "not yet up to the next");
+  at(now() + STALL_ESCALATE_MS);
+  watch.run();
+  assert.deepEqual(told.at(-1).bot, "keeper");
+  assert.equal(told.length, 4);
+});
+
 test("an app nobody spoke of is at its default, and a list that is no list of names changes nothing", { skip }, () => {
   const apps = appsOff(durableSqlite().sql);
   assert.deepEqual([apps.isOn("projects"), apps.isOn("other")], [false, true]);

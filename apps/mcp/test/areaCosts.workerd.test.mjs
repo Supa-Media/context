@@ -196,6 +196,9 @@ async function calls(real) {
   const etagOf = async (path) => /etag: (\\S+)/.exec(await tool("read_note", { path }))?.[1];
   const area = (args) => tool("manage", { action: "area", args });
   const orient = (args) => tool("orient", args);
+  // The index of front matter is made on its first read, which is no step here (Projects, off here, read it first until 2027-01-02).
+  if (!world.read) await orient({ area: "areas/a1" });
+  world.read = true;
   // Past each routine's next time, so the alarm has one to send.
   const pass = (days) => void (ahead += days * DAY);
   // The alarm, and how many routines have been sent by it: a clock that stopped is never a cheap one.
