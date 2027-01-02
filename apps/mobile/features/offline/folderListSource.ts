@@ -81,6 +81,16 @@ export interface FolderListInputs {
   deviceFirst?: boolean;
 }
 
+/** Whether two lists hold the same notes at the same versions, and the second brings no sheets the first could not. */
+function sameNotes(copy: ListSource, list: ListSource): boolean {
+  if (copy.notes.length !== list.notes.length || copy.complete !== list.complete || (list.sheets ?? []).length > 0) return false;
+  const held = new Map(copy.notes.map((note) => [note.path, note]));
+  return list.notes.every((note) => {
+    const mine = held.get(note.path);
+    return mine !== undefined && note.rawEtag !== undefined && mine.rawEtag === note.rawEtag && mine.noteId === note.noteId && (note.updatedAt === undefined || mine.updatedAt === note.updatedAt) && (note.lifecycle?.etag ?? null) === null;
+  });
+}
+
 /** How long a server answer stands before a reload asks again behind it. */
 export const LIST_REFRESH_MS = 15_000;
 
@@ -118,9 +128,13 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     A reload is answered from here at once, and asks the server again behind
     it once the answer is `LIST_REFRESH_MS` old or something was written; a
     new answer that differs tells the subscribers, whose reload then reads it.
-    An answer equal to the one shown tells nobody, so a reload never loops.
+    An answer equal to the one shown tells nobody, so a reload never loops; nor
+    does a first answer that is what the copy already drew, which redrew every
+    page a moment after it opened (2027-01-02).
   */
   const answered = new Map<string, { list: Listed; at: number }>();
+  /** What the copy answered, until the server's first answer. */
+  const copied = new Map<string, Listed>();
   const asking = new Map<string, { epoch: number; promise: Promise<Listed> }>();
   /** The newest epoch asked per list: an older request that settles late never changes shared state. */
   const latestEpoch = new Map<string, number>();
@@ -179,8 +193,13 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         const list = keepComplete(key, answer);
         const before = answered.get(key);
         // Never cache an unavailable empty answer for LIST_REFRESH_MS: the next open should ask again.
-        if (list.notes.length > 0 || list.complete) answered.set(key, { list, at: Date.now() });
-        if (before === undefined || JSON.stringify(before.list) !== JSON.stringify(list)) changed();
+        const answers = list.notes.length > 0 || list.complete;
+        if (answers) answered.set(key, { list, at: Date.now() });
+        const copy = copied.get(key);
+        copied.delete(key);
+        // With nothing drawn yet, whoever asked draws this answer itself, or asks again where it is none.
+        const other = copy === undefined ? !answers : !sameNotes(copy, list);
+        if (before === undefined ? other : JSON.stringify(before.list) !== JSON.stringify(list)) changed();
         return list;
       },
       (error: unknown) => {
@@ -205,12 +224,17 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     request.catch(() => {});
     const store = await openMirror().catch(() => null);
     const device = store === null ? null : await mirroredLevel(store, folder, subfolders, depth).catch(() => null);
+    const landed = answered.get(key);
+    if (landed !== undefined) return landed.list;
     /*
       A copy with nothing in it is not drawn: an empty list on screen reads as
       "nothing here", which a list not yet downloaded is not. Those wait for
       the server, and fall back to the copy if it fails.
     */
-    if (device !== null && device.notes.length > 0) return device;
+    if (device !== null && device.notes.length > 0) {
+      copied.set(key, device);
+      return device;
+    }
     try {
       return await request;
     } catch (error) {
