@@ -87,7 +87,7 @@ before(async () => {
   controlPlane.addWorkspace("ws_tst_own", "tstown", storage("tst-own"));
   controlPlane.addWorkspace("ws_tst_shared", "tstshared", storage("tst-shared"), { kind: "shared" });
   for (const [name, login] of Object.entries(LOGINS)) await controlPlane.addGrant({ ...login, userId: OWNERS.includes(name) ? "user_tst_owner" : `user_tst_${name}`, accessToken: token(name) });
-  for (const key of [...RECORDS, RUNS]) assert.equal((await act("owner", "tex_state", { op: "put", key, value: KEPT })).isError, undefined, key);
+  for (const key of [...RECORDS, RUNS]) assert.equal((await act("owner", "tex_state", { op: "put", key, value: KEPT, ...(key.endsWith("/nudges.json") ? { ifVersion: null } : {}) })).isError, undefined, key);
 });
 after(() => {
   restoreControlPlane?.();

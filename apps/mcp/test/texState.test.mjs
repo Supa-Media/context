@@ -45,9 +45,9 @@ const session = (userId = "user_a", workspaceId = "ws_1") => ({
 
 /** A memory store that counts every call it is made. */
 function countedStore() {
-  const raw = createMemoryStore();
+  const raw = createMemoryStore({ conditionalCreate: true });
   const calls = [];
-  const store = {};
+  const store = { capabilities: raw.capabilities };
   for (const name of ["get", "put", "delete", "list"]) {
     store[name] = (...args) => {
       calls.push([name, args[0]]);
@@ -80,7 +80,7 @@ test("the keys round-trip through the action exactly as the store holds them", a
   assert.deepEqual((await stateValue(store, { op: "list", prefix: `${STEER_PREFIX}${TURN}/`, limit: 40 }, who)).keys, [steered]);
   await stateValue(store, { op: "delete", key: steered }, who);
   assert.deepEqual((await stateValue(store, { op: "list", prefix: `${STEER_PREFIX}${TURN}/`, limit: 40 }, who)).keys, []);
-  await stateValue(store, { op: "put", key: NUDGES_PATH, value: "n" }, who);
+  await stateValue(store, { op: "put", key: NUDGES_PATH, value: "n", ifVersion: null }, who);
   await stateValue(store, { op: "put", key: NUDGE_MARKER, value: "m" }, who);
   assert.deepEqual(await stateValue(store, { op: "get", key: NUDGES_PATH }, who), { found: true, text: "n" });
   assert.deepEqual(await stateValue(store, { op: "get", key: NUDGE_MARKER }, who), { found: true, text: "m" });
@@ -133,7 +133,7 @@ test("no argument names another workspace or context: it is refused, and every w
     assert.equal((await action(mine.store, { op: "get", key: NUDGES_PATH, ...extra })).isError, true, JSON.stringify(extra));
   }
   // Another person's session handed the same store still reaches only that store: the store is the session's own.
-  await stateValue(mine.store, { op: "put", key: NUDGES_PATH, value: "mine" }, session("user_b", "ws_2"));
+  await stateValue(mine.store, { op: "put", key: NUDGES_PATH, value: "mine", ifVersion: null }, session("user_b", "ws_2"));
   assert.deepEqual(await stateValue(mine.store, { op: "get", key: NUDGES_PATH }), { found: true, text: "mine" });
   assert.equal(theirs.store._dump().get(NUDGES_PATH).text, "theirs");
   assert.equal(mine.calls.filter(([name]) => name === "get").length, 1);
