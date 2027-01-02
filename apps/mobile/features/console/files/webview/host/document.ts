@@ -72,7 +72,6 @@ export function themeVars(
     "--lp-raised": colors.surface2,
     "--lp-menu": colors.menuSurface,
     "--lp-menu-shadow": (themeOfGround(colors.ground) === "dark" ? darkShadows : lightShadows).popup,
-    "--lp-bubble-shadow": (themeOfGround(colors.ground) === "dark" ? darkShadows : lightShadows).bubble,
     // An embedded CSV and the long-table tip (`csvEmbed/styles.ts`), as the web half declares them.
     "--lp-soft": colors.muted,
     "--lp-accent-text": colors.accentText,

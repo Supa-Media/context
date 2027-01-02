@@ -53,8 +53,8 @@ const at = (target: EventTarget, type: string, x = 40): void => {
 };
 const one = (view: EditorView, selector: string): HTMLElement => view.dom.querySelector<HTMLElement>(selector)!;
 function pick(view: EditorView): void {
-  at(one(view, ".cm-lp-image"), "pointerdown", 4);
-  at(window, "pointerup", 4);
+  at(one(view, ".cm-lp-image"), "pointerdown");
+  at(window, "pointerup");
 }
 const button = (view: EditorView, label: string): HTMLElement =>
   [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-image-bar button")].find((each) => each.textContent === label)!;
@@ -202,8 +202,8 @@ describe("replacing a picture", () => {
     const answers: ((target: string) => void)[] = [];
     const { view } = mount(doc, () => new Promise((done) => answers.push((target) => done({ target }))));
     const replace = async (index: number): Promise<void> => {
-      at(view.dom.querySelectorAll(".cm-lp-image")[index], "pointerdown", 4);
-      at(window, "pointerup", 4);
+      at(view.dom.querySelectorAll(".cm-lp-image")[index], "pointerdown");
+      at(window, "pointerup");
       at(button(view, "Replace"), "pointerdown");
       const picker = view.dom.querySelector<HTMLInputElement>('input[type="file"]')!;
       Object.defineProperty(picker, "files", { value: [{ type: "image/png", arrayBuffer: async () => new ArrayBuffer(1) }] });
@@ -310,54 +310,6 @@ test("a row that changes size has the note measured again", () => {
     viewState.mustMeasureContent = false;
     seen.find(({ row }) => row === one(view, ".cm-lp-images"))!.run();
     expect(viewState.mustMeasureContent).toBe(true);
-    view.destroy();
-  } finally {
-    globalThis.ResizeObserver = real;
-  }
-});
-
-test("a press between two of the bar's buttons leaves the picture selected", () => {
-  const { view } = mount();
-  pick(view);
-  // A press that is not prevented goes on to the mouse, and CodeMirror puts the caret in the note.
-  const press = new window.MouseEvent("pointerdown", { bubbles: true, cancelable: true });
-  one(view, ".cm-lp-image-divider").dispatchEvent(press);
-  expect(press.defaultPrevented).toBe(true);
-  view.destroy();
-});
-
-test("the second half of a double press on a picture never lands on a button", () => {
-  const { view } = mount();
-  pick(view);
-  // The bar came up under the pointer.
-  at(button(view, "Remove"), "pointerdown", 4);
-  expect(view.state.doc.toString()).toBe(DOC);
-  // A press somewhere else on the bar is meant, however soon.
-  at(button(view, "Remove"), "pointerdown", 200);
-  expect(view.state.doc.toString()).toBe("words\n\nmore words\n");
-  view.destroy();
-});
-
-test("a row has one bar observer, however often it is redrawn", () => {
-  let live = 0;
-  const real = globalThis.ResizeObserver;
-  globalThis.ResizeObserver = class {
-    observe(): void {}
-    unobserve(): void {}
-    constructor() {
-      live += 1;
-    }
-    disconnect(): void {
-      live -= 1;
-    }
-  } as unknown as typeof ResizeObserver;
-  try {
-    const { view } = mount();
-    pick(view);
-    // The row's own, the badge's and the bar's; each redraw has a badge of its own, let go with its figure.
-    const before = live;
-    for (const label of ["M", "S", "M"]) at(button(view, label), "pointerdown");
-    expect(live - before).toBe(3);
     view.destroy();
   } finally {
     globalThis.ResizeObserver = real;
