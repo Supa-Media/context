@@ -15,8 +15,7 @@
  *     dead-letter owner of that owner's principal gets the same, once. A save of the note clears both items.
  *   - **Launch.** A step due before this watch first ran never alerts, as today's open asks are tagged legacy.
  *   - **Off.** While Projects is off here (`appsOff.js`) nothing is read or sent; who holds a project is still answered.
- *     Turned back on, a step that fell due before then never alerts, as at launch; one already alerted is
- *     alerted again, and escalates an hour after that.
+ *     Turned back on, a step that fell due before then never alerts, as at launch; one already alerted still escalates.
  *   - **Privacy.** Nothing crosses principals: the escalation goes only to the owner's own principal's dead-letter
  *     owner, and each recipient is told only where its principal may already open the note (`sees`).
  *
@@ -28,7 +27,6 @@ import { PROJECT_META, PROJECT_SAVES } from "./lifecycleAskSchema.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../rules/projectTimeline.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "../rules/ownedProjects.js";
 import { roomNow } from "../rules/projectRoom.js";
-import { askLater } from "./askLater.js";
 import { projectsOff } from "./projectsOff.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
 import areaBots from "../../shared/src/areaBots.cjs";
@@ -83,7 +81,6 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
   const apps = db.switches({ now });
   const meta = (key) => all(db.exec("SELECT v FROM ws_project_meta WHERE k = ?", key))[0]?.v ?? null;
   const setMeta = (key, value) => db.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
-  const later = askLater(db, "stall");
   const pending = new Set();
   let scheduled = false;
   let chain = { at: -Infinity, ladder: null, seats: null };
@@ -349,35 +346,6 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
       return next === null ? rescan : Math.min(Number(next), rescan);
     },
     drain,
-    /** Projects is off: an alert still waiting with a bot is taken back, and sent again by `askAgain`. */
-    letGo() {
-      // full-scan-ok: stall rows are dropped a month after their step, so there are few.
-      for (const open of all(db.exec("SELECT path, note_id FROM ws_project_stalls WHERE cleared_at IS NULL AND note_id IS NOT NULL"))) {
-        const at = { noteId: open.note_id, note: open.path };
-        for (const { bot } of all(db.exec("SELECT bot FROM ws_bot_asks WHERE note_key = ? AND thread_key = '' AND kind = 'mail' AND sender = ?", open.note_id, STALL_FROM))) {
-          if (inbox()?.takeBack?.(bot, at, STALL_FROM).closed > 0) later.add(open.note_id);
-        }
-      }
-    },
-    /** On again: whoever had the alert last gets it back, with its hour to answer, unless the project moved meanwhile. */
-    askAgain() {
-      for (const noteId of later.take()) {
-        // full-scan-ok: as in `letGo`, and only for an alert taken back, once as Projects comes on.
-        const open = all(db.exec("SELECT path, due, owner_bot, dead_bot FROM ws_project_stalls WHERE note_id = ? AND cleared_at IS NULL ORDER BY alerted_at DESC LIMIT 1", noteId))[0];
-        const path = rows.byNoteId?.(noteId)?.path;
-        const bot = open?.dead_bot ?? open?.owner_bot;
-        if (typeof path !== "string" || typeof bot !== "string") continue;
-        if (!mayRead(bot, path)) {
-          // Who may open it can't be told yet: kept for the next start. An hour on it goes up as ever.
-          const principal = people.behind(bot);
-          if (principal !== null && sees(principal, path) === null) later.add(noteId);
-          continue;
-        }
-        const area = propsAt(path)?.area;
-        db.exec("UPDATE ws_project_stalls SET alerted_at = ? WHERE path = ? AND due = ?", now(), open.path, open.due);
-        alert(bot, { noteId, path }, typeof area === "string" && area.trim() !== "" ? area.trim() : null, now());
-      }
-    },
     /** Projects was turned on or off here: nothing else may be due, so the alarm is set again from `wake`. */
     switched() {
       projectsOff(db, { now }).switched(apps.isOn("projects"));

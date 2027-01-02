@@ -211,6 +211,6 @@ export function shareWorkHere(app) {
     ladder: (path) => app.projectLadder?.(app.props(path), path) ?? [],
     lastCheck: (bot) => app.inbox()?.lastCheck?.(bot) ?? null,
     soon: (bot) => app.soon(bot),
-    enabled: () => app.isOn() && app.projectHandoff === true && app.startsBots() && shareWorkOn(env),
+    enabled: () => app.projectHandoff === true && app.startsBots() && shareWorkOn(env),
   });
 }

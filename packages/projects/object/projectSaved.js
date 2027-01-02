@@ -9,7 +9,7 @@ function holderSaved(app, path, noteId, { written, hand = null }) {
   try {
     const change = app.projectHolders?.saved(path, noteId);
     // The one it was passed to starts now, not at its next hourly look (`projectHandoff.js`, SUPA-473).
-    if (change?.to && change.to !== change.from && app.projectHandoff === true && app.isOn()) app.soon(change.to);
+    if (change?.to && change.to !== change.from && app.projectHandoff === true) app.soon(change.to);
     // A save ends its time with the manager (`projectLimits.js`). A row alone landing after its bytes is no second save.
     const props = written || change ? app.props(path) : null;
     if (written || change) app.projectLimits?.saved(noteId, change, props?.cant);

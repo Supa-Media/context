@@ -21,7 +21,6 @@ import { callTool } from "../src/tools/dispatch.js";
 import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
 import { areasOnFile } from "./helpers/areasOn.mjs";
 
@@ -94,7 +93,6 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
   };
   const object = new WorkspaceStore(state, env);
   const raw = object.ready();
-  projectsOnHere(raw.sql);
   raw.rows.pinWorkspace(workspaceId);
   const folders = [
     "organization", "organization/positions", "areas", "areas/bots", "areas/bots/grok-bot", "areas/ops",

@@ -25,10 +25,6 @@ const STALLS_GAP_MS = 60_000;
 function start(host) {
   const app = { ...host };
   const { env, arm, bots, inbox, orgCore, sees, tell, db, rows, noteText, isMail, facts, areasRoot, props, people } = host;
-  const switches = db.switches();
-  /** Whether Projects is on here. Off asks nobody for anything of a project's, and what its notes say stands. */
-  const isOn = () => switches.isOn("projects");
-  app.isOn = isOn;
   const projectsRoot = () => facts.jobs({}, null, () => true)?.jobs?.projects ?? null;
   const assigneeRoutes = assigneeRoutesWatch(db, {
     rows,
@@ -38,7 +34,6 @@ function start(host) {
     isBot: (name) => (bots()?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
     delegateOf: people.assistantOf,
     personOf: people.named,
-    isOn,
     enabled: () => assigneeRoutingOn(env),
     orgCore,
   });
@@ -74,7 +69,6 @@ function start(host) {
     areasRoot,
     projectsRoot,
     enabled: () => env?.CONTEXT_LIFECYCLE_INBOX !== "off" && app.oldTables.gone(),
-    isOn,
     pinned: () => env?.CONTEXT_LIFECYCLE_PINNED === "on",
     waitingOn: () => env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     holderOf: (about) => (app.projectHandoff === true ? app.projectStalls.heldBy(about) : null),
@@ -101,20 +95,6 @@ function start(host) {
   app.projectLimits = projectLimitsHere(app);
   app.shareWork = shareWorkHere(app);
 
-  /** Off, whoever was asked before is let go; on, they are asked again. Nothing to do costs a few reads, so each start asks too: Projects may have gone off before this did. */
-  function follow() {
-    const on = isOn();
-    host.together(() => {
-      for (const asks of [app.lifecycleAsks, app.projectStalls, assigneeRoutes, app.projectFinished]) on ? asks.askAgain() : asks.letGo();
-    });
-  }
-  try {
-    follow();
-  } catch (error) {
-    // Never in the way of a workspace opening: the next switch or start tries again.
-    console.log(JSON.stringify({ event: "projects_let_go_failed", error: String(error?.name ?? "Error") }));
-  }
-
   return {
     app,
     noted(key, change) {
@@ -133,19 +113,15 @@ function start(host) {
       aboutRowsChanged(app, change);
     },
     // Nothing else may be due, so the stall alarm is set again.
-    switched() {
-      app.projectStalls.switched();
-      follow();
-      for (const kind of ["projectlimits", "sharework"]) arm(kind);
-    },
+    switched: () => app.projectStalls.switched(),
     // Every unfinished project the bot owns, builds or holds (`ownedProjects.js`).
-    work: (bot, canSee, at) => (isOn() ? app.projectStalls.owned(bot, canSee, at) : []),
+    work: (bot, canSee, at) => app.projectStalls.owned(bot, canSee, at),
     describe: (bot, items) => app.lifecycleAsks.describe(bot, items),
     mark: stepMarks(facts, (bot, path) => app.projectStalls.holder(bot, path)),
     waiting: (bot) => app.lifecycleAsks.waiting(bot),
     named: projectsNamed,
     places: projectPlaces(facts),
-    refused: (bot, on) => (isOn() ? refusedFor(app, bot, on) : null),
+    refused: (bot, on) => refusedFor(app, bot, on),
     pinned: (bot, sheetId) => app.lifecycleAsks.pinnedIn(bot, sheetId),
     atRest: (bot, projects) => app.projectLimits.left(bot, projects),
   };

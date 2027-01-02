@@ -72,8 +72,6 @@ export function lifecycleProjectParked(props, path) {
   return typeof status === "string" && /^(parked|deferred)$/i.test(status.trim());
 }
 
-/** What a sheet is read under while Projects is off. */
-const OFF = "project-off";
 /** Sheets one sweep hands over at most. */
 export const STALE_PER_SWEEP = 10;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -82,9 +80,9 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *
  * @param {any} db
  * @param {{rows: any, props: (path: string) => any, people: any, returned?: () => boolean, inbox: () => any, bots: () => any, areasRoot: () => string | null,
- *   projectsRoot?: () => string | null, enabled?: () => boolean, isOn?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
+ *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned = () => false, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, isOn = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, sheets = null, changed = () => {}, now = Date.now }) {
+export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned = () => false, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, sheets = null, changed = () => {}, now = Date.now }) {
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : db.relay({ thread: RELAY_THREAD, seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const routing = stepRouting({ props: propsAt, people, bots, areasRoot, holderOf, pinnedOn: () => pinnedOn(), waitingOnOn: () => waitingOnOn() });
@@ -122,10 +120,8 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     const row = rows.byPath?.(project.path) ?? null;
     const noteId = typeof row?.noteId === "string" && row.noteId !== "" ? row.noteId : null;
     if (noteId === null) return { watched: false };
-    const off = !isOn();
-    if (off && text !== "") return { watched: false, off: true };
     const at = now();
-    const projectParked = retired || off || lifecycleProjectParked(propsAt, path);
+    const projectParked = retired || lifecycleProjectParked(propsAt, path);
     // From its rows where they answer, so a save asks whoever they are then read to ask.
     const fromIndex = projectParked || sheets === null ? null : stepsHere.stepsOf(noteId, project.path);
     const steps = projectParked ? [] : fromIndex ?? routing.stepsOf(path, text.includes("assignee") && text.includes("depends_on"), (builder, position) => lifecycleSteps(text, builder, position));
@@ -203,7 +199,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     }
     read.kept(noteId, {
       etag: typeof row?.etag === "string" ? row.etag : null,
-      mode: off ? OFF : retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
+      mode: retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     });
     keepAsked(db, noteId, asks);
     behind.delete(noteId);
@@ -218,19 +214,6 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     if (!lifecycleProjectParked(propsAt, path)) return false;
     if (held !== undefined && held.mode !== "project-parked") saved({ path, text: "" });
     return true;
-  }
-
-  /** Projects is off: nobody is asked for a step, as in a parked project. On again, each sheet is read for what it says by then. */
-  function letGo() {
-    const seen = read.all();
-    if (![...seen.values()].some(({ mode }) => mode !== OFF)) return;
-    for (const { path, note_id: noteId } of files()) {
-      const held = seen.get(noteId);
-      if (held !== undefined && held.mode !== OFF) saved({ path, text: "" });
-    }
-    // And a manager told that a step's bot is away.
-    for (const row of all(db.exec(`SELECT bot, note_id, note, thread_key FROM ws_bot_asks WHERE kind = 'doc' AND thread_key LIKE '${RELAY_THREAD}%'`)))
-      inbox()?.dropDoc?.(row.bot, { noteId: row.note_id, note: row.note }, row.thread_key);
   }
 
   // Every lifecycle sheet, archived ones too.
@@ -258,12 +241,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
 
   return {
     saved,
-    checkSome: stepsLook({ db, steps: stepsHere, enabled: () => enabled() && isOn(), now }),
-    letGo,
-    /** Projects is on again: the next sweep compares every sheet. */
-    askAgain() {
-      sweepDue = true;
-    },
+    checkSome: stepsLook({ db, steps: stepsHere, enabled, now }),
     /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
     nextDue: answered.nextDue,
     firstOpen: answered.firstOpen,
@@ -281,7 +259,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       if (paths === null || (Array.isArray(paths) && paths.some(touchesLifecycle))) sweepDue = true;
       if (Array.isArray(paths)) stepsHere.moved();
       else stepsHere.allChanged();
-      if (!enabled() || !isOn() || !Array.isArray(paths)) return;
+      if (!enabled() || !Array.isArray(paths)) return;
       for (const path of paths) {
         const about = path.endsWith("/about.md");
         if (!about && !touchesLifecycle(path)) continue;
@@ -303,7 +281,6 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
      */
     stale(sees = () => true, limit = STALE_PER_SWEEP) {
       if (!enabled()) return [];
-      if (!isOn()) return [];
       const modeAtStart = modeNow();
       if (!sweepDue && sweptMode === modeAtStart) return [];
       // A gateway without Projects lets a bot's queue drop or close these rows like any other, so every sheet is read again.
@@ -422,7 +399,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       return found;
     },
     unknown(sees = () => true) {
-      if (!enabled() || !isOn()) return [];
+      if (!enabled()) return [];
       const found = [];
       for (const each of answered.unreached()) {
         if (rows.byNoteId?.(each.note_id)?.path !== each.path || !sees(each.path) || lifecycleProjectParked(propsAt, each.path)) continue;
