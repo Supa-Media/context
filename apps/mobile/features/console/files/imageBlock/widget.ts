@@ -11,7 +11,16 @@ import type { TransactionSpec } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 
 import { parseImageLine, type ImageAlign } from "../imageLine";
-import { MIN_IMAGE_WIDTH, WIDTH_STEPS, imageRows, selectImage, type ImageHostRef, type ImageRow } from "./model";
+import {
+  MIN_IMAGE_WIDTH,
+  WIDTH_STEPS,
+  followRow,
+  pendingRows,
+  selectImage,
+  type ImageHostRef,
+  type ImageRow,
+} from "./model";
+import { drawMissing } from "./missing";
 import { planAlign, planAlt, planDrop, planRemove, planReplace, planResize, widthFromDrag } from "./planning";
 import { isComposing } from "../../../engine/composing";
 
@@ -28,39 +37,6 @@ const ALIGN_STYLE: Record<ImageAlign, string> = {
 /* -------------------------------------------------------------------------- */
 /*                                 the widget                                 */
 /* -------------------------------------------------------------------------- */
-
-/** What an image with no picture says, by why it has none (`drawMissing`). */
-const MISSING_TITLE = {
-  missing: "Image not found",
-  failed: "Couldn't load this image",
-  unhosted: "Image not shown here",
-} as const;
-
-/** A picture frame with a slash through it: an image that is not there. */
-function imageOffIcon(): SVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("class", "cm-lp-image-gone-icon");
-  svg.setAttribute("viewBox", "0 0 1 1");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "0.075");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  const shape = (tag: string, attributes: Record<string, string>): void => {
-    const element = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-    svg.append(element);
-  };
-  shape("rect", { x: "0.12", y: "0.2", width: "0.76", height: "0.6", rx: "0.11" });
-  shape("path", { d: "M0.24 0.68 L0.42 0.5 L0.55 0.61 L0.64 0.54 L0.76 0.66" });
-  shape("circle", { cx: "0.66", cy: "0.36", r: "0.05" });
-  // The slash, with a knockout in the card's ground so it reads over the frame.
-  shape("path", { d: "M0.1 0.1 L0.9 0.9", stroke: "var(--lp-raised)", "stroke-width": "0.2" });
-  shape("path", { d: "M0.1 0.1 L0.9 0.9" });
-  return svg;
-}
 
 /** An icon, drawn rather than named: three lines, aligned. */
 function alignIcon(align: ImageAlign): SVGElement {
@@ -207,14 +183,15 @@ export class ImageRowWidget extends WidgetType {
     if (kept !== null) {
       // Already on screen.
     } else if (host === null) {
-      this.drawMissing(figure, "unhosted", target, view, wrap, index);
+      drawMissing(figure, "unhosted", target, {});
     } else {
+      const replace = this.canEdit ? { replace: () => this.askReplacement(view, wrap, index) } : {};
       const load = (): Promise<void> =>
         host
           .load(target)
           .then((src) => {
             if (src === null) {
-              this.drawMissing(figure, "missing", target, view, wrap, index, load);
+              drawMissing(figure, "missing", target, replace);
               return;
             }
             figure.classList.remove("cm-lp-image-unloaded");
@@ -222,7 +199,7 @@ export class ImageRowWidget extends WidgetType {
             img.src = src;
           })
           .catch(() => {
-            this.drawMissing(figure, "failed", target, view, wrap, index, load);
+            drawMissing(figure, "failed", target, { retry: load });
           });
       void load();
     }
@@ -348,72 +325,6 @@ export class ImageRowWidget extends WidgetType {
     */
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", end);
-  }
-
-  /**
-   * An image that has no picture to show, drawn as a small image-sized card in
-   * its place rather than the browser's broken-image glyph over a line of
-   * storage words (Dev, 2026-11-03). The note keeps its shape, the file's name
-   * says which image it was, and the card offers the one thing worth doing:
-   * Replace for a writer when there is nothing there, Try again for anyone
-   * when the read failed. Selecting, moving and removing still work on the
-   * figure around it.
-   */
-  private drawMissing(
-    figure: HTMLElement,
-    kind: "missing" | "failed" | "unhosted",
-    target: string,
-    view: EditorView,
-    wrap: HTMLElement,
-    index: number,
-    retry?: () => Promise<void>,
-  ): void {
-    figure.querySelector(".cm-lp-image-gone")?.remove();
-    figure.classList.add("cm-lp-image-unloaded");
-    const title = MISSING_TITLE[kind];
-    const name = target.slice(target.lastIndexOf("/") + 1);
-    const card = document.createElement("div");
-    card.className = "cm-lp-image-gone";
-    card.setAttribute("role", "img");
-    card.setAttribute("aria-label", `${title}: ${name}`);
-    card.append(imageOffIcon());
-    const heading = document.createElement("span");
-    heading.className = "cm-lp-image-gone-title";
-    heading.textContent = title;
-    const file = document.createElement("span");
-    file.className = "cm-lp-image-gone-name";
-    file.textContent = name;
-    file.title = target;
-    card.append(heading, file);
-    const action =
-      kind === "failed" && retry !== undefined
-        ? { label: "Try again", run: (button: HTMLButtonElement) => {
-            button.disabled = true;
-            button.textContent = "Loading";
-            void retry();
-          } }
-        : kind === "missing" && this.canEdit
-          ? { label: "Replace", run: () => this.askReplacement(view, wrap, index) }
-          : null;
-    if (action !== null) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "cm-lp-image-gone-action";
-      button.textContent = action.label;
-      // Its own press: the figure's pointerdown would otherwise take it as a select or a drag.
-      button.addEventListener("pointerdown", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        action.run(button);
-      });
-      button.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        action.run(button);
-      });
-      card.append(button);
-    }
-    figure.append(card);
   }
 
   /** The size, as the file will hold it, and as a drag is about to write it. */
@@ -599,7 +510,12 @@ export class ImageRowWidget extends WidgetType {
   /** Replace: the same line, a different object, every other note untouched. */
   private askReplacement(view: EditorView, wrap: HTMLElement, index: number): void {
     const host = this.host?.current ?? null;
-    if (host === null) return;
+    const asked = this.rowNow(view, wrap);
+    if (host === null || asked === null) return;
+    const before = asked.line.images;
+    const key = {};
+    view.dispatch({ effects: followRow.of({ key, at: asked.from }) });
+    const unfollow = (): void => view.dispatch({ effects: followRow.of({ key }) });
     const picker = document.createElement("input");
     picker.type = "file";
     picker.accept = "image/*";
@@ -607,15 +523,29 @@ export class ImageRowWidget extends WidgetType {
     picker.addEventListener("change", () => {
       const file = picker.files?.[0] ?? null;
       picker.remove();
-      if (file === null) return;
+      if (file === null) return unfollow();
       void (async () => {
-        const stored = await host.upload({
-          bytes: await file.arrayBuffer(),
-          contentType: file.type,
-        });
-        if ("error" in stored) return;
-        this.edit(view, wrap, (row) => planReplace(view.state, row, index, stored.target));
+        try {
+          const stored = await host.upload({
+            bytes: await file.arrayBuffer(),
+            contentType: file.type,
+          });
+          if ("error" in stored || view.state.readOnly) return;
+          const at = view.state.field(pendingRows).find((row) => row.key === key)?.at ?? null;
+          const row = at === null ? null : this.rowAt(view, at);
+          const now = row?.line.images ?? [];
+          // The same picture, or one already replaced: never its neighbour, moved up by a removal.
+          if (row === null || (now[index]?.target !== before[index]?.target && now.length !== before.length)) return;
+          const spec = planReplace(view.state, row, index, stored.target);
+          if (spec !== null) view.dispatch(spec);
+        } finally {
+          unfollow();
+        }
       })();
+    });
+    picker.addEventListener("cancel", () => {
+      picker.remove();
+      unfollow();
     });
     view.dom.append(picker);
     picker.click();
@@ -715,17 +645,15 @@ export class ImageRowWidget extends WidgetType {
    * and these listeners, stay as they were drawn. The old position then named
    * another line: a press selected nothing, and Remove cut that line instead
    * (Dev, 2027-01-01: "image options disappear when there are new lines on top").
-   *
-   * A row scrolled away while a replacement uploads has no DOM to ask, so it is
-   * looked for by its text.
    */
   private rowNow(view: EditorView, wrap: HTMLElement): ImageRow | null {
-    if (view.contentDOM.contains(wrap)) {
-      const line = view.state.doc.lineAt(view.posAtDOM(wrap));
-      const parsed = parseImageLine(line.text);
-      return parsed === null ? null : { from: line.from, to: line.to, text: line.text, line: parsed };
-    }
-    return imageRows(view.state).find((row) => row.text === this.row.text) ?? null;
+    return view.contentDOM.contains(wrap) ? this.rowAt(view, view.posAtDOM(wrap)) : null;
+  }
+
+  private rowAt(view: EditorView, at: number): ImageRow | null {
+    const line = view.state.doc.lineAt(at);
+    const parsed = parseImageLine(line.text);
+    return parsed === null ? null : { from: line.from, to: line.to, text: line.text, line: parsed };
   }
 
   /** Write what `plan` decides for the row where it stands now. Answers whether anything was written. */

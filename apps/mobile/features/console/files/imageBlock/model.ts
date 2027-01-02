@@ -178,6 +178,46 @@ export const imageSelection = StateField.define<ImagePick | null>({
   },
 });
 
+/** A replacement still uploading: whose it is, and where its row starts now (`null` once the row is deleted). */
+interface PendingRow {
+  key: object;
+  at: number | null;
+}
+
+/** Follow the row at `at` for `key`, or stop following it with no `at`. */
+export const followRow = StateEffect.define<{ key: object; at?: number }>();
+
+/**
+ * The rows with an upload under way, followed through every edit made while the
+ * bytes travel. The row's DOM may be redrawn or scrolled away by the time they
+ * land, and its text may have changed or stand twice in the note, so neither
+ * can say which picture was asked about.
+ */
+export const pendingRows = StateField.define<readonly PendingRow[]>({
+  create: () => [],
+  update(rows, transaction) {
+    let next = rows;
+    if (transaction.docChanged && rows.length > 0) {
+      next = rows.map(({ key, at }) => {
+        if (at === null) return { key, at };
+        const end = transaction.startState.doc.lineAt(at).to;
+        let cut = false;
+        transaction.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+          if (from <= at && to >= end && inserted.length === 0) cut = true;
+        });
+        return { key, at: cut ? null : transaction.changes.mapPos(at, -1, MapMode.TrackDel) };
+      });
+    }
+    for (const effect of transaction.effects) {
+      if (!effect.is(followRow)) continue;
+      const { key, at } = effect.value;
+      next = next.filter((row) => row.key !== key);
+      if (at !== undefined) next = [...next, { key, at }];
+    }
+    return next;
+  },
+});
+
 /** The selected image on this row, if the selection is on this row at all. */
 export function pickFor(pick: ImagePick | null, row: ImageRow): number | null {
   if (pick === null || pick.from !== row.from) return null;

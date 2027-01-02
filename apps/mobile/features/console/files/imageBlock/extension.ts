@@ -13,6 +13,7 @@ import {
   imageHost,
   imageRows,
   imageSelection,
+  pendingRows,
   pickFor,
   type ImageHostRef,
   type ImagePick,
@@ -79,6 +80,7 @@ export function imageBlock(
   return [
     imageHost.of(host),
     imageSelection,
+    pendingRows,
     /*
       A drawn row is one object rather than a run of characters: without this,
       arrowing along a line of images walks an invisible caret through markup

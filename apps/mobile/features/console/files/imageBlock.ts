@@ -46,6 +46,7 @@
  *  - `./imageBlock/planning.ts` — every pure `plan*` function and the
  *    clipboard/drop file reading.
  *  - `./imageBlock/widget.ts` — `ImageRowWidget`, the DOM.
+ *  - `./imageBlock/missing.ts` — the card where an image has no picture.
  *  - `./imageBlock/inline.ts` — pictures on a line that also has words.
  *  - `./imageBlock/extension.ts` — the decoration, paste/drop handling and the
  *    `imageBlock` extension itself.

@@ -174,3 +174,50 @@ describe("alt text", () => {
     view.destroy();
   });
 });
+
+describe("replacing a picture", () => {
+  /** Press Replace on picture `index` of the note and choose a file; the upload stays open until it is answered. */
+  const held = (doc: string) => {
+    const answers: ((target: string) => void)[] = [];
+    const { view } = mount(doc, () => new Promise((done) => answers.push((target) => done({ target }))));
+    const replace = async (index: number): Promise<void> => {
+      at(view.dom.querySelectorAll(".cm-lp-image")[index], "pointerdown");
+      at(window, "pointerup");
+      at(button(view, "Replace"), "pointerdown");
+      const picker = view.dom.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(picker, "files", { value: [{ type: "image/png", arrayBuffer: async () => new ArrayBuffer(1) }] });
+      picker.dispatchEvent(new Event("change"));
+      await settle();
+    };
+    return { view, replace, answer: async (which: number, target: string) => { answers[which](target); await settle(); } };
+  };
+
+  test("two at once on one row both land", async () => {
+    const { view, replace, answer } = held("![[a.png]] ![[b.png]]\n\nwords\n");
+    await replace(0);
+    await replace(1);
+    await answer(0, "new-a.png");
+    await answer(1, "new-b.png");
+    expect(view.state.doc.toString()).toBe("![[new-a.png]] ![[new-b.png]]\n\nwords\n");
+    view.destroy();
+  });
+
+  test("it lands on its own row after the note moved and the row was resized", async () => {
+    const { view, replace, answer } = held("![[a.png]]\n\nwords\n\n![[a.png]]\n\nend\n");
+    await replace(1);
+    at(button(view, "M"), "pointerdown");
+    view.dispatch({ changes: { from: 0, insert: "first\n\n" } });
+    await answer(0, "new.png");
+    expect(view.state.doc.toString()).toBe("first\n\n![[a.png]]\n\nwords\n\n![[new.png|320]]\n\nend\n");
+    view.destroy();
+  });
+
+  test("a picture removed meanwhile stays removed, and no other is touched", async () => {
+    const { view, replace, answer } = held("![[a.png]]\n\n![[a.png]]\n\n![[a.png]]\n\nend\n");
+    await replace(1);
+    at(button(view, "Remove"), "pointerdown");
+    await answer(0, "new.png");
+    expect(view.state.doc.toString()).toBe("![[a.png]]\n\n![[a.png]]\n\nend\n");
+    view.destroy();
+  });
+});
