@@ -70,7 +70,7 @@ import { grantInboxes, isGrantInboxCall } from "./workspaceStore/grantInbox.js";
 import { grantNews } from "./workspaceStore/grantNews.js";
 import { reachClient } from "./workspaceStore/reachClient.js";
 import { shareIndexClient } from "./workspaceStore/shareIndex.js";
-import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
+import { workspaceShareLinks } from "./workspaceStore/shareLinks.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeChanges } from "./workspaceStore/treeChanges.js";
@@ -322,8 +322,8 @@ export class WorkspaceStore {
       access,
       // The originals of pages turned into notes, closed as their notes are (`workspaceStore/pageCopies.js`).
       pageCopies: pageCopies(sql),
-      // Share links with only their token's hash (`workspaceStore/shareTokens.js`).
-      shareTokens: workspaceShareTokens(sql),
+      // Share links, by their tokens' hashes alone (`workspaceStore/shareLinks.js`).
+      shareLinks: workspaceShareLinks(sql),
       // The people this workspace's rows name, told so (`workspaceStore/grantNews.js`), and what others told this person.
       grantNews: grantNews(sql, { inboxes, workspaceId: () => rows.workspaceId(), transact: (work) => this.state.storage.transactionSync(work) }),
       inboxes,

@@ -44,7 +44,6 @@
     "apps/mcp/src/workspaceStore/routineClock.js": 5,
     "apps/mcp/src/workspaceStore/rows.js": 4,
     "apps/mcp/src/workspaceStore/searchIndex.js": 2,
-    "apps/mcp/src/workspaceStore/shareTokens.js": 1,
     "apps/mcp/src/workspaceStore/texHost.js": 1,
     "apps/mcp/src/workspaceStore/treeSockets.js": 2,
     "packages/projects/object/projectStalls.js": 3

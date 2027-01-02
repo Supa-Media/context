@@ -21,6 +21,8 @@ import { BINDING_OPS } from "./bindingRows.js";
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
 import { ACTIVITY_LATEST_OP, ACTIVITY_SEEN_OP } from "./activityNews.js";
+import { SHARE_LINK_OPS } from "./shareLinks.js";
+import { SHARE_OPEN_OPS } from "./shareLinkOpens.js";
 import { SHARE_INDEX_OPS } from "./shareTokens.js";
 import { GRANT_INBOX_OPS } from "./grantInbox.js";
 import { MAC_OPS } from "./macSockets.js";
@@ -41,7 +43,7 @@ const CALL = "x-tex-call";
 // An old share link's index (`shareIndex.js`) is written by the workspace object itself, never through the door, as is a person's
 // inbox of grants (`grantInbox.js`), which their own object reads. So is when a workspace last had news (`activityNews.js`).
 // Search split ops (`searchOutbox.js`, `searchAuthorize.js`) are gateway-only: `ws.search.read` returns raw note text without judging a reader.
-const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ACTIVITY_LATEST_OP, ACTIVITY_SEEN_OP, ...Object.values(GRANT_INBOX_OPS), ...Object.values(DECISION_OPS), ...Object.values(BOT_SPEND_OPS), ...Object.values(MAC_OPS), ...Object.values(SEARCH_SPLIT_OPS), MACHINE_OPS.PROJECT_DAYS]);
+const GATEWAY_ONLY = new Set([BINDING_OPS.OPEN, BINDING_OPS.PUT, TEXTING_OPS.OPEN, SHARE_INDEX_OPS.SET, SHARE_INDEX_OPS.GET, ...Object.values(SHARE_LINK_OPS), ...Object.values(SHARE_OPEN_OPS), ACTIVITY_LATEST_OP, ACTIVITY_SEEN_OP, ...Object.values(GRANT_INBOX_OPS), ...Object.values(DECISION_OPS), ...Object.values(BOT_SPEND_OPS), ...Object.values(MAC_OPS), ...Object.values(SEARCH_SPLIT_OPS), MACHINE_OPS.PROJECT_DAYS]);
 
 function opOf(call) {
   try {

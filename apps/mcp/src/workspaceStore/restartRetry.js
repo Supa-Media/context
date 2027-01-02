@@ -90,7 +90,9 @@ export const READ_OPS = Object.freeze(
     "ws.botstore.list",
     // Never `ws.botspend.add`: asked twice, it counts twice.
     "ws.botspend.check",
-    "ws.shares.digest",
+    "ws.sharelinks.list",
+    "ws.sharelinks.open",
+    "ws.sharelinks.card",
     "ws.grants.view",
     "ws.grants.list",
     "person.shared.find",
