@@ -56,7 +56,11 @@
   ],
   "gated": [
     "@sentry/react-native",
+    "@use-voltra/ios",
+    "@use-voltra/ios-client",
     "context-activity-kit",
-    "expo-contacts"
+    "expo-contacts",
+    "expo-share-intent",
+    "expo-sqlite"
   ]
 }
