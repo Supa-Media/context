@@ -13,3 +13,6 @@ export { PhoneRow, PhoneSection } from "../../phoneShell/PhoneRow";
 export { PushedPage } from "../../phoneShell/PushedPage";
 export { barGapFor, barRoomFor } from "../../phoneShell/barRoom";
 export { useHardwareBack } from "../../phoneShell/useHardwareBack";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostShell = Fits<typeof import("./shell"), typeof import("@context/mail/host/shell")>;
