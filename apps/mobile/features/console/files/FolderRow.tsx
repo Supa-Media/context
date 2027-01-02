@@ -27,7 +27,8 @@ import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { isGroupVisibility, isListToken } from "./types";
 import { RowOpeningBar, useStillOpening } from "./RowOpening";
-import { RowExtraTrail, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
+import { useWaitingRow, useWaitingTarget } from "../../offline/changes/WaitingRow";
+import { RowExtraTrail, useRowEdit, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
 import type { FileEntry } from "./types";
 import { chatServiceMarker, chatServiceOfIcon, useChatHomeTitles } from "./chatHomeTitles";
 import { ChatServiceMark } from "./ChatServiceMark";
@@ -146,10 +147,23 @@ export function FolderRow({
   const home = card && phone !== undefined ? phone : null;
   // In the List view: the status dot, the count and the faces (`folderPage/rowExtras.tsx`). `undefined` in Notes.
   const extra = useRowExtra(row.path);
+  const edit = useRowEdit();
+  const target = extra?.item?.target ?? (row.kind === "file" ? row.path : undefined);
+  const waiting = useWaitingRow(target, label, {
+    ...(extra?.faceOf && { faceOf: extra.faceOf }),
+    ...(extra?.toneOf && { toneOf: extra.toneOf }),
+    ...(edit && { owners: edit.owners }),
+  }, "list");
   const done = extra?.tone === "done";
   // A projects List on a pointer is drawn at the Areas list's measure: 40 high, its 13 semibold name (the owner, 2026-11-24).
   const roomy = extra !== undefined && !card;
   const extraShown = useRowTrailShows(extra);
+  // Mirror the name's leading slots. The sign is a sibling of the link so
+  // that missing its action can't open a note or toggle a selection.
+  const gap = home !== null ? space.x3 : roomy ? 8 : 6;
+  const inset = depth > 0 ? depth * NEST_INDENT : card ? space.x4 : 0;
+  const chevron = lead === null ? 0 : (lead === undefined ? 18 : 28) + gap;
+  const beforeName = card || picked !== undefined || glyph === null ? 0 : 16 + gap;
   /*
     THE SAME HOOK THE TREE'S ROWS USE, AND FOR THE SAME REASON.
 
@@ -188,12 +202,13 @@ export function FolderRow({
     onDrop: drag?.onDrop ?? noopDrop,
     onDragEnd: drag?.onDragEnd ?? noopVoid,
   });
+  const rowRef = useWaitingTarget(target, "list", interactions.ref);
   const isDropTarget = drag !== undefined && drag.target === row.path;
   const intent = useNoteIntent();
   const stillOpening = useStillOpening(opening);
   return (
     <View
-      ref={interactions.ref as never}
+      ref={rowRef}
       collapsable={false}
       style={isDropTarget ? [styles.rowDrop, card && styles.rowDropCard] : undefined}
     >
@@ -202,12 +217,12 @@ export function FolderRow({
       role={picked === undefined ? "link" : "button"}
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, waiting !== null && styles.rowWaiting, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
-      hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
+      hitSlop={{ top: ROW_SLOP, bottom: waiting === null ? ROW_SLOP : 0 }}
       accessibilityLabel={
-        withSyncMark(spoken !== undefined ? spoken : row.kind === "folder" ? `${label}, folder` : label, sync) +
+        withSyncMark(spoken !== undefined ? spoken : row.kind === "folder" ? `${label}, folder` : label, waiting?.sync ?? sync) +
         (home === null ? "" : homeDetail(home)) +
         (picked === true ? ", selected" : "") +
         (opening ? ", opening" : "")
@@ -360,7 +375,7 @@ export function FolderRow({
         one of the two a person may have to act on.
       */}
       {trail !== undefined ? trail : extra === undefined ? null : <RowExtraTrail extra={extra} />}
-      {sync === null ? null : <SyncMarkDot mark={sync} />}
+      {waiting !== null || sync === null ? null : <SyncMarkDot mark={sync} />}
       {row.exception ? (
         <View
           style={[
@@ -410,6 +425,14 @@ export function FolderRow({
         <Icon name="chevronRight" size={home === null ? 14 : 16} />
       ) : null}
     </PressRow>
+    {waiting === null ? null : (
+      <View style={[styles.waitingSign, {
+        paddingLeft: inset + chevron + beforeName,
+        paddingRight: card ? space.x4 : roomy && lead !== undefined ? 0 : space.x3,
+      }]}>
+        {waiting.sign}
+      </View>
+    )}
     {opening ? <RowOpeningBar /> : null}
     </View>
   );
@@ -516,6 +539,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowDense: { height: 36, paddingRight: 0 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
+  // React Native Web keeps the earlier fixed height when the override is undefined.
+  rowWaiting: { height: "auto", minHeight: 0, paddingTop: space.x2, paddingBottom: 0 },
   /**
    * Under a drag that would land here. `FileTree`'s own wash, to the pixel.
    *
@@ -546,6 +571,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     draws them, from the Home artboards the owner approved on 2026-09-30.
   */
   rowHome: { height: undefined, minHeight: 52, gap: space.x3, paddingVertical: space.x2 },
+  waitingSign: { paddingBottom: space.x3 },
   homeText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeTop: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   homeName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },

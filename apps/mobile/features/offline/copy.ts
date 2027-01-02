@@ -35,6 +35,7 @@ export type Reachability = "online" | "offline" | "unknown";
 export interface SyncFacts {
   reachability: Reachability;
   counts: OutboxCounts;
+  hasWaitingFields?: boolean;
   ownCounts?: OutboxCounts;
   older?: number;
   /** Some edits waiting on this device could not be checked; `older` is not known to be the whole list. */
@@ -123,8 +124,9 @@ export function queueLine(
   const stuck = conflicted + rejected;
 
   if (stuck > 0) {
-    const why =
-      conflicted > 0
+    const why = facts.hasWaitingFields
+      ? "Nothing has been overwritten. Review the changes that couldn’t sync."
+      : conflicted > 0
         ? "Somebody else wrote to these while your edit was waiting. Nothing has been overwritten — open each one and choose."
         : "These could not be written to your bucket. Nothing has been lost — open each one to see why.";
     return {
