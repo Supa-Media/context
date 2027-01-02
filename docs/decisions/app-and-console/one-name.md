@@ -64,3 +64,19 @@ back; `untitledTitleAdoption.test.ts` ("the object renames it") and
 
 Tests: `apps/mobile/__tests__/linkedTitleRename.test.ts` (no second heading
 write from the console).
+
+## A page shows one header (Seyi, 2027-01-02)
+
+"Its annoying some pages have 2 headers." A note can carry a `title:` property
+and open with its own `# heading`. Agents write both, often in slightly
+different words, and the page drew the title over the heading unless the two
+matched exactly. Now a note that opens with a `# heading` shows that heading
+and nothing over it, whatever the title says. Nothing is removed from the file:
+the title stays in the properties and still names the note in search. A note that opens
+with other words still shows its title, and a different `# heading` further down
+is a section. The page drawn before the app starts (`public/note-reader-page.js`)
+follows the same rule, so nothing moves when the app takes over.
+
+Going back to "only when they match" brings the second header back;
+`frontmatter.test.ts` ("has its header, whatever the stated title says") and
+`renameFromHeader.test.ts` ("draws one header") fail.

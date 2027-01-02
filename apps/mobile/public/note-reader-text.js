@@ -374,7 +374,7 @@
     return (titled || under === "" ? "" : '<div class="nr-untitled">' + under + "</div>") + out.map(function (each, k) { return lineHtml(each) + (k === title ? under : ""); }).join("");
   }
 
-  /** The text of the body's first `# Heading`, outside any fence, or `null` (`frontmatter.ts`, `firstHeading`). */
+  /** The body's first `# Heading` outside any fence, and whether the body opens with it, or `null` (`frontmatter.ts`, `scanFirstHeading`). */
   function firstHeading(body) {
     var inFence = false;
     var lines = String(body).split("\n");
@@ -382,7 +382,7 @@
       if (/^\s*(?:`{3,}|~{3,})/.test(lines[i])) { inFence = !inFence; continue; }
       var match = inFence ? null : /^\s*#(?:\s+(.*))?$/.exec(lines[i]);
       var text = match ? (match[1] || "").replace(COMMENT_MARKER, "").replace(/\s+#+\s*$/, "").trim() : "";
-      if (text !== "") return text;
+      if (text !== "") return { text: text, opens: lines.slice(0, i).join("").trim() === "" };
     }
     return null;
   }

@@ -271,7 +271,8 @@ describe("the note between them", () => {
 
   test("names a note whose text has no title, as the app does", () => {
     expect(draw({ text: "Only words" }).at(".nr-title")!.textContent).toBe("brief");
-    expect(draw({ text: "---\ntitle: Stated\n---\n# Other" }).at(".nr-title")!.textContent).toBe("Stated");
+    expect(draw({ text: "---\ntitle: Stated\n---\nWords.\n\n# Other" }).at(".nr-title")!.textContent).toBe("Stated");
+    expect(draw({ text: "---\ntitle: Stated\n---\n\n# Stated (PLAN-7)" }).at(".nr-title")).toBeNull();
     expect(draw({ text: "---\ntitle: Same\n---\n# Same" }).at(".nr-title")).toBeNull();
     expect(draw({}).at(".nr-title")).toBeNull();
   });

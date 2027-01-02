@@ -112,11 +112,11 @@ export function noteFlow(view: NoteView) {
       above) where the file's name is all it has, because there it is how the
       note is renamed.
 
-      And `titled` only: when the name came from the body's own `# H1`, that
-      heading is already on screen and drawing it here too shows one string
-      twice on the first screen. The heading stays and the title steps aside,
-      rather than the other way round — `body` below is the editor's buffer on
-      a phone, so removing a line from it would delete it from the file.
+      And `titled` only: when the body opens with its own `# H1`, that heading
+      is the page's header already, and drawing a title over it makes two. The
+      heading stays and the title steps aside, rather than the other way round
+      — `body` below is the editor's buffer on a phone, so removing a line from
+      it would delete it from the file.
     */}
     {/*
       `state.path` is `null` only for the empty editor, which this pane never
