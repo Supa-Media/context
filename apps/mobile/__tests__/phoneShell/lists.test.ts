@@ -144,7 +144,7 @@ describe("where the phone shell is drawn", () => {
     expect(source("phoneShell/usePhoneShellState.ts")).toContain('const HELD = process.env.EXPO_PUBLIC_E2E_FIXTURE === "1" || process.env.EXPO_PUBLIC_PHONE_SHELL === "off";');
   });
   test("with it off the shell draws the console as it was, and nothing of its own", () => {
-    expect(source("phoneShell/PhoneShell.tsx")).toContain("if (!shell.on) return <>{children}</>;");
+    expect(source("phoneShell/PhoneShell.tsx")).toContain("if (!shell.on) return <PageMemoryProvider value={shell.pages}>{children}</PageMemoryProvider>;");
   });
   test("the bar is on the four tabs only, and on Work's two pages but not what is opened from them, and gives its place to what can be done with the notes picked", () => {
     const shell = source("phoneShell/PhoneShell.tsx");

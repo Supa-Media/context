@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { MEETINGS_ROUTE, meetingHref } from "../../../meetings/route";
 import { UNTITLED_MEETING } from "../../../meetings/session";
 import { useMeetingsSnapshot } from "../../../meetings/useMeetings";
+import { Page } from "@context/sdk/page";
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { FileBrowser } from "../../files/browser";
@@ -16,6 +17,7 @@ import { atName } from "../../format";
 import type { HoldPoint } from "../../home/homeRows";
 import type { HomeView } from "../../home/homeView";
 import type { InboxActivity } from "../../home/inboxModel";
+import { homeNeeds } from "../../home/homeNeeds";
 import { PhoneHome, PhoneInbox } from "../../home/HomeViewsEntry";
 import { PhoneNotes } from "../../phoneShell/PhoneNotes";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
@@ -88,13 +90,15 @@ export function PhoneTopPage({
   // The phone's tabs have their own Notes: names and times, by day.
   if (shell !== null && data.visitor === undefined) {
     return (
+      <Page name="home" of={data.selectedContextId ?? ""} as={current?.role} needs={homeNeeds(places, current?.hosting === "local" ? undefined : data.activity, homeSource)} words="Opening Home">
+        {({ places: { pins, recents }, entries, source }) => (
       <PhoneNotes
-        source={homeSource}
-        pins={places.pins}
-        recents={places.recents}
-        entries={data.activity?.entries ?? NO_ENTRIES}
+        source={source}
+        pins={pins}
+        recents={recents}
+        entries={entries}
         isMe={isMe}
-        ready={(data.activity?.loaded ?? true) && (files.onAMac === true ? homeSource.undated === true : homeSource.notes.length > 0 || landing !== null)}
+        ready={(data.activity?.loaded ?? true) && (files.onAMac === true ? source.undated === true : source.notes.length > 0 || landing !== null)}
         opening={holding ? files.selectedPath : null}
         onOpen={files.select}
         onShownNotes={files.prefetchShown}
@@ -107,6 +111,8 @@ export function PhoneTopPage({
         recording={recording}
         place={current?.hosting === "local" ? placeLine(current, files.onThisMac === true, data.macHost) : undefined}
       />
+        )}
+      </Page>
     );
   }
   if (data.visitor === undefined && view === "inbox") {

@@ -38,6 +38,7 @@
  * every mounted root applies file-wide to whichever split file pulled it in.
  */
 
+import { LATE_MS } from "@context/sdk/page";
 import { afterEach, jest } from "@jest/globals";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -364,9 +365,18 @@ export function mountConsole(data: ConsoleData, width = 390) {
     act(() => root.unmount());
     container.remove();
   });
+  // A folder's page draws once its listing and its front note are in, or once it has waited for them long enough
+  // (`WholePage`). Nothing here answers for a folder's notes, so the wait is run out.
+  const entry = Object.values(data.files?.listings ?? {}).flatMap((list) => list?.entries ?? []).find((each) => each.path === data.files?.selectedPath);
+  const folder = entry?.kind === "folder" || data.files?.selectedPath === "";
+  if (folder) jest.useFakeTimers();
   act(() => {
     root.render(createElement(ConsoleLayout as never));
   });
+  if (folder) {
+    act(() => void jest.advanceTimersByTime(LATE_MS + 100));
+    jest.useRealTimers();
+  }
 
   const find = (testId: string) =>
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);

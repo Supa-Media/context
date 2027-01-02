@@ -39,7 +39,7 @@ const BUSY = '[aria-busy="true"],[role="progressbar"],[aria-label="Loading"],[da
 /** The loading states told apart. Any other is `other`, because a test id can hold a value. */
 const WAITS = new Set([
   "admin-loading", "agent-mail-composer", "agent-mail-finding", "agent-mail-more", "areas-waiting", "folder-waiting",
-  "app-starting", "note-didnt-open-trying", "note-loading", "org-loading", "phone-inbox-loading", "phone-notes-loading", "projects-waiting", "tex-job-loading", "whats-new-loading",
+  "app-starting", "folder-page-loading", "home-page-loading", "mail-list-page-loading", "organization-page-loading", "note-didnt-open-trying", "note-loading", "org-loading", "phone-inbox-loading", "phone-notes-loading", "projects-waiting", "tex-job-loading", "whats-new-loading",
 ]);
 /** And by what they say, for those with no id of their own. */
 const SAID: Readonly<Record<string, string>> = {

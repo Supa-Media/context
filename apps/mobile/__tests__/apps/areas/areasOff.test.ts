@@ -67,14 +67,14 @@ test("the Areas folder is drawn as areas when on, and as its files when off", as
   mockView = switched(false);
   const { container } = await mount(host([], { notes: NOTES }), LISTING);
   expect(at("area-row-areas/finance")).toBeNull();
-  expect(at("areas-waiting")).toBeNull();
+  expect(at("folder-page-loading")).toBeNull();
   expect(container.textContent).toContain("finance");
 });
 
 test("until the switch is read, the folder waits", async () => {
   mockView = { state: "loading" };
   await mount(host([], { notes: NOTES }), LISTING);
-  expect(at("areas-waiting")).not.toBeNull();
+  expect(at("folder-page-loading")).not.toBeNull();
   expect(at("area-row-areas/finance")).toBeNull();
 });
 

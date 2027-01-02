@@ -26,6 +26,8 @@ import { PickedName } from "../design/components/PickedName";
 import { Popover as HostPopover } from "../design/components/Popover";
 import { PressRow } from "../design/components/PressRow";
 import { ProgressRing } from "../design/components/ProgressRing";
+import { Reveal } from "../design/components/Reveal";
+import { Settle } from "../design/components/Settle";
 import { SideScroll } from "../design/components/SideScroll";
 import { StatusWords } from "../design/components/StatusWords";
 import { Switch } from "../design/components/Switch";
@@ -71,6 +73,7 @@ export {
   PressRow,
   ProgressRing,
   radii,
+  Reveal,
   ROW_FACE,
   RowButton,
   RowDetail,
@@ -78,6 +81,7 @@ export {
   RowNote,
   RowProblem,
   SettingsGroup,
+  Settle,
   SettingsRow,
   SideScroll,
   space,

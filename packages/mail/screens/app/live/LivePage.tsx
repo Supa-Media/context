@@ -13,7 +13,8 @@ import { LinkTakerProvider } from "@context/mail/host/notes";
 import { useFolderLists } from "@context/mail/host/offline";
 import type { Presence } from "@context/mail/host/people";
 import { type MailData, type MailWorkspace, capabilitiesForRole, cloudIdOf, consoleOrigin, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
-import { type Colors, Loading, space, Text, TextLink, useThemedStyles } from "@context/sdk/screens";
+import { type Colors, space, Text, TextLink, useThemedStyles } from "@context/sdk/screens";
+import { PageWaiting } from "@context/sdk/page";
 import { useNoteLinks } from "../data/noteLinks";
 import { useMailLook } from "../parts/look";
 import { DidNotLoad } from "../parts/Bits";
@@ -99,7 +100,7 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
   }
   if (files === undefined || refused || files.unreadable === path) return <DidNotLoad place="pane" what="This page" retry={() => setRound((n) => n + 1)} />;
   if (files.notFound === path) return <NotHere onHead={onHead} />;
-  if (files.editor.path !== path) return <View style={styles.say}><Loading words="Loading" place="pane" /></View>;
+  if (files.editor.path !== path) return <PageWaiting words="Opening the page" />;
   if (files.conflict !== null) return <ConflictResolver review={files.conflict} onKeepTheirs={files.useTheirs} onResolveWith={files.resolveWith} />;
   // Without the room the console keeps for this note, typing here could be written over by it.
   const canEdit = files.canEdit && presence !== undefined;

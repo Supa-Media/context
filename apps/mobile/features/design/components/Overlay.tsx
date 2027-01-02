@@ -9,8 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
-import { useReducedMotion } from "../useReducedMotion";
-import { ArrivingPage, modalMotion } from "./ArrivingPage";
+import { ArrivingPage, STILL_MODAL } from "./ArrivingPage";
 import { BackButton } from "./BackButton";
 import { CloseButton } from "./CloseButton";
 import { PageSlide, type SlideDirection } from "./PageSlide";
@@ -156,7 +155,6 @@ export function Overlay({
   */
   const insets = useSafeAreaInsets();
   // Starts `true`, so nothing moves before the preference has resolved.
-  const reduced = useReducedMotion();
   /*
     And the desktop shell's traffic lights, for the same reason and one step
     further: `app/_layout.tsx` mounts `ShellTitleBand` above every *route*, and
@@ -246,7 +244,7 @@ export function Overlay({
       <Modal
         aria-label={title ?? name}
         visible
-        {...modalMotion("slide", reduced)}
+        {...STILL_MODAL}
         onRequestClose={onBack ?? onDismiss}
         testID={testID}
       >
@@ -310,7 +308,7 @@ export function Overlay({
   return (
     <Modal
       aria-label={title ?? name}
-      {...modalMotion("fade", reduced)}
+      {...STILL_MODAL}
       onRequestClose={onDismiss}
       visible
       testID={testID}

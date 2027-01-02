@@ -32,6 +32,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+import { LATE_MS } from "@context/sdk/page";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
@@ -99,6 +100,15 @@ function mount(element: ReturnType<typeof createElement>): HTMLElement {
   act(() => {
     root.render(element);
   });
+  return container;
+}
+
+/** A folder's page draws once its notes are in, or once it has waited for them (`WholePage`). Nothing answers here. */
+function mountFolder(files: Partial<FileBrowser>): HTMLElement {
+  jest.useFakeTimers();
+  const container = mount(createElement(BrowsePane, { data: consoleWith(files) }));
+  act(() => void jest.advanceTimersByTime(LATE_MS + 100));
+  jest.useRealTimers();
   return container;
 }
 
@@ -181,7 +191,7 @@ function consoleWith(files: Partial<FileBrowser>): ConsoleData {
 
 describe("a folder opened without its parent", () => {
   test("lists its children with the tree's expansion state empty", () => {
-    const container = mount(createElement(BrowsePane, { data: consoleWith({}) }));
+    const container = mountFolder({});
     expect(container.textContent).toContain("reviews");
     expect(container.textContent).toContain("deep-work");
     // The empty state is the failure this exists to catch, so name it.
@@ -194,7 +204,7 @@ describe("a folder opened without its parent", () => {
       expanding the tree produces. The two mounts must agree, because they are
       one URL.
     */
-    const throughTree = consoleWith({
+    const throughTree = {
       listings: {
         [FOLDER]: OWN_LISTING,
         "3-resources": {
@@ -215,10 +225,11 @@ describe("a folder opened without its parent", () => {
           manifestUsable: true,
         },
       },
-    } as Partial<FileBrowser>);
+    } as Partial<FileBrowser>;
 
-    const cold = mount(createElement(BrowsePane, { data: consoleWith({}) })).textContent;
-    const warm = mount(createElement(BrowsePane, { data: throughTree })).textContent;
+    const cold = mountFolder({}).textContent;
+    const warm = mountFolder(throughTree).textContent;
+    expect(cold).toContain("reviews");
     expect(cold).toBe(warm);
   });
 });

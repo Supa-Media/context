@@ -125,3 +125,21 @@ and never on the note's bottom bar.
 Reversing either brings back what was asked away: the folder's name in the
 corner, or an eye on the bar. `noteChrome/pathBar.test.ts` presses ‹ and a
 level; `noteChrome/topRowGroup.test.ts` asserts no eye and reading first in •••.
+
+## Home is drawn once, as the person's own list (2027-01-02)
+
+Switching workspace on a phone redrew Home several times in under two seconds:
+the last workspace's notes, the top folder's, everyone's newest 50, then the
+person's own. Pins and recents that had not arrived looked the same as having
+none, and having none is what draws the newest.
+
+Home is now drawn through the SDK's `<Page>` ([pages-draw-whole](./pages-draw-whole.md)),
+and `homeNeeds.ts` says when each thing it draws from is in. The phone keeps the
+pins and recents it was last given for each workspace (`keptPlaces.ts`: names
+and times, in the offline copy, at the clearance that read them, cleared with
+it), so there is usually nothing to wait for. Somebody with no edit of theirs
+in Recent waits for the activity feed too, which is the other place that says
+what they wrote. Profile goes away with the page it was over.
+
+Reversing it brings the flicker back. `phone/homeSwitch.test.ts` and
+`phoneShell/profileGoesAway.test.ts` fail.

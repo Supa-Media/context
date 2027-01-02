@@ -1,4 +1,5 @@
-import { createContext, useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createPageWaits, PageArrival } from "@context/sdk/pageNeeds";
+import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { layout } from "../tokens/layout";
 import { motion } from "../tokens/motion";
@@ -17,8 +18,12 @@ export function pageArrival(width: number): { travel: number; ms: number } {
   return width < layout.narrowBreakpoint ? { travel: width / 3, ms: motion.crossMs } : { travel: PAGE_NUDGE, ms: motion.layoutMs };
 }
 
-/** The page that slides, for what is on it: a page pushed over it brings it back (`usePushedOver`). */
-export const SlidingPage = createContext<RefObject<View | null> | null>(null);
+/** Brings the page that slides in from `from` to one side, for what is on it: a page pushed over it does (`usePushedOver`). */
+export type Arrive = (from: number, ms: number) => (() => void) | undefined;
+export const SlidingPage = createContext<Arrive | null>(null);
+
+/** How long an arrival waits for a page that has nothing to draw yet. After that the page is simply there. */
+const WAIT_MS = 1_000;
 
 /**
  * A page that slides in when it changes, the way Apple Notes moves between a
@@ -38,6 +43,10 @@ export const SlidingPage = createContext<RefObject<View | null> | null>(null);
  *
  * Reduced motion draws the page where it belongs, at once. The first page is
  * never animated (unless it came `after` another): arriving in the app is not a navigation.
+ *
+ * **It waits for the page.** One drawn by `<Page>` may have nothing to show
+ * yet, and a slide that ran meanwhile moved an empty screen and left the page
+ * to pop in after it. So it starts on the frame the page is first drawn.
  *
  * In a browser the browser moves the page itself (`arriveFrom`), for two
  * reasons found by filming it (Dec 24, 2026):
@@ -73,6 +82,8 @@ export function PageSlide({
   const { width } = useWindowDimensions();
   const arrival = pageArrival(width);
   const progress = useRef(new Animated.Value(1)).current;
+  const offset = useRef(new Animated.Value(0)).current;
+  const [waits] = useState(createPageWaits);
   const page = useRef<View | null>(null);
   // Kept while it is drawn again. An animated view lets go of its ref on every render and takes it back only after what
   // is inside it has run its own effects, and one of those may be asking for this page (`usePushedOver`).
@@ -91,47 +102,54 @@ export function PageSlide({
     shown.current = pageKey;
   }
 
+  const arrive = useCallback<Arrive>(
+    (from, ms) => {
+      if (byBrowser) {
+        progress.setValue(1);
+        return arriveFrom(page.current, from, ms);
+      }
+      offset.setValue(from);
+      progress.setValue(0);
+      const run = Animated.timing(progress, { toValue: 1, duration: ms, easing: Easing.bezier(...motion.easeBezier), useNativeDriver: true });
+      run.start();
+      return () => run.stop();
+    },
+    [byBrowser, offset, progress],
+  );
+
   // Before paint, so the new page is never drawn in place for a frame and then jumps away to slide in.
   useLayoutEffect(() => {
     const opened = arrived.current !== pageKey;
     arrived.current = pageKey;
-    if (!opened || !enabled || reduced || direction.current === "none") {
-      progress.setValue(1);
-      return;
-    }
+    progress.setValue(1);
+    if (!opened || !enabled || reduced || direction.current === "none") return undefined;
     const { travel, ms } = arrivalNow.current;
-    if (byBrowser) {
-      progress.setValue(1);
-      return arriveFrom(page.current, direction.current === "back" ? -travel : travel, ms);
-    }
-    progress.setValue(0);
-    const run = Animated.timing(progress, {
-      toValue: 1,
-      duration: ms,
-      easing: Easing.bezier(...motion.easeBezier),
-      useNativeDriver: Platform.OS !== "web",
+    let stop: (() => void) | undefined;
+    const unheard = waits.whenDrawn(() => {
+      stop = arrive(direction.current === "back" ? -travel : travel, ms);
     });
-    run.start();
-    return () => run.stop();
-  }, [pageKey, enabled, reduced, progress, byBrowser]);
+    const late = setTimeout(unheard, WAIT_MS);
+    return () => {
+      clearTimeout(late);
+      unheard();
+      stop?.();
+    };
+  }, [pageKey, enabled, reduced, progress, arrive, waits]);
 
-  const from = direction.current === "back" ? -arrival.travel : arrival.travel;
+  const moved = useMemo(
+    () => (byBrowser ? null : { opacity: progress, transform: [{ translateX: Animated.multiply(offset, progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })) }] }),
+    [byBrowser, offset, progress],
+  );
   return (
     <View style={styles.clip}>
       <Animated.View
         ref={hold}
-        style={[
-          styles.page,
-          byBrowser
-            ? null
-            : {
-                opacity: progress,
-                transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }],
-              },
-        ]}
+        style={[styles.page, moved]}
         testID={testID}
       >
-        <SlidingPage.Provider value={page}>{children}</SlidingPage.Provider>
+        <PageArrival.Provider value={waits}>
+          <SlidingPage.Provider value={arrive}>{children}</SlidingPage.Provider>
+        </PageArrival.Provider>
       </Animated.View>
     </View>
   );

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { barGapFor, barRoomFor, HeadFade, PhoneRow, PhoneSection } from "@context/mail/host/shell";
 import { PhoneKey, PhoneTitle } from "@context/mail/host/start";
 import { type Colors, Icon, layout, Loading, space, Text, useColors, useThemedStyles } from "@context/sdk/screens";
+import { WholePage } from "@context/sdk/page";
 import { useBotStates } from "../data/botState";
 import { namesOf, seatLine, shownSides, useBotCards } from "../data/names";
 import { sectionsOf, unpinned } from "../data/pins";
@@ -56,28 +57,26 @@ export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }:
   ];
 }
 
-export function PhoneMailList({
-  list,
-  pins,
-  people,
-  now,
-  asks,
-  waiting,
-  tex,
-  status,
-  ways,
-  onAsk,
-  onAsks,
-  onTex,
-  onChat,
-  onExpect,
-  onMore,
-  onRetry,
-  onFind,
-  onPin,
-  quiet,
-  scroll = null,
-}: {
+/** The list, drawn once what waits on the reader and the chats are both in: asks landing later pushed every chat down. */
+export function PhoneMailList(props: PhoneMailListProps) {
+  const { list, asks, ways, status, onFind } = props;
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.root} testID="agent-mail-list">
+      <WholePage name="mail-list" of="" whole={ways !== null || list.failed || (list.rows !== null && asks !== null)} enough={list.rows !== null} words="Loading your mail" fills head={<View style={styles.title}><PhoneTitle>Mail</PhoneTitle></View>}>
+        <WholeMailList {...props} />
+      </WholePage>
+      <HeadFade padded />
+      <View style={styles.top} pointerEvents="box-none">
+        <View style={styles.grow} pointerEvents="none" />
+        {status}
+        <PhoneKey icon="search" label="Search mail" onPress={onFind} testID="agent-mail-find" />
+      </View>
+    </View>
+  );
+}
+
+type PhoneMailListProps = {
   list: Listed<ChatRow>;
   pins: readonly ChatRow[];
   people: PeopleMap;
@@ -105,7 +104,28 @@ export function PhoneMailList({
   quiet: QuietActs;
   /** Where the list was scrolled to across a switch to Notes (SUPA-527); null until the reader is known. */
   scroll?: { start: number; keep(y: number): void } | null;
-}) {
+};
+
+function WholeMailList({
+  list,
+  pins,
+  people,
+  now,
+  asks,
+  waiting,
+  tex,
+  ways,
+  onAsk,
+  onAsks,
+  onTex,
+  onChat,
+  onExpect,
+  onMore,
+  onRetry,
+  onPin,
+  quiet,
+  scroll = null,
+}: PhoneMailListProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -179,7 +199,7 @@ export function PhoneMailList({
   };
 
   return (
-    <View style={styles.root} testID="agent-mail-list">
+    <View style={styles.list}>
       <FlatList
         ref={listRef}
         data={ways === null ? lines : []}
@@ -198,17 +218,11 @@ export function PhoneMailList({
           <PhoneTitle>Mail</PhoneTitle>
         }
         ListFooterComponent={
-          ways !== null ? <View style={styles.ways}>{ways}</View> : list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
+          ways !== null ? <View style={styles.ways}>{ways}</View> : list.failed ? <View style={styles.failed}><DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /></View> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
         }
         testID="agent-mail-rows"
       />
       <View style={[styles.foot, { bottom: barGapFor(insets.bottom) + layout.phoneTabBar + space.x1 }]} pointerEvents="box-none">{foot({ style: styles.said })}</View>
-      <HeadFade padded />
-      <View style={styles.top} pointerEvents="box-none">
-        <View style={styles.grow} pointerEvents="none" />
-        {status}
-        <PhoneKey icon="search" label="Search mail" onPress={onFind} testID="agent-mail-find" />
-      </View>
     </View>
   );
 }
@@ -216,8 +230,11 @@ export function PhoneMailList({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.ground },
+    list: { flex: 1, minHeight: 0 },
+    title: { paddingTop: layout.phoneTopBar },
     // As Notes says it has none.
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
+    failed: { paddingHorizontal: space.x4 },
     ways: { paddingTop: space.x4 },
     foot: { position: "absolute", left: 0, right: 0 },
     said: { paddingHorizontal: space.x4, paddingVertical: space.x2, backgroundColor: colors.ground },

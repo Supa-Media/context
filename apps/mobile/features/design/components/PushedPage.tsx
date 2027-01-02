@@ -12,9 +12,9 @@
  * so there is never a second. It is a `Modal`, as `Overlay` and `Palette` are, so it covers the folder's chrome on all
  * three platforms; the page under it stays mounted, so its list and scroll are where they were on the way back.
  *
- * In a browser it arrives the way any page does (`PageSlide`; UI guide, section 6): its ground covers the page under it
+ * It arrives the way any page does (`PageSlide`; UI guide, section 6): its ground covers the page under it
  * at once and what is on it comes from the right. Going back it is gone at once and the page under it comes from the
- * left (`usePushedOver`). On iOS and Android the platform still slides it up.
+ * left (`usePushedOver`).
  *
  * Two web cases the native `Modal` answers for itself:
  * - **Back.** The browser's Back and the phone's back swipe close the page, as Android's back does (`onRequestClose`),
@@ -28,9 +28,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNod
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { useColors } from "../theme";
-import { useReducedMotion } from "../useReducedMotion";
-import { modalMotion } from "./ArrivingPage";
-import { arriveFrom, pageArrival, PageSlide, SlidingPage, type SlideDirection } from "./PageSlide";
+import { STILL_MODAL } from "./ArrivingPage";
+import { pageArrival, PageSlide, SlidingPage, type SlideDirection } from "./PageSlide";
 import { useSharedReducedMotion } from "./Reveal";
 
 /** The page under a pushed one, as `PageSlide` is told it. */
@@ -60,18 +59,17 @@ export function PushedPage({
   const colors = useColors();
   // The notch and home bar, which a `Modal` (its own root view) pays itself; none where no provider is mounted.
   const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0 };
-  const reduced = useReducedMotion();
   const viewport = useVisualViewport();
   useBrowserBack(onBack);
   return (
-    <Modal aria-label={name} visible {...modalMotion("slide", reduced)} onRequestClose={onBack} testID={testID}>
+    <Modal aria-label={name} visible {...STILL_MODAL} onRequestClose={onBack} testID={testID}>
       {/* The page's own colour, still, under what moves: a page sliding over another shade shows its edge. */}
       <View style={[styles.page, { backgroundColor: paper ? colors.noteSheet : colors.ground }]}>
         {/* Around the page, not on it: the page's own transform is where the keyboard has scrolled it (`viewport`). */}
         <PageSlide
           pageKey={String(level)}
           directionOf={levelDirection}
-          after={arrives && Platform.OS === "web" ? UNDER : undefined}
+          after={arrives ? UNDER : undefined}
           testID="page-pushed"
         >
           <KeyboardAvoidingView
@@ -115,8 +113,8 @@ export function usePushedOver(pushed: boolean, phone: boolean): boolean {
   useLayoutEffect(() => {
     const back = was.current === "pushed" && now === "under";
     was.current = now;
-    if (!back || reduced || Platform.OS !== "web") return;
-    return arriveFrom(page?.current, -arrival.current.travel, arrival.current.ms);
+    if (!back || reduced) return;
+    return page?.(-arrival.current.travel, arrival.current.ms);
   }, [now, reduced, page]);
   return arrives;
 }

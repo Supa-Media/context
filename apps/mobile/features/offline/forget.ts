@@ -36,6 +36,7 @@ import { clearSavedRecords, deviceOf, everyCopy, parseFiled } from "./filed";
 import { rememberNobody } from "./lastAccount";
 import { clearCopies, rootsOf } from "./mirrorFiled";
 import { isSavedCopy } from "./savedCopies";
+import { forgetPages } from "../sdk/forgetPages";
 import { forgetShare } from "../shareIn/arrived";
 
 /**
@@ -284,6 +285,7 @@ function forgetInMemory(): void {
   // What Notes and Mail remember of where somebody was: drafts, last Mail place, scroll offsets (SUPA-527).
   forgetPageReturn();
   forgetPageScrolls();
+  forgetPages();
   forgetShare();
 }
 
@@ -457,6 +459,7 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     // And what Notes and Mail remembered of this workspace before it was left (SUPA-527).
     forgetPageReturnOf(workspaceId);
     forgetPageScrolls();
+    forgetPages();
     const mirror = await openMirrorStore();
     const mirrorRoots =
       mirror === null
@@ -483,6 +486,9 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     return { verdict: "unmeasured" };
   }
 }
+
+/** The workspaces the last list named. None yet: a page may have been drawn from a workspace left while the app was shut. */
+let wereKnown: readonly string[] | null = null;
 
 /**
  * Forget every context that is not in the person's list any more.
@@ -540,6 +546,9 @@ export async function forgetDepartedContexts(
   // A workspace this person is no longer in keeps no page memory either (SUPA-527).
   forgetPageReturnExcept(known);
   forgetPageScrolls();
+  // Said on every change of the list: with nobody gone, no open page is made to read itself again.
+  if (wereKnown === null || wereKnown.some((id) => !known.includes(id))) forgetPages();
+  wereKnown = [...known];
   return withDeadline(clearDeparted(known), "departed contexts", () => ({
     verdict: "unmeasured",
   }));

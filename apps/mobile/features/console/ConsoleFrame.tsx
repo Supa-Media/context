@@ -536,7 +536,8 @@ export function ConsoleFrame({
         you={{
           shared: sharedShown ? { unseen: sharedEntry.unseen, onOpen: () => router.push(SHARED_HREF) } : undefined,
           onWorkspace: (slug) => {
-            shell.setOver(null);
+            if (slug === current?.slug) shell.setOver(null);
+            else shell.awayWithPage();
             switcherProps.onOpenContext(slug);
           },
           onSettings: openSettings,

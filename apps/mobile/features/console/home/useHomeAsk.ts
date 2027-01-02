@@ -7,6 +7,8 @@ import { inboxPaths, type InboxActivity } from "./inboxModel";
 
 export interface HomeQuestion extends HomeAsk {
   names: DeviceNames | undefined;
+  /** Whether the pins and recents in it are the person's own yet (`useHomePlaces`). */
+  settled: boolean;
   /** The question, as a word: the same one is not asked again. */
   key: string;
 }
@@ -24,7 +26,7 @@ export function useHomeAsk({
 }: {
   names: DeviceNames | undefined;
   listings?: Readonly<Record<string, FolderListing | undefined>>;
-  places?: { pins: readonly HomePin[]; recents: readonly HomeRecent[] | null };
+  places?: { pins: readonly HomePin[]; recents: readonly HomeRecent[] | null; settled?: boolean };
   entries?: readonly InboxActivity[];
   tagged?: boolean;
   held?: string;
@@ -33,14 +35,15 @@ export function useHomeAsk({
   const recents = places?.recents ?? NONE;
   const paths = useMemo(() => inboxPaths(pins, recents, entries), [pins, recents, entries]);
   const folders = Object.keys(listings ?? {}).sort().join("\n");
-  const key = useMemo(() => JSON.stringify([paths, folders, tagged, held ?? null]), [paths, folders, tagged, held]);
+  const settled = places?.settled !== false;
+  const key = useMemo(() => JSON.stringify([paths, folders, tagged, held ?? null, settled]), [paths, folders, tagged, held, settled]);
   return useMemo(
     () => ({
-      names, key, paths, tagged,
+      names, key, paths, tagged, settled,
       // The top's own notes are in every page's, and the top is "" here.
       folders: [...new Set(["", ...folders.split("\n")])],
       ...(held === undefined ? {} : { held }),
     }),
-    [names, key, paths, folders, tagged, held],
+    [names, key, paths, folders, tagged, held, settled],
   );
 }

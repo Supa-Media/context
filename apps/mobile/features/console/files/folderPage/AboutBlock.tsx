@@ -43,7 +43,7 @@ import type { FolderListSource } from "../listBlock/model";
 import { aboutSnippet } from "./aboutSnippet";
 import { ledeSource } from "./lede";
 import { Lede, type LedeEditing } from "./LedeEditor";
-import { usePanelBody } from "./panel/usePanelBody";
+import { usePanelBody, type PanelBody } from "./panel/usePanelBody";
 
 /** The lines the words get before Read more: a subtitle on a desktop page, a little more on a phone. */
 export const LINES = { desk: 2, phone: 3 } as const;
@@ -62,6 +62,7 @@ export function AboutBlock({
   setLede,
   onReadMore,
   hint = null,
+  read,
 }: {
   /** The about note, or null when the folder has none. */
   path: string | null;
@@ -78,9 +79,12 @@ export function AboutBlock({
   onReadMore: (path: string) => void;
   /** The about's opening paragraph as the device's copy has it, drawn while the note itself is read. */
   hint?: string | null;
+  /** The note as the page has already read it; absent, the block reads it. */
+  read?: PanelBody;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const body = usePanelBody(source, path);
+  const own = usePanelBody(read === undefined ? source : undefined, path);
+  const body = read ?? own;
   // The last block's width: every folder page's block is the same width, so the first frame already knows whether "More" is drawn.
   const screenWidth = useWindowDimensions().width;
   const [width, setMeasured] = useState(

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from "react";
-import { AccessibilityInfo, LayoutAnimation, Platform, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { motion } from "../tokens/motion";
 
 /**
@@ -26,9 +26,9 @@ import { motion } from "../tokens/motion";
  * only there while moving, so a focus ring or shadow inside is not cut off at
  * rest.
  *
- * **Native** hands the change to `LayoutAnimation`, which animates every frame
- * that moves in that commit — the row and the note it pushes — with the same
- * duration.
+ * **Native** measures what is inside as it arrives and eases the box to that
+ * height on the same curve (`LayoutAnimation`, which did this before, cannot
+ * take the curve, and left without closing). A row at rest costs a plain box.
  *
  * Reduced motion skips all of it: the content is simply there or not.
  */
@@ -60,7 +60,7 @@ export function Reveal({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }): JSX.Element | null {
-  if (Platform.OS !== "web") return <NativeReveal open={open} style={style} testID={testID}>{children}</NativeReveal>;
+  if (Platform.OS !== "web") return <NativeReveal open={open} appear={appear} style={style} testID={testID}>{children}</NativeReveal>;
   return <WebReveal open={open} appear={appear} waits={waits} slides={slides} style={style} testID={testID}>{children}</WebReveal>;
 }
 
@@ -154,35 +154,77 @@ function WebReveal({
   );
 }
 
+/** What is inside a box that is another height than it: as tall as it wants to be, from the top. */
+export const AT_ITS_HEIGHT: ViewStyle = { position: "absolute", top: 0, left: 0, right: 0 };
+
 function NativeReveal({
   open,
+  appear,
   children,
   style,
   testID,
 }: {
   open: boolean;
+  appear: boolean;
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }): JSX.Element | null {
   const reduced = useSharedReducedMotion();
-  const previous = useRef(open);
-  /*
-    `configureNext` has to be called before the commit it animates, so it is
-    called here, in the render that carries the change, rather than in an
-    effect (which runs after the frame has already jumped). It schedules and
-    does nothing else, so a render React throws away costs one no-op.
-  */
-  if (previous.current !== open) {
-    previous.current = open;
-    if (!reduced) {
-      LayoutAnimation.configureNext(
-        LayoutAnimation.create(motion.layoutMs, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity),
-      );
-    }
+  // `entering` is drawn with no height until what is inside it has been measured.
+  const [phase, setPhase] = useState<Phase>(() => (open ? (appear && !reduced ? "entering" : "open") : "closed"));
+  const [height, setHeight] = useState(0);
+  const measured = useRef(0);
+  // How much of it is open. Made when it first moves: most rows never do.
+  const room = useRef<Animated.Value | null>(null);
+  const last = useRef<ReactNode>(children);
+  if (open) last.current = children;
+
+  // As it is drawn, so what changed is never on the screen for a frame before it moves.
+  let now = phase;
+  if (open && (phase === "closed" || phase === "leaving")) now = reduced ? "open" : phase === "closed" ? "entering" : "opening";
+  else if (!open && phase !== "closed" && phase !== "leaving") now = reduced ? "closed" : "leaving";
+  if (now !== phase) {
+    if (now === "leaving" && phase === "open") setHeight(measured.current);
+    setPhase(now);
   }
-  if (!open) return null;
-  return <View style={style} testID={testID}>{children}</View>;
+  if (now !== "open" && now !== "closed") room.current ??= new Animated.Value(now === "entering" ? 0 : 1);
+
+  useEffect(() => {
+    if (phase === "open" || phase === "closed") room.current = null;
+    if ((phase !== "opening" && phase !== "leaving") || room.current === null) return undefined;
+    const run = Animated.timing(room.current, {
+      toValue: phase === "opening" ? 1 : 0,
+      duration: motion.layoutMs,
+      easing: Easing.bezier(...motion.easeBezier),
+      // A height is not one the native driver takes.
+      useNativeDriver: false,
+    });
+    run.start(({ finished }) => finished && setPhase(phase === "opening" ? "open" : "closed"));
+    return () => run.stop();
+  }, [phase]);
+
+  if (now === "closed") return null;
+  const moving = now === "open" ? null : room.current;
+  return (
+    <Animated.View
+      testID={testID}
+      style={[moving && { overflow: "hidden", opacity: moving, height: moving.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }, style]}
+    >
+      <View
+        // Out of the flow while it moves: in it, iOS lays what is inside out no taller than the box, which starts at 0.
+        style={moving && AT_ITS_HEIGHT}
+        onLayout={({ nativeEvent }) => {
+          measured.current = nativeEvent.layout.height;
+          if (now !== "entering") return;
+          setHeight(measured.current);
+          setPhase("opening");
+        }}
+      >
+        {open ? children : last.current}
+      </View>
+    </Animated.View>
+  );
 }
 
 /*

@@ -35,6 +35,7 @@ jest.mock("../features/offline/epoch", () => ({
 import { MAIL_HOME, type MailAddress } from "../../../packages/mail/screens/page/mailAddress";
 import { forgetPageReturn, pageReturnFor } from "../features/console/pageReturnMemory";
 import { forgetPageScrolls, leftAt, rememberScroll } from "../features/console/panes/browsePane/pageScroll";
+import { onForgetPages } from "../features/sdk/forgetPages";
 import { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies, forgetSavedCopies } from "../features/offline/forget";
 
 const READER = "@ada";
@@ -145,4 +146,19 @@ test("an unknown context list clears no page state (the safe reading of an empty
   expect(page.scroll("note:a.md", NOTE_STAMP)).toBe(240);
   expect(page.address()).toEqual(address("t_w-unknown"));
   expect(leftAt("inbox/e.md")).toBe(40);
+});
+
+test("what pages were drawn from goes with a workspace that went, and not with one that came", async () => {
+  mockOpened = emptyStore();
+  let cleared = 0;
+  const stop = onForgetPages(() => void (cleared += 1));
+  await forgetDepartedContexts(["w1", "w2"]);
+  cleared = 0;
+  await forgetDepartedContexts(["w1", "w2", "w3"]);
+  expect(cleared).toBe(0);
+  await forgetDepartedContexts(["w1", "w3"]);
+  expect(cleared).toBe(1);
+  await forgetLocalCopies();
+  expect(cleared).toBeGreaterThan(1);
+  stop();
 });

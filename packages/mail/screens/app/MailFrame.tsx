@@ -8,7 +8,8 @@ import { useContext, useEffect, useState } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { PhoneTitle, usePhoneMailList, usePhoneShell } from "@context/mail/host/start";
-import { layout, Loading, Text, useThemedStyles } from "@context/sdk/screens";
+import { layout, Text, useThemedStyles } from "@context/sdk/screens";
+import { PageWaiting } from "@context/sdk/page";
 import type { MailAddress } from "../page/mailAddress";
 import type { AgentMailPageProps } from "./AgentMailPage";
 import { keepNewPress } from "./data/pressedNew";
@@ -44,7 +45,7 @@ function Frame({ plain, onClose }: { plain: boolean; onClose: () => void }) {
   }, []);
   const edges = look.compact ? { paddingTop: insets?.top ?? 0, paddingBottom: insets?.bottom ?? 0 } : null;
   const back = <Bar><BackKey to="notes" onPress={onClose} testID="agent-mail-back" /></Bar>;
-  const waiting = <Loading words={WORDS} place="pane" testID="agent-mail-loading" />;
+  const waiting = <PageWaiting words={WORDS} testID="agent-mail-loading" />;
 
   if (look.compact || width < ACROSS_FROM) {
     return (
