@@ -198,6 +198,8 @@ export function tagTargetName(path: string): string {
 export function listedIn(
   listings: Readonly<Record<string, { entries: readonly { path: string }[] } | undefined>>,
   folder: string,
+  /** Every note this phone has by name: what a folder not opened yet holds. */
+  named: readonly string[] = [],
 ): readonly string[] | undefined {
-  return listings[folder]?.entries.map((entry) => entry.path);
+  return listings[folder]?.entries.map((entry) => entry.path) ?? (named.length === 0 ? undefined : named.filter((path) => path.startsWith(`${folder}/`)));
 }

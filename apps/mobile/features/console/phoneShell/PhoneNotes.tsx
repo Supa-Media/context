@@ -162,7 +162,8 @@ export function PhoneNotes({
     />
   );
   // The way in is there before the first recording and while the list loads.
-  const meetingsHeld = useMemo(() => source.notes.filter((note) => isPastMeeting(note.path, note.noteType)).length, [source.notes]);
+  const { notes, meetings } = source;
+  const meetingsHeld = useMemo(() => meetings?.() ?? notes.filter((note) => isPastMeeting(note.path, note.noteType)).length, [notes, meetings]);
   const meetingsRow = onMeetings !== undefined && !selecting;
   const today = named === null && list.groups[0]?.label === "Today";
   const recordingRow =

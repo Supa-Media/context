@@ -1,8 +1,11 @@
+import { FACT_STATEMENTS } from "./facts.js";
+
 /** The folder a path is in, as "a/b/", and "" at the top: everything after the last "/" taken off. */
 const FOLDER = (path) => `rtrim(${path}, replace(${path}, '/', ''))`;
 
 /** A driver across a process boundary can allow just these statements, by name. */
 export const STATEMENTS = Object.freeze({
+  ...FACT_STATEMENTS,
   wal: "PRAGMA journal_mode = WAL",
   secureDelete: "PRAGMA secure_delete = ON",
   checkpoint: "PRAGMA wal_checkpoint(TRUNCATE)",
@@ -72,6 +75,12 @@ export const STATEMENTS = Object.freeze({
 
 const sql = STATEMENTS;
 
+/** A folder's notes are the paths from "a/b/" to before "a/b0", the character after "/". */
+const range = (folder) => (folder === "" ? ["", "\u{10ffff}"] : [`${folder}/`, `${folder}0`]);
+
+/** How many slashes a path may have to be `deep` folders below `folder`. */
+const depth = (folder, deep) => (deep === undefined ? 1_000_000 : deep + (folder === "" ? 0 : folder.split("/").length));
+
 /**
  * @param {import("./index.js").SqlDriver} driver
  * @param {() => void} [onDirty] Request a later tidy, outside the transaction.
@@ -85,6 +94,12 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
   // A full disk can refuse it. Everything else still works, and a read by folder is then refused too.
   try {
     await one(sql.indexFolder);
+  } catch (error) {
+    if (isDamaged?.(error)) throw error;
+  }
+  // Together or not at all: a trigger with no table would refuse every later change.
+  try {
+    await driver.run([sql.createFact, sql.factRowGone, sql.factRowChanged, sql.factBodyGone, sql.adoptFacts, sql.dropLists].map((each) => [each, []]));
   } catch (error) {
     if (isDamaged?.(error)) throw error;
   }
@@ -130,6 +145,21 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
     async readNames(scope, ws) {
       const [list] = await one(sql.readNames, [scope, ws]);
       return list?.names ?? null;
+    },
+    async readNotes(scope, ws, ask) {
+      const here = [scope, ws];
+      const [statement, params] =
+        "within" in ask ? [sql.notesWithin, [JSON.stringify(ask.within.map(({ folder, deep, fronts = [] }) => [...range(folder), depth(folder, deep), `/${fronts.join("/")}/`])), ...here]]
+        : "at" in ask ? [sql.notesAt, [JSON.stringify(ask.at), ...here]]
+        : "newest" in ask ? [sql.notesNewest, [...here, ...range(ask.folder ?? ""), ask.newest, ...here]]
+        : "typed" in ask ? [sql.notesTyped, [ask.typed, ...here]]
+        : "unread" in ask ? [sql.notesUnread, [...here, ask.unread, ...here]]
+        : [sql.notesTagged, here];
+      const [list] = await one(statement, params);
+      return list?.found ?? null;
+    },
+    async writeFacts(scope, ws, facts) {
+      await one(sql.putFacts, [JSON.stringify(facts), scope, ws]);
     },
     async writeIndex(scope, ws, json) {
       const { entries, ...meta } = JSON.parse(json);

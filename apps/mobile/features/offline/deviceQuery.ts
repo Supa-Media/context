@@ -4,8 +4,8 @@ import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import type { ListNote } from "../console/files/listBlock/model";
 import { currentEpoch } from "./epoch";
 import type { FolderListInputs } from "./folderListSource";
-import { readIndex } from "./mirror";
 import { mirroredListNotes } from "./mirrorLists";
+import { listedWhole } from "./mirrorNotes";
 import type { MirrorStore } from "./mirrorStoreCore";
 
 export interface DeviceReads {
@@ -22,7 +22,7 @@ export function deviceReads({ workspaceId, scope, openMirror }: Inputs): DeviceR
       const store = await openMirror();
       if (!store || epoch !== currentEpoch()) return null;
       // A single write can create an index before the first complete listing.
-      if ((await readIndex(store, scope, workspaceId))?.listedComplete !== true) return null;
+      if (!(await listedWhole(store, scope, workspaceId))) return null;
       const result = await read(store);
       return epoch === currentEpoch() ? result : null;
     } catch {

@@ -42,7 +42,7 @@ import { useTaskHost } from "./useTaskHost";
 import { folderCounts } from "../../home/folderHead";
 import { phoneRows } from "../../home/folderRows";
 import { PhoneFolderButtons, PhoneFolderHead } from "../../home/PhoneFolderHead";
-import { folderTagTarget } from "../../home/folderTags";
+import { folderTagTarget, listedIn } from "../../home/folderTags";
 import { showTagOnHome } from "../../home/homeTag";
 import type { HomeSource } from "../../home/useHomeSource";
 import { useRecordOpen, useRecordRecent } from "../../home/useHomePlaces";
@@ -305,7 +305,7 @@ export function BrowseDocument({
   const phoneRowsFor = useMemo(
     () =>
       compact
-        ? phoneRows({ notes: homeSource.notes, folders: homeSource.folders, pins: places.pins, now: Date.now() })
+        ? phoneRows({ notes: homeSource.notes, paths: homeSource.paths, folders: homeSource.folders, pins: places.pins, now: Date.now() })
         : undefined,
     [compact, homeSource, places.pins],
   );
@@ -315,13 +315,13 @@ export function BrowseDocument({
       <PhoneFolderHead
         folder={folder}
         counts={folderCounts(
-          homeSource.notes.map((note) => note.path),
+          homeSource.paths ?? homeSource.notes.map((note) => note.path),
           homeSource.folders,
           folder,
         )}
         entries={data.activity?.entries}
         onOpen={files.select}
-        tags={folderTagTarget(folder, homeSource.notes)?.tags}
+        tags={folderTagTarget(folder, homeSource.notes, listedIn(files.listings, folder, files.deviceNames?.paths))?.tags}
         onTag={(tag) => {
           showTagOnHome(tag);
           files.deselect();

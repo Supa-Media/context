@@ -12,11 +12,18 @@ import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
 import type { FileEntry, FolderListing } from "../files/types";
 import { during } from "../../observability/timing/stalls";
 import { visibilityTierForRole } from "../visibility";
+import { countMeetings, readDeviceHome, readUnread, type DeviceHome, type Drawn } from "./deviceHome";
+import type { HomeQuestion } from "./useHomeAsk";
 import { noteTitle, type FolderFacts, type HomeNote } from "./homeModel";
 
 export interface HomeSource {
+  /** Every note, or on a phone that can be asked for some, the ones its pages draw (`deviceHome.ts`). */
   notes: HomeNote[];
-  folders: string[];
+  /** Every note's path, where `notes` is some of them. */
+  paths?: readonly string[];
+  /** How many notes are meetings, where `notes` is some of them. */
+  meetings?: () => number;
+  folders: readonly string[];
   shared: ReadonlySet<string>;
   /** Each listed folder's job and saved order, for the order Home draws them in. */
   folderFacts?: ReadonlyMap<string, FolderFacts>;
@@ -107,16 +114,25 @@ export function useHomeSource(
   listings: Readonly<Record<string, FolderListing | undefined>>,
   /** Every note's path, where the workspace keeps no copy on this device to read them from (one on a Mac). */
   everyPath?: readonly string[],
+  /** What is on the phone's pages: its copy is asked for that, and not read whole. */
+  question?: HomeQuestion,
 ): HomeSource {
   const tier = visibilityTierForRole(role);
   const [mirrored, setMirrored] = useState<HomeSource | null>(null);
+  const [device, setDevice] = useState<DeviceHome | null>(null);
+  const asking = useRef(question);
+  asking.current = question;
+  const askAgain = useRef(() => {});
 
   useEffect(() => {
     setMirrored(null);
+    setDevice(null);
     if (workspaceId == null || tier === "unknown") return;
     let cancelled = false;
     let running = false;
     let again = false;
+    let reading = false;
+    let drawn: ReadonlyMap<string, Drawn> = new Map();
     let resting: ReturnType<typeof setTimeout> | undefined;
     const epoch = currentEpoch();
     const load = async () => {
@@ -128,6 +144,23 @@ export function useHomeSource(
       try {
         const store = await openSavedCopies();
         if (store === null || cancelled) return;
+        const ask = asking.current;
+        const some = ask === undefined ? undefined : await readDeviceHome(store, tier, workspaceId, ask, drawn);
+        if (cancelled || epoch !== currentEpoch()) return;
+        if (some !== undefined) {
+          const before = drawn;
+          drawn = some.drawn;
+          const same = before.size === drawn.size && some.notes.every((note) => before.get(note.path)?.row === note);
+          setDevice((was) => (was !== null && same && was.meetings.join("\n") === some.meetings.join("\n") ? was : { notes: some.notes, meetings: some.meetings }));
+          if (!reading) {
+            reading = true;
+            void readUnread(store, tier, workspaceId, () => cancelled || epoch !== currentEpoch()).catch(() => false).then((any) => {
+              reading = false;
+              if (any && !cancelled) void load();
+            });
+          }
+          return;
+        }
         const index = await readIndex(store, tier, workspaceId);
         if (index === null || cancelled) return;
         const listed = await mirroredListNotes(store, tier, workspaceId, "", true);
@@ -159,6 +192,7 @@ export function useHomeSource(
         }
       }
     };
+    askAgain.current = () => void load();
     void load();
     const mine = (changed: string) => {
       if (changed === workspaceId) void load();
@@ -167,16 +201,24 @@ export function useHomeSource(
     const stopNotes = onMirrorNotesChanged(mine);
     return () => {
       cancelled = true;
+      askAgain.current = () => {};
       clearTimeout(resting);
       stopListed();
       stopNotes();
     };
   }, [workspaceId, tier]);
 
+  const key = question?.key;
+  const askedFirst = useRef(key);
+  useEffect(() => {
+    if (askedFirst.current !== key) askAgain.current();
+    askedFirst.current = key;
+  }, [key]);
+
   // `null` is nobody asking, on every screen but a phone's: a row for each note would be made and never drawn.
   const asked = workspaceId !== null;
   // The device's copy answers once it is read, and then these are never drawn.
-  const standIn = mirrored === null;
+  const standIn = mirrored === null && device === null;
   const listed = useMemo<HomeSource>(() => {
     if (!asked || !standIn) return EMPTY;
     const notes: HomeNote[] = [];
@@ -246,7 +288,14 @@ export function useHomeSource(
 
   const workspaceSort = useWorkspaceSort();
   const sort = sortOfListing(root ?? { path: "" }, workspaceSort);
-  const source = mirrored ?? listed;
+  const names = question?.names;
+  const some = useMemo<HomeSource | null>(() => {
+    if (device === null) return null;
+    const paths = (names?.paths ?? []).filter(isMarkdown);
+    let held: number | undefined;
+    return { notes: device.notes, paths, meetings: () => (held ??= countMeetings(paths, device.meetings)), folders: names?.folders ?? [], shared: new Set() };
+  }, [device, names]);
+  const source = some ?? mirrored ?? listed;
   return useMemo(
     () => ({ ...source, folderFacts, sort, ...(topFolders === undefined ? {} : { topFolders }) }),
     [source, folderFacts, sort, topFolders],

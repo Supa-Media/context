@@ -17,6 +17,7 @@ import type { ConsoleData, selectedContext } from "../../types";
 import type { FolderMenuState } from "./folderMenuState";
 import { useBrowseEncryption } from "./useBrowseEncryption";
 import { useHomePlaces } from "../../home/useHomePlaces";
+import { useHomeAsk } from "../../home/useHomeAsk";
 import { useHomeSource } from "../../home/useHomeSource";
 import { useMacNotePaths } from "../../home/useMacNotePaths";
 import { bulkTagTargets, folderTagTarget, listedIn } from "../../home/folderTags";
@@ -109,7 +110,12 @@ export function useFolderListing({
   );
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
   const { paths: macPaths, retry: retryNotes, asking: askingNotes } = useMacNotePaths(files, compact && files.onAMac === true);
-  const listed = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths);
+  const homeAsk = useHomeAsk({
+    names: files.deviceNames, listings: files.listings, places, entries: data.activity?.entries,
+    tagged: folderDialog?.kind === "tags" || folderDialog?.kind === "tagsMany",
+    held: folderMenu?.hold === true && folderMenu.target.kind === "row" && folderMenu.target.row.kind === "folder" ? folderMenu.target.row.path : undefined,
+  });
+  const listed = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths, homeAsk);
   const homeSource = useMemo(() => (retryNotes === undefined ? listed : { ...listed, retry: retryNotes, asking: askingNotes }), [listed, retryNotes, askingNotes]);
   // Where a folder page and a folder list read and write notes: this device's copy. The homepage brings its own.
   const local = data.folderLists;
@@ -214,7 +220,7 @@ export function useFolderListing({
           ? { inherited: findEntry(files.listings, target.row.path)?.inherited }
           : {}),
         ...(pageOnPhone && saveTags !== undefined
-          ? { tagsOf: (path: string) => folderTagTarget(path, homeNotes, listedIn(files.listings, path))?.tags ?? null }
+          ? { tagsOf: (path: string) => folderTagTarget(path, homeNotes, listedIn(files.listings, path, files.deviceNames?.paths))?.tags ?? null }
           : {}),
         // Nothing to pick in an empty folder.
         ...(pageOnPhone && (files.listings[target.row.path]?.entries.length ?? 0) > 0 ? { selectable: true } : {}),
@@ -385,7 +391,7 @@ export function useFolderListing({
                 // Only where one of them has tags this device knows, so the sheet never opens on nothing.
                 ...(saveTags === undefined ||
                 bulkTagTargets(entries.map((entry) => entry.path), homeNotes, homeFolders, (at) =>
-                  listedIn(files.listings, at),
+                  listedIn(files.listings, at, files.deviceNames?.paths),
                 ).length === 0
                   ? {}
                   : { tags: () => setFolderDialog({ kind: "tagsMany", paths: entries.map((entry) => entry.path) }) }),
@@ -491,14 +497,14 @@ export function useFolderListing({
       if (row.kind !== "folder") return undefined;
       const prefix = `${row.path}/`;
       const known = files.listings[row.path]?.entries.length;
-      const any = known === undefined ? homeNotes.some((note) => note.path.startsWith(prefix)) : known > 0;
+      const any = known === undefined ? (homeSource.paths ?? homeNotes.map((note) => note.path)).some((path) => path.startsWith(prefix)) : known > 0;
       if (!any) return undefined;
       return () => {
         files.select(row.path);
         setSelectAsked({ folder: row.path });
       };
     },
-    [files, homeNotes],
+    [files, homeNotes, homeSource.paths],
   );
 
   return {
