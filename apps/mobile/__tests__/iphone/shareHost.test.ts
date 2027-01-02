@@ -21,7 +21,7 @@ jest.mock("../../features/console/ConsoleBottomBar", () => ({ quickNoteInbox: ()
 
 import type { ConsoleData } from "../../features/console/types";
 import { shareArrived, shareTaken, shareWaiting } from "../../features/shareIn/arrived";
-import { ShareHost } from "../../features/shareIn/ShareHost";
+import { ShareHost } from "../../features/shareIn/ShareHost.native";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const SHARE = "context://dataUrl=contextShareKey#text";

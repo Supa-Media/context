@@ -516,6 +516,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - One runtime version, pinned, and native deps gated behind it
 - The native baseline was chosen once, before the first build
 - [Messages uses Xcode's Messages product type](./app-and-console/native-app-shell.md#messages-uses-xcodes-messages-product-type)
+- [The second native baseline: three new parts, and JavaScript decides](./app-and-console/native-app-shell.md#the-second-native-baseline-three-new-parts-and-javascript-decides-2027-01-01) (2027-01-01)
 - The iOS editor is the web editor, in a WebView, from a committed bundle
 - Every react-native-web `View` is a stacking context, so a `zIndex` is local
 - There are two palettes, and a screen may not hold either one

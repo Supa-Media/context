@@ -393,3 +393,32 @@ slot; otherwise the 1024 × 768 image is unassigned.
 The plugin regression exercises both a new target and an existing generic
 target. CI compiles the icon catalog as well as type-checking Swift, so a
 catalog failure is caught before the separate production native build.
+
+### The second native baseline: three new parts, and JavaScript decides (2027-01-01)
+
+Decided by the owner (SUPA-558): change as little native code as possible, ask for the permissions we need, and control
+the native parts from JavaScript. So one build adds what later releases over the air can use, and the app's
+`runtimeVersion` stays `1.0.0`.
+
+| Part | What it is | What decides |
+| --- | --- | --- |
+| `ContextAlerts` | Our own notification service extension, one Swift file | The alert's data: `show` names a picture, a key and how to draw it |
+| `ContextShare` | `expo-share-intent`'s share sheet entry | `features/shareIn` ([sharing and links](./share-and-links.md)) |
+| `ContextLive` | Voltra's Live Activity and home screen widget | Layouts sent from JavaScript |
+
+- All five extensions, with `ContextWidgets` and `ContextMessages`, share only the app's own App Group.
+  `validate-ios-ipa.cjs` names each one and refuses a build with one missing, one extra, a version that drifted, or a
+  signature or profile with another group.
+- `with-extension-versions.js` corrects the two extensions other packages generate: the share sheet's would carry build
+  number 1 for ever, and the Live Activity's wasn't marked as part of the app. It stops the build when it can't find one.
+- The new packages and `expo-sqlite` are in `gated`: an app already installed doesn't have them, so they are required
+  behind a runtime check and never imported statically.
+- `ContextAlerts` changes nothing when `show` is missing, late or refused: the alert arrives as it was sent. The key
+  goes in a header, never in an address.
+- The share sheet offers Context for films and any file, more than the app keeps today, so keeping them later needs no
+  new build. Until then the app says what wasn't saved.
+- Only a production build claims `applinks:context.lc`. The staging profile doesn't carry the entitlement, and `[]` is
+  not the same as absent: Expo writes an empty entitlement and the build fails.
+- Camera and audio both set the microphone sentence, and the last plugin to run won. They now share the full one.
+- New capabilities live on the App ID. Don't run `eas credentials` from a commit without them: EAS turns off what the
+  commit doesn't declare, and the app's profile stops being valid.

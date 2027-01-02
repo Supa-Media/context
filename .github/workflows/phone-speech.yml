@@ -67,4 +67,5 @@ jobs:
           built=$(find /tmp/build/Build/Products -maxdepth 2 -name "$app.app")
           du -sh "$built"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$built/Info.plist"
+          ls "$built/PlugIns"; du -sh "$built"/PlugIns/*
           nm "$built/$app" 2>/dev/null | grep -c FluidAudio || true

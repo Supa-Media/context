@@ -42,11 +42,20 @@ function appVersion() {
   return typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version) ? version : "1.0.0";
 }
 
+const microphonePermission =
+  "Context uses the microphone to record your meetings and to type messages you speak. If you allow AI for either one, the audio is sent to our AI provider to be turned into text and then discarded — only the text is saved, into storage you own.";
+
 module.exports = ({ config }) => {
   // Read fresh on every call rather than once at module load — Node caches
   // this module, and both this file's own tests and expo's tooling call the
   // exported function more than once per process with different environments.
   const PROJECT_ID = resolveEasProjectId();
+  const ios = { ...config.ios };
+  // infra/router/src/appLinks.ts decides which production links open in the app.
+  // Staging must omit the key because Expo turns [] into an empty entitlement
+  // that fails the build against the staging provisioning profile.
+  if ((process.env.APP_ENV ?? "production") === "production") ios.associatedDomains = ["applinks:context.lc"];
+  else delete ios.associatedDomains;
 
   return {
     ...config,
@@ -77,22 +86,12 @@ module.exports = ({ config }) => {
     assetBundlePatterns: ["**/*"],
     ios: {
       // Preserve the build number EAS remote versioning resolves.
-      ...(config.ios ?? {}),
+      ...ios,
       supportsTablet: true,
       bundleIdentifier:
         process.env.APP_ENV === "staging"
           ? "lc.context.staging"
           : "lc.context.mobile",
-      /**
-       * No `associatedDomains` key.
-       *
-       * It used to be `[]`, which is not the same as absent: Expo emitted a
-       * `com.apple.developer.associated-domains` entitlement containing an empty
-       * array, and an entitlement the provisioning profile does not carry fails
-       * the build with a mismatch rather than being ignored. Universal Links need
-       * the apple-app-site-association file on context.lc before this is worth
-       * turning on, so it is left out until then.
-       */
       /** `expo-apple-authentication` is inert in the binary without this. */
       usesAppleSignIn: true,
       infoPlist: {
@@ -208,6 +207,42 @@ module.exports = ({ config }) => {
       "@sentry/react-native/expo",
       "./plugins/with-context-widgets",
       "./plugins/with-context-messages",
+      "./plugins/with-context-alerts",
+      // Before the two plugins it corrects: the last one listed runs first.
+      "./plugins/with-extension-versions",
+      [
+        "expo-share-intent",
+        {
+          // Nothing takes a share on Android yet.
+          disableAndroid: true,
+          iosActivationRules: {
+            NSExtensionActivationSupportsText: true,
+            NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+            NSExtensionActivationSupportsWebPageWithMaxCount: 1,
+            NSExtensionActivationSupportsImageWithMaxCount: 20,
+            NSExtensionActivationSupportsFileWithMaxCount: 20,
+            NSExtensionActivationSupportsMovieWithMaxCount: 5,
+          },
+          iosShareExtensionName: "ContextShare",
+          iosAppGroupIdentifier: process.env.APP_ENV === "staging" ? "group.lc.context.staging" : "group.lc.context.mobile",
+        },
+      ],
+      [
+        "@use-voltra/ios-client",
+        {
+          groupIdentifier: process.env.APP_ENV === "staging" ? "group.lc.context.staging" : "group.lc.context.mobile",
+          targetName: "ContextLive",
+          enablePushNotifications: true,
+          widgets: [
+            {
+              id: "home",
+              displayName: "Context",
+              description: "What's next, and one tap to record or write.",
+              supportedFamilies: ["systemSmall", "systemMedium", "accessoryRectangular", "accessoryCircular"],
+            },
+          ],
+        },
+      ],
       "./plugins/with-phone-speech",
       [
         "expo-splash-screen",
@@ -222,14 +257,13 @@ module.exports = ({ config }) => {
           dark: { backgroundColor: "#050506" },
         },
       ],
-      ["expo-notifications", { color: "#3B82F6" }],
+      ["expo-notifications", { color: "#3B82F6", enableBackgroundRemoteNotifications: true }],
       [
         "expo-camera",
         {
           cameraPermission:
             "Context uses the camera so you can capture a photo straight into a note.",
-          microphonePermission:
-            "Context uses the microphone to record an audio note.",
+          microphonePermission,
           recordAudioAndroid: true,
         },
       ],
@@ -271,8 +305,7 @@ module.exports = ({ config }) => {
           one decision in this feature with no mechanical test — so the words
           are the control.
         */
-          microphonePermission:
-            "Context uses the microphone to record your meetings and to type messages you speak. If you allow AI for either one, the audio is sent to our AI provider to be turned into text and then discarded — only the text is saved, into storage you own.",
+          microphonePermission,
           /*
           Deliberately **not** `enableBackgroundRecording: true` here, even
           though that option exists and would add
