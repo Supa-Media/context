@@ -59,7 +59,7 @@ export function OrgPersonPanel({
         </View>
         {mail !== undefined || assistant !== null ? (
           <View style={styles.acts}>
-            {mail !== undefined ? <Button kind="primary" label={`Mail ${known.name}`} onPress={mail.openHome} testID="org-panel-mail" /> : null}
+            {mail !== undefined ? <Button kind="primary" label={`Mail ${known.name}`} onPress={mail.openMail} testID="org-panel-mail" /> : null}
             {assistant !== null ? (
               <Button kind="quiet" label={`Ask ${assistant.name} instead`} onPress={() => onPick({ kind: "actor", id: assistant.id })} testID="org-panel-ask" />
             ) : null}

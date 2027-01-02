@@ -9,8 +9,10 @@ import { forgetPageScrolls } from "../console/panes/browsePane/pageScroll";
 import { forgetContextCopies, forgetDepartedContexts, forgetLocalCopies, forgetSavedCopies } from "../offline/forget";
 import { pointerType } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
+import { fixtureFlags } from "./fixtureFlags";
 import {
   Surface,
+  FLAG,
   WORKSPACE,
   OTHER_WORKSPACE,
   READER,
@@ -57,7 +59,8 @@ import {
  * both survive Notes→Mail→Notes, and runs the real account-change and workspace-change clears. Every wait in that pass
  * is for layout/content readiness, never a fixed sleep.
  *
- * Parameters: `trials` (default 12), `cycles` (default 2). The result is written to `window.__pageReturnHarnessResult` and drawn as JSON at
+ * Parameters: `flags` (default `app.page-return-memory`; comma-separated fixture allow-list), `trials` (default 12),
+ * `cycles` (default 2). The result is written to `window.__pageReturnHarnessResult` and drawn as JSON at
  * `data-testid="page-return-result"`; `pageReturnHarness.mjs` opens this screen at both viewports and prints it.
  */
 
@@ -66,12 +69,12 @@ const SCROLL_PROBE_STAMP = "probe\u001f1";
 const DEFAULT_TRIALS = 12;
 const DEFAULT_CYCLES = 2;
 
-/** Fixture Convex client: `myFlags` is empty, and nothing else answers. */
-function createClient(): ConvexReactClient {
+/** Fixture Convex client: answers `myFlags` from the fixture flag helper, and nothing else. */
+function createClient(flags: readonly string[]): ConvexReactClient {
   return {
     watchQuery: (query: FunctionReference<"query">) => ({
       onUpdate: () => () => {},
-      localQueryResult: () => (getFunctionName(query).endsWith(":myFlags") ? [] : undefined),
+      localQueryResult: () => (getFunctionName(query).endsWith(":myFlags") ? flags : undefined),
     }),
     action: async () => ({ results: [], sources: [] }),
     query: async () => null,
@@ -261,7 +264,7 @@ type Phase =
   | { kind: "checks" }
   | { kind: "done" };
 
-function Harness({ trials, cycles }: { trials: number; cycles: number }) {
+function Harness({ trials, cycles, flags }: { trials: number; cycles: number; flags: readonly string[] }) {
   const styles = useThemedStyles(makeStyles);
   const [phase, setPhase] = useState<Phase>({ kind: "prep" });
   const [result, setResult] = useState<HarnessResult | null>(null);
@@ -282,6 +285,7 @@ function Harness({ trials, cycles }: { trials: number; cycles: number }) {
       checks: checks.current?.checks ?? null,
       details: checks.current?.details ?? null,
       viewport: viewport(),
+      flags,
       trials,
       cycles,
       startedAt: startedAt.current,
@@ -350,16 +354,19 @@ function clearPageMemory(): void {
 }
 
 export function PageReturnMemoryFixture({
+  flags,
   trials = DEFAULT_TRIALS,
   cycles = DEFAULT_CYCLES,
 }: {
+  flags?: string | null;
   trials?: number;
   cycles?: number;
 }) {
-  const client = useMemo(createClient, []);
+  const on = useMemo(() => fixtureFlags({ flags: flags === undefined || flags === null ? FLAG : flags }), [flags]);
+  const client = useMemo(() => createClient(on), [on]);
   return (
     <ConvexProvider client={client}>
-      <Harness trials={Math.max(1, Math.round(trials))} cycles={Math.max(0, Math.round(cycles))} />
+      <Harness trials={Math.max(1, Math.round(trials))} cycles={Math.max(0, Math.round(cycles))} flags={on} />
     </ConvexProvider>
   );
 }

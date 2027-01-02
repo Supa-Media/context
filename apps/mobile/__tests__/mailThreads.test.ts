@@ -184,7 +184,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     await act(async () => {
       root.render(createElement(MailPage, { route, compact, onOpen: () => {}, onClose: () => {} }));
     });

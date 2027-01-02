@@ -140,7 +140,7 @@ function useOpenRoute(compact: boolean, fixture: MailPageFixtureProps): MailRout
     return true;
   });
   return useMemo<MailRoute>(
-    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", fixture, openMail: () => setOpen(true), openHome: () => {}, openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
+    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", fixture, openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
     [open, fixture],
   );
 }

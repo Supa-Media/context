@@ -33,11 +33,6 @@ import { isComposing } from "../../../../engine/composing";
 
 export { NO_DRAFT, type Draft };
 
-/** The drafts on their way, which wait for their files: a box drawn again on one, as Mail is reopened, is still sending it. */
-const going = new Map<Draft, Promise<string | null>>();
-/** Whether this draft is on its way: changed now, it would stay in the box as a new one after it went. */
-export const isGoing = (draft: Draft): boolean => going.has(draft);
-
 /** The words' box grows with them, to six lines. */
 const TALLEST = 132;
 
@@ -84,7 +79,7 @@ export function Composer({
   const subjectField = useRef<TextInput>(null);
   const wordsField = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
-  const [sending, setSending] = useState(() => going.has(draft));
+  const [sending, setSending] = useState(false);
   const [say, setSay] = useState<string | null>(problem);
   const [grown, setGrown] = useState(0);
   const least = look.compact ? 44 : 32;
@@ -95,18 +90,6 @@ export function Composer({
   /** The draft as it stands now, for what lands between two draws: speech, and files. */
   const latest = useRef(draft);
   latest.current = draft;
-  useEffect(() => {
-    let here = true;
-    const answer = going.get(latest.current);
-    // It can have gone between the drawing and here.
-    if (answer === undefined) setSending(false);
-    void answer?.then((refused) => {
-      if (!here) return;
-      setSending(false);
-      setSay(refused);
-    });
-    return () => void (here = false);
-  }, []);
   const change = (next: Partial<Draft>) => {
     setSay(null);
     latest.current = { ...latest.current, ...next };
@@ -165,10 +148,7 @@ export function Composer({
     phone?.hush();
     setSending(true);
     setSay(null);
-    const sent = latest.current;
-    const answer = go();
-    going.set(sent, answer);
-    const problem = await answer.finally(() => going.delete(sent));
+    const problem = await go();
     setSending(false);
     setSay(problem);
     if (!look.compact) wordsField.current?.focus();

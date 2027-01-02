@@ -179,10 +179,6 @@ test("Mail opens at the address it was last showing when page return is passed, 
   const again = routeMail(router as never, false, "w10", "supa", { me: "@ada", pageReturn: page });
   again.openMail();
   expect(router.push).toHaveBeenCalledWith("/mail/supa/inbox/mail/direct/a.md?thread=t_1");
-  // A button about one person opens Mail's home: the last conversation may be with somebody else.
-  router.push.mockClear();
-  again.openHome();
-  expect(router.push).toHaveBeenCalledWith("/mail/supa");
   router.push.mockClear();
   const plain = routeMail(router as never, false, "w10", "supa", { me: "@ada" });
   plain.openMail();

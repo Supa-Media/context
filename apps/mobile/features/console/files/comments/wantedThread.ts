@@ -29,14 +29,8 @@ const listen = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** How many threads have been asked for, for what would move a page a moment from now and must not if one was since. */
-export const threadAsksNow = (): number => asks;
-
 /** Changes with every ask, so a page already open on one comment looks again when another on it is pressed. */
 export const useThreadAsks = (): number => useSyncExternalStore(listen, () => asks, () => asks);
-
-/** Whether a thread is waiting to be shown in the note at `path`: it says where the page opens, not where it was left. */
-export const threadWantedIn = (path: string | null | undefined): boolean => wanted !== null && path != null && wanted.path === path;
 
 /** The thread wanted in the note at `path`, once, when `has(thread)` says the note holds it; else null. */
 export function takeWantedThread(path: string | null | undefined, has: (thread: string) => boolean): string | null {

@@ -250,6 +250,13 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "app.page-return-memory": {
+    label: "Notes and Mail remember where you were",
+    description: "Switching between Notes and Mail keeps the page state in memory — compose drafts, the last Mail place and scroll positions — so going back does not rebuild the page. Cleared on account or workspace change, sign-out and revocation; stale scroll offsets are dropped. Off: every return starts fresh (SUPA-527).",
+    added: "2026-12-30",
+    expires: "2027-01-06",
+    defaultOn: false,
+  },
   "app.browser-copy": {
     guarded: true,
     label: "Browser copy of opened notes",

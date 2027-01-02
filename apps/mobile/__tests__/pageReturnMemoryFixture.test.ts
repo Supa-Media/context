@@ -3,7 +3,7 @@
  */
 
 /**
- * THE SUPA-527 FIXTURE TIMING HARNESS (route A): the sample arithmetic and pass
+ * THE SUPA-527 FIXTURE TIMING HARNESS (route A): the fixture-only `flags=` allow-list, the sample arithmetic and pass
  * verdict against the project's acceptance thresholds, and the router-href Mail address parser the fixture shell uses
  * for `routeMail`. These are tests of fixture code only; the measured run itself happens in the dev-slot Browser CI
  * build at the exact head and is synthetic fixture evidence, not live authentication, production delivery or
@@ -11,9 +11,10 @@
  *
  * SABOTAGE: raise RETURN_MEDIAN_MS / RETURN_P95_MS / FIRST_OPEN_MAIL_P95_MS above the samples and the threshold tests
  * fail; drop blankFrames from noEmptyFrame and the empty-frame test fails; drop any check from the pass expression and
- * its failing test fails.
+ * its failing test fails; drop the allow-list guard in fixtureFlags and the unknown-flag test fails.
  */
 import { expect, test } from "@jest/globals";
+import { FIXTURE_FLAGS, fixtureFlags } from "../features/e2e/fixtureFlags";
 import {
   FIRST_OPEN_MAIL_P95_MS,
   RETURN_MEDIAN_MS,
@@ -50,12 +51,22 @@ const resultWith = (samples: SwitchSample[], checks: BehaviourChecks = goodCheck
     checks,
     details: null,
     viewport: { width: 390, height: 844, phone: true },
+    flags: [FIXTURE_FLAGS[0]],
     trials: 3,
     cycles: 1,
     startedAt: "2026-12-31T00:00:00.000Z",
     durationMs: 1234.5,
     ...(error === undefined ? {} : { error }),
   });
+
+test("fixture flags add only allow-listed flags from flags=", () => {
+  expect(fixtureFlags({})).toEqual([]);
+  expect(fixtureFlags({ flags: "app.page-return-memory" })).toEqual(["app.page-return-memory"]);
+  expect(fixtureFlags({ flags: "app.page-return-memory, app.page-return-memory" })).toEqual(["app.page-return-memory"]);
+  expect(fixtureFlags({ flags: "not.a-flag, app.page-return-memory, ,staff.everything" })).toEqual(["app.page-return-memory"]);
+  expect(fixtureFlags({ flags: "unknown" })).toEqual([]);
+  expect(FIXTURE_FLAGS).toContain("app.page-return-memory");
+});
 
 test("median and nearest-rank p95 summarise samples", () => {
   expect(percentile([], 95)).toBe(0);

@@ -11,7 +11,8 @@
  *   node apps/mobile/features/e2e/pageReturnHarness.mjs http://127.0.0.1:49101 [--trials 12] [--cycles 2]
  *        [--out page-return-result.json] [--browser chromium]
  *
- * The base may also be a full `/e2e-fixture` URL. `PAGE_RETURN_CHROME=/path/to/chrome` picks a browser binary; otherwise Playwright's own Chromium is used.
+ * The base may also be a full `/e2e-fixture` URL; `flags=app.page-return-memory` is added unless the URL already
+ * names flags. `PAGE_RETURN_CHROME=/path/to/chrome` picks a browser binary; otherwise Playwright's own Chromium is used.
  * Exit code is 0 only when both viewports pass every threshold and behaviour check.
  */
 
@@ -39,6 +40,7 @@ function targetUrl() {
   const url = new URL(base);
   if (url.pathname.endsWith("/e2e-fixture")) {
     if (!url.searchParams.has("screen")) url.searchParams.set("screen", "page-return-memory");
+    if (!url.searchParams.has("flags")) url.searchParams.set("flags", "app.page-return-memory");
     if (!url.searchParams.has("trials")) url.searchParams.set("trials", String(trials));
     if (!url.searchParams.has("cycles")) url.searchParams.set("cycles", String(cycles));
     return url.toString();
@@ -46,6 +48,7 @@ function targetUrl() {
   const path = url.pathname.replace(/\/+$/, "") + "/e2e-fixture";
   const query = new URLSearchParams({
     screen: "page-return-memory",
+    flags: "app.page-return-memory",
     trials: String(trials),
     cycles: String(cycles),
   });

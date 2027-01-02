@@ -71,13 +71,14 @@ function wholeAddress(address: unknown): address is MailAddress {
   );
 }
 
-/** The note page's return state: null with no page, an unknown role or no reader. */
+/** The note page's return state while the flag is on: null when off, no page, an unknown role or no reader. */
 export function notePageReturn(
+  on: boolean,
   page: { id: string; role?: string | null } | null | undefined,
   me: string | undefined,
 ): PageReturn | null {
   const tier = visibilityTierForRole(page?.role);
-  return page != null && tier !== "unknown" && me !== undefined && me !== ""
+  return on && page != null && tier !== "unknown" && me !== undefined && me !== ""
     ? pageReturnFor(page.id, tier, me)
     : null;
 }

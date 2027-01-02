@@ -109,7 +109,7 @@ export function PhoneMailList({
   /** What holding a chat does to it. */
   onPin: (row: ChatRow, on: boolean, section?: string) => Promise<string | null>;
   quiet: QuietActs;
-  /** Where the list was scrolled to across a switch to Notes (SUPA-527); null until the reader is known. */
+  /** Where the list was scrolled to across a switch to Notes while the flag is on (SUPA-527); null off it. */
   scroll?: { start: number; keep(y: number): void } | null;
 }) {
   const styles = useThemedStyles(makeStyles);

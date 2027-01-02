@@ -16,26 +16,9 @@ const blank = (draft: Draft): boolean =>
 const written = (drafts: Readonly<Record<string, Draft>>): Record<string, Draft> =>
   Object.fromEntries(Object.entries(drafts).filter(([, draft]) => !blank(draft)));
 
-type Keep = Pick<PageReturn, "drafts" | "keepDrafts">;
-type Drafts = Readonly<Record<string, Draft>>;
-
-/** The pages on screen now, by the memory they keep to: a send that outlives its page empties the box there too. */
-const shown = new Map<(change: (was: Drafts) => Drafts) => void, Keep | null>();
-
-/**
- * A box changed by a page that has closed: its message went after the reader left Mail, which waits for its files. Left
- * in the memory, the sent words would come back as a draft to send again. Words typed since are somebody's, and stay.
- */
-function changeAfterClosing(keep: Keep | null, key: string, was: Draft | undefined, draft: Draft): void {
-  if (keep === null) return;
-  const change = (drafts: Drafts): Drafts => (drafts[key] === was ? { ...drafts, [key]: draft } : drafts);
-  keep.keepDrafts(written(change(keep.drafts() ?? {})));
-  for (const [set, held] of [...shown]) if (held === keep) set(change);
-}
-
-export function useDrafts(keep: Keep | null = null) {
-  const [drafts, setDrafts] = useState<Drafts>(() => keep?.drafts() ?? {});
-  // The page mounts before the reader is known, and Agent Mail is rebuilt on every open, so `keep` can arrive
+export function useDrafts(keep: Pick<PageReturn, "drafts" | "keepDrafts"> | null = null) {
+  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>(() => keep?.drafts() ?? {});
+  // The page mounts before the flag's first answer, and Agent Mail is rebuilt on every open, so `keep` can arrive
   // after the state above was made: read what was kept as soon as it does, keeping anything typed in the meantime.
   const heard = useRef(keep);
   if (heard.current !== keep) {
@@ -51,24 +34,8 @@ export function useDrafts(keep: Keep | null = null) {
   useEffect(() => {
     if (keep !== null) keep.keepDrafts(written(drafts));
   }, [keep, drafts]);
-  const latest = useRef(drafts);
-  latest.current = drafts;
-  const closed = useRef(false);
-  useEffect(() => {
-    closed.current = false;
-    shown.set(setDrafts, keep);
-    return () => {
-      closed.current = true;
-      shown.delete(setDrafts);
-    };
-  }, [keep]);
   return {
     draftOf: (key: string) => drafts[key] ?? NO_DRAFT,
-    setDraft: (key: string, draft: Draft) => {
-      if (!closed.current) return setDrafts((was) => ({ ...was, [key]: draft }));
-      const was = latest.current[key];
-      latest.current = { ...latest.current, [key]: draft };
-      changeAfterClosing(keep, key, was, draft);
-    },
+    setDraft: (key: string, draft: Draft) => setDrafts((was) => ({ ...was, [key]: draft })),
   };
 }

@@ -49,7 +49,7 @@ function mount(rows: TreeRow[], mailOpen: boolean) {
   const mail = {
     open: mailOpen,
     workspaceId: "ws-1",
-    openMail: () => {}, openHome: () => {},
+    openMail: () => {},
     openThread: () => {},
     closeMail: () => did.push("close mail"),
     toggle: () => {},

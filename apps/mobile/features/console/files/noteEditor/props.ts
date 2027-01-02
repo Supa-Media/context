@@ -22,7 +22,7 @@ import type { PageReturn } from "../../pageReturnMemory";
 /** What a surface mounts `NoteEditor` with. */
 export interface NoteEditorProps {
   /**
-   * What this page remembers in memory across a switch to Mail (SUPA-527): where the note was
+   * What this page remembers in memory across a switch to Mail while the flag is on (SUPA-527): where the note was
    * scrolled to, read back only while its text is the one it was read on and kept as it scrolls. Absent: nothing kept.
    */
   pageReturn?: PageReturn | null;

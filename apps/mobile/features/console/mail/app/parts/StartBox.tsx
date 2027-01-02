@@ -5,7 +5,7 @@ import { boxName } from "../data/groups";
 import { namesOf } from "../data/names";
 import type { MailParty } from "../data/types";
 import { AskTo } from "./AskTo";
-import { isGoing, type Draft } from "./Composer";
+import type { Draft } from "./Composer";
 import { useMailLook } from "./look";
 import { WriteBox } from "./ThreadPane";
 
@@ -26,7 +26,7 @@ export function StartBox({ parties, title, grouped, focus, draft, onDraft, note,
   const asks = grouped ? askedBy(draft, parties) : undefined;
   return (
     <WriteBox>
-      {asks === undefined ? null : <AskTo parties={parties} asked={asks} several tagged={taggedIn(draft.words, parties)} onAsk={(to) => isGoing(draft) || onDraft({ ...draft, to })} />}
+      {asks === undefined ? null : <AskTo parties={parties} asked={asks} several tagged={taggedIn(draft.words, parties)} onAsk={(to) => onDraft({ ...draft, to })} />}
       <WriteBox.Composer
         subject
         attach
