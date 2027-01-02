@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { PropertyChanges } from "@context/bots/host/folder";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { densityFor, useOpenPanelApp } from "@context/bots/host/shell";
 import { type Colors, layout, radii, space, StatusWords, Text, TextField, TextLink, touchType, useThemedStyles } from "@context/sdk/screens";
 import { RowText, useRowVariant } from "./RowText";

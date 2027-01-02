@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { BotRunIO, NetworkSecret } from "@context/bots/host/server";
+import type { BotRunIO, NetworkSecret } from "./runIO";
 import { Button, type Colors, fonts, radii, space, Text, TextField, TextLink, useThemedStyles } from "@context/sdk/screens";
 
 export const SECRET_HELP = "Sealed in your vault. Any bot in this workspace can use it here, and none ever sees it.";

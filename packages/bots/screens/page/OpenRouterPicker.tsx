@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type TextInput, type ViewStyle } from "react-native";
 import { FieldBox, maskImage, TouchSlop } from "@context/bots/host/draw";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { type Colors, Icon, layout, PickedName, pointerType, radii, space, StatusWords, Text, TextLink, useColors, useThemedStyles } from "@context/sdk/screens";
 import { GONE_NOTE, KEEPS_WORDS, OPEN_NOTE, PRIVATE_NOTE, findModels, openRouterPrice, type OpenRouterModel } from "./openRouterModels";
 import { Note } from "./RunParts";

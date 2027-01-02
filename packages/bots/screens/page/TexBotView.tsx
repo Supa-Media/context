@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import type { PropertyChanges } from "@context/bots/host/folder";
 import { type BotView, Fact, Section } from "@context/bots/host/mail";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { EmptyState, Loading, space, type StatusTone, TextLink } from "@context/sdk/screens";
 import { systemOf } from "@context/shared/src/texContract/engineChoice.cjs";
 import { Note } from "./RunParts";

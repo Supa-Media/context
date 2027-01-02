@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import type { RunKey, RunStatus } from "./runSetup";
 
 const EVERY_MS = 60_000;
