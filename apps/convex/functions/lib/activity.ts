@@ -67,14 +67,10 @@ export interface ActivityChange {
  * the one `loadPrivacyState` already caches per store.
  */
 /**
- * What a landed line tells its caller, which is its tier and nothing else.
- *
- * Not the path, not the kind, not the actor: the caller is stamping a row in
- * *our* database, and the only thing it needs from the customer's bucket is
- * which of the two stamps may move.
+ * What a landed line tells its caller: nothing of the path, the kind or the actor, only what this module cannot do
+ * itself, holding a store and no `ctx`.
  */
 export interface ActivityLanded {
-  teamVisible: boolean;
   /**
    * The activity file is not private in the rules it was written under: its row must be made private again
    * (`objectSetTier`, run by the barrier). It names private notes, so it stays private.
@@ -117,11 +113,7 @@ export async function recordActivity(
         ? await store.put(ACTIVITY_PATH, next.text, { onlyIf: conditional })
         : await store.put(ACTIVITY_PATH, next.text);
       if (put === null) continue;
-      // The line landed, so the workspace row's stamps are stale. The caller
-      // patches them: this module holds a store and no `ctx`. The tier goes
-      // with it, because a member who is not the owner is shown only the
-      // team-tier stamp — see `schema.ts`, `activityTeamAt`.
-      return { teamVisible, reprivate: effectiveVisibility(ACTIVITY_PATH, privacy.rules, privacy.overrides) !== "private" };
+      return { reprivate: effectiveVisibility(ACTIVITY_PATH, privacy.rules, privacy.overrides) !== "private" };
     }
     return null;
   } catch {

@@ -2,6 +2,7 @@ import { EMPTY_QUERY_SPEC } from "./querySpec";
 import { knowLocalSlugs } from "./localAddress";
 import { personalGrants } from "@context/sdk/personalGrants";
 import { useObjectAccess } from "../access/useObjectAccess";
+import { useActivitySeen } from "./activity/useActivitySeen";
 import { personalId, personalLists } from "./liveConsole/personalLists";
 import { grantsKnown } from "./liveConsole/grantsKnown";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -175,7 +176,9 @@ export function useLiveConsoleData(
     [],
   );
 
-  const personal = includeConnections ? personalId(liveWorkspaces) : null;
+  const ownId = personalId(liveWorkspaces);
+  const marks = useActivitySeen(ownId);
+  const personal = includeConnections ? ownId : null;
   const topic = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
   const snapshot = useMemo(() => personal && topic.served ? personalGrants.byWorkspace(topic.rows) : undefined,
     [personal, topic.served, topic.rows]);
@@ -258,7 +261,7 @@ export function useLiveConsoleData(
     if (namedAtOpen !== null) setExplicitContextId(namedAtOpen);
   }, [namedAtOpen]);
 
-  const contexts: ConsoleContext[] = consoleContextsFrom(workspaces, results);
+  const contexts: ConsoleContext[] = consoleContextsFrom(workspaces, results, marks);
   knowLocalSlugs(contexts);
 
   /*
@@ -414,6 +417,7 @@ export function useLiveConsoleData(
     selectedContextId,
     selected,
     contexts,
+    marks,
     canEdit,
     isOwner,
     storage,

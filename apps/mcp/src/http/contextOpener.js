@@ -184,7 +184,7 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     // routed into another context is announced in that context's note room
     // and recorded in its activity, never in the caller's.
     targetStore.presenceRooms = store.presenceRooms;
-    // Its tree hint and activity dot go to the context written into: the
+    // Its tree hint goes to the context written into: the
     // people watching `@theirs` are the ones whose console must move.
     // The Worker's env (not `env` itself, which would also hand this store the caller's routine alarms) is the
     // Analytics Engine binding for a search made in another context, so its timing point lands in the same dataset.

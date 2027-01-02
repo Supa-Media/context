@@ -15,14 +15,13 @@ import { fileIcons } from "../workspaceStore/looksFile.js";
  * The two reporters every write's `recordChange` reaches for, bound to the
  * workspace `store` reaches — the connection's own for the session store, the
  * addressed one for a store `openContext` built. Bound per store rather than
- * per connection because a cross-context write lights the dot on, and re-lists
- * the tree of, the context it was written into; a store with neither is a
- * write nobody watching that context hears about until the next walk.
+ * per connection because a cross-context write re-lists the tree of the
+ * context it was written into; a store with neither is a write nobody watching
+ * that context hears about until the next walk.
  *
  * `reportTreeChange` is called inside work that is already deferred (see
- * `announceTreeChange`); `reportActivity` defers its own send, and is dropped
- * on a host that cannot keep it alive — the line is in the customer's bucket
- * either way.
+ * `announceTreeChange`); `activityLanded` defers its own, and is dropped on a
+ * host that cannot keep it alive.
  */
 export function attachChangeReporters(store, workspaceId, controlPlane, { readLedger, env, searchEnv } = {}) {
   attachSmallData(store, workspaceId, controlPlane, readLedger, env ?? searchEnv);
@@ -50,15 +49,15 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
       ...(store.searchSurface === "app" ? {} : { who: searchWhoOf(store.actor) }),
     });
   };
-  store.reportActivity = (teamVisible) => {
-    const send = scheduleSearch(store, workspaceId)
-      .then(scheduled => controlPlane.reportActivity(workspaceId, teamVisible === true, scheduled))
-      .catch(() => {});
+  // A line landed in `activity.md`: the search index catches up. The dot it lights elsewhere is read from that line
+  // (`workspaceStore/activityNews.js`), so nothing is told.
+  store.activityLanded = () => {
+    const send = scheduleSearch(store, workspaceId).catch(() => {});
     if (typeof store.defer !== "function") return;
     try {
       store.defer(send);
     } catch {
-      // A host whose `waitUntil` refuses the work simply does not report.
+      // A host whose `waitUntil` refuses the work leaves it to the next search.
     }
   };
 }

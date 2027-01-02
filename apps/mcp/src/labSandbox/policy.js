@@ -130,7 +130,6 @@ const ANSWERED = Object.freeze({
   "/gateway/agent-turn": () => ({ ok: true }),
   "/gateway/tool-failures": () => ({ ok: true }),
   "/gateway/usage": () => ({ ok: true }),
-  "/gateway/activity": () => ({ ok: true }),
   "/gateway/tree": () => ({ ok: true }),
   "/gateway/tree/touch": () => ({ ok: true }),
   "/gateway/routines": () => ({ ok: true }),

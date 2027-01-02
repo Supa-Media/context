@@ -345,10 +345,9 @@ export function markedRows(
  * The dot on *another* workspace's mark, which is the half of this feature
  * that answers the question it was asked for — "especially in shared
  * workspaces too". It is deliberately not an unread *count*: a count would
- * have to be a count of what this reader may see, which cannot be computed
- * from a shared row without opening that context's bucket, and four bucket
- * reads on every console load to decide four pixels is the wrong trade. The
- * number is one press away, inside the context.
+ * have to be a count of what this reader may see, which is a question about
+ * every line rather than the newest one. The number is one press away, inside
+ * the context.
  *
  * Both absent is "nothing recorded, nobody looked", which draws nothing.
  */
@@ -365,7 +364,7 @@ export function hasNewActivity(
  *
  * This closes a hole the dot on another context's mark opens. `activityAt` is
  * one timestamp for a whole context and cannot know who wrote the line, so a
- * person's *own* console edit stamps it and lights the dot on their own
+ * person's *own* console edit moves it and lights the dot on their own
  * workspace. Inside the context that edit is correctly not news — `isUnseen`
  * drops it for `me` — so the foot line never appears, so there is no popover
  * to close, so nothing ever calls `markSeen` and **the dot never goes out.**

@@ -37,6 +37,7 @@ import { settledGrep } from "./grepHere.js";
 import { searchSnippets } from "./searchAway.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
+import { ACTIVITY_LATEST_OP, ACTIVITY_SEEN_OP, activityLatest, activitySeen } from "./activityNews.js";
 import { shareCall } from "./serveShares.js";
 import { shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
@@ -369,6 +370,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // The grant rows and the rules rendered from them (`serveAccess.js`).
     const access = accessCall(store, op, fields);
     if (access !== null) return access;
+    // When this workspace last had news for one of its people, and when they caught up (`activityNews.js`).
+    if (op === ACTIVITY_LATEST_OP) return Response.json(activityLatest(store, fields));
+    if (op === ACTIVITY_SEEN_OP) return Response.json(activitySeen(store, fields));
     // The share reads the share links and dialog make, unfiltered (`serveShares.js`).
     const share = shareCall(store, op, fields);
     if (share !== null) return share;

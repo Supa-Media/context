@@ -141,7 +141,11 @@ export async function serveMembersCall(store, op, fields) {
         // Who they were, read before the tombstone: their person object is where the removal is owed.
         const before = Array.isArray(fields.userIds) ? fields.userIds.map((userId) => members.member(userId)).filter(Boolean) : [];
         const keys = new Set(members.remove("members", fields.userIds, fields.at));
-        for (const member of before) if (keys.has(member.userId)) owe(store, workspaceId, member, true, fields.at);
+        for (const member of before) {
+          if (!keys.has(member.userId)) continue;
+          owe(store, workspaceId, member, true, fields.at);
+          store.activityMarks?.drop(member.userId);
+        }
         return keys.size;
       });
       return await answered(store, { removed });

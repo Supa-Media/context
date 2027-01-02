@@ -288,7 +288,7 @@ function treeAudiencesOf(paths, known, rules, overrides) {
 
 /**
  * Tell the consoles showing this context that its tree changed — deferred,
- * best-effort, and never able to fail the change, exactly as `reportActivity`
+ * best-effort, and never able to fail the change, exactly as `activityLanded`
  * is. Only a session-bound store has a reporter; see `reportTreeChange`.
  */
 function announceTreeChange(store, action, paths, details) {
@@ -456,7 +456,7 @@ export function announceRoutineChange(store, paths) {
  * `read_activity`, which renders the lines they may see. Both halves are
  * proven in `test/activity.test.mjs`.
  */
-async function recordActivity(store, change) {
+export async function recordActivity(store, change) {
   try {
     // Before the read, not after it. Most changes are not reportable at all —
     // a proposal, a sync job's arrival, a write under `.context/` — and the
@@ -523,21 +523,10 @@ async function recordActivity(store, change) {
         write that is actually happening — never on the common path, where
         `nextActivityFile` has already decided there is nothing to say.
       */
-      /*
-        Across the boundary: this context changed, at this tier. It is what
-        lights the dot on this workspace's mark in somebody else's console, and
-        it carries nothing about *what* changed — see `reportActivity`.
-
-        The tier goes with it because a member who is not the owner is served
-        the team-tier stamp: a private line that moved their dot would tell
-        them the exact time of a change the file, the tree and `list_changes`
-        all refuse them. `next.entry.vis` is the entry's own flag, the one
-        already written into the line.
-      */
       try {
-        store.reportActivity?.(next.entry.vis === "team");
+        store.activityLanded?.();
       } catch {
-        // A reporter that throws synchronously is still not a failed change.
+        // A hook that throws synchronously is still not a failed change.
       }
       return;
     }

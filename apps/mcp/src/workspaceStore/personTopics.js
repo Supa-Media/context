@@ -10,7 +10,10 @@
  *
  * Connections are private to the person who added them, including in workspaces with other owners.
  *
- * The Shared read marker is local to this person and uses only the object clock.
+ * The Shared read marker is local to this person and uses only the object clock. When each workspace last had news, and
+ * when this person last caught up with it (`activity_news`), is asked of those workspaces as the app subscribes, and
+ * kept nowhere here (`activityNews.js`). The app's socket opens again every few
+ * minutes (`ACCESS_SOCKET_MAX_MS`), which is how often it is asked again.
  * Taking a connection back (`revoke_connection`): this object is the authority for a connection
  * (`access.js`, writes across objects), so it is revoked here first and the control plane's copy written behind it,
  * asked again with the same clock; still failing, the write answers `copy_behind` though the revocation stands.
@@ -18,6 +21,7 @@
 
 import { ACCESS_HOMES } from "./access.js";
 import { TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
+import { caughtUp, newsOf } from "./activityNews.js";
 import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, SCHEDULED_CLIENTS, withoutHashes } from "./personRows.js";
 
 /** As `MAX_GRANTS_RETURNED` and the session's workspace cap in the control plane. */
@@ -28,7 +32,7 @@ const refused = (code) => Object.assign(new Error(code), { code });
 
 /**
  * @param {{person: ReturnType<import("./personRows.js").personRows>}} store
- * @param {{mirror?: (personalWorkspaceId: string, change: object) => Promise<void>, now?: () => number}} deps
+ * @param {{mirror?: (personalWorkspaceId: string, change: object) => Promise<void>, now?: () => number, reach?: (workspaceId: string) => {call: Function} | null}} deps
  */
 export function personAccessTopics(store, deps = {}) {
   const person = store.person;
@@ -56,22 +60,28 @@ export function personAccessTopics(store, deps = {}) {
     console.log(line);
   };
 
+  /** The workspaces they are in: not a group chat's key, nor the pinned workspace a texting session adds. */
+  const mineNow = () => person.live("reach").filter((row) => row.workspaceId !== undefined && !row.pinned).slice(0, MAX_RETURNED);
+
   const topics = {
     reach: {
       served: decides,
-      // Workspaces only: a group chat's key and the pinned workspace a texting session adds are not the app's.
       rows: () =>
-        person
-          .live("reach")
-          .filter((row) => row.workspaceId !== undefined && !row.pinned)
-          .slice(0, MAX_RETURNED)
-          .map((row) => ({ workspaceId: row.workspaceId, slug: row.slug, kind: row.kind, role: row.role, groups: row.groups, at: row.at })),
+        mineNow().map((row) => ({ workspaceId: row.workspaceId, slug: row.slug, kind: row.kind, role: row.role, groups: row.groups, at: row.at })),
     },
     shared_seen: {
       served: decides,
       rows: (reader) => {
         if (!mine(reader)) throw refused("forbidden");
         return { workspaceId: reader.workspaceId, seenAt: person.sharedSeenAt() };
+      },
+    },
+    activity_news: {
+      served: () => decides() && typeof deps.reach === "function",
+      slow: true,
+      rows: async (reader) => {
+        if (!mine(reader)) throw refused("forbidden");
+        return await newsOf(deps.reach, mineNow().map((row) => row.workspaceId), reader.userId);
       },
     },
     shared_to_me: {
@@ -159,6 +169,17 @@ export function personAccessTopics(store, deps = {}) {
       if (!mine(reader)) throw refused("forbidden");
       person.markSharedSeen(now());
       return null;
+    },
+    /** `agoMs`: how long ago they pressed, for a press kept while the socket was down. An age, so no clock but this one counts. */
+    async mark_activity_seen(reader, { workspaceId, agoMs = 0 }) {
+      if (!decides() || typeof deps.reach !== "function") throw refused("not_served");
+      if (!mine(reader)) throw refused("forbidden");
+      if (!mineNow().some((row) => row.workspaceId === workspaceId)) throw refused("forbidden");
+      const answer = await caughtUp(deps.reach, workspaceId, { userId: reader.userId, agoMs });
+      // Not heard: the app keeps the press and sends it again.
+      if (answer === null) throw refused("not_served");
+      if (answer.error !== undefined) throw refused(answer.error);
+      return { seenAt: answer.seenAt };
     },
     async revoke_connection(reader, { grantId }) {
       if (!decides()) throw refused("not_served");

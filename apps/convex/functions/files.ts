@@ -97,7 +97,6 @@ import {
 import {
   activityLastSeenHandler,
   markActivitySeenHandler,
-  markWorkspaceActivityHandler,
 } from "./lib/filesFns/activityMarks";
 import {
   createDirectoryHandler,
@@ -477,26 +476,7 @@ export const updateStorageLayout = action({
  *
  * The writing half is `lib/activity.ts`, called from `executeOperation`.
  */
-/** See `markWorkspaceActivityHandler` in `lib/filesFns/activityMarks.ts`. */
-export const markWorkspaceActivity = internalMutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    at: v.number(),
-    /**
-     * Whether the line that landed was written at `team` tier.
-     *
-     * Only a `team` line moves `activityTeamAt`, which is the stamp every
-     * member who is not the owner is served. Absent is the safe reading —
-     * private — so an older caller can only ever under-report.
-     */
-    teamVisible: v.optional(v.boolean()),
-    searchScheduled: v.optional(v.boolean()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => await markWorkspaceActivityHandler(ctx, args),
-});
-
-/** See `activityLastSeenHandler` in `lib/filesFns/activityMarks.ts`. */
+/** See `activityLastSeenHandler` in `lib/filesFns/activityMarks.ts`. For app builds from before 2027-01-02, as the one below. */
 export const activityLastSeen = query({
   args: { workspaceId: v.id("workspaces") },
   returns: v.union(v.number(), v.null()),

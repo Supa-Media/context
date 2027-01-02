@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAction, useMutation, useQueries, type RequestForQueries } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { EMPTY_QUERY_SPEC } from "../querySpec";
+import type { ActivitySeen } from "./useActivitySeen";
 import {
   shouldCatchUp,
   unseenCount,
@@ -16,7 +16,7 @@ export type { ActivityView } from "./activity";
 /**
  * `activity.md`, bound to the control plane.
  *
- * The only part of this feature that knows Convex exists. Everything else
+ * With the marks beside it, the only part of this feature that knows a server exists. Everything else
  * takes an `ActivityView` and can be rendered, and tested, without one.
  *
  * ## One fetch, one subscription, and they are different things
@@ -24,13 +24,16 @@ export type { ActivityView } from "./activity";
  * The **entries** come from an action, because they come from the bucket:
  * actions do not re-run when something changes, so they are fetched on arrival
  * and re-fetched when the console says something was written. The **marker** —
- * when this person last caught up — is a live query, because it has to move
- * the instant they press, and because two devices catching up must agree.
+ * when this person last caught up — comes over the access socket with the news,
+ * moves as soon as the workspace has taken a press, and reaches their other
+ * devices within a few minutes (`useActivitySeen`).
  *
  * Mixing the two is what makes this affordable: no polling, no subscription
  * over a file, and the list is at most one small read per visit.
  */
 
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** `MAX_ENTRIES` in `packages/shared/src/activity.cjs`: everything `activity.md` keeps. */
 const ACTIVITY_LINES = 400;
@@ -44,26 +47,22 @@ export function useActivity(
    * personal context, or a first paint. The cost of not knowing is one line
    * that reads as unread until they look, which is the safe direction.
    */
-  me: string | null = null,
+  me: string | null,
+  /** When this person last caught up with each workspace (`useActivitySeen`). */
+  marks: ActivitySeen,
 ): ActivityView {
   const list = useAction(api.functions.files.listActivity);
-  const mark = useMutation(api.functions.files.markActivitySeen);
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [read, setLoaded] = useState(false);
   const [nonce, setNonce] = useState(0);
 
-  const seenSpec = useMemo<RequestForQueries>(
-    () =>
-      workspaceId === null
-        ? EMPTY_QUERY_SPEC
-        : { seen: { query: api.functions.files.activityLastSeen, args: { workspaceId } } },
-    [workspaceId],
-  );
-  const seenResult = useQueries(seenSpec).seen;
-  const seenAt =
-    seenResult === undefined || seenResult instanceof Error
-      ? null
-      : (seenResult as number | null);
+  const known = workspaceId === null ? undefined : marks.seenAt(workspaceId);
+  /*
+    Nothing is counted until the marker is known too, or every line would read as new for a moment. Where it never
+    comes, the newest line is taken as read.
+  */
+  const loaded = read && marks.settled;
+  const seenAt = loaded && known === undefined ? Date.parse(entries[0]?.at ?? "") || 0 : (known ?? null);
 
   /**
    * The workspace the entries in state belong to.
@@ -77,7 +76,7 @@ export function useActivity(
   if (shown.current !== (workspaceId ?? null)) {
     shown.current = workspaceId ?? null;
     if (entries.length) setEntries([]);
-    if (loaded) setLoaded(false);
+    if (read) setLoaded(false);
   }
 
   useEffect(() => {
@@ -108,13 +107,11 @@ export function useActivity(
     };
   }, [list, workspaceId, nonce]);
 
+  const mark = marks.markSeen;
   const refresh = useCallback(() => setNonce((value) => value + 1), []);
   const markSeen = useCallback(() => {
     if (workspaceId === null) return;
-    void mark({ workspaceId, at: Date.now() }).catch(() => {
-      // Catching up is a convenience. A failed mark leaves the dot where it
-      // was, which is the honest outcome and self-correcting on the next press.
-    });
+    mark(workspaceId);
   }, [mark, workspaceId]);
 
   /*
@@ -129,8 +126,12 @@ export function useActivity(
     fires when the marker is actually behind, so this is at most one mutation
     per visit to a context somebody else has quietly moved.
   */
+  const caughtUpWith = useRef<ActivityEntry[] | null>(null);
   useEffect(() => {
     if (!shouldCatchUp(entries, seenAt, loaded, me)) return;
+    // Once for what is on screen: a line dated ahead of the clock stays newer than any press, and would be pressed for ever.
+    if (caughtUpWith.current === entries) return;
+    caughtUpWith.current = entries;
     markSeen();
   }, [entries, seenAt, loaded, me, markSeen]);
 
@@ -138,8 +139,8 @@ export function useActivity(
     () => ({
       entries,
       seenAt,
-      unseen: unseenCount(entries, seenAt, me),
-      unseenPaths: unseenNotePaths(entries, seenAt, me),
+      unseen: loaded ? unseenCount(entries, seenAt, me) : 0,
+      unseenPaths: loaded ? unseenNotePaths(entries, seenAt, me) : NONE,
       loaded,
       me,
       refresh,

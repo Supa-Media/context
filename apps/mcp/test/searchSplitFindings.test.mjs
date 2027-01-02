@@ -525,7 +525,7 @@ test("a refresh never delays search catch-up and refuses rollback, an unavailabl
   assert.deepEqual(w.alarms, []);
 });
 
-test("the activity stamp carries only an acknowledged alarm for this workspace, with no reader or paths", async () => {
+test("a line landing wakes only this workspace's search, and tells the control plane nothing", async () => {
   const { attachChangeReporters } = await import("../src/controlPlane/changeReporters.js");
   const { createReportingMethods } = await import("../src/controlPlane/reporting.js");
   const posts = [];
@@ -543,8 +543,8 @@ test("the activity stamp carries only an acknowledged alarm for this workspace, 
     const store = { objectReading: reading, meaningOn: true, defer: p => { sent = p; },
       searchSplit: { freshen: async () => ({ scheduled: true }) }, ...changes };
     attachChangeReporters(store, "ws-1", control);
-    store.reportActivity(false);
-    await sent;
-    assert.deepEqual(posts.pop(), ["/gateway/activity", { workspaceId: "ws-1", teamVisible: false, ...(scheduled ? { searchScheduled: true } : {}) }]);
+    store.activityLanded();
+    assert.equal(await sent, scheduled);
+    assert.deepEqual(posts, []);
   }
 });

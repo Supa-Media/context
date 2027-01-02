@@ -78,7 +78,7 @@ const PERSON_TOPICS = { reach: ["reach"], shared: ["shared_to_me"], connections:
 export function watchPerson(store, access, deps = {}) {
   const person = store.person;
   if (!person) return;
-  access.provide(personAccessTopics(store, { mirror: deps.mirror }));
+  access.provide(personAccessTopics(store, { mirror: deps.mirror, reach: store.reach }));
   const revokedOut = () => {
     const revoked = new Set(person.live("connections").filter((row) => row.status === "revoked").map((row) => row.grantId));
     if (revoked.size === 0) return;

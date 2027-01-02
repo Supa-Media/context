@@ -49,27 +49,6 @@ export const workspaceSummary = v.object({
   connectionRemovalPending: v.optional(v.boolean()),
   removalWorkspaces: v.optional(v.array(v.id("workspaces"))),
   /**
-   * When this context last changed, and when this member last caught up.
-   *
-   * The pair, rather than a boolean, because the console decides what to draw
-   * from it — a dot on this context's mark when the first is newer than the
-   * second — and a server-computed `hasNew` would be a second place for that
-   * rule to live. Both are absent for a context nothing has been recorded in
-   * and a member who has never looked, which reads as "nothing to say" and is
-   * the right answer for a context that has just been created.
-   *
-   * Neither is a count. A count would have to be a count of what *this* reader
-   * may see, which is a per-member question over a shared row — the number
-   * lives in the context itself, one press away.
-   *
-   * **`activityAt` is already narrowed to this reader** by the query: an owner
-   * is served the context's own stamp, and everybody else the team-tier one,
-   * so the dot never reports the time of a private change to somebody the file
-   * itself would refuse. See `schema.ts`, `activityTeamAt`.
-   */
-  activityAt: v.optional(v.number()),
-  activitySeenAt: v.optional(v.number()),
-  /**
    * Whether this member has put the setup checklist away here, on any device.
    * See `workspaceMembers.setupRetiredAt`. Absent on the pinned row, which has
    * no membership and never draws the checklist.

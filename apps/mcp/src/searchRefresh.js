@@ -2,7 +2,7 @@ import { searchRollbackOn, searchServeConfigured } from "./searchSplitFlags.js";
 
 // An edit on the live search route should reach that index without another
 // search. Bound the wait behind the response: a busy object must not hold up
-// the activity dot. A late alarm and the ordinary repair can safely overlap.
+// whatever else waits there. A late alarm and the ordinary repair can safely overlap.
 export async function scheduleSearch(store, workspaceId) {
   const reading = store.objectReading;
   if (reading?.workspaceId !== workspaceId ||

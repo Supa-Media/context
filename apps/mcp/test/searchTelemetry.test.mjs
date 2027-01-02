@@ -72,7 +72,6 @@ function fakeControlPlane() {
     reportTreeChange: async () => {},
     reportWebsiteChange: async () => {},
     reportRoutineChange: async () => {},
-    reportActivity: async () => {},
   };
 }
 

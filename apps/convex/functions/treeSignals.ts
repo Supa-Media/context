@@ -34,7 +34,7 @@ const MAX_AUDIENCES = 64;
 
 /**
  * Move the stamps of these audiences to now. Forward-only, and clamped to the
- * server's clock, as `markWorkspaceActivity` is. Internal: the console reaches
+ * server's clock, never the caller's. Internal: the console reaches
  * it from `runFileOperation`, the gateway through `/gateway/tree`.
  */
 export const markTreeChanged = internalMutation({

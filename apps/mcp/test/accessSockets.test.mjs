@@ -425,6 +425,19 @@ test("a served topic is sent to the socket at the reader's clearance, and again 
   ]);
 });
 
+test("a topic asked of other objects is sent after the ones answered here, whatever order they were named in", { skip }, async () => {
+  const w = accessWorld();
+  w.access.provide({
+    topics: {
+      members: { served: () => true, slow: true, rows: async () => [] },
+      invites: { served: () => true, rows: () => [] },
+    },
+  });
+  const { server } = w.open();
+  await w.access.message(server, w.frame({ t: "sub", topics: ["members", "invites"] }));
+  assert.deepEqual(server.sent.map((frame) => frame.topic), ["invites", "members"]);
+});
+
 test("an object that slept works no topic out again for a ping, and still sends the next change", { skip }, async () => {
   const due = [];
   const w = accessWorld({ schedule: (fn) => due.push(fn) });

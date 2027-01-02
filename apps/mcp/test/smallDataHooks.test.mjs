@@ -125,7 +125,6 @@ function heldStore(ledger, { withToken = true } = {}) {
     reportWebsiteChange: async () => {},
     reportRoutineChange: async () => {},
     reportContextMove: async () => {},
-    reportActivity: async () => {},
   };
   if (withToken) {
     raw.treeFacts = async (request) => {

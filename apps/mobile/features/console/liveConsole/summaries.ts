@@ -19,15 +19,6 @@ export interface WorkspaceSummary {
   /** Where meetings land here, when the owner has chosen. Absent is the default. */
   meetingsFolder?: string;
   /**
-   * When this context last changed, and when this person last caught up here.
-   *
-   * The two halves of the dot on its mark, kept apart because the rule that
-   * combines them belongs in one place — `hasNewActivity` — rather than being
-   * recomputed wherever a row is drawn.
-   */
-  activityAt?: number;
-  activitySeenAt?: number;
-  /**
    * The layout a setup flow last recorded — `para` or `custom`, absent where
    * neither flow got that far. `listMyWorkspaces` has always returned it.
    */

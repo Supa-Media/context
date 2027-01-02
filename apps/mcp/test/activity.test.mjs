@@ -39,10 +39,6 @@
  *   `visibleEntries` trusting `canSee` without `vis`                        1
  *   the private ACL dropped from the gateway's activity write               1
  *   `read_activity` serving the owner's view to a team caller               3
- *   the control-plane report dropped from `recordActivity`                  2
- *   the write's summary added to the report body                           2
- *   the report moved above the "nothing to say" return                      1
- *   `teamVisible` hard-coded true in `reportActivity`                       2
  */
 
 import { runActivitySubstanceChecks } from "./activity/substance.test.mjs";

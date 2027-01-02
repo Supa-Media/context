@@ -189,20 +189,12 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   };
 
   /**
-   * That something landed in this context's `activity.md`, and at which
-   * tier; and that its file tree changed, for which audiences. See
+   * That this context's file tree changed, for which audiences; and that a
+   * line landed in its `activity.md`, so its search index catches up. See
    * `attachChangeReporters`, which `openContext` below calls too.
    *
    * Bound to the workspace this store reaches, like the progress reporter
-   * above and for the same reason: a cross-context write lights the dot on
-   * the context it was written into, never on the one the client happened
-   * to connect to.
-   *
-   * Deferred where the host can, and dropped where it cannot — the same
-   * trade `reportUsage` makes, and the same reasoning: a dot that does not
-   * light is a slightly quieter console, and a fetch nothing keeps alive
-   * is a subrequest spent on nothing. The line is in the customer's bucket
-   * either way, which is where it matters.
+   * above. Deferred where the host can, and dropped where it cannot.
    */
   attachChangeReporters(store, session.workspaceId, controlPlane, { env });
 

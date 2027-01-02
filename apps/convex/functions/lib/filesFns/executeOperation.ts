@@ -88,14 +88,9 @@ export async function executeOperation(
    *
    * A callback rather than a field on the result, because every operation's
    * result shape is a contract with the console and none of them is about
-   * this. The caller uses it to stamp the workspace row, which is what lights
-   * the dot on another context's mark — see `schema.ts`, `activityAt`.
-   *
-   * It is handed the line's tier, because the stamp a non-owner member reads
-   * only moves for a `team` line: `activityAt` alone would tell them the exact
-   * time of a private change the rest of the product refuses them.
+   * this. The caller uses it to make the file private again where its row is not.
    */
-  onActivity?: (landed: { teamVisible: boolean; reprivate: boolean }) => void,
+  onActivity?: (landed: { reprivate: boolean }) => void,
   /**
    * Called when a submission landed on a form that names somebody to tell.
    *

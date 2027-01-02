@@ -16,7 +16,6 @@ import { pinnedContextWorkspace } from "../pinnedContext";
 import { MAX_WORKSPACES_RETURNED } from "./constants";
 import { workspaceSummary } from "./validators";
 import { aliasesField } from "./aliases";
-import { activityStampsOf } from "./activityStamps";
 
 type WorkspaceSummaryRow = Infer<typeof workspaceSummary>;
 
@@ -71,8 +70,6 @@ export async function listMyWorkspacesHandler(
   for (const membership of memberships) {
     const workspace = await ctx.db.get(membership.workspaceId);
     if (workspace === null) continue;
-    // Connection checks must not subscribe to ordinary workspace activity.
-    const stamps = connectionChecks ? undefined : await activityStampsOf(ctx.db, workspace);
     summaries.push({
       workspaceId: workspace._id,
       slug: workspace.slug,
@@ -86,15 +83,6 @@ export async function listMyWorkspacesHandler(
         ? checks : {}),
       icon: workspace.icon,
       meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
-      /*
-        The owner's stamp counts every line; everybody else's counts the
-        `team` ones. Narrowed here rather than on the client, because a
-        number that reaches a device has been disclosed whatever the device
-        then does with it.
-      */
-      activityAt:
-        membership.role === "owner" ? stamps?.activityAt : stamps?.activityTeamAt,
-      activitySeenAt: membership.activitySeenAt,
       setupRetired: membership.setupRetiredAt !== undefined,
       joinedAt: membership.joinedAt,
       createdAt: workspace.createdAt,
@@ -117,14 +105,6 @@ export async function listMyWorkspacesHandler(
       structureTemplate: pinned.structureTemplate,
       role: PINNED_CONTEXT_ROLE,
       icon: pinned.icon,
-      /*
-        A pinned reader has no membership row, so there is nothing that could
-        hold "when did they last look" — and a mark that lights for everybody
-        and never goes out is worse than one that never lights. The shared
-        context's own activity is still there when they open it.
-      */
-      activityAt: undefined,
-      activitySeenAt: undefined,
       /*
         Nobody joined, so there is no join time. The workspace's own creation
         is the only honest date available and is what the field means for a

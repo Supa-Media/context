@@ -11,7 +11,7 @@
  *
  * What each topic holds, and what each write does, is not decided here: the
  * object's access tables (threads B and C) register them as `providers`:
- *   topics[name] = { served(): boolean, rows(reader): any | Promise<any> }
+ *   topics[name] = { served(): boolean, rows(reader): any | Promise<any>, slow?: true }   (slow: asks other objects, so sent last)
  *   ops[name]    = async (reader, args) => result      (throw {code} to refuse)
  *   admit(reader) => boolean                           (false: this reader may not see this object; every provider's must pass)
  * A topic or write with no provider, or whose provider is not served yet, is
@@ -171,7 +171,9 @@ export function accessSockets(state, sql, deps = {}) {
 
   /** Send each of `topics` that differs from what this socket was last sent. */
   const sendTopics = async (ws, id, reader, topics) => {
-    for (const topic of topics) {
+    // One asked of other objects must not hold up the ones answered here.
+    const slow = (topic) => Number(providers.topics[topic]?.slow === true);
+    for (const topic of [...topics].sort((a, b) => slow(a) - slow(b))) {
       let frame;
       if (!served(topic)) frame = notServedFrame(topic);
       else {

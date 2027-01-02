@@ -102,7 +102,7 @@ export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"
   const [answer, setAnswer] = useState<{ request: object; rows: T | undefined } | null>(null);
   const current = answer?.request === request ? answer : null;
   const rows = current?.rows;
-  const waitForTopic = side === "workspace" || topic === "shared_to_me" || topic === "connections" || topic === "grant_list";
+  const waitForTopic = side === "workspace" || topic === "shared_to_me" || topic === "connections" || topic === "grant_list" || topic === "activity_news";
   const pending = waitForTopic && request !== null && current === null;
 
   useEffect(() => {

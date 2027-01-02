@@ -334,7 +334,7 @@ export async function runFileOperationHandler(
     return result;
   }
 
-  let wroteActivity: { teamVisible: boolean; reprivate: boolean } | null = null;
+  let wroteActivity: { reprivate: boolean } | null = null;
   let dueNotification: (FormNotifyMaterial & { responseId: string }) | null = null;
   /*
     What this operation does to the file tree, if anything, and — for one
@@ -409,8 +409,7 @@ export async function runFileOperationHandler(
     It is also what keeps a notification from ever failing a submission. The
     answer is in the customer's bucket by the time this line runs; mail is a
     derivative of it, and a derivative never rolls back the canonical write —
-    hence the `.catch`, which is the same shape the activity stamp above uses
-    and for the same reason.
+    hence the `.catch`, so a mail that fails never fails the save.
   */
   if (dueNotification !== null) {
     await ctx.scheduler
@@ -425,12 +424,6 @@ export async function runFileOperationHandler(
   await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore);
   await followPlaces();
 
-  /*
-    Stamped after the operation, once, and never inside it: the store is the
-    customer's bucket and this is a row in ours, so a failure here must not
-    look like a failed save. `markWorkspaceActivity` is monotonic, so a
-    late-landing stamp cannot walk the dot backwards.
-  */
   if (wroteActivity !== null) {
     // The activity file names private notes: whatever row it has, it is private again (non-negotiable 5).
     if ((wroteActivity as { reprivate: boolean }).reprivate) {
@@ -442,13 +435,6 @@ export async function runFileOperationHandler(
           if (failed !== null) console.warn(JSON.stringify({ event: "activity_still_open", workspaceId: args.workspaceId, code: failed }));
         });
     }
-    await ctx
-      .runMutation(internal.functions.files.markWorkspaceActivity, {
-        workspaceId: args.workspaceId,
-        at: Date.now(),
-        teamVisible: (wroteActivity as { teamVisible: boolean }).teamVisible,
-      })
-      .catch(() => {});
   }
 
   await afterMaintenance(ctx, args, result);

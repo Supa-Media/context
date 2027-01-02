@@ -8,6 +8,7 @@ import { useFileBrowser } from "../files/useFileBrowser";
 import { visibilityTierForRole } from "../visibility";
 import { useMembers } from "../members/useMembers";
 import { useActivity } from "../activity/useActivity";
+import type { ActivitySeen } from "../activity/useActivitySeen";
 import { useAgentActivity } from "../agents/useAgentActivity";
 import { useMeaningSearch } from "../search/useMeaningSearch";
 import { useSharingSettings } from "./useSharingSettings";
@@ -36,6 +37,7 @@ export function useContextSurfaces({
   selectedContextId,
   selected,
   contexts,
+  marks,
   canEdit,
   isOwner,
   storage,
@@ -48,6 +50,7 @@ export function useContextSurfaces({
   selectedContextId: Id<"workspaces"> | null;
   selected: ConsoleContext | null;
   contexts: ConsoleContext[];
+  marks: ActivitySeen;
   canEdit: boolean;
   isOwner: boolean;
   storage: ConsoleStorage | null | undefined;
@@ -83,6 +86,7 @@ export function useContextSurfaces({
     // `@name` the gateway stamps on what their clients do, which is what makes
     // "was this me?" answerable at all.
     ownName,
+    marks,
   );
 
   /*
