@@ -25,7 +25,7 @@ async function hookState(store, bot) {
 }
 
 const ok = (data) => [data, 200];
-const refuse = (message) => [{ error: "refused", message }, 409];
+const refuse = (message, extra = {}) => [{ error: "refused", message, ...extra }, 409];
 const stale = () => refuse("Account or setup changed. Refresh and test again.");
 const id = (value) =>
   typeof value === "string" && /^[a-f0-9-]{36}$/.test(value);

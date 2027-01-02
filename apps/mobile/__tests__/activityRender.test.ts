@@ -42,7 +42,7 @@
  * component that was drawing one.
  */
 
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -159,6 +159,7 @@ const roots: (() => void)[] = [];
 afterEach(() => {
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
+  jest.restoreAllMocks();
 });
 
 function mount(activity?: ActivityView, files: FileBrowser = browser()) {
@@ -303,7 +304,9 @@ describe("the list", () => {
 
   test("the lines are shared list rows, and the rows under one label share a group", () => {
     const seen: Seen = { marked: 0, opened: [] };
-    const now = Date.now();
+    // Noon, so the 20 and 21 minutes back are the same day: just after midnight they were not, and this failed.
+    const now = new Date().setHours(12, 0, 0, 0);
+    jest.spyOn(Date, "now").mockReturnValue(now);
     const container = mount(view([entry(), entry({ at: new Date(now - 1_200_000).toISOString() }), entry({ at: new Date(now - 1_300_000).toISOString() })], now - 600_000, seen));
     press(container.querySelector('[data-testid="explorer-activity"]')!);
     const list = container.querySelector('[data-testid="explorer-activity-list"]')!;
