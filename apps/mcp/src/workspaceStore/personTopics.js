@@ -47,6 +47,15 @@ export function personAccessTopics(store, deps = {}) {
     throw refused("copy_behind");
   };
 
+  /** Why a connection list is partial, in counts alone: the app asks Convex again for each workspace left out. Said once per cause while this object is awake. */
+  const saidPartial = new Set();
+  const sayPartial = (counts) => {
+    const line = JSON.stringify({ event: "grant_list_partial", ...counts });
+    if (saidPartial.size >= 20 || saidPartial.has(line)) return;
+    saidPartial.add(line);
+    console.log(line);
+  };
+
   const topics = {
     reach: {
       served: decides,
@@ -89,6 +98,8 @@ export function personAccessTopics(store, deps = {}) {
         // apps see complete:false and keep their original management view.
         const missing = new Set(active.filter(row => row.clientId !== CONSOLE_CLIENT_ID &&
           typeof row.machine !== "boolean").map(row => row.workspaceId));
+        const unmarked = missing.size;
+        const botRuns = active.filter((row) => row.clientId.startsWith("context_bot_runner_")).length;
         // Fit whole workspaces, smallest first. Never truncate one person's
         // list midway or let a large workspace force every other one to poll.
         if (active.length > MAX_RETURNED) {
@@ -96,7 +107,10 @@ export function personAccessTopics(store, deps = {}) {
           for (const { workspaceId } of active) {
             if (missing.has(workspaceId)) continue;
             counts.set(workspaceId, (counts.get(workspaceId) ?? 0) + 1);
-            if (counts.size + missing.size > 2 * MAX_RETURNED) return { complete: false, grants: [] };
+            if (counts.size + missing.size > 2 * MAX_RETURNED) {
+              sayPartial({ active: active.length, botRuns, unmarked, all: true });
+              return { complete: false, grants: [] };
+            }
           }
           let left = MAX_RETURNED;
           for (const [workspaceId, count] of [...counts].sort((a, b) => a[1] - b[1])) {
@@ -104,6 +118,8 @@ export function personAccessTopics(store, deps = {}) {
             else left -= count;
           }
         }
+        // `unmarked`: workspaces left out for a connection with no desktop mark. `tooMany`: for not fitting the cap.
+        if (missing.size) sayPartial({ active: active.length, botRuns, unmarked, tooMany: missing.size - unmarked });
         if (missing.size > MAX_RETURNED) return { complete: false, grants: [] };
         const grants = active
           .filter(row => !missing.has(row.workspaceId))
