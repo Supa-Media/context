@@ -178,7 +178,7 @@ const BEHIND: [string, () => unknown][] = [
     "contextMoves:listContextMoves",
     () => useContextMoves({ options: OWNER, workspaceId: "ws_1", listingsRef: { current: {} }, offline: { reachability: "online" }, said: null, toasts: [] } as never),
   ],
-  ["shares:listShares", () => useShares({ options: OWNER, workspaceId: "ws_1", slug: "ada", listings: {}, indexedPaths: [] } as never)],
+  ["shares:listShares", () => useShares({ options: OWNER, workspaceId: "ws_1", slug: "ada", listings: {}, indexedPaths: [], deviceNames: { paths: [], folders: [] } } as never)],
   ["meaningSearch:status", () => useMeaningSearch({ workspaceId: "ws_1" as never })],
   ["workspaces:listMyWorkspaces", () => useAskPhones()],
 ];
