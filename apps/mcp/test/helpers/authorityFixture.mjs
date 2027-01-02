@@ -126,6 +126,8 @@ escalate_after: 30m
     return { served: true, bots: bot ? [{ bot }] : [] };
   };
   const card = "bots/alex/ops/about.md";
+  /** Files of the workspace's own settings, by key: which apps are off (`plugins/enablement.js`). */
+  const settings = new Map();
   const forSession = (session) =>
     withPrivacyAuthority(
       {
@@ -161,6 +163,7 @@ escalate_after: 30m
           return key === path ? { etag: version, size: content.length } : notes.get(key);
         },
         async get(key) {
+          if (settings.has(key)) return { etag: "settings", text: async () => settings.get(key) };
           if (key !== path) return notes.get(key);
           if (!sheetVisible) return null;
           lifecycleGets += 1;
@@ -217,5 +220,6 @@ escalate_after: 30m
     hideSheet: () => { sheetVisible = false; },
     calls,
     client,
+    settings,
   };
 }

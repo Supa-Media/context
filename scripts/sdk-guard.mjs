@@ -46,6 +46,7 @@ export const sdkBindings = [
 export const appReads = {
   "app:projects.unreached": consoleRoot + "files/folderPage/appHost/unreachedSteps.ts",
   "app:areas.stopping": consoleRoot + "plugins/routineStops.ts",
+  "app:organization.stopping": consoleRoot + "plugins/routineStops.ts",
 };
 export const declaredReads = new Map(bundledApps.flatMap(({ manifest }) => manifest.actions.filter(action => action.agent)
   .map(action => [appReadName(manifest.id, action.id), { app: manifest.id, action: action.id, agent: action.agent }])));

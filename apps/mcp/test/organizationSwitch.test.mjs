@@ -1,0 +1,121 @@
+// Organization as an app with a switch (Seyi, 2027-01-02: "off should never remove the underlying files, but it should remove
+// the UI and stop the functionality of the app"; docs/decisions/app-and-console/organization-apart.md). On until somebody turns
+// it off. Off answers as a build without it does, and everything is as it was when it is on again. Fake values only.
+//
+// Sabotage, confirmed: `seatsFromNotes` not asking the switch → the object's two tests fail; `positionsHere` taking the part
+// whatever the switch says → the owner's vote lands and the gateway's test fails; no `app` on the position routines → the
+// count and the alarm do.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { bundledApps } from "../src/apps/catalog.js";
+import { APP_ACTION_PATH } from "../src/http/appActionRoute.js";
+import { CONTEXT_PLUGINS } from "../src/plugins/catalog.js";
+import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { appsOff } from "../src/workspaceStore/appsOff.js";
+import { SEAT, world } from "./chartApartWorld.mjs";
+import { chart, DatabaseSync, fixture, gate } from "./helpers/authorityFixture.mjs";
+import { inSwitched } from "./projectsSwitchedWorld.mjs";
+
+const APP = "context-app-organization";
+const tell = (w, off) => w.client.facts({ ask: "appsOff", ...(off ? { off: ["organization"], on: [] } : { off: [], on: ["organization"] }) });
+const rowsOf = (w, table) => w.db.exec(`SELECT * FROM ${table} ORDER BY 1, 2`).toArray().map((row) => ({ ...row }));
+
+test("Organization has one switch, on until somebody turns it off, and takes no tool of Context's", () => {
+  const [row, ...others] = CONTEXT_PLUGINS.filter(({ id }) => /organization/.test(id));
+  assert.deepEqual([row.id, row.context.defaultEnabled, row.context.tools, others], [APP, true, [], []]);
+});
+
+test("turned off, the object has no positions and owes nobody an ask; on again, the same holders since the same time", async () => {
+  const w = await world();
+  const before = w.seats();
+  assert.equal(before.length, 2);
+  await w.ask("Which blue?");
+  assert.equal((await w.owed("forge")).length, 1);
+  const kept = () => [rowsOf(w, "ws_position_mail"), rowsOf(w, "ws_seat_since"), w.textOf(SEAT)];
+  const was = kept();
+
+  await tell(w, true);
+  assert.deepEqual(w.seats(), []);
+  assert.deepEqual(await w.owed("forge"), []);
+  await w.object.alarm();
+  assert.deepEqual(kept(), was, "nothing kept is changed or lost");
+
+  await tell(w, false);
+  assert.deepEqual(w.seats(Date.now() + 60_000), before);
+  assert.equal((await w.owed("forge")).length, 1);
+});
+
+test("a position note changed while it is off is read when it is on again", async () => {
+  const w = await world();
+  w.seats();
+  await tell(w, true);
+  await w.save(SEAT, w.textOf(SEAT).replace("actor: forge", "actor: anvil"));
+  assert.deepEqual(w.seats(), []);
+  await tell(w, false);
+  assert.equal(w.seats().find(({ id }) => id === "pos-3").actor, "anvil");
+});
+
+test("turned off, nobody decides anything by the chart, the owner included, and the grants wait", { skip: !DatabaseSync }, async () => {
+  const { act, review, writes, calls, settings: kept } = fixture("launch");
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const opened = await act({ action: "open", ...gate });
+  const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, outcome: "approve" };
+  const settings = (text) => kept.set(ENABLEMENT_KEY, text);
+  settings(JSON.stringify({ version: 1, enabled: [], disabled: [APP] }));
+  const view = await act({ action: "chart" });
+  assert.deepEqual([view.chart, view.myPositions], [null, []]);
+  for (const refused of [
+    () => act({ action: "open", ...gate }),
+    () => act({ ...vote, position: "lead" }),
+    () => review({ ...vote, position: "reviewer" }),
+    () => act({ action: "retry", id: opened.id, expectedVersion: opened.version }),
+    () => act({ action: "configure", expectedVersion: 1, chart: { positions: [], links: [], rules: [], authorizedHumans: {} } }),
+  ]) await assert.rejects(refused(), /unavailable or stale/);
+  assert.equal((await act({ action: "read", id: opened.id })).status, "pending");
+  assert.deepEqual([writes(), calls.length], [0, 0]);
+  // Settings nobody can read turn nothing off: the chart decides as it did.
+  settings("{ not json");
+  assert.notEqual((await act({ action: "chart" })).chart, null);
+  settings(JSON.stringify({ version: 1, enabled: [APP], disabled: [] }));
+  await assert.rejects(act({ ...vote, position: "lead" }), /not confirmed/);
+  assert.equal(writes(), 1, "the owner's vote lands again");
+});
+
+test("a position's routines stop with it, the Apps page says how many first, and no note changes", () => {
+  const ROUTINE = "organization/positions/ledger/routines/daily/close.md";
+  const NOTES = {
+    "organization/positions/ledger/about.md": "---\npos: pos-2\ntitle: Books\nkind: bot\nactor: ledger\n---\n# Books\n",
+    [ROUTINE]: "---\nat: 9:00 am\n---\nClose the books.\n",
+    "bots/ledger/about.md": "---\nholder: Ledger\nbot: grok\nbelongs_to: \"@alice\"\n---\n# Ledger\n",
+  };
+  return inSwitched(NOTES, async (w) => {
+    const waiting = () => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_area_routines WHERE next_at IS NOT NULL").toArray()[0].n;
+    const told = async () => (await w.tool("orient", { about: "tools" }), await w.settled());
+    const screen = async () => {
+      const response = await w.post(APP_ACTION_PATH, { workspaceId: "pAlice", app: "organization", action: "stopping", args: {} }, w.token);
+      return [response.status, await response.json()];
+    };
+    const { tool, args } = bundledApps.find(({ manifest }) => manifest.id === "organization").manifest.actions.find(({ id }) => id === "stopping").agent;
+    w.store.areaRoutines.run();
+    assert.equal(waiting(), 1);
+    assert.deepEqual(await screen(), [200, { known: true, routines: 1 }]);
+    assert.match((await w.tool(tool, args)).text, /1 routine runs for positions here\. Turning Organization off stops it\./);
+    const words = () => Promise.all(Object.keys(NOTES).map((path) => w.read(path)));
+    const written = await words();
+
+    await w.turn(false, APP);
+    assert.deepEqual(await screen(), [403, { error: "app_off" }]);
+    await told();
+    assert.equal(appsOff(w.store.sql).isOn("organization"), false, "the object is told");
+    w.store.areaRoutines.run();
+    assert.equal(waiting(), 0);
+    assert.deepEqual(await words(), written);
+
+    await w.turn(true, APP);
+    await told();
+    w.store.areaRoutines.run();
+    assert.equal(waiting(), 1);
+    assert.deepEqual(await words(), written);
+  });
+});

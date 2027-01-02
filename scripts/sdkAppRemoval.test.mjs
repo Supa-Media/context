@@ -232,11 +232,11 @@ test("taking one app out of the gateway leaves the others registered", () => {
   const of = app => files.filter(file => registration(file, app)).map(file => file.slice(BINDINGS.length + 1, -3));
   assert.deepEqual(of("areas"), ["actions", "catalog", "notes", "parts", "routines"]);
   assert.ok(of("projects").length >= 12 && !of("projects").includes("parts"));
-  assert.deepEqual(of("organization"), ["chart", "parts", "routines"]);
+  assert.deepEqual(of("organization"), ["actions", "catalog", "chart", "notes", "parts", "routines"]);
   assert.deepEqual(files.filter(file => !Object.keys(ADAPTERS).some(app => registration(file, app))), [], "each registers an app this knows");
   // Without one of them, what the others registered in the same file is still there.
   const left = (app, file) => bindingWithout(sources.get(`${BINDINGS}/${file}.js`), app);
-  for (const [app, kept] of [["areas", ["projectTools,", "meetingTools,"]], ["projects", ["meetingTools,", "manifest: areasApp"]]]) {
+  for (const [app, kept] of [["areas", ["projectTools,", "meetingTools,"]], ["projects", ["meetingTools,", "manifest: areasApp"]], ["organization", ["projectTools,", "manifest: areasApp"]]]) {
     for (const each of kept) assert.ok(left(app, "catalog").includes(each), `${each} without ${app}`);
   }
   assert.equal(left("organization", "chart"), 'export * from "../noApps.js";\n');

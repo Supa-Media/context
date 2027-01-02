@@ -27,7 +27,7 @@ export const FOLDER = "projects/orbit";
 export const ABOUT = `${FOLDER}/about.md`;
 export const SHEET = `${FOLDER}/lifecycle.csv`;
 
-const RULES = { etag: "m.1", accessVersion: 1, folders: ["areas", "projects"].map((prefix) => ({ prefix, visibility: "team" })), notes: [] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: ["areas", "organization", "projects"].map((prefix) => ({ prefix, visibility: "team" })), notes: [] };
 const card = (name) => `---\nholder: ${name}\nkind: agent\nbelongs_to: "@ada"\n---\n# ${name}\n`;
 
 /** A files bucket that keeps what is put and refuses a stale `If-Match`; `beforePut` and `beforeGet` run ahead of each save and read. */

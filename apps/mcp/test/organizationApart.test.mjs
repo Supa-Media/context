@@ -51,16 +51,16 @@ test("one app says what the positions are: a second is refused, never picked", (
 });
 
 test("no such app says so, and a chart that can't be read is passed on as it is", async () => {
-  const none = () => null;
+  const none = async () => null;
   assert.deepEqual(await positionsHere({}, none), { positions: [], issues: [], canCreate: false, absent: true });
   assert.deepEqual(await positionCardsHere({}, none), {});
   assert.equal((await simulateHere({}, {}, none)).simulated, false);
-  await assert.rejects(positionsHere({}, () => async () => { throw new Error("no answer"); }), /no answer/);
+  await assert.rejects(positionsHere({}, async () => async () => { throw new Error("no answer"); }), /no answer/);
   const partial = { positions: [], issues: ["Organization files are unavailable."], canCreate: false };
-  assert.equal(await positionsHere({}, () => async () => partial), partial);
+  assert.equal(await positionsHere({}, async () => async () => partial), partial);
   // With the app there, each part is handed what it was asked with, in the same order.
-  const ctx = { ctx: true };
+  const ctx = { store: "store" };
   const input = { chart: {}, files: {} };
-  const heard = () => async (...given) => given;
+  const heard = async (store, name) => (assert.deepEqual([store, typeof name], ["store", "string"]), async (...given) => given);
   assert.deepEqual([await positionsHere(ctx, heard), await positionCardsHere(ctx, heard), await simulateHere(ctx, input, heard)], [[ctx], [ctx], [ctx, input]]);
 });

@@ -10,7 +10,7 @@
  */
 import { canSee } from "../privacy/engine.js";
 import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../seats/positionPaths.js";
-import { appPart } from "../apps/parts.js";
+import { appPartHere } from "../apps/parts.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { texSeated } from "../tools/notes/personSeat.js";
 import { factProps } from "../tree/facts.js";
@@ -23,7 +23,7 @@ async function texPosition(store, sees) {
   const paths = preferFolders(listed.filter((path) => isPositionNotePath(path) && sees(path)));
   const facts = paths.length === 0 ? null : await factProps(store, paths);
   const notes = paths.map((path) => ({ path, properties: facts?.get(path)?.props?.properties })).filter((note) => note.properties);
-  const seats = withTexSeats(appPart("positionsFromNotes")?.(notes, [], true).positions ?? []);
+  const seats = withTexSeats((await appPartHere(store, "positionsFromNotes"))?.(notes, [], true).positions ?? []);
   const names = new Set(speakersOf(store));
   const mine = new Set(seats.filter((seat) => seat.kind === "human" && seat.tex !== true && names.has(String(seat.handle ?? "").toLowerCase())).map((seat) => seat.id));
   return seats.find((seat) => seat.tex === true && mine.has(seat.parent)) ?? null;
