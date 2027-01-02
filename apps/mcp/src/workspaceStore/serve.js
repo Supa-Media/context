@@ -70,6 +70,7 @@ import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
 import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
 import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
+import { serveLooks } from "./looksRows.js";
 
 export { parsedRules };
 
@@ -634,6 +635,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The control plane's ledger, whole, at the version it moved to (`forwardingRows.js`), through the door.
         if (!store.forwarding) return Response.json({ kept: false });
         return Response.json(store.forwarding.put(fields));
+      case "ws.looks.get": // Folder icons and the workspace's own emoji, unjudged (`looksRows.js`).
+      case "ws.looks.carry":
+      case "ws.looks.change":
+      case "ws.looks.filed":
+        return Response.json(serveLooks(store, op, fields));
       case "ws.facts.rows":
         // The control plane's own readers, through the door: unfiltered, as its internal queries are.
         if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ROW_ASKS.has(fields.ask)) return Response.json({ served: false });

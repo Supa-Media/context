@@ -66,6 +66,7 @@ export const READ_OPS = Object.freeze(
     "ws.rows.names",
     "ws.rows.resolve",
     "ws.rules.get",
+    "ws.looks.get",
     "ws.facts",
     "ws.facts.rows",
     "ws.orient.survey",

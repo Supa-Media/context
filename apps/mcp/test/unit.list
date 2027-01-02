@@ -465,3 +465,4 @@ test/sitePicture.test.mjs
 test/turns.test.mjs
 test/heavyReadsBusy.test.mjs
 test/turns.workerd.test.mjs
+test/looksInObject.test.mjs

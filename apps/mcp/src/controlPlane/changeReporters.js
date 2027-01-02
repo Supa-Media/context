@@ -8,6 +8,8 @@ import { scheduleSearch } from "../searchRefresh.js";
 import { syncRoutineAlarms } from "../texStore/routineAlarm.js";
 import { countSearchTiming } from "../observability/callCounts.js";
 import { searchWhoOf } from "../search/quality.js";
+import { workspaceClient } from "../workspaceStore/api.js";
+import { fileIcons } from "../workspaceStore/looksFile.js";
 
 /**
  * The two reporters every write's `recordChange` reaches for, bound to the
@@ -23,7 +25,7 @@ import { searchWhoOf } from "../search/quality.js";
  * either way.
  */
 export function attachChangeReporters(store, workspaceId, controlPlane, { readLedger, env, searchEnv } = {}) {
-  attachSmallData(store, workspaceId, controlPlane, readLedger);
+  attachSmallData(store, workspaceId, controlPlane, readLedger, env ?? searchEnv);
   store.reportTreeChange = (audiences) =>
     controlPlane.reportTreeChange(workspaceId, audiences).catch(() => {});
   store.reportWebsiteChange = (paths) =>
@@ -62,11 +64,12 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
 }
 
 /**
- * The forwarding ledger and the folder icons, held by the control plane
- * (`apps/convex/functions/lib/schema/smallData.ts`), as the shared engines'
- * hooks (`forwarding.js`, `folderIcons.cjs`) read them. With these on a store
- * nothing reads `.context/forwarding.json` or `.context/folder-icons.json`
- * back; the control plane writes both from its rows.
+ * The forwarding ledger, held by the control plane
+ * (`apps/convex/functions/lib/schema/smallData.ts`), and the folder icons,
+ * held by the workspace's object (`workspaceStore/looksRows.js`), as the
+ * shared engines' hooks (`forwarding.js`, `folderIcons.cjs`) reach them. With
+ * these on a store nothing reads `.context/forwarding.json` or
+ * `.context/folder-icons.json` back; each is written from its owner.
  *
  * - Reading the ledger asks `/gateway/tree/facts`: with `readLedger` where
  *   the caller names how (a gateway job's ticket;
@@ -74,9 +77,12 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
  *   own token (`store.treeFacts`, `http/routing.js`), and gets it only as far
  *   as that proof may see. A store with neither reads no ledger at all: an
  *   empty one, never the bucket's.
- * - Recording a move, or carrying its icons, goes to the rows first, awaited.
+ * - Recording a move goes to the rows first, awaited.
+ * - Carrying its icons goes to the object, awaited, and the file is written
+ *   behind it. An object still waiting for its first copy leaves it to the
+ *   control plane, which brings the copy and then carries the icons.
  */
-export function attachSmallData(store, workspaceId, controlPlane, readLedger) {
+export function attachSmallData(store, workspaceId, controlPlane, readLedger, env) {
   if (typeof controlPlane?.recordMoved !== "function") return;
   const ask =
     typeof readLedger === "function"
@@ -99,7 +105,13 @@ export function attachSmallData(store, workspaceId, controlPlane, readLedger) {
   });
   Object.defineProperty(store, "folderIconsHeld", {
     value: {
-      remap: (moves) => controlPlane.recordMoved(workspaceId, { icons: moves }),
+      remap: async (moves) => {
+        const client = workspaceClient(env, workspaceId);
+        const answer = client === null ? null : await client.looks.change({ kind: "moved", moves });
+        if (answer?.carried !== true) return await controlPlane.recordMoved(workspaceId, { icons: moves });
+        if (answer.owed === true) behind(store, () => fileIcons(client, store));
+        return true;
+      },
       // No gateway tool deletes for good; a store asked to anyway changes nothing.
       drop: async () => null,
     },
@@ -107,4 +119,14 @@ export function attachSmallData(store, workspaceId, controlPlane, readLedger) {
     writable: false,
     configurable: true,
   });
+}
+
+/** Run `work` behind the answer where the host can keep it alive. What is not written stays owed for the next change. */
+function behind(store, work) {
+  if (typeof store.defer !== "function") return;
+  try {
+    store.defer(work().catch(() => {}));
+  } catch {
+    // A host whose `waitUntil` refuses the work simply does not write it now.
+  }
 }
