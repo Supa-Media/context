@@ -40,8 +40,6 @@ afterEach(() => {
 async function render(more: Partial<MetricPickerProps> = {}) {
   const props: MetricPickerProps = {
     area: "Finance",
-    face: { kind: "nobody" },
-    owner: null,
     aboutPath: "areas/finance/about.md",
     options: OPTIONS,
     known: true,

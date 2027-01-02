@@ -47,7 +47,7 @@ import {
 } from "../cards";
 import { areaTitle } from "../noteLines";
 import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../areaSeat";
-import { areaTree, notesUnder, PEOPLE_ABOUT, seatChanges } from "./seat";
+import { areaTree, PEOPLE_ABOUT, seatChanges } from "./seat";
 import { mailNotesOf } from "../areaMail";
 import { BotLookupsScope, botLookups, MailCounts, useBotMail, type BotLookups } from "../bots/botHealth";
 import { HookRows, type HookRow } from "../bots/HookRows";
@@ -300,8 +300,7 @@ export function AreasView(props: AreasViewProps) {
     onPanel?.(peekOpen ? (width: number) => <PanelSlot slot={slot} width={width} /> : null);
   }, [onPanel, peekOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
-  const countNotes = useCallback((path: string) => notesUnder(path, notes), [notes]);
-  const shared = { tree, rootTitle, notesUnder: countNotes, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(projectTools === null ? {} : { projectsOf: projectTools.of }), ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
+  const shared = { tree, rootTitle, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
@@ -359,8 +358,6 @@ export function AreasView(props: AreasViewProps) {
       {picking !== null ? (
         <MetricPicker
           area={pickingTitle}
-          face={faceOf(picking.owner)}
-          owner={picking.owner === null ? null : label(picking.owner)}
           aboutPath={picking.about.target}
           options={options}
           known={workspace.known}

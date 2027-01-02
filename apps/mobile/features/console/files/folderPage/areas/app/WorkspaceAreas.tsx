@@ -18,12 +18,14 @@ export interface WorkspaceAreasProps {
   /** Some check-ins take answers from owners only. */
   isOwner?: boolean;
   onSelect: (path: string) => void;
+  /** Shows the open area as its folder: its notes, routines, owner and mail. */
+  onFolder: () => void;
   submit: (submission: FormSubmission, at?: string) => Promise<FormOutcome>;
 }
 
 // Keep pending property changes with their writer, even if the same path opens in another workspace.
 // Supplying the slot’s settled read avoids a second fetch and subscription.
-export function WorkspaceAreas({ compact, isOwner = false, host, listings, selected, root, loaded, onSelect, submit }: WorkspaceAreasProps) {
+export function WorkspaceAreas({ compact, isOwner = false, host, listings, selected, root, loaded, onSelect, onFolder, submit }: WorkspaceAreasProps) {
   const page = useFolderNotes(host, root, loaded);
   const notes = page.notes ?? loaded;
   const tree = useMemo(() => areaTree(root, root, notes), [root, notes]);
@@ -31,6 +33,6 @@ export function WorkspaceAreas({ compact, isOwner = false, host, listings, selec
   return (
     <AreasAppPage compact={compact} isOwner={isOwner} host={host} listings={listings} selected={selected}
       tree={tree} seats={seats} notes={notes} canEdit={page.canEdit} chooseMany={page.chooseMany}
-      onSelect={onSelect} submit={submit} />
+      onSelect={onSelect} onFolder={onFolder} submit={submit} />
   );
 }

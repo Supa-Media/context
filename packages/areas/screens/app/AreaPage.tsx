@@ -13,12 +13,11 @@ const PHONE_LINE_HEIGHT = LINE_HEIGHT - layout.minTouchTarget;
 
 export function AreaPage(page: AreaPageProps) {
   const styles = useThemedStyles(makeStyles);
-  const { area, compact, draw, checkIns, projects, others, onAddNumber, onAddCheckIn, onEdit, onSay } = page;
+  const { area, compact, draw, onEdit, onSay } = page;
   const { name, folder, part, good, number, line, standing: { state, quiet, since } } = area;
   const landing = useLanding(folder);
   const [width, setWidth] = useState(0);
   const stacked = compact || (width > 0 && width < layout.noteColumn);
-  const hasSide = !!(others.length || onAddNumber || checkIns.length || onAddCheckIn || projects?.length);
   const ring = <draw.Ring seed={folder} state={state} part={part} size={compact ? space.x7 : space.x5} />;
   const status = (
     <Text style={styles.muted} testID="area-page-state">
@@ -64,11 +63,11 @@ export function AreaPage(page: AreaPageProps) {
                 aim={number.aim} faces={facesOnLine(page, line.days)} />
             ) : !number && area.weeks.length ? <Weeks area={area} draw={draw} compact={compact} /> : null}
             <Answers {...page} />
-            {stacked && hasSide ? <Related {...page} /> : null}
+            {stacked ? <Related {...page} /> : null}
           </ScrollView>
           <Say key={folder} folder={folder} drafts={page.drafts} onSay={onSay} compact={compact} />
         </View>
-        {!hasSide ? <View testID="area-page-side" /> : !stacked ? (
+        {!stacked ? (
           <ScrollView key={folder} style={styles.side} contentContainerStyle={styles.sideContent}>
             <Related {...page} />
           </ScrollView>
@@ -120,7 +119,7 @@ function Answers({ said, compact, label, dayOf, draw }: AreaPageProps) {
   );
 }
 
-function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAddCheckIn, onCheckInNote, onProject }: AreaPageProps) {
+function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAddCheckIn, onCheckInNote, onProject, onFolder }: AreaPageProps) {
   const styles = useThemedStyles(makeStyles);
   const heading = (name: string) => <Text role="heading" style={[styles.bold, compact && styles.touch]}>{name}</Text>;
   const facts = (title: string, detail: string) => (
@@ -173,6 +172,9 @@ function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAdd
           ))}
         </View>
       ) : null}
+      <PressRow testID="area-folder" style={styles.row} hoverStyle={styles.hover} accessibilityLabel="Notes and routines" onPress={onFolder}>
+        {facts("Notes and routines", "")}
+      </PressRow>
     </View>
   );
 }

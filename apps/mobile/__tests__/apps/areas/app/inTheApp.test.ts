@@ -166,6 +166,27 @@ describe("where it opens", () => {
     expect((noAreasSlot as (...given: unknown[]) => unknown)(false, {})).toBeNull();
   });
 
+  test("never in a personal workspace, whose areas all have one owner", async () => {
+    const w = world();
+    Object.assign(w.host, { personal: true });
+    for (const at of ["areas", "areas/search"]) {
+      await open(at, w);
+      expect([at, all("the-note").length]).toEqual([at, 1]);
+    }
+  });
+
+  test("an area's folder, with its notes and routines, is one press away and ends when something else opens", async () => {
+    for (const edits of [true, false]) {
+      const w = await open("areas/search", world({ edits }));
+      await tap("area-folder");
+      expect(all("the-note")).toHaveLength(1);
+      await open("areas", w);
+      expect(all("areas-home")).toHaveLength(1);
+      await open("areas/search", w);
+      expect(all("area-page")).toHaveLength(1);
+    }
+  });
+
   test("an area opens by its own address, from the list and a row", async () => {
     const w = await open("areas");
     await tap("areas-side-areas/search");
@@ -184,7 +205,7 @@ describe("what it shows", () => {
     expect(label("areas-home-check-in")).toBe("Check in, 1 waiting");
     await open("areas/team", w);
     expect(words("area-page-side")).toContain("Every Monday at 9:00 AM Asks ada");
-    expect(words("area-page-side")).toMatch(/Projects short-form in progress$/i);
+    expect(words("area-page-side")).toMatch(/Projects short-form in progress Notes and routines$/i);
   });
 
   test("a reader can answer but change nothing", async () => {

@@ -175,18 +175,6 @@ export function metricOptions(ws: WorkspaceMetrics): MetricOption[] {
   });
 }
 
-/** Whether `query` finds an option: its name or its line, any case. */
-export function optionMatches(option: MetricOption, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  return q === "" || option.name.toLowerCase().includes(q) || option.line.toLowerCase().includes(q);
-}
-
-/** The line under the target, as the board writes it. */
-export function targetHint(mode: TargetMode, value: string): string {
-  const words = targetWords(mode, value);
-  return words === null ? "With no target, the value is drawn without a colour." : `Green when the latest value is ${words}.`;
-}
-
 /** The seat edit Save writes: the picked metric first, by its note's name, with its target (`line` when it is written already); the rest of the seat as it was. */
 export function pickedEdit(seat: Seat, name: string, mode: TargetMode, value: string, line: string | null = targetWords(mode, value)): SeatEdit {
   return {

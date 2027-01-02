@@ -5,4 +5,4 @@
  */
 
 export { PEOPLE_ABOUT, SEAT_KEYS, areaTree, contributionOf, isArea, seatChanges, seatOf } from "@context/areas/rules/seat";
-export { fileKind, healthOf, kindCounts, notesUnder, type FileKind, type Health } from "@context/areas/rules/files";
+export { fileKind, healthOf, kindCounts, type FileKind, type Health } from "@context/areas/rules/files";

@@ -21,8 +21,6 @@ export function MetricPickerFixture({ none = false }: { none?: boolean }) {
   const nothing = () => {};
   const props: MetricPickerProps = {
     area: "Finance",
-    face: { kind: "person", name: "Ada" },
-    owner: "ada",
     aboutPath: "areas/finance/about.md",
     options: none ? [] : METRICS.map(([name, line, shown, series], index) => ({ path: `data/metrics/${index}.md`, name, line, shown, series, duplicate: index === METRICS.length - 1 })),
     known: true,

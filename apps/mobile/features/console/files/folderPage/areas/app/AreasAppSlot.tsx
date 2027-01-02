@@ -1,5 +1,8 @@
-/** The app takes a folder's place only after the reader's own notes say it is an area. */
-import type { ComponentType } from "react";
+/**
+ * The app takes a folder's place only after the reader's own notes say it is an area. Shared workspaces only, as the folder
+ * page beneath is. An area's notes, routines, owner and mail stay on that folder page, one press from the area.
+ */
+import { useState, type ComponentType } from "react";
 import { View } from "react-native";
 import { extensionOf } from "@context/shared/src/fileKinds.cjs";
 import { lazyView } from "../../../../../app/lazyView";
@@ -37,7 +40,11 @@ function candidate(path: string | null, root: string, listings: Listings) {
 export function useAreasAppSlot(compact: boolean, { host, listings, selected, isOwner = false, onSelect, submit }: Given) {
   const enabled = useAreasOn();
   const root = areasFolderNow();
-  const active = enabled === true && host && candidate(selected, root, listings) ? host : undefined;
+  const [asFolder, setAsFolder] = useState<string | null>(null);
+  const here = `${host?.workspaceId ?? ""}\n${selected ?? ""}`;
+  // Opening anything else ends it, so the next area opens as itself.
+  if (asFolder !== null && asFolder !== here) setAsFolder(null);
+  const active = enabled === true && host && host.personal !== true && asFolder !== here && candidate(selected, root, listings) ? host : undefined;
   const page = useFolderNotes(active, root);
   const notes = page.notes;
   if (!active || !selected || page.failed) return null;
@@ -47,6 +54,6 @@ export function useAreasAppSlot(compact: boolean, { host, listings, selected, is
   const key = [active.workspaceId, active.source.tabKey, active.botOwnerHandle, page.canEdit, root].join("\n");
   return (
     <WorkspaceAreas key={key} compact={compact} host={active} listings={listings} selected={selected}
-      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} submit={submit} />
+      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} onFolder={() => setAsFolder(here)} submit={submit} />
   );
 }

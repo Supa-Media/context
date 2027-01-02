@@ -24,6 +24,7 @@ const page = (more: Partial<AreaPageProps> = {}) =>
     onAddCheckIn: go("check-in"),
     onCheckInNote: go("note"),
     onProject: go("project"),
+    onFolder: go("folder"),
     drafts: new Map(),
     ...more,
   });
@@ -54,15 +55,15 @@ describe("one area", () => {
 
   test("the side: other numbers, check-ins and projects, each opening its own", async () => {
     await page();
-    expect(words("area-page-side")).toBe("Also watching Time to fill the form 48 s, under 60 s Add a number Check-ins Every Monday at 9:00 AM Asks Ada and Kim Add a check-in Projects Shorter sign-up form In progress");
-    for (const id of ["area-check-in-data/weekly", "area-project-projects/short-form", "area-add-number", "area-add-check-in", "area-page-edit"]) await press(one(id));
-    expect(went).toEqual(["note data/weekly", "project projects/short-form", "number", "check-in", "edit"]);
+    expect(words("area-page-side")).toBe("Also watching Time to fill the form 48 s, under 60 s Add a number Check-ins Every Monday at 9:00 AM Asks Ada and Kim Add a check-in Projects Shorter sign-up form In progress Notes and routines");
+    for (const id of ["area-check-in-data/weekly", "area-project-projects/short-form", "area-add-number", "area-add-check-in", "area-page-edit", "area-folder"]) await press(one(id));
+    expect(went).toEqual(["note data/weekly", "project projects/short-form", "number", "check-in", "edit", "folder"]);
   });
 
-  test("a reader sees no way to change it, and Projects off leaves no gap", async () => {
+  test("a reader sees no way to change it, and still reaches its notes and routines", async () => {
     await page({ onSay: null, onEdit: null, onAddNumber: null, onAddCheckIn: null, projects: null, others: [], checkIns: [] });
     for (const id of ["area-say", "area-page-edit", "area-add-number", "area-add-check-in", "area-add-good"]) expect(all(id)).toHaveLength(0);
-    expect(words("area-page-side")).toBe("");
+    expect(words("area-page-side")).toBe("Notes and routines");
   });
 
   test("one with no number shows its weeks; one nobody has told about says so", async () => {

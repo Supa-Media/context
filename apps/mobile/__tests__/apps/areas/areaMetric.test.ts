@@ -37,7 +37,7 @@ import { rowsReader } from "../../../features/console/files/data/useDataWorkspac
 import { workOut, type Sheet } from "../../../features/console/files/data/workOut";
 import { splitTarget, targetWords } from "../../../features/console/files/data/targets";
 import { workspaceMetricFor } from "../../../features/console/files/data/metrics";
-import { areaReading, metricOptions, pickedEdit, readingSource, targetHint, type WorkspaceMetrics } from "../../../features/console/files/folderPage/areas/areaMetric";
+import { areaReading, metricOptions, pickedEdit, readingSource, type WorkspaceMetrics } from "../../../features/console/files/folderPage/areas/areaMetric";
 import { headlineOf } from "../../../features/console/files/folderPage/areas/headline";
 import { readingFor, readingsOf } from "../../../features/console/files/folderPage/areas/readings";
 import { metricsOf } from "../../../features/console/files/data/metricLines";
@@ -243,8 +243,6 @@ describe("the target", () => {
     expect(targetWords("under", " 30 min ")).toBe("under 30 min");
     expect(targetWords("over", "over 5")).toBe("over 5");
     expect(targetWords("over", "  ")).toBeNull();
-    expect(targetHint("over", "$5")).toBe("Green when the latest value is over $5.");
-    expect(targetHint("under", "")).toBe("With no target, the value is drawn without a colour.");
   });
 });
 

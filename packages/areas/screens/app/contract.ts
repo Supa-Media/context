@@ -102,7 +102,8 @@ export interface AreaPageProps extends Shared {
   readonly onAddCheckIn: (() => void) | null;
   readonly onCheckInNote: (folder: string) => void;
   readonly onProject: (folder: string) => void;
-  /** Back to all areas, on a phone. */
+  /** The area as its folder: its notes, routines, owner and mail. */
+  readonly onFolder: () => void;
 }
 
 /** One area one check-in asks the reader about. */

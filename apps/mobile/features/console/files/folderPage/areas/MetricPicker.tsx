@@ -8,15 +8,11 @@ import { MetricPicker as Drawn } from "@context/areas/screens";
 import { Spark } from "../../data/Parts";
 import { directedTarget, leadingNumber, type TargetMode } from "../../data/targets";
 import { GOAL_SHAPES, goalParts, goalTarget, saysDirection, type GoalWord } from "./goalDirection";
-import type { Face } from "../Glyphs";
 import type { MetricOption } from "./areaMetric";
 
 export interface MetricPickerProps {
   /** The area as drawn: "Finance". */
   area: string;
-  face: Face;
-  /** Its owner as drawn, or null for none. */
-  owner: string | null;
   /** The note Save writes: `areas/finance/about.md`. */
   aboutPath: string;
   options: readonly MetricOption[];
