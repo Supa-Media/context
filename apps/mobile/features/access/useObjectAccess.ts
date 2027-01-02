@@ -17,9 +17,15 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { gatewayOriginFrom } from "../meetings/gateway";
+import { personalGrants } from "@context/sdk/personalGrants";
 import { AccessRefusal, openObjectAccess, type AccessSide, type ObjectAccess } from "./objectAccess";
 
 export const TOPIC_WAIT_MS = 1_500;
+/**
+ * The AI connections list waits longer: its fallback is one Convex list per workspace, and an app opening on the map
+ * has a grant, a ticket and a socket to get first, which 1.5 s does not always cover. A refusal still ends it at once.
+ */
+export const GRANT_LIST_WAIT_MS = 10_000;
 
 type Listener = (rows: unknown | undefined) => void;
 
@@ -103,12 +109,13 @@ export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"
   const current = answer?.request === request ? answer : null;
   const rows = current?.rows;
   const waitForTopic = side === "workspace" || topic === "shared_to_me" || topic === "connections" || topic === "grant_list";
+  const waitMs = topic === personalGrants.topic ? GRANT_LIST_WAIT_MS : TOPIC_WAIT_MS;
   const pending = waitForTopic && request !== null && current === null;
 
   useEffect(() => {
     if (!request || !workspaceId || origin === null) return;
     const wait = waitForTopic
-      ? setTimeout(() => setAnswer({ request, rows: undefined }), TOPIC_WAIT_MS)
+      ? setTimeout(() => setAnswer({ request, rows: undefined }), waitMs)
       : undefined;
     const leave = join(request.key, side, workspaceId, origin, mint, request.topic, (next) => {
       clearTimeout(wait);
@@ -118,7 +125,7 @@ export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"
       clearTimeout(wait);
       leave();
     };
-  }, [request, side, workspaceId, origin, mint, waitForTopic]);
+  }, [request, side, workspaceId, origin, mint, waitForTopic, waitMs]);
 
   const run = useCallback(
     (op: string, args?: Record<string, unknown>) => {
