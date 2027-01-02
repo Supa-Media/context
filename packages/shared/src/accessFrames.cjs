@@ -39,7 +39,7 @@ const ACCESS_TOPICS = {
 /** The writes each side answers; anything else is refused before it reaches a handler. */
 const ACCESS_OPS = {
   workspace: ["invite", "revoke_invite", "remove_member", "set_role"],
-  person: ["accept_invite", "decline_invite", "revoke_connection", "mark_shared_seen", "carry_choice", "set_choice", "learn_word", "forget_word"],
+  person: ["accept_invite", "decline_invite", "revoke_connection", "mark_shared_seen", "carry_choice", "set_choice"],
 };
 const ACCESS_SOCKET_MAX_MS = 5 * 60_000;
 const ACCESS_CLOSE_REAUTH = 4001;

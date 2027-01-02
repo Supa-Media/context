@@ -110,8 +110,8 @@ The design was approved on the private-beta artboard (2026-09-29).
   sent when the app opens or the device reconnects. A report the server
   refuses on shape is not kept: it would fail every time.
 - The switches (crash reports, screen counts, web recordings) follow the
-  account: the person's own object holds three booleans and a time
-  (`workspaceStore/personChoices.js`), and each device keeps a
+  account: `telemetryPreferences` in the control plane holds three booleans
+  and a time per person (`functions/telemetry.ts`), and each device keeps a
   copy so the choice applies before sign-in and offline. The later change
   wins; a choice another person made on a shared device never reaches the
   next person's account (`features/observability/accountPreferences.ts`,

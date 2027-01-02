@@ -14,7 +14,7 @@ import { startAppearanceSync, syncAppearanceWithAccount, type AccountAppearance,
  */
 export function useAccountAppearanceSync(): void {
   const me = useSyncExternalStore(onObservedUserChange, observedUserId, observedUserId);
-  const { value: remote, run } = useAccountChoice<AccountAppearance>("appearance", me !== null);
+  const { value: remote, heard, run } = useAccountChoice<AccountAppearance>("appearance", me !== null);
   const save = useCallback(async (appearance: Appearance) => (await run("set_choice", { name: "appearance", value: { appearance } })) as number, [run]);
 
   useEffect(() => {
@@ -25,5 +25,6 @@ export function useAccountAppearanceSync(): void {
   useEffect(() => {
     if (me === null || remote === undefined) return;
     void syncAppearanceWithAccount(remote, me, save);
-  }, [me, remote, save]);
+      // `heard`: a change the account didn't take is sent with its next answer, even one that says the same.
+  }, [me, remote, heard, save]);
 }

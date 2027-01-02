@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { ACCESS_HOMES } from "../src/workspaceStore/access.js";
-import { MAX_WORDS } from "../src/workspaceStore/personChoices.js";
+import { watchPerson } from "../src/workspaceStore/accessWatch.js";
 import { PHONES_OPS } from "../src/workspaceStore/personPhones.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { servePersonCall } from "../src/workspaceStore/personServe.js";
@@ -37,7 +37,6 @@ function durableSql() {
 
 const NOW = 1_000_000;
 const ALICE = { side: "person", userId: "uAlice", workspaceId: "wpA" };
-const SPELLING = { enabled: false, language: "en-GB", showMarkdown: true, words: ["Kayode", "supa"], updatedAt: 500 };
 
 function alice({ home = ACCESS_HOMES.OBJECT } = {}) {
   const person = personRows(durableSql());
@@ -53,8 +52,8 @@ test("a choice nobody carried is left out, and one carried as null says the pers
   const { ops, read } = alice();
   assert.deepEqual(read(), {});
   assert.deepEqual(await ops.carry_choice(ALICE, { name: "appearance", value: { appearance: "dark", updatedAt: 400 } }), { carried: true });
-  await ops.carry_choice(ALICE, { name: "telemetry", value: null });
-  assert.deepEqual(read(), { appearance: { appearance: "dark", updatedAt: 400 }, telemetry: null });
+  await ops.carry_choice(ALICE, { name: "devlog", value: null });
+  assert.deepEqual(read(), { appearance: { appearance: "dark", updatedAt: 400 }, devlog: null });
 });
 
 test("a carry never lands over a choice already here, so a second device's old copy undoes nothing", { skip }, async () => {
@@ -66,39 +65,6 @@ test("a carry never lands over a choice already here, so a second device's old c
   assert.deepEqual(read().appearance, { appearance: "light", updatedAt: at });
 });
 
-test("a long word list comes in parts, and the spelling counts as carried only with the last", { skip }, async () => {
-  const { ops, read } = alice();
-  const part = (words, more) => ops.carry_choice(ALICE, { name: "spelling", value: { ...SPELLING, words, ...(more ? { more } : {}) } });
-  await part(["Kayode", "not a word"], true);
-  assert.deepEqual(read(), {});
-  await assert.rejects(ops.learn_word(ALICE, { word: "zed" }), refusal("not_carried"));
-  // Cut short and begun again: the same words again change nothing.
-  await part(["Kayode"], true);
-  await part(["supa"]);
-  assert.deepEqual(read().spelling, SPELLING);
-});
-
-test("words are added once in any case and taken out, and part of the settings leaves the rest", { skip }, async () => {
-  const { ops, read } = alice();
-  await ops.carry_choice(ALICE, { name: "spelling", value: SPELLING });
-  await ops.learn_word(ALICE, { word: " KAYODE " });
-  await ops.learn_word(ALICE, { word: "o'clock" });
-  await ops.forget_word(ALICE, { word: "SUPA" });
-  await ops.set_choice(ALICE, { name: "spelling", value: { enabled: true } });
-  const { updatedAt, ...kept } = read().spelling;
-  assert.deepEqual(kept, { enabled: true, language: "en-GB", showMarkdown: true, words: ["Kayode", "o'clock"] });
-  assert.ok(updatedAt > NOW);
-  for (const word of ["two words", "<b>", "a".repeat(65), 7]) await assert.rejects(ops.learn_word(ALICE, { word }), refusal("bad_word"));
-});
-
-test("the dictionary has a ceiling", { skip }, () => {
-  const { person } = alice();
-  person.choices.carry("spelling", { ...SPELLING, words: [] }, NOW);
-  const letters = (n) => [...String(n)].map((digit) => "abcdefghij"[Number(digit)]).join("");
-  for (let n = 0; n < MAX_WORDS; n += 1) person.choices.learn(`w${letters(n)}`, NOW);
-  assert.throws(() => person.choices.learn("another", NOW), refusal("dictionary_full"));
-});
-
 test("the week read only moves on, and nonsense is kept nowhere", { skip }, async () => {
   const { ops, read } = alice();
   await ops.carry_choice(ALICE, { name: "devlog", value: { week: 12, updatedAt: 0 } });
@@ -107,10 +73,8 @@ test("the week read only moves on, and nonsense is kept nowhere", { skip }, asyn
   await ops.set_choice(ALICE, { name: "devlog", value: { week: 13 } });
   assert.equal(read().devlog.week, 13);
   const bad = [
-    ["devlog", { week: 0 }], ["appearance", { appearance: "pink" }], ["telemetry", { crashReports: true }], ["spelling", { enabled: "yes" }],
-    ["appearance", null], ["constructor", {}], ["notes", { body: "x" }],
+    ["devlog", { week: 0 }], ["appearance", { appearance: "pink" }], ["appearance", null], ["constructor", {}], ["gone", null], ["notes", { body: "x" }],
   ];
-  await ops.carry_choice(ALICE, { name: "spelling", value: null });
   for (const [name, value] of bad) await assert.rejects(ops.set_choice(ALICE, { name, value }), refusal("bad_choice"));
   await ops.set_choice(ALICE, { name: "appearance", value: { appearance: "dark", note: "kept nowhere" } });
   assert.deepEqual(Object.keys(read().appearance), ["appearance", "updatedAt"]);
@@ -126,7 +90,7 @@ test("every change is told to the person's other devices, and a refused one is n
 
 test("nobody else reads or changes them, and nothing is served before the object decides", { skip }, async () => {
   const { topics, ops, person } = alice();
-  const writes = { carry_choice: { name: "appearance", value: null }, set_choice: { name: "appearance", value: { appearance: "dark" } }, learn_word: { word: "x" }, forget_word: { word: "x" } };
+  const writes = { carry_choice: { name: "appearance", value: null }, set_choice: { name: "appearance", value: { appearance: "dark" } } };
   for (const reader of [{ ...ALICE, userId: "uBob" }, { ...ALICE, side: "workspace" }]) {
     assert.throws(() => topics.choices.rows(reader), refusal("forbidden"));
     for (const [op, args] of Object.entries(writes)) await assert.rejects(ops[op](reader, args), refusal("forbidden"));
@@ -137,18 +101,28 @@ test("nobody else reads or changes them, and nothing is served before the object
   for (const [op, args] of Object.entries(writes)) await assert.rejects(early.ops[op](ALICE, args), refusal("not_served"));
 });
 
-test("they go with the account", { skip }, async () => {
-  const { person } = alice();
-  person.choices.carry("spelling", SPELLING, NOW);
+test("they go with the account, and an app still open can bring nothing back", { skip }, async () => {
+  const { person, ops } = alice();
+  person.choices.set("appearance", { appearance: "dark" }, NOW);
   await servePersonCall({ person, rows: { pinWorkspace() {} } }, PHONES_OPS.SIGNED_OUT, { all: true, at: NOW });
   assert.deepEqual(person.choices.all(), {});
-  person.choices.carry("spelling", null, NOW);
-  person.choices.learn("fresh", NOW);
-  assert.deepEqual(person.choices.all().spelling.words, ["fresh"]);
+  await assert.rejects(ops.carry_choice(ALICE, { name: "appearance", value: null }), refusal("gone"));
+  await assert.rejects(ops.set_choice(ALICE, { name: "appearance", value: { appearance: "dark" } }), refusal("gone"));
+});
+
+test("the object's own socket sends the topic again after a write", { skip }, async () => {
+  const person = personRows(durableSql());
+  person.pin("uAlice");
+  person.setHome(ACCESS_HOMES.OBJECT);
+  let provided = null;
+  const changed = [];
+  watchPerson({ person }, { provide: (given) => (provided = given), changed: (topics) => changed.push(topics), lockOutWhere() {} });
+  await provided.ops.set_choice(ALICE, { name: "appearance", value: { appearance: "dark" } });
+  assert.deepEqual(changed, [["choices"]]);
 });
 
 test("the socket takes the topic and its writes on the person's side only", () => {
-  const ops = ["carry_choice", "set_choice", "learn_word", "forget_word"];
+  const ops = ["carry_choice", "set_choice"];
   assert.ok(decodeClientFrame("person", subFrame(["choices"])));
   assert.equal(decodeClientFrame("workspace", subFrame(["choices"])), null);
   for (const op of ops) {

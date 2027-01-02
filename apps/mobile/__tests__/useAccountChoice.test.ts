@@ -2,8 +2,7 @@
  * @jest-environment jsdom
  *
  * A person's own small choices from their own object (`features/access/useAccountChoice.ts`): read from the control
- * plane only for a choice the object has never heard of, carried over once, and never fallen back to. And the spelling
- * changes that wait while the account can't be reached (`features/console/files/spelling/heldWrites.ts`).
+ * plane only for a choice the object has never heard of, carried over once, and never fallen back to.
  */
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
@@ -31,13 +30,16 @@ jest.mock("convex/react", () => {
     },
   };
 });
+let mockMe: string | null = null;
+jest.mock("../features/observability/client", () => ({ observedUserId: () => mockMe, onObservedUserChange: () => () => undefined }));
 jest.mock("../features/access/useObjectAccess", () => ({
   useObjectAccess: (_side: string, workspaceId: unknown) => ({ served: true, rows: workspaceId === null ? undefined : mockTopic.rows, run: mockStableRun }),
 }));
 
 import { AccessRefusal } from "../features/access/objectAccess";
-import { carryCalls, useAccountChoice, type ChoiceName } from "../features/access/useAccountChoice";
-import { heldWrites } from "../features/console/files/spelling/heldWrites";
+import { useAccountChoice, type ChoiceName } from "../features/access/useAccountChoice";
+import { useAccountAppearanceSync } from "../features/design/useAccountAppearanceSync";
+import { appearanceSettledForTests, currentAppearance, resetAppearanceForTests, setAppearance } from "../features/design/appearance";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,9 +66,9 @@ beforeEach(() => {
 
 describe("a choice the object holds", () => {
   test("is read there, and the control plane is never asked", async () => {
-    mockTopic.rows = { workspaceId: "wpA", choices: { appearance: { appearance: "dark", updatedAt: 4 }, telemetry: null } };
+    mockTopic.rows = { workspaceId: "wpA", choices: { appearance: { appearance: "dark", updatedAt: 4 }, devlog: null } };
     const held = await mount("appearance");
-    const never = await mount("telemetry");
+    const never = await mount("devlog");
     expect(held.value()).toEqual({ appearance: "dark", updatedAt: 4 });
     expect(never.value()).toBeNull();
     expect(mockAsked).toEqual([]);
@@ -100,11 +102,11 @@ describe("a choice the object has never heard of", () => {
   test("carries that the person never chose, and the week read with no clock of its own", async () => {
     mockTopic.rows = { workspaceId: "wpA", choices: {} };
     mockOld = null;
-    await (await mount("telemetry")).close();
+    await (await mount("appearance")).close();
     mockOld = 12;
     await (await mount("devlog")).close();
     expect(mockRuns).toEqual([
-      ["carry_choice", { name: "telemetry", value: null }],
+      ["carry_choice", { name: "appearance", value: null }],
       ["carry_choice", { name: "devlog", value: { week: 12, updatedAt: 0 } }],
     ]);
   });
@@ -123,14 +125,6 @@ describe("a choice the object has never heard of", () => {
     expect(mockRuns).toHaveLength(1);
     await probe.close();
   });
-
-  test("a long word list goes in parts, and only the last says it is done", () => {
-    const words = Array.from({ length: 320 }, (_, n) => `w${n}`);
-    const calls = carryCalls("spelling", { enabled: true, words });
-    expect(calls.map((call) => (call.value as { words: string[] }).words.length)).toEqual([150, 150, 20]);
-    expect(calls.map((call) => (call.value as { more?: boolean }).more)).toEqual([true, true, undefined]);
-    expect(calls.flatMap((call) => (call.value as { words: string[] }).words)).toEqual(words);
-  });
 });
 
 test("signed out, nothing is asked", async () => {
@@ -140,36 +134,33 @@ test("signed out, nothing is asked", async () => {
   await probe.close();
 });
 
-describe("spelling changes made while the account can't be reached", () => {
-  const word = (each: string) => ({ op: "learn_word", args: { word: each } });
+describe("Light or Dark over it", () => {
+  function Sync() {
+    useAccountAppearanceSync();
+    return null;
+  }
 
-  test("wait, and go in order once it can", async () => {
-    const sent: unknown[] = [];
-    let up = false;
-    const run = async (_op: string, args: Record<string, unknown>) => {
-      if (!up) throw new AccessRefusal("not_served");
-      sent.push(args.word);
-    };
-    const writes = heldWrites();
-    await writes.add(word("one"), run);
-    await writes.add(word("two"), run);
-    expect(writes.waiting()).toBe(2);
-    expect(await writes.send(run)).toBe(false);
-    up = true;
-    expect(await writes.send(run)).toBe(true);
-    expect(sent).toEqual(["one", "two"]);
-    expect(writes.waiting()).toBe(0);
-  });
-
-  test("one the account refuses is dropped, and doesn't hold up the next", async () => {
-    const sent: unknown[] = [];
-    const run = async (_op: string, args: Record<string, unknown>) => {
-      if (args.word === "bad one") throw new AccessRefusal("bad_word");
-      sent.push(args.word);
-    };
-    const writes = heldWrites();
-    await Promise.all([writes.add(word("bad one"), run), writes.add(word("good"), run)]);
-    expect(sent).toEqual(["good"]);
-    expect(writes.waiting()).toBe(0);
+  test("a pick goes to the object, and one it couldn't take goes with its next answer, even the same one", async () => {
+    mockMe = "u1";
+    resetAppearanceForTests({ appearance: "system", account: "u1" });
+    mockTopic.rows = { workspaceId: "wpA", choices: { appearance: null } };
+    const root = createRoot(document.createElement("div"));
+    const draw = () =>
+      act(async () => {
+        root.render(createElement(Sync));
+        await Promise.resolve();
+        await appearanceSettledForTests();
+      });
+    await draw();
+    mockRun = async () => Promise.reject(new AccessRefusal("not_served"));
+    await setAppearance("dark");
+    await appearanceSettledForTests();
+    expect(mockRuns).toEqual([]);
+    mockRun = async (op, args) => (mockRuns.push([op, args]), 50);
+    mockTopic.rows = { workspaceId: "wpA", choices: { appearance: null } };
+    await draw();
+    expect(mockRuns).toEqual([["set_choice", { name: "appearance", value: { appearance: "dark" } }]]);
+    expect(currentAppearance()).toBe("dark");
+    await act(async () => root.unmount());
   });
 });

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useAccountChoice } from "../../../access/useAccountChoice";
+import { useEffect, useSyncExternalStore } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 import { observedUserId, onObservedUserChange } from "../../../observability/client";
-import { heldWrites } from "./heldWrites";
-import { applyAccountSpelling, setSpellingSaver, type SpellingPrefs } from "./store";
+import { applyAccountSpelling, setSpellingSaver } from "./store";
 
 /**
  * Keeps the note editor's spelling settings following the account while
@@ -12,50 +12,38 @@ import { applyAccountSpelling, setSpellingSaver, type SpellingPrefs } from "./st
  * person's, not one screen's.
  *
  * Signed out, the device's own copy stands and "Add to dictionary" keeps the
- * word on this device only; nothing is lost, and nothing is sent. Offline, a
- * change waits its turn (`heldWrites.ts`) and is sent before the account's
- * copy is taken, so that copy never undoes it.
+ * word on this device only; nothing is lost, and nothing is sent.
  */
 export function useSpellingSync(): void {
   const me = useSyncExternalStore(onObservedUserChange, observedUserId, observedUserId);
-  const { value: remote, run } = useAccountChoice<SpellingPrefs>("spelling", me !== null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const writes = useMemo(() => heldWrites(), [me]);
+  const remote = useQuery(api.functions.spelling.mySpelling, me === null ? "skip" : {});
+  const learn = useMutation(api.functions.spelling.learnSpellingWord);
+  const forget = useMutation(api.functions.spelling.forgetSpellingWord);
+  const set = useMutation(api.functions.spelling.setMySpelling);
 
   useEffect(() => {
     if (me === null) {
       setSpellingSaver(null);
       return;
     }
-    const set = (value: Partial<SpellingPrefs>) => writes.add({ op: "set_choice", args: { name: "spelling", value } }, run);
     setSpellingSaver({
-      learn: (word) => writes.add({ op: "learn_word", args: { word } }, run),
-      forget: (word) => writes.add({ op: "forget_word", args: { word } }, run),
+      learn: (word) => learn({ word }),
+      forget: (word) => forget({ word }),
       setEnabled: (enabled) => set({ enabled }),
       setLanguage: (language) => set({ language }),
       setShowMarkdown: (showMarkdown) => set({ showMarkdown }),
     });
     return () => setSpellingSaver(null);
-  }, [me, run, writes]);
+  }, [me, learn, forget, set]);
 
   useEffect(() => {
-    if (me === null || remote === undefined) return;
-    let live = true;
-    const adopt = () => {
-      // `null` is an account that never changed anything: the device's copy stands.
-      if (!live || remote === null) return;
-      applyAccountSpelling({
-        enabled: remote.enabled,
-        language: remote.language,
-        words: remote.words,
-        showMarkdown: remote.showMarkdown === true,
-      });
-    };
-    if (writes.waiting() === 0) adopt();
-    // Anything that lands is answered with a newer copy, which comes back through here.
-    else void writes.send(run).then((landed) => (landed || writes.waiting() > 0 ? undefined : adopt()));
-    return () => {
-      live = false;
-    };
-  }, [me, remote, run, writes]);
+    // `null` is an account that never changed anything: the device's copy stands.
+    if (me === null || remote === undefined || remote === null) return;
+    applyAccountSpelling({
+      enabled: remote.enabled,
+      language: remote.language,
+      words: remote.words,
+      showMarkdown: remote.showMarkdown === true,
+    });
+  }, [me, remote]);
 }

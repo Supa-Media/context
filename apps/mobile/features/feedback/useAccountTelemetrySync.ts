@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useAccountChoice } from "../access/useAccountChoice";
+import { useEffect, useSyncExternalStore } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 import { observedUserId, onObservedUserChange } from "../observability/client";
-import { startAccountSync, syncWithAccount, type AccountPreferences } from "../observability/accountPreferences";
-import type { TelemetryPreferences } from "../observability/preferences";
+import { startAccountSync, syncWithAccount } from "../observability/accountPreferences";
 
 /**
  * Keeps the Feedback switches following the account while someone
@@ -14,16 +14,16 @@ import type { TelemetryPreferences } from "../observability/preferences";
  */
 export function useAccountTelemetrySync(): void {
   const me = useSyncExternalStore(onObservedUserChange, observedUserId, observedUserId);
-  const { value: remote, run } = useAccountChoice<AccountPreferences>("telemetry", me !== null);
-  const save = useCallback(async (value: TelemetryPreferences) => (await run("set_choice", { name: "telemetry", value })) as number, [run]);
+  const remote = useQuery(api.functions.telemetry.myTelemetryPreferences, me === null ? "skip" : {});
+  const save = useMutation(api.functions.telemetry.setMyTelemetryPreferences);
 
   useEffect(() => {
     if (me === null) return;
-    return startAccountSync(me, save);
+    return startAccountSync(me, (value) => save(value));
   }, [me, save]);
 
   useEffect(() => {
     if (me === null || remote === undefined) return;
-    void syncWithAccount(remote, me, save);
+    void syncWithAccount(remote, me, (value) => save(value));
   }, [me, remote, save]);
 }

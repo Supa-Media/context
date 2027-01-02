@@ -33,8 +33,8 @@ So the note editor checks spelling itself (`features/console/files/spelling/`):
 - **Right-click a misspelled word** for the fixes, Add to dictionary and
   Ignore in this note, above the formatting menu (a long press where the
   phone's browser reports one as a right-click).
-- **Words the person adds live on the account** (in the person's own object since
-  2027-01-02, [person-choices](../storage-and-credentials/person-choices.md), deleted with the account), with a device copy so the first
+- **Words the person adds live on the account** (`spellingPreferences`, one
+  row per person, deleted with the account), with a device copy so the first
   note paints right. The row holds only things shaped like one word, at most
   5,000 of them, so it cannot become a store for text out of a note. "Ignore
   in this note" is editor state and ends when the note closes.
