@@ -14,9 +14,10 @@
  * `since` (when a holder took a seat, so a new holder sees no role mail from before: `former-position-holders.md`) is
  * history, not structure: `ws_seat_since` records the first time this object read each (seat, holder) pair.
  */
-import { chartApp } from "../apps/chart.js";
+import { chartApp, chartAppId } from "../apps/chart.js";
 import { withTexSeats } from "../seats/texSeats.js";
 import { lookedUp } from "./askedOnce.js";
+import { appsOff } from "./appsOff.js";
 import { hasTable } from "./hasTable.js";
 import { botCardsSaved } from "./botCards.js";
 
@@ -25,7 +26,7 @@ export { positionByIdOrAlias } from "../seats/positionIds.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** Each object's facts and its chart (null with no app that keeps one), keyed by its SQLite handle. */
+/** Each object's facts, its chart (null with no app that keeps one) and whether that app is on, keyed by its SQLite handle. */
 const sources = new WeakMap();
 
 /**
@@ -42,7 +43,8 @@ export function registerOrgSource(sql, { facts = null, orgCore = "", actorLinks 
   const app = facts ? chartApp() : null;
   const chart = app === null ? null : app.start(sql, { facts, numbered, actorLinks: actorLinks === "on", areasRootNow: () => areasRootOf(sql) });
   if (app !== null && typeof chart?.seats !== "function") throw new TypeError("Missing org chart reader");
-  sources.set(sql, { facts, seats, chart });
+  const [id, switches] = chart === null ? [null, null] : [chartAppId(), appsOff(sql)];
+  sources.set(sql, { facts, seats, chart, isOn: () => switches !== null && switches.isOn(id) });
 }
 
 function grantsRow(sql) {
@@ -57,11 +59,22 @@ function grantsRow(sql) {
   return { version: row?.version ?? null, record };
 }
 
-/** The positions there are now, as the chart's app reads them from the notes; none where no app keeps a chart. */
+/**
+ * The positions there are now, as the chart's app reads them from the notes; none where no app keeps a chart or its owner
+ * has it off. Off is exactly a build without it, so nobody can do more by it, and nothing kept beside the chart is written.
+ */
 export function seatsFromNotes(sql) {
   const source = sources.get(sql);
-  if (typeof source?.seats === "function") return source.seats();
-  if (!source?.chart) return [];
+  return isOn(source) ? readSeats(source) : [];
+}
+
+/** Whether an app keeps a chart here and its owner has it on. */
+export const orgIsOn = (sql) => isOn(sources.get(sql));
+
+const isOn = (source) => typeof source?.seats === "function" || (source?.chart != null && source.isOn());
+
+function readSeats(source) {
+  if (typeof source.seats === "function") return source.seats();
   const seats = source.chart.seats();
   if (!Array.isArray(seats)) throw new TypeError("Missing org chart positions");
   return seats;
@@ -139,6 +152,16 @@ export function orgChart(sql, now = Date.now()) {
 }
 
 /**
+ * The same whether or not its app is on, for two things alone: recording that an ask was answered or closed, which has to
+ * be true when the app is on again, and a refusal an owner set (`mail/mailReach.js`), since a switch takes away no
+ * protection (`plugins/enablement.js`). Nothing is opened, routed or shown by it.
+ */
+export function orgChartKept(sql, now = Date.now()) {
+  const chart = lookedUp(sql, "chart kept", () => chartNow(sql, now, { kept: true }));
+  return { ...chart, seats: withTexSeats(chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] }))) };
+}
+
+/**
  * `{version, seats, links}`: `seats` read from the notes now (id, kind, actor, path, parent, areas, aliases, title,
  * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
@@ -148,15 +171,17 @@ export function orgChartAsWritten(sql, now = Date.now()) {
   return { ...chart, seats: chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] })) };
 }
 
-/** The chart app's own check of what it keeps, made with each reading of the chart. It changes no answer. */
-export function checkOrgRows(sql, now) {
-  sources.get(sql)?.chart?.check(now);
+/** The chart app's own check of what it keeps, made with each reading of the chart while it is on. It changes no answer. */
+export function checkOrgRows(sql, now, on = isOn(sources.get(sql))) {
+  if (on) sources.get(sql).chart?.check(now);
 }
 
-function chartNow(sql, now) {
+function chartNow(sql, now, { kept = false } = {}) {
   const { version, record } = grantsRow(sql);
-  const fromNotes = seatsFromNotes(sql);
-  checkOrgRows(sql, now);
+  const source = sources.get(sql);
+  const on = (kept && source?.chart != null) || isOn(source);
+  const fromNotes = on ? readSeats(source) : [];
+  checkOrgRows(sql, now, on);
   const seats = sinceOf(sql, fromNotes, record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,
     kind,

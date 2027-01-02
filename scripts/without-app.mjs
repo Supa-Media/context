@@ -43,7 +43,7 @@ export const REMOVALS = {
     package: "@context/organization",
     folders: ["packages/organization", "apps/mcp/src/organization", "apps/mobile/features/console/appHosts/organization",
       `${FIXTURES}/organization`, "apps/mobile/__tests__/apps/organization"],
-    registers: {},
+    registers: { [`${PLUGINS}/bundledApps.ts`]: "./noApps" },
     handedOver: {
       ...Object.fromEntries(["address", "draft", "entries", "folder", "opened", "people", "seatFields", "seats", "settings", "workspace"]
         .map(door => [`${ORG_DOORS}/${door}.ts`, "../noOrganization"])),

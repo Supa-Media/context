@@ -1,4 +1,5 @@
 import { areasStopping } from "../../areas/stopping.js";
+import { organizationStopping } from "../../organization/stopping.js";
 import { projectHandlers } from "../../projects/handlers.js";
 import { seatCheckHost } from "../../projects/actions/seatCheck.js";
 import { toolListMeetings, toolReadMeeting } from "../../tools/meetings.js";
@@ -19,6 +20,7 @@ export const actionBindings = {
     unreached: ({ store, args }) => unreached(args, async () => (await store.objectBots?.lifecycleUnknown?.()) ?? null),
   },
   areas: { stopping: areasStopping },
+  organization: { stopping: organizationStopping },
   meetings: {
     list: ({ store, scope, rules, overrides, args }) => toolListMeetings(store, scope, rules, overrides, args),
     read: ({ store, scope, rules, overrides, args }) => toolReadMeeting(store, scope, rules, overrides, args),

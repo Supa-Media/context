@@ -24,7 +24,7 @@ import { connectionPreference, delegates } from "./asks/withdrawals.js";
 import { actingLabel, assistantWithPower } from "../seats/assistantPowers.js";
 import { DIRECT_FOLDER } from "../mail/botPairs.js";
 import { obligations } from "./obligations.js";
-import { chart, deliveryOf, seatOf, visible } from "./positionMail.js";
+import { chart, chartKept, deliveryOf, seatOf, visible } from "./positionMail.js";
 
 /**
  * The folder a position conversation lives in (Dev2, 2026-12-16: agent mail lives under the inbox, which is a team
@@ -300,7 +300,8 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     return delegates(sql, chart(sql), now, bots, { by, to: fields.as === "on" ? fields.to : null });
   }
   if (action === "reach") {
-    const current = chart(sql);
+    // A mail-reach policy an owner enforces still refuses while Organization is off.
+    const current = fields.as === "mail-policy" ? chartKept(sql) : chart(sql);
     const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, ...(fields.as === "ask-policy" && s.handle ? { handle: s.handle } : {}), actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
     return { ok: true, version: current.version ?? null, seats, links: current.links, ...(fields.as === "ask-policy" ? { delegates: delegates(sql, current, now, bots) } : {}) };
   }

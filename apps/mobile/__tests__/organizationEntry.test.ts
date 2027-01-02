@@ -17,19 +17,21 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const cases: ["shared" | "personal", string, boolean, boolean][] = [
+const cases: ["shared" | "personal", string, boolean, boolean, boolean?][] = [
   ["shared", "member", false, true],
+  ["shared", "owner", false, false, true],
   ["shared", "visitor", false, false],
   ["personal", "owner", false, false],
   ["shared", "member", true, false],
 ];
 
-test.each(cases)("Organization entry for a %s %s (demo %s) is shown: %s", (kind, role, demo, visible) => {
+test.each(cases)("Organization entry for a %s %s (demo %s) is shown: %s", (kind, role, demo, visible, turnedOff = false) => {
   const context = { id: "workspace", slug: "another-workspace", displayName: "Team", kind, role, status: "ok" } as const;
+  const switched = { state: "ready", settingsError: null, plugins: [{ id: "context-app-organization", enabled: false }] };
   function Entry() {
     const data = useDemoConsoleData();
     return createElement(SettingsOverlay, {
-      data: { ...data, demo, selectedContextId: context.id, contexts: [context] },
+      data: { ...data, demo, selectedContextId: context.id, contexts: [context], ...(turnedOff ? { contextPlugins: switched as never } : {}) },
       section: "workspace",
       startOnList: true,
       onSelect: () => {},

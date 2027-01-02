@@ -38,6 +38,7 @@ const OWN = {
 const FROM_CONTEXT = {
   person: "person",
   people: "people",
+  organization: "people",
   sun: "sun",
   moon: "moon",
   pencil: "pencil",

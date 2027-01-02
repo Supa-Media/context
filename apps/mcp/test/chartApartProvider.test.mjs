@@ -6,7 +6,8 @@ import { registerOrgSource, seatsFromNotes } from "../src/workspaceStore/orgChar
 import { withCharts } from "./chartApartWorld.mjs";
 
 function register() {
-  const sql = {};
+  // Its app's switch is the one thing asked of the disk, and it was never told.
+  const sql = { exec: () => ({ toArray: () => [] }) };
   registerOrgSource(sql, { facts: {} });
   return sql;
 }

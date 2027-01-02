@@ -24,6 +24,7 @@ import {
   type SettingsSectionKey,
 } from "./sections";
 import { showPluginsSection } from "../plugins/experiment";
+import { organizationOnIn } from "../plugins/organizationOn";
 import type { SetupAgent } from "../../agentSetup/guides";
 import { densityFor } from "../../app/frame";
 
@@ -145,7 +146,7 @@ export function SettingsOverlay({
     current?.kind === "personal" || current?.kind === "shared" ? current.kind : null,
     {
       plugins: showPluginsSection(data),
-      organization: organizationVisible(current, data.demo),
+      organization: organizationVisible(current, data.demo) && organizationOnIn(data.contextPlugins),
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
       notifications: Platform.OS === "ios" && !data.demo,

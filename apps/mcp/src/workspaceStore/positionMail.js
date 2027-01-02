@@ -2,7 +2,7 @@
 // and its ACL. Never move a position thread into an occupant's personal queue.
 import mail from "../../../../packages/shared/src/mail.cjs";
 import folders from "../../../../packages/shared/src/botFolders.cjs";
-import { orgChart } from "./orgChart.js";
+import { orgChart, orgChartKept, orgIsOn } from "./orgChart.js";
 import { assistantWithPower } from "../seats/assistantPowers.js";
 import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { leftForPerson } from "./asks/looks.js";
@@ -36,6 +36,8 @@ export function preparePositions(sql) {
 export function chart(sql) {
   return { ...orgChart(sql), texInbox: texInboxIn(sql) };
 }
+/** The same while Organization is off, to record an answer or a close (`orgChart.js` `orgChartKept`). */
+export const chartKept = (sql) => ({ ...orgChartKept(sql), texInbox: texInboxIn(sql) });
 // A seat answers to its permanent ID and to the slug it had before numbering.
 export const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
 export const namesOf = (seat) => [seat.id, ...(seat.aliases ?? [])];
@@ -97,7 +99,7 @@ const botOf = (delivery) => (delivery && delivery.handler !== TEX ? delivery.han
 /** Whether a line is addressed to a position Tex holds and works. */
 function toTexSeat(sql, to) {
   if (!to?.startsWith("role:") || !texInboxIn(sql)) return false;
-  return seatOf(chart(sql).seats, to.slice(5))?.tex === true;
+  return seatOf(chartKept(sql).seats, to.slice(5))?.tex === true;
 }
 export function owner(bots, seat) {
   if (seat?.kind !== "bot" || !seat.actor) return null;
@@ -154,7 +156,7 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     ),
   );
   if (!position && !entries.length) return [];
-  const current = chart(sql);
+  const current = chartKept(sql);
   const { seats } = current;
   const silent = ["close", "ack", "topic"].includes(line.mailKind) && line.accepted !== true;
   for (const row of entries) {
@@ -186,7 +188,7 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     }
   }
   // A settled note still counts as its writer's answer above; it opens nothing and wakes nobody.
-  if (!position || silent || settled || line.accepted === true) return [];
+  if (!position || silent || settled || line.accepted === true || !orgIsOn(sql)) return [];
   // In a position conversation (SUPA-234) only an ask is owed: a note or a reply with no ask is an FYI, and opens nothing.
   const conversation = isConversation(path);
   // A conversation is between its two positions: a line there is owed by the one it is to, never by others it names.

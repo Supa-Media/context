@@ -32,7 +32,37 @@ The console reads the gateway's answers in `features/approvals/chart/`.
 An unreadable chart makes `readSeatData` throw and `positionsFrom` return
 `null`. Organization uses these readers through its `approvals` contract.
 
-Held by `apps/mcp/test/organizationApart.test.mjs`,
+## A workspace turns Organization off
+
+*Seyi, 2027-01-02: "off should never remove the underlying files, but it should
+remove the UI and stop the functionality of the app."* That is the rule for
+every app's switch.
+
+- **It is on until somebody turns it off**, on Settings > Apps, and on where the
+  switches can't be read, so a storage error never changes who decides.
+- **Off is the build without Organization, for one workspace.** The gateway asks
+  the switch each time it asks for the chart (`seats/positionsHere.js`), and the
+  workspace's object each time it reads it (`seatsFromNotes`). Nobody gains a
+  power, the grants and open decisions wait, mail to a position is refused, and a
+  position's routines stop (`apps/bindings/routines.js`).
+- **Nothing is deleted or rewritten.** Position notes, asks a position owes, who
+  has held it since when, and the grants stay as they are. On again, they are
+  read as they were, and a routine that fell due meanwhile is not sent late.
+- **An answer still counts while it is off.** A reply or a close clears the ask it
+  answers, or finished work would come back (`orgChartKept`). An ask an
+  assistant handles is not handed back as late, and nothing new is opened.
+- **No protection goes with it.** A mail-reach policy an owner enforces still
+  refuses, and a question for a lead is refused instead of going to a stand-in:
+  positions are unknown while it is off, never none (`decisionLedger.js`).
+- **The bar that picks who answers for you stays** on the Bots page. That line is
+  Context's and keeps working, so it has to stay changeable.
+- **The pages go**: the rail button, the phone's and the settings page, and the
+  organization folder is ordinary files (`plugins/organizationOn.ts`). An area
+  still names its owner on the Areas page.
+- **The question says how many routines stop first**, as for Areas.
+
+Held by `apps/mcp/test/organizationApart.test.mjs`, `organizationSwitch.test.mjs`,
+`apps/organization/organizationOff.test.ts`,
 `authorityNoOrganization.test.mjs`, `assistantAdmin.test.mjs`,
 `chartApartDelegate.test.mjs`, `chartApartMail.test.mjs`,
 `chartApartOneApp.test.mjs`, `chartApartOwed.test.mjs`,

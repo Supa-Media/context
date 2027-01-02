@@ -48,7 +48,7 @@ export async function reachCheck(store, { bot, to, events, root, escalation }) {
   const found = MAIL_POLICY_PATHS.map((path) => props?.get(path)).find((each) => reachPolicy(each?.props?.properties ?? null) !== null);
   const policy = reachPolicy(found?.props?.properties ?? null);
   if (!policy) return {};
-  const chart = await store.objectBots.position("reach", { by: bot });
+  const chart = await store.objectBots.position("reach", { by: bot, as: "mail-policy" });
   if (!chart?.ok) {
     log("mail_reach_unread", { workspace: store.workspaceId ?? null, from: bot });
     return {};

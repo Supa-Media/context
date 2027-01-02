@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SEAT, withoutChart, world } from "./chartApartWorld.mjs";
 
-const MOST = { chart: 6, chartAfterSave: 6, checkIn: 45 };
+// One more since: whether Organization is on here, a row by its key (`workspaceStore/appsOff.js`).
+const MOST = { chart: 7, chartAfterSave: 7, checkIn: 46 };
 
 async function counted(w) {
   w.seats();

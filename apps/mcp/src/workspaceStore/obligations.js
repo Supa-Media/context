@@ -25,7 +25,7 @@
 import { addBlockerColumns, reopenSet } from "./askBlockers.js";
 import { hasTable } from "./hasTable.js";
 import { obligationLog } from "./obligationLog.js";
-import { TEX } from "./texInbox.js";
+import { TEX, TEX_MAIL_DUE_MS } from "./texInbox.js";
 
 /** The log's kind for an obligation (`obligationLog.js`): role mail names a position, a comment-source one is a position asked in
  * a comment (`commentRoles.js`), or a doc ask. */
@@ -333,6 +333,12 @@ export function obligations(sql) {
       return due;
     },
 
+    /** While Organization is off nobody is shown these, so none is late: each one due by `until` is given its whole time again. */
+    wait(now, until = now) {
+      const whole = [TEX, now + TEX_MAIL_DUE_MS, now + ROLE_MAIL_DUE_MS];
+      sql.exec("UPDATE ws_obligations SET due_at = CASE WHEN handled_by = ? THEN ? ELSE ? END WHERE receipt IS NULL AND power IS NOT NULL AND due_at <= ?", ...whole, until);
+    },
+
     /** Hand one open ask an assistant has to the person who owes it now, before it is due; true when it did. */
     passOn(id, now) {
       const row = all(sql.exec("SELECT * FROM ws_obligations WHERE id = ? AND receipt IS NULL AND power IS NOT NULL", id))[0];
@@ -361,13 +367,21 @@ export function obligations(sql) {
 
 /**
  * The alarm's half of the hand-back: `wake()` says when the next assistant obligation falls due, `run()` hands back
- * every one past due and logs each by its ids only (never a line's words).
+ * every one past due and logs each by its ids only (never a line's words). `paused` says whether the chart is off here.
  */
-export function obligationsDue(sql, { now = Date.now, handedBack = () => {} } = {}) {
+export function obligationsDue(sql, { now = Date.now, handedBack = () => {}, paused = () => false } = {}) {
   const owed = obligations(sql);
   return {
     wake: () => owed.nextDue(),
+    /** The chart was switched. On again: whoever handles these could not see them while it was off, so their time starts now. */
+    switched(at = now()) {
+      if (!paused()) owed.wait(at, Number.MAX_SAFE_INTEGER);
+    },
     run(at = now()) {
+      if (paused()) {
+        owed.wait(at);
+        return [];
+      }
       const handed = owed.handBack(at);
       for (const row of handed)
         console.log(JSON.stringify({ event: "obligation_handed_back", position: row.position, via: row.via, due: row.due_at }));

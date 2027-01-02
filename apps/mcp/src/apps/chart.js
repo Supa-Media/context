@@ -24,5 +24,8 @@ export const chartAppOf = (bindings) => () => {
   return app;
 };
 
+/** The id its switch goes by (`workspaceStore/appsOff.js`), or null with no such app. */
+export const chartAppId = () => Object.keys(chartBindings)[0] ?? null;
+
 // Read when asked, never as this file loads.
 export const chartApp = chartAppOf(() => chartBindings);

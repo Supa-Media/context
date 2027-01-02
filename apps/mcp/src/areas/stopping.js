@@ -1,11 +1,8 @@
-/** How many routines stop with Areas (`packages/areas/stopping.js`), counted by the workspace's object for this reader. */
-import { stopping, stoppingSaid } from "../../../../packages/areas/stopping.js";
+/** How many routines stop with Areas. */
+import { stoppingSaid } from "../../../../packages/sdk/stopping.js";
+import { stoppingOf } from "../apps/stopping.js";
 
-export const areasStopping = ({ store }) =>
-  stopping(async () => {
-    const stops = (await store.objectBots?.state?.({ stops: true }))?.stops;
-    return stops === undefined || stops === null ? null : (stops.areas ?? 0);
-  });
+export const areasStopping = stoppingOf("areas");
 
 /** Its part of orient's health answer (`apps/notes.js`). */
-export const healthSections = [async (store) => stoppingSaid(await areasStopping({ store }))];
+export const healthSections = [async (store) => stoppingSaid("Areas", "areas", await areasStopping({ store }))];

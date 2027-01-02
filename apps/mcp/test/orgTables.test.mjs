@@ -182,7 +182,7 @@ test("a save rolled back leaves the rows as they were, and nobody is answered fr
   assert.deepEqual(same(w, "after"), before);
 });
 
-test("a save elsewhere costs the chart nothing, and reading it unchanged is one row", async () => {
+test("a save elsewhere costs the chart nothing, and reading it unchanged is its own row and its app's switch", async () => {
   const w = await world();
   same(w, "before");
   const version = () => w.plain.exec("SELECT version FROM ws_org_state").toArray()[0].version;
@@ -191,7 +191,7 @@ test("a save elsewhere costs the chart nothing, and reading it unchanged is one 
   await w.save("areas/infra/notes.md", "# Notes\n");
   assert.equal(version(), was, "no rows were written again");
   const ran = w.statements(() => seatsFromNotes(w.sql));
-  assert.deepEqual(ran, ["SELECT stale, version FROM ws_org_state WHERE id = 1"]);
+  assert.deepEqual(ran, ["SELECT is_off, at FROM ws_app_switches WHERE app = ?", "SELECT stale, version FROM ws_org_state WHERE id = 1"]);
 });
 
 test("the areas one reader may see, from the rows, and the pages the rows can't answer for", async () => {

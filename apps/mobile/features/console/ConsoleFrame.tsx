@@ -37,7 +37,7 @@ import { useUnsavedGuard } from "./files/useUnsavedGuard";
 import { atName } from "./format";
 import { NavBandProvider } from "./NavBand";
 import { VoiceHostProvider } from "../voice/VoiceHost";
-import { hrefFor, sameRoute, settingsHref, type ConsoleRoute, type settingsFromQuery } from "./nav";
+import { browseHref, hrefFor, noteHref, sameRoute, settingsHref, type ConsoleRoute, type settingsFromQuery } from "./nav";
 import { useNavWithTags } from "./useNavWithTags";
 import { SETTINGS_HOME } from "./settings/sections";
 import { selectedContext, type ConsoleData, type VisitorActions } from "./types";
@@ -96,6 +96,8 @@ import type { MailAddress } from "./appDoors/mail/address";
 import type { OrgAddress } from "./appDoors/organization/address";
 import { MeetingRouteProvider, tabCloser } from "./meetingPage/MeetingRouteContext"; import { MailRouteProvider, mailRouteFacts, mailTabLabel, openBeside, useConsoleMailRoute } from "./appDoors/mail/route";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./appDoors/organization/address";
+import { organizationOnIn, useLeaveOrganization } from "./plugins/organizationOn";
+import { useCleanUrls } from "../urls/cleanUrls";
 import { useHomeView } from "./home/homeView";
 import { commenterFor } from "./files/comments/model";
 import { PhoneNoteMenu } from "./phoneShell/PhoneNoteMenu";
@@ -299,7 +301,10 @@ export function ConsoleFrame({
   const mailFacts = mailRouteFacts(data, visitor);
   const mailRoute = useConsoleMailRoute(router, params.mailAt ?? (params.mailOpen === true ? true : null), mailFacts, openBeside(params)); // `/mail/<workspace>`, same slot
   const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
-  const orgRoute = useConsoleOrgRoute(router, params.orgAt ?? (params.orgOpen === true ? true : null), { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `/org/<workspace>`, same slot
+  const orgRoute = useConsoleOrgRoute(router, params.orgAt ?? (params.orgOpen === true ? true : null), { ...mailFacts, available: mailFacts.available && organizationOnIn(data.contextPlugins), ...(current ? { role: current.role } : {}) }); // `/org/<workspace>`, same slot
+  const cleanUrls = useCleanUrls();
+  useLeaveOrganization(mailFacts.slug !== undefined && (params.orgAt != null || params.orgOpen === true), data.contextPlugins, () =>
+    router.replace(mailFacts.selectedPath === null ? browseHref(mailFacts.slug!, { cleanUrls }) : noteHref(mailFacts.slug!, mailFacts.selectedPath, undefined, { cleanUrls })));
   const whole = mailWhole || orgRoute?.open === true; // The Organization app fills the window as Agent Mail does.
   const oneNote = visitor?.oneNote === true; // A public link: this note, and nothing to move between.
   const openSearch = oneNote ? undefined : () => setPaletteOpen(true);

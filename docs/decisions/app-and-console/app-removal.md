@@ -93,9 +93,9 @@ date the gateway, the console and the SDK itself all failed to build without
   them over become plain ones (`handedOver`).
 - **Organization is optional at build time.** In a disposable checkout, run
   `node scripts/without-app.mjs organization` before installing dependencies.
-  Organization has no switch in Settings. Its folder shows the
-  ordinary files and its rail button disappears. Context keeps the
-  [approval and position rules](./organization-apart.md).
+  Its folder shows the ordinary files and its rail button disappears.
+  Context keeps the [approval and position rules](./organization-apart.md).
+  Its switch in Settings does the same for one workspace.
 - **The gateway also builds without Projects** (2026-12-31). The adapter in
   `apps/mcp/src/projects/` connects Projects to the gateway and leaves with it. So its files left the shrinking list, and what the
   folder takes from the gateway is a list of its own in `appFolders.test.mjs`,

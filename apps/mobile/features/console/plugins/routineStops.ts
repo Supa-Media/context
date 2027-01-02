@@ -14,13 +14,14 @@ export type RoutineStops = number | "counting" | null;
 /** The apps whose routines stop with them, by the id their switch goes by, each with its own read. The page asks for no others. */
 const READS: Readonly<Record<string, (send: AppReadSend) => Promise<unknown>>> = {
   "context-app-areas": (send) => readApp.call(send, { app: "areas", action: "stopping" }),
+  "context-app-organization": (send) => readApp.call(send, { app: "organization", action: "stopping" }),
 };
 export const hasRoutines = (id: string) => Object.hasOwn(READS, id);
 
 /** A page about to change something waits no longer than this for a number. */
 const WAIT_MS = 8_000;
 
-/** The number in the read's answer (`packages/areas/stopping.js`), or null. */
+/** The number in the read's answer (`packages/sdk/stopping.js`), or null. */
 export function stopsIn(body: unknown): number | null {
   const { known, routines } = (body ?? {}) as { known?: unknown; routines?: unknown };
   return known === true && typeof routines === "number" && Number.isInteger(routines) && routines >= 0 ? routines : null;

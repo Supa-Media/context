@@ -1,6 +1,7 @@
 import { projectTools } from "../../projects/appTools.js";
 import { areasApp } from "../../../../../packages/areas/manifest.js";
-import { stoppingSchema } from "../../../../../packages/areas/stopping.js";
+import { organizationApp } from "../../../../../packages/organization/manifest.js";
+import { stoppingSchema } from "../../../../../packages/sdk/stopping.js";
 import { meetingsApp } from "../../../../../packages/meetings/manifest.js";
 import { listMeetingsSchema, readMeetingSchema } from "../../../../../packages/meetings/server/toolSchemas.js";
 
@@ -15,4 +16,5 @@ export const bundledApps = Object.freeze([
   projectTools,
   meetingTools,
   { manifest: areasApp, bindings: { stopping: { schema: stoppingSchema } } },
+  { manifest: organizationApp, bindings: { stopping: { schema: stoppingSchema } } },
 ]);

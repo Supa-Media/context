@@ -271,9 +271,11 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
       // else, nor an answer they have yet to accept.
       const self = authorKey(event.author, botOfTag);
       if (self !== null) {
-        const works = state === null ? [] : [...(roles?.ownOf(self).works ?? [])];
+        const kept = state === null ? null : (roles?.whileOff() ?? null);
+        const works = state === null ? [] : [...((kept ?? roles)?.ownOf(self).works ?? [])];
+        const standing = kept === null ? state : askReader({ botOf: botOfTag, roles: kept })(thread, index);
         if (state === null || !(owes(state, [self]) || awaits(state, [self]))) pings.answer(self, noteId, thread.id, at);
-        if (state === null || !owes(state, works)) for (const who of roles?.answered(self, { noteId, thread: thread.id, at }) ?? []) pings.answer(who, noteId, thread.id, at);
+        if (standing === null || !owes(standing, works)) for (const who of roles?.answered(self, { noteId, thread: thread.id, at }) ?? []) pings.answer(who, noteId, thread.id, at);
       }
       // The writer's own comment is listed for them, already answered (never unread, emailed or sent to a webhook), so
       // the person who pinned a comment on a mock can see in Agent Mail that it arrived (Seyi, 2026-12-05).

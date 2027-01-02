@@ -19,7 +19,8 @@ import { orgCoreOn } from "../seats/orgCore.js";
 import { isRole, roleAskKey, roleThreadOf, roleWho } from "./commentRoleKeys.js";
 import { obligationId, obligations } from "./obligations.js";
 import { TEX } from "./texInbox.js";
-import { chart, deliveryOf, namesOf, seatOf } from "./positionMail.js";
+import { chart, chartKept, deliveryOf, namesOf, seatOf } from "./positionMail.js";
+import { orgIsOn } from "./orgChart.js";
 
 const MAX_HOPS = 16;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -58,9 +59,9 @@ export function commentRoles(sql, { enabled, routing, userOf, now = Date.now }) 
   }
 
   /** The seats `{bot, userId}` works now, each with how. */
-  function workedBy({ bot = null, userId = null }) {
+  function workedBy({ bot = null, userId = null }, read = chart) {
     if (!enabled() || (bot === null && userId === null)) return [];
-    const current = chart(sql);
+    const current = read(sql);
     return current.seats
       .map((seat) => ({ seat, workers: workersOf(current, seat) }))
       .filter(({ workers }) => (bot !== null && workers.bot === bot) || (userId !== null && workers.person === userId));
@@ -70,23 +71,27 @@ export function commentRoles(sql, { enabled, routing, userOf, now = Date.now }) 
   const selfOf = (who) => (who === null ? {} : who.startsWith("@") ? { userId: userOf(who) } : { bot: who });
 
   /** The position a tag names, as its item's holder (`role:pos-3`), or null for none here. */
-  function whoOf(tag) {
+  function whoOf(tag, read = chart) {
     if (!enabled() || !isRole(tag)) return null;
-    const seat = seatOf(chart(sql).seats, tag.slice("role:".length));
+    const seat = seatOf(read(sql).seats, tag.slice("role:".length));
     return seat ? roleWho(seat.id) : null;
+  }
+
+  /** What `author` holds and works, as item holders: they are never told of their own comment. */
+  function ownOf(author, read = chart) {
+    const self = selfOf(author);
+    const mine = workedBy(self, read);
+    const holds = ({ seat }) => Boolean(seat.actor) && (seat.actor === self.bot || seat.actor === self.userId);
+    return { holds: new Set(mine.filter(holds).map(({ seat }) => roleWho(seat.id))), works: new Set(mine.map(({ seat }) => roleWho(seat.id))) };
   }
 
   return {
     enabled,
-    whoOf,
+    whoOf: (tag) => whoOf(tag),
+    ownOf: (author) => ownOf(author),
+    /** While Organization is off: the chart as it is kept, only to tell whether a comment answers what was asked before. Null while it is on. */
+    whileOff: () => (orgIsOn(sql) ? null : { whoOf: (tag) => whoOf(tag, chartKept), ownOf: (author) => ownOf(author, chartKept) }),
     seatOf: (tag) => (enabled() && isRole(tag) ? (seatOf(chart(sql).seats, tag.slice("role:".length)) ?? null) : null),
-    /** What `author` holds and works, as item holders: they are never told of their own comment. */
-    ownOf(author) {
-      const self = selfOf(author);
-      const mine = workedBy(self);
-      const holds = ({ seat }) => Boolean(seat.actor) && (seat.actor === self.bot || seat.actor === self.userId);
-      return { holds: new Set(mine.filter(holds).map(({ seat }) => roleWho(seat.id))), works: new Set(mine.map(({ seat }) => roleWho(seat.id))) };
-    },
     /**
      * The item holders a reader reads beside their own, by every name their positions have had: `{who → account}`,
      * the account being the person's an assistant reads it for, else null.
@@ -115,7 +120,7 @@ export function commentRoles(sql, { enabled, routing, userOf, now = Date.now }) 
     answered(self, { noteId, thread, at, account = false }) {
       const who = typeof self === "string" || self === null ? selfOf(self) : self;
       const cleared = [];
-      for (const { seat, workers } of workedBy(who)) {
+      for (const { seat, workers } of workedBy(who, chartKept)) {
         const id = obligationId("comment", noteId, roleAskKey(thread), seat.id);
         const row = owed.get(id);
         cleared.push(...namesOf(seat).map(roleWho));
