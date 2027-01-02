@@ -324,6 +324,8 @@ export class WorkspaceStore {
       pageCopies: pageCopies(sql),
       // Share links, by their tokens' hashes alone (`workspaceStore/shareLinks.js`).
       shareLinks: workspaceShareLinks(sql),
+      // What a link's token is worked out from (`workspaceStore/shareTokens.js`).
+      shareKey: this.env?.GATEWAY_SECRET,
       // The people this workspace's rows name, told so (`workspaceStore/grantNews.js`), and what others told this person.
       grantNews: grantNews(sql, { inboxes, workspaceId: () => rows.workspaceId(), transact: (work) => this.state.storage.transactionSync(work) }),
       inboxes,

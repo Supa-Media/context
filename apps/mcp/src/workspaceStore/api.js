@@ -278,7 +278,6 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // Share links (`shareLinks.js`, `shareLinkOpens.js`): `by` is the signed-in person, whom the object checks is an owner.
     shareLinks: {
-      carry: async ({ rows }) => await ask("ws.sharelinks.carry", { rows }),
       list: async ({ by }) => await ask("ws.sharelinks.list", { by }),
       change: async ({ by, kind, ...change }) => await ask("ws.sharelinks.change", { ...change, by, kind }),
       open: async (request) => await ask("ws.sharelinks.open", request),

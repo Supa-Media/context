@@ -1,14 +1,18 @@
 /**
  * A workspace's share links: this object is their only owner (SUPA-93; `docs/decisions/privacy-and-sharing/
- * share-links-in-objects.md`). They were rows in the control plane; those are carried here once, and read by nobody
- * after.
+ * share-links-in-objects.md`). They were rows in the control plane; those are carried here once (`shareCarry.js`), and
+ * read by nobody after.
  *
  * One row is one link, live or past its end. A link taken back is not kept: a revoke is deleting its row, so the next
  * open finds nothing, and the workspace's history says it existed. Making it again makes a new share with a new token.
  *
- * **No token is ever here**, only hashes. `tokenHash` is the link the gateway works out from the share's id
- * (`shareTokens.js`), so an owner can copy it again though nothing keeps it. `legacyHash` is a link the control plane
- * minted before, still pasted somewhere: both open the one share, and both end with it.
+ * **No token is ever here**, only hashes. `tokenHash` is the link this object works out from the share's id and a key no
+ * row holds (`shareTokens.js`), so an owner can copy it again. `legacyHash` is a link the control plane minted before,
+ * still pasted somewhere: both open the one share, and both end with it.
+ *
+ * Who a link is for (`audience`): `members`, people who can already read it here; `anyone`, whoever holds it; and
+ * `named`, one the control plane made for one person, who is on the note's own list of people since the carry. Nobody
+ * makes another `named` one: sharing with a person puts them on that list.
  *
  * A link follows its note by `entryId`, the note's id or, for a folder that has none, its row's. `entryPath` is only
  * what the owner pointed at.
@@ -17,25 +21,28 @@
  */
 
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { shortLinkSlugRejection } from "../../../../packages/shared/src/shortLinkSlug.cjs";
+import { titleFromPath } from "../../../../packages/shared/src/shareTitle.cjs";
+import { isEncryptedNote } from "../encryption/format.js";
 import { isPlumbing } from "../privacy/engine.js";
 import { HOMES } from "./api.js";
 import { TOKEN_HASH } from "./access.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { bringShareLinks } from "./shareCarry.js";
+import { teamEye } from "./shareEye.js";
+import { shareLinkToken, shareTokenHash } from "./shareTokens.js";
 
 /** Live links one workspace may have (`standing.ts` `MAX_ACTIVE_SHARES`); a carry may bring more, and then no new one is made. */
 export const MAX_SHARE_LINKS = 100;
-const MAX_CARRIED = 5_000;
 export const MAX_COLLECT_CAP = 10_000;
 export const DEFAULT_COLLECT_CAP = 500;
 const MAX_TITLE = 60;
-const MAX_CHILDREN = 3;
-const MAX_CHILD = 40;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 const COVER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const KINDS = new Set(["note", "folder"]);
-const AUDIENCES = new Set(["name", "email", "members", "anyone"]);
+const AUDIENCES = new Set(["members", "anyone", "named"]);
 
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
 const clock = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -59,10 +66,6 @@ export function checkShareLink(row) {
   need(text(row.entryPath, 4096), "a share link names where it was made");
   need(KINDS.has(row.entryKind), "a share is a note or a folder");
   need(AUDIENCES.has(row.audience), "not a share audience");
-  const addressed = row.audience === "name" || row.audience === "email";
-  need(addressed ? text(row.recipient, 320) : orNull(row.recipient) === null || row.recipient === "", "a share names its recipient only when it has one");
-  const heldSince = orNull(row.recipientHeldSince);
-  need(heldSince === null || clock(heldSince), "not a claim time");
   need(text(row.sharedBy, 64), "a share link names who made it");
   need(clock(row.createdAt), "a share link carries when it was made");
   const expiresAt = orNull(row.expiresAt);
@@ -70,8 +73,6 @@ export function checkShareLink(row) {
   const title = orNull(row.title);
   need(title === null || text(title, MAX_TITLE), "not a title");
   need(typeof row.showTitle === "boolean", "a share link says whether its title shows");
-  const children = row.children ?? [];
-  need(Array.isArray(children) && children.length <= MAX_CHILDREN && children.every((name) => text(name, MAX_CHILD)), "a folder's card names a few things in it");
   const slug = orNull(row.slug);
   need(slug === null || (typeof slug === "string" && SLUG.test(slug)), "not a short link's name");
   const cover = orNull(row.cover);
@@ -86,14 +87,11 @@ export function checkShareLink(row) {
     entryPath: row.entryPath,
     entryKind: row.entryKind,
     audience: row.audience,
-    recipient: addressed ? row.recipient.toLowerCase() : "",
-    recipientHeldSince: heldSince,
     sharedBy: row.sharedBy,
     createdAt: row.createdAt,
     expiresAt,
     title,
     showTitle: row.showTitle,
-    children: [...children],
     slug,
     cover,
     collect: collect === null ? null : checkCollect(collect),
@@ -178,58 +176,59 @@ export function entryRowOf(rows, { entryId, entryKind }) {
 
 const refused = (code) => ({ ok: false, code });
 
+/** Whether `row` can be given to people outside, as an open will judge it: the team sees it, and its text is not locked. */
+function refusalOutside(store, row) {
+  const sees = teamEye(store.rows);
+  if (sees === null || !sees(row)) return row.kind === "folder" ? "not_team_visible_folder" : "not_team_visible";
+  if (row.kind === "folder") return null;
+  const stored = store.objects?.get?.(`notes/${row.noteId}.md`, {});
+  return stored?.body !== undefined && isEncryptedNote(new TextDecoder().decode(stored.body)) ? "encrypted" : null;
+}
+
 const CHANGES = {
   /**
    * Make a link, or answer the one this note already has for the same people: its token is worked out from its id, so
    * the same link comes back. What is unstated stays as it was: pressing Copy link must not stop a form taking answers
-   * or show a title its owner hid. `shareId` is the gateway's own new random id, never a client's: one used again
-   * would bring a link taken back to life, since its token is worked out from it.
+   * or show a title its owner hid. The id is this object's own new random one, never a caller's: one used again would
+   * bring a link taken back to life, since its token is worked out from it.
    */
-  make(store, { link }, by, now) {
+  async make(store, { link }, by, now) {
     need(link && typeof link === "object", "a new link says what it opens");
     need(text(link.path, 4096), "a new link names its path");
+    need(link.audience === "members" || link.audience === "anyone", "a new link is for the team or for anyone");
+    need(link.kind === undefined || KINDS.has(link.kind), "a share is a note or a folder");
     need(link.showTitle === undefined || typeof link.showTitle === "boolean", "a title shows or it does not");
-    need(link.audience !== "name" || link.recipientHeldSince === null || clock(link.recipientHeldSince), "a link to a name says since when it is held, or that nobody holds it");
-    const addressed = link.audience === "name" || link.audience === "email";
-    need(!addressed || link.recipientFreedAt === null || clock(link.recipientFreedAt), "a link to somebody says when their name or address was last given up, or that it never was");
     need(link.collect === undefined || typeof link.collect === "boolean", "a link takes answers or it does not");
+    const shareId = crypto.randomUUID();
+    // Worked out first: nothing may come between deciding and writing.
+    const tokenHash = await shareTokenHash(await shareLinkToken(store.shareKey, store.rows.workspaceId(), shareId));
     const { rows, shareLinks } = store;
     const row = rows.byPath(link.path);
     if (row === null || isPlumbing(row.path)) return refused("not_found");
     const entryId = entryIdOf(row);
     if (entryId === null) return refused("not_found");
     const entryKind = row.kind === "folder" ? "folder" : "note";
-    // The team may be pointed at anything they can read. Outside it, a note, or a folder by a public link.
-    if (link.audience !== "members" && !(entryKind === "folder" ? link.audience === "anyone" : isNotePath(row.path))) return refused("not_shareable");
-    if (link.collect === true && (entryKind !== "note" || link.audience !== "anyone")) return refused(entryKind === "note" ? "collect_needs_a_link" : "collect_needs_a_note");
-    const recipient = typeof link.recipient === "string" ? link.recipient.toLowerCase() : "";
     // A folder is followed by its row until it has an id of its own.
     const over = [...shareLinks.byEntry(entryId), ...(entryKind === "folder" && entryId !== row.id ? shareLinks.byEntry(row.id) : [])];
-    let held = over.find((each) => each.audience === link.audience && each.recipient === recipient && isLiveLink(each, now));
-    // Made for whoever had this name or address before: it opens for nobody now (`addressedTo`), so it goes and a new one is made.
-    if (held !== undefined && addressed && ((link.recipientFreedAt ?? -1) >= held.createdAt || (held.recipientHeldSince !== null && orNull(link.recipientHeldSince) !== held.recipientHeldSince))) {
-      shareLinks.remove(held.shareId);
-      held = undefined;
+    const held = over.find((each) => each.audience === link.audience && isLiveLink(each, now));
+    if (link.audience === "anyone") {
+      // A folder's link opens everything under it, so one is made only for a caller who said "folder".
+      if (entryKind === "folder" ? held === undefined && link.kind !== "folder" : !isNotePath(row.path)) return refused("not_shareable");
+      if (link.kind !== undefined && link.kind !== entryKind) return refused("not_shareable");
+      const why = refusalOutside(store, row);
+      if (why !== null) return refused(why);
     }
+    if (link.collect === true && (entryKind !== "note" || link.audience !== "anyone")) return refused(entryKind === "note" ? "collect_needs_a_link" : "collect_needs_a_note");
+    const title = titleFromPath(row.path);
     const changed = {
       ...(link.showTitle === undefined ? {} : { showTitle: link.showTitle }),
-      ...(orNull(link.title) === null ? {} : { title: link.title }),
-      ...(link.children === undefined ? {} : { children: link.children }),
+      ...(title === null ? {} : { title }),
       ...(link.collect === undefined ? {} : { collect: link.collect ? true : null }),
       ...(capOf(link.cap) === null ? {} : { cap: link.cap }),
-      ...(orNull(link.expiresAt) === null ? {} : { expiresAt: link.expiresAt }),
     };
     if (held !== undefined) return { ok: true, made: false, link: shareLinks.put({ ...held, ...changed }) };
     if (shareLinks.list().filter((each) => isLiveLink(each, now)).length >= MAX_SHARE_LINKS) return refused("too_many");
-    need(shareLinks.get(link.shareId) === null, "a new link has a new id");
-    return {
-      ok: true,
-      made: true,
-      link: shareLinks.put({
-        shareId: link.shareId, tokenHash: link.tokenHash, legacyHash: null, entryId, entryPath: row.path, entryKind,
-        audience: link.audience, recipient, recipientHeldSince: orNull(link.recipientHeldSince), sharedBy: by, createdAt: now, showTitle: true, ...changed,
-      }),
-    };
+    return { ok: true, made: true, link: shareLinks.put({ shareId, tokenHash, legacyHash: null, entryId, entryPath: row.path, entryKind, audience: link.audience, sharedBy: by, createdAt: now, showTitle: true, ...changed }) };
   },
   /** Take a link back: both its links are dead on their next open. */
   end({ shareLinks }, { shareId }) {
@@ -238,15 +237,10 @@ const CHANGES = {
     shareLinks.remove(shareId);
     return { ok: true, link: held };
   },
-  /** Another token for the same share, where the gateway's key is no longer the one it was made with. The ones sent before keep opening it. */
-  token({ shareLinks }, { shareId, tokenHash }) {
-    need(isHash(tokenHash), "a share link keeps its token's sha256");
-    const held = shareLinks.get(shareId);
-    return held === null ? refused("not_found") : { ok: true, link: shareLinks.put({ ...held, tokenHash }) };
-  },
-  /** Claim or give up a short link's name. Which names may be claimed at all is the gateway's to say. */
+  /** Claim a short link's name, or give it up (`null`). */
   name({ shareLinks }, { shareId, slug }, by, now) {
-    need(slug === null || (typeof slug === "string" && SLUG.test(slug)), "not a short link's name");
+    need(slug === null || text(slug, 200), "a short link's name is words, or none");
+    if (slug !== null && shortLinkSlugRejection(slug) !== null) return refused("bad_name");
     const held = shareLinks.get(shareId);
     if (held === null) return refused("not_found");
     const holder = slug === null ? null : shareLinks.bySlug(slug);
@@ -271,8 +265,6 @@ const CHANGES = {
 /* ----------------------------------- ops ---------------------------------- */
 
 export const SHARE_LINK_OPS = Object.freeze({
-  /** `{rows}` → `{carried, kept}`: the control plane's live links, once. */
-  CARRY: "ws.sharelinks.carry",
   /** `{by}` → `{carried, links}`: an owner's own list. */
   LIST: "ws.sharelinks.list",
   /** `{by, kind, …}` → `{carried, ok, …}`: one of `CHANGES`. */
@@ -281,62 +273,32 @@ export const SHARE_LINK_OPS = Object.freeze({
 
 const isOwner = (store, by) => text(by, 64) && store.members?.member?.(by)?.role === "owner";
 
+/**
+ * A link as its owner is shown it: with its token, and where its note is now. Where the key is no longer the one its
+ * token was made with, the new one's hash is kept beside those already sent, which keep opening it.
+ */
+async function shown(store, row) {
+  const token = await shareLinkToken(store.shareKey, store.rows.workspaceId(), row.shareId);
+  const tokenHash = await shareTokenHash(token);
+  const now = tokenHash === row.tokenHash ? row : store.shareLinks.get(row.shareId);
+  if (now !== null && now.tokenHash !== tokenHash) store.shareLinks.put({ ...now, tokenHash });
+  const { shareId, audience, entryKind, entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collect, collected, cap } = row;
+  return { shareId, token, audience, entryKind, entryPath: entryRowOf(store.rows, row)?.path ?? entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collecting: collect === true, collected, cap };
+}
+
 /** One of the ops above, or null for any other. Nothing is served before the notes live here and the links were carried. */
 export async function serveShareLinks(store, op, fields, now = Date.now()) {
   if (!Object.values(SHARE_LINK_OPS).includes(op)) return null;
-  const { shareLinks } = store;
-  if (!shareLinks || store.rows.home() !== HOMES.OBJECT) return { carried: false };
-  if (op === SHARE_LINK_OPS.CARRY) return await carry(store, fields, now);
-  if (!shareLinks.carried()) return { carried: false };
+  if (!store.shareLinks || store.rows.home() !== HOMES.OBJECT || !(await bringShareLinks(store, now))) return { carried: false };
   if (!isOwner(store, fields.by)) return { carried: true, ...refused("not_found") };
   if (op === SHARE_LINK_OPS.LIST) {
-    const links = shareLinks.list().filter((row) => isLiveLink(row, now));
-    return { carried: true, ok: true, links: links.map((row) => ({ ...row, path: entryRowOf(store.rows, row)?.path ?? null })) };
+    const links = [];
+    for (const row of store.shareLinks.list()) if (isLiveLink(row, now)) links.push(await shown(store, row));
+    return { carried: true, ok: true, links };
   }
   need(Object.hasOwn(CHANGES, fields.kind), "not a change to a link");
-  return { carried: true, ...CHANGES[fields.kind](store, fields, fields.by, now) };
-}
-
-/**
- * The control plane's live links, once: a second carry changes nothing, so a link taken back here never returns. Every
- * older link is findable from its hash alone before this says it is done (`shareIndex.js`); a failure there leaves
- * nothing carried, and the next ask brings them again.
- */
-async function carry(store, { rows }, now) {
-  const { shareLinks } = store;
-  if (shareLinks.carried()) return { carried: true, kept: false };
-  need(Array.isArray(rows) && rows.length <= MAX_CARRIED, "a carry is every live link");
-  const checked = carriable(store.rows, rows.map(checkShareLink), now);
-  const workspaceId = store.rows.workspaceId();
-  for (const row of checked) if (row.legacyHash !== null) await store.indexShare(row.legacyHash, workspaceId);
-  // Another carry may have finished while the index was written.
-  if (shareLinks.carried()) return { carried: true, kept: false };
-  // All of them or none: a half-kept carry would be taken for the whole.
-  const keep = () => keepAll(shareLinks, checked, now);
-  if (typeof store.transact === "function") store.transact(keep);
-  else keep();
-  return { carried: true, kept: true, count: checked.length, lost: checked.filter((row) => entryRowOf(store.rows, row) === null).length };
-}
-
-/**
- * The rows as they are kept. The control plane can hold what this table cannot: a link past its end, two live links
- * with one short name (a link made again kept the name another had taken since; the first sent keeps it), and a link that
- * never learned its note's id, which is found at the path the sender followed the note to. Only the team's links never
- * said whether they were a folder's. A link that names nothing here is still kept, for its owner to see and end, and
- * opens nothing (`lost`).
- */
-function carriable(tree, rows, now) {
-  const names = new Set();
-  return rows.filter((row) => isLiveLink(row, now)).map((row) => {
-    const slug = row.slug === null || names.has(row.slug) ? null : row.slug;
-    if (slug !== null) names.add(slug);
-    const at = row.entryId === null && !isPlumbing(row.entryPath) ? tree.byPath(row.entryPath) : null;
-    const entryKind = at?.kind === "folder" ? "folder" : "note";
-    return { ...row, slug, ...(at === null || (entryKind !== row.entryKind && row.audience !== "members") ? {} : { entryId: entryIdOf(at), entryKind }) };
-  });
-}
-
-function keepAll(shareLinks, rows, now) {
-  for (const row of rows) shareLinks.put(row);
-  shareLinks.markCarried(now);
+  const answer = await CHANGES[fields.kind](store, fields, fields.by, now);
+  if (!answer.ok) return { carried: true, ...answer };
+  store.shareTold?.({ by: fields.by, kind: fields.kind, answer });
+  return { carried: true, ...answer, link: await shown(store, answer.link) };
 }
