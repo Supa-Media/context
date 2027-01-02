@@ -312,14 +312,22 @@ export async function folderReadsSettled(source: FolderListSource): Promise<void
 
 let readOrder = 0;
 
+/** `options` for a read nobody has opened yet, where this device can answer it alone. */
+export function readingAhead(source: FolderListSource & { onDevice?: DeviceReads }, options?: FolderReadOptions): FolderReadOptions | undefined {
+  return source.onDevice === undefined ? options : { ...options, ahead: true };
+}
+
 /** One read at a time per key: a page and the press that preloaded it share it. */
 function once<T>(
   source: FolderListSource,
-  key: string,
+  of: string,
   run: (current: () => boolean, signal: AbortSignal) => Promise<T>,
   fresh = false,
   options?: FolderReadOptions,
 ): Promise<T> {
+  // An opened page never joins a read that leaves the server out.
+  const ahead = options?.ahead === true;
+  const key = ahead ? `${of}\u0000ahead` : of;
   const cache = cacheOf(source);
   const epoch = source.changeEpoch?.() ?? 0;
   const detach = (target: ReadingEntry) => {
@@ -343,7 +351,9 @@ function once<T>(
   cache.latest.set(key, order);
   const started = generation;
   const controller = new AbortController();
-  const current = () => !controller.signal.aborted && generation === started && cache.latest.get(key) === order;
+  const current = () => !controller.signal.aborted && generation === started && cache.latest.get(key) === order
+    // Nor does it write over one that began after it.
+    && !(ahead && (cache.latest.get(of) ?? 0) > order);
   const entry: ReadingEntry = { promise: Promise.resolve(), epoch, order, controller, active: 0, settled: false };
   let startedRead: Promise<T>;
   try {
@@ -570,7 +580,8 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
         refuseDirectory(source, cache, directory, started);
       }
     };
-    const refusals = directory !== null && wanted.includes(directory);
+    // Opening the folder hears a refusal; reading ahead of that does not ask for one.
+    const refusals = options?.ahead !== true && directory !== null && wanted.includes(directory);
     const notes = await loadFront(wanted, refusals ? { ...pass, refusals } : pass, observe).catch((error: unknown) => {
       observe(error);
       throw error;
@@ -649,7 +660,7 @@ export function preloadFronts(source: FolderListSource | undefined, folders: rea
   if (source === undefined) return;
   const unknown = folders.filter((folder) => folder !== "" && cachedFront(source, folder) === undefined);
   if (unknown.length === 0) return;
-  void readFronts(source, unknown, false, options).catch(() => {});
+  void readFronts(source, unknown, false, readingAhead(source, options)).catch(() => {});
 }
 
 /** Everything a folder's page is drawn from, read ahead of opening it (a press on its row). */

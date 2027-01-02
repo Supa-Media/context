@@ -160,7 +160,8 @@ export async function resolveSession(token, slug, controlPlane, transport = null
       // this gateway does not understand. Every one of those is a refusal.
       // There is nothing to fall back *to* — and if there were, falling back
       // would mean serving one tenant's request out of another tenant's store.
-      throw new SessionRefusal(401, "invalid_token", "The access token could not be verified.");
+      // `unverified` is for a door that is open without a sign-in too, and must not call an outage a bad one.
+      throw Object.assign(new SessionRefusal(401, "invalid_token", "The access token could not be verified."), { unverified: true });
     }
     throw error;
   }

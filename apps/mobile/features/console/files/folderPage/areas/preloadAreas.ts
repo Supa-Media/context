@@ -16,17 +16,20 @@
 
 import type { FolderListSource } from "../../listBlock/model";
 import type { FolderReadOptions } from "../../readCancelled";
+import { readingAhead } from "../pageCache";
 import { preloadWords, readAhead } from "../preloadProjects";
 import { areaTree } from "./seat";
 import { metricFolders, readReadings } from "./useReadings";
 
-export function preloadAreas(source: FolderListSource | undefined, root: string, options?: FolderReadOptions): void {
+export function preloadAreas(source: FolderListSource | undefined, root: string, asked?: FolderReadOptions): void {
   if (source === undefined || root === "") return;
+  const options = readingAhead(source, asked);
   const readBody = source.readBody;
   void readAhead(source, root, options)
     .then((read) =>
       Promise.all([
-        readBody === undefined ? undefined : readReadings(readBody, metricFolders(areaTree(root, root, read.notes)), options),
+        // The page draws these for a while without reading them again, so they are the server's.
+        readBody === undefined ? undefined : readReadings(readBody, metricFolders(areaTree(root, root, read.notes)), asked),
         preloadWords(source, root, read, options),
       ]),
     )

@@ -13,8 +13,8 @@
  */
 
 import type { TexPose } from "@context/shared/src/ink/texPoses.cjs";
-import { poseOf, type NoteBoard } from "@context/shared/src/notePreview.cjs";
-import { hashTitle } from "./cardKey";
+import type { NoteBoard } from "@context/shared/src/notePreview.cjs";
+import { notePose, shareCardNameOf } from "@context/shared/src/shareCard.cjs";
 import { FOLDER_SKETCH, FOLDER_SKETCH_VIEW } from "./folderSketch";
 import { backdropSvg, cornerSvg, NOTE_CARD_HEIGHT, NOTE_CARD_WIDTH } from "./noteCardArt";
 
@@ -36,13 +36,8 @@ export function drawnKind(kind: CardKind, children: readonly string[]): CardKind
   return kind === "folder" && children.length === 0 ? "note" : kind;
 }
 
-/** What Tex does when a note's title fits none of his poses. Not waving, which is the invite's. */
-const ANY_NOTE: readonly TexPose[] = ["reading", "coffee", "idea"];
-
-/** Tex acting out the note's title, or one of three poses picked by it, so a title always gets the same one. */
-export function notePose(title: string): TexPose {
-  return poseOf(title, "") ?? ANY_NOTE[parseInt(hashTitle(title), 16) % ANY_NOTE.length]!;
-}
+// Tex acting out the note's title: one rule, which the gateway's share cards read too.
+export { notePose };
 
 /**
  * The picture a share's link shows, by name. The edge keeps every one of them
@@ -53,8 +48,7 @@ export function shareCardName(
   share: { mode?: string; entryKind?: string; previewChildren?: readonly string[] },
   title: string,
 ): string {
-  const kind = cardKindOf(share);
-  return kind === "note" ? `note-${notePose(title)}` : kind;
+  return shareCardNameOf(cardKindOf(share), title);
 }
 
 /**

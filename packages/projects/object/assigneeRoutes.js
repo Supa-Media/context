@@ -18,6 +18,7 @@
  */
 
 import { assigneeOf } from "../rules/ownedProjects.js";
+import { askLater } from "./askLater.js";
 
 const PROJECT_NOTE = /^(?:.+\/)?projects\/.+\/about\.md$/;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
@@ -65,11 +66,12 @@ export function assigneeLine(text) {
 /**
  * @param {any} db
  * @param {{rows: any, noteText: (noteId: string) => string | null, isMail: (path: string) => boolean, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null, personOf?: (name: string) => string | null,
- *   enabled?: () => boolean, orgCore?: () => boolean, defer?: (work: () => void) => void, now?: () => number}} deps
+ *   enabled?: () => boolean, isOn?: () => boolean, orgCore?: () => boolean, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function assigneeRoutesWatch(db, { rows, noteText, isMail, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function assigneeRoutesWatch(db, { rows, noteText, isMail, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, isOn = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   const owed = db.asks();
+  const later = askLater(db, THREAD);
   const pending = new Map();
   const born = new Set();
   let scheduled = false;
@@ -103,11 +105,16 @@ export function assigneeRoutesWatch(db, { rows, noteText, isMail, inbox, isBot, 
     db.exec("INSERT INTO ws_assignee_routes (note_id, assignee, bot, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET assignee = excluded.assignee, bot = excluded.bot, at = excluded.at", noteId, handle ?? "", bot ?? "", at);
     const quiet = kept === null && created !== true;
     if (bot === null || quiet || !enabled()) return;
+    if (!isOn()) return later.add(noteId);
+    ask(noteId, row.path, handle, bot, at);
+  }
+
+  function ask(noteId, note, handle, bot, at) {
     // Direct recipients and people assisted by Tex have no dedicated bot queue.
     if (bot === "tex") return void owed.open({ source: "comment", noteId, thread: THREAD, owedBy: `@${handle}`, at });
     const due = at + ANSWER_MS;
     if (orgCore()) owed.open({ source: "comment", noteId, thread: THREAD, position: null, owedBy: `@${handle}`, handledBy: bot, power: POWER, via: "assistant", at, due });
-    inbox()?.add?.({ bot, noteId, note: row.path, kind: "doc", at, ask: true, addressed: "one", threadKey: THREAD, due });
+    inbox()?.add?.({ bot, noteId, note, kind: "doc", at, ask: true, addressed: "one", threadKey: THREAD, due });
   }
 
   function drain() {
@@ -146,5 +153,25 @@ export function assigneeRoutesWatch(db, { rows, noteText, isMail, inbox, isBot, 
     },
     drain,
     sync,
+    /** Projects was turned off: whoever was asked is let go, and asked again by `askAgain`. */
+    letGo() {
+      // full-scan-ok: a row for each project given to a person, once when Projects goes off.
+      for (const { note_id: noteId } of all(db.exec("SELECT note_id FROM ws_assignee_routes WHERE bot != ''"))) {
+        // Each bot that has it: another took it where the first one's work was handed over.
+        const queued = all(db.exec("SELECT bot FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND kind = 'doc'", noteId, THREAD));
+        const cleared = owed.receipt({ source: "comment", noteId, thread: THREAD, by: "note", kind: "resolve", at: now() });
+        if (queued.length + cleared.length === 0) continue;
+        for (const { bot } of queued) inbox()?.dropDoc?.(bot, { noteId, note: rows.byNoteId(noteId)?.path }, THREAD);
+        later.add(noteId);
+      }
+    },
+    /** Projects is on again. */
+    askAgain() {
+      for (const noteId of later.take()) {
+        const kept = all(db.exec("SELECT assignee, bot FROM ws_assignee_routes WHERE note_id = ? AND bot != ''", noteId))[0];
+        const path = rows.byNoteId(noteId)?.path;
+        if (kept !== undefined && typeof path === "string" && enabled()) ask(noteId, path, kept.assignee, kept.bot, now());
+      }
+    },
   };
 }

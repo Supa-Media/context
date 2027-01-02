@@ -16,7 +16,6 @@
 
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
-import { hashTitle } from "../cardKey";
 
 /** Whether a share's card may be its page's cover: a note link to a `.page.md`, for the team or for anyone. */
 export function isCoverable(share: Doc<"noteShares">): boolean {
@@ -39,12 +38,5 @@ export async function coverInOldRows(db: QueryCtx["db"], workspaceId: Id<"worksp
   return rows.find((row) => row.goneAt === undefined && row.pageCover !== undefined)?.pageCover;
 }
 
-/**
- * The cache key a cover's card URL carries: a new cover is a new address, the
- * only invalidation the edge has. A wide card (`card-…`, a page Tex drew a
- * picture for) ends `-w`, which is how the edge says its size
- * (`infra/router/src/preview/meta.ts` `coverSize`).
- */
-export function coverVersion(leaf: string): string {
-  return hashTitle(`cover:${leaf}`) + (leaf.startsWith("card-") ? "-w" : "");
-}
+/** The cover's cache key: the router drops anything else in `?v=`, and a new cover is a new leaf, so a new key. */
+export { coverVersion } from "@context/shared/src/shareCard.cjs";

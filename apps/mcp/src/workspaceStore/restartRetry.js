@@ -93,6 +93,8 @@ export const READ_OPS = Object.freeze(
     "ws.sharelinks.list",
     "ws.sharelinks.open",
     "ws.sharelinks.card",
+    "ws.sharelinks.named",
+    "ws.sharelinks.public",
     "ws.grants.view",
     "ws.grants.list",
     "person.shared.find",

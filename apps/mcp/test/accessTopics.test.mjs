@@ -11,6 +11,8 @@ import { accessSockets, ACCESS_READER_HEADER } from "../src/workspaceStore/acces
 import { workspaceAccessTopics } from "../src/workspaceStore/accessTopics.js";
 import { watchMembers } from "../src/workspaceStore/accessWatch.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { workspaceShareLinks } from "../src/workspaceStore/shareLinks.js";
 import { serveMembersCall } from "../src/workspaceStore/serveMembers.js";
 import { ACCESS_HOMES, ACCESS_OPS } from "../src/workspaceStore/access.js";
 
@@ -426,4 +428,55 @@ test("watchMembers: a removed member's sockets close 4001, a reconnect is refuse
   assert.equal(u1.sent[2].topic, "members");
   assert.equal(u1.sent[2].rows[0].at, undefined, "rows carry role, not the clock");
   assert.equal(u1.sent[2].rows[0].name, "Ana");
+});
+
+/* ---------------------------------- share links ---------------------------------- */
+
+test("an owner lists and changes share links over the socket; anybody else is told of none and changes none", { skip }, async () => {
+  const sql = durableSql();
+  const told = [];
+  const log = [];
+  const members = workspaceMembers(sql);
+  const rows = workspaceRows(sql);
+  rows.pinWorkspace("w1");
+  rows.setHome("object");
+  rows.putRules({ accessVersion: 1, folders: [{ prefix: "plans", visibility: "team" }], notes: [] });
+  rows.put([{ id: "r1", noteId: "n1", path: "plans/q1.md", kind: "file", at: 1 }]);
+  members.put("members", [{ userId: "u1", personalWorkspaceId: "wp1", role: "owner", groups: [], at: 1 }, { userId: "u2", personalWorkspaceId: "wp2", role: "editor", groups: [], at: 1 }]);
+  const store = { members, rows, objects: { get: () => null }, shareLinks: workspaceShareLinks(sql), shareKey: "k".repeat(40), transact: (work) => work(), log: (event, fields) => log.push([event, fields]) };
+  const changed = [];
+  const access = { provide: (given) => Object.assign(access, given), changed: (topics) => changed.push(topics), lockOut() {}, readers: () => [] };
+  let fails = 0;
+  watchMembers(store, access, {}, { mirror: async (workspaceId, change) => { if ((fails -= 1) >= 0) throw new Error("away"); told.push([workspaceId, change]); } });
+  const { topics, ops } = access;
+  await expectCode(topics.share_links.rows(reader("u1")), "not_served");
+  await expectCode(ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone" } }), "not_served");
+  store.takeShareLinks = async () => [];
+
+  const made = await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone" }, by: "u2", kind: "end" });
+  assert.deepEqual([made.made, made.link.entryPath, made.link.sharedBy], [true, "plans/q1.md", "u1"], "as the reader the gateway named, whatever the client says");
+  const { shareId } = made.link;
+  await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone" } });
+  await ops.share_link_name(reader("u1"), { shareId, slug: "q1" });
+  await ops.share_link_name(reader("u1"), { shareId, slug: "q1" });
+  await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone", collect: true } });
+  await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone", collect: true } });
+  await ops.share_link_collect(reader("u1"), { shareId, on: true });
+  assert.deepEqual((await topics.share_links.rows(reader("u1"))).map((link) => [link.shareId, link.slug, link.collecting]), [[shareId, "q1", true]]);
+  await expectCode(ops.share_link_name(reader("u1"), { shareId, slug: "no spaces" }), "bad_name");
+
+  assert.deepEqual(await topics.share_links.rows(reader("u2")), []);
+  for (const [op, args] of [["make", { link: { path: "plans/q1.md", audience: "members" } }], ["end", { shareId }], ["name", { shareId, slug: null }], ["collect", { shareId, on: false }]]) await expectCode(ops[`share_link_${op}`](reader("u2"), args), "not_found");
+
+  await ops.share_link_name(reader("u1"), { shareId, slug: null });
+  rows.put([{ id: "r1", noteId: "n1", path: "plans/q2.md", kind: "file", at: 2 }]);
+  fails = 1;
+  await ops.share_link_collect(reader("u1"), { shareId, on: false });
+  fails = 2;
+  await ops.share_link_end(reader("u1"), { shareId });
+  assert.deepEqual(await topics.share_links.rows(reader("u1")), []);
+  assert.deepEqual(told.map(([workspaceId, { did, by, path, slug }]) => [workspaceId, did, by, path, slug]), [["w1", "made", "u1", "plans/q1.md", undefined], ["w1", "named", "u1", "plans/q1.md", "q1"], ["w1", "collecting", "u1", "plans/q1.md", undefined], ["w1", "unnamed", "u1", "plans/q1.md", "q1"], ["w1", "closed", "u1", "plans/q2.md", undefined]], "what changed, once each, and nothing for what did not");
+  assert.ok(told.every(([, change]) => !JSON.stringify(change).includes("cst1.")), "never a token");
+  assert.deepEqual(log.filter(([event]) => event === "share_link_not_recorded"), [["share_link_not_recorded", { did: "ended" }]], "the change stands when its line is lost");
+  assert.ok(changed.some((topicsOf) => topicsOf?.includes("share_links")));
 });

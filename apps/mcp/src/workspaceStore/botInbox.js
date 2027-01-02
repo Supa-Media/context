@@ -357,6 +357,18 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
       }
       return { closed: gone.length };
     },
+    /** What an app itself wrote to `bot` here, in no thread, is taken back: nobody's mail, and no other ask. */
+    takeBack(bot, { noteId = null, note = "" }, from) {
+      const name = mailJoinName(bot);
+      const key = keyOf(noteId, note);
+      const gone = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = '' AND kind = 'mail' AND sender = ?", name, key, from));
+      for (const row of gone) {
+        drop(row);
+        logLeft("cleared", row, now(), { by: "doc", outcome: "withdrawn" });
+        events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: mailKindOf(row), by: "doc", at: now() });
+      }
+      return { closed: gone.length };
+    },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines
      * wait there too, stays as plain mail. With `thread`, only that thread's ask (and legacy rows) close.
