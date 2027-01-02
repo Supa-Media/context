@@ -100,6 +100,6 @@ export function choiceTopics(choices, { served, allowed, changed, now }) {
         return { workspaceId: reader.workspaceId, choices: choices.all() };
       },
     },
-    ops: { carry_choice: write(choices.carry), set_choice: write(choices.set) },
+    ops: { carry_choice: write((...args) => choices.carry(...args)), set_choice: write((...args) => choices.set(...args)) },
   };
 }
