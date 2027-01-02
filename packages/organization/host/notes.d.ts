@@ -6,11 +6,6 @@ export interface FolderListSource extends Source {
   setProperties?(path: string, changes: readonly (readonly [string, string | null])[], options: { create: true }): Promise<string | null>;
 }
 
-export interface ConsoleMember {
-  readonly userId: string;
-  readonly handle?: string;
-  readonly name?: string;
-}
 export type OwnerSearch = (query: string, prefer: readonly string[]) => Promise<{
   readonly people: readonly { readonly value: string; readonly name?: string }[];
 }>;

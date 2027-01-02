@@ -1,4 +1,3 @@
-import type { ConsoleMember } from "./notes";
 export { areasFolderNow, baseName } from "@context/sdk/folder";
 export { toFileError } from "./settings";
 
@@ -10,7 +9,6 @@ export function useMailRoute(): { openHome(): void } | undefined;
 
 interface WorkspaceData {
   readonly demo: boolean;
-  readonly members: { readonly members: readonly ConsoleMember[] };
 }
 export function useOptionalConsoleData(): WorkspaceData | null;
 

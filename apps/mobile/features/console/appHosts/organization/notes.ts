@@ -4,7 +4,6 @@ export type { FolderListSource, ListNote, PropertyValue } from "../../files/list
 export type { OwnerSearch } from "../../files/owners";
 export type { FileEntry } from "../../files/types";
 export { useEntryMoves } from "../../files/useEntryMoves";
-export type { ConsoleMember } from "../../members/members";
 type Fits<Host extends Contract, Contract> = Host;
 /** Everything Organization's contract declares, supplied and of a type that fits. */
 export type HostNotes = Fits<typeof import("./notes"), typeof import("@context/organization/host/notes")>;
