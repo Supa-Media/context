@@ -12,7 +12,7 @@ import { ConflictResolver } from "@context/mail/host/editor";
 import { LinkTakerProvider } from "@context/mail/host/notes";
 import { useFolderLists } from "@context/mail/host/offline";
 import type { Presence } from "@context/mail/host/people";
-import { capabilitiesForRole, cloudIdOf, consoleOrigin, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
+import { type MailData, type MailWorkspace, capabilitiesForRole, cloudIdOf, consoleOrigin, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
 import { type Colors, Loading, space, Text, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { useNoteLinks } from "../data/noteLinks";
 import { useMailLook } from "../parts/look";
@@ -21,6 +21,12 @@ import type { PageLink } from "../parts/MailWords";
 import { PageEditor } from "../parts/PageEditor";
 import type { PageHead } from "../ports";
 import { headingOf, workspaceOf } from "./pageLink";
+
+// Hand the original workspace and page back to the host for comment recipients.
+interface PageComments {
+  useComments(data: MailData | null, here: MailWorkspace | null | undefined, source: Parameters<typeof useNoteComments>[2]): ReturnType<typeof useNoteComments>;
+}
+const usePageComments: PageComments["useComments"] = useNoteComments;
 
 function NotHere({ onHead }: { onHead: (head: PageHead) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -54,7 +60,7 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
   const links = useNoteLinks();
   const here = data?.contexts.find((each) => each.id === data.selectedContextId);
   const device = useFolderLists(data?.folderLists === undefined ? (cloudIdOf(here) ?? undefined) : undefined, here?.role);
-  const texInNote = useNoteComments(data, here, data?.folderLists ?? device);
+  const texInNote = usePageComments(data, here, data?.folderLists ?? device);
   const there = workspaceOf(page.href);
   const elsewhere = there !== null && here !== undefined && there !== here.slug.toLowerCase();
   const files = data?.files;

@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { type Id, MCP_ENDPOINT, sendStamp, useConsoleGrant } from "@context/mail/host/start";
+import { MCP_ENDPOINT, sendStamp, useConsoleGrant } from "@context/mail/host/start";
 import { SINCE, type MailNoteRow, type MailWaiting, type Seen } from "./model";
 import type { MailRead } from "./receipts";
 import type { MailHit } from "./MailThread";
@@ -264,7 +264,7 @@ export function useMailNotes(workspaceId: string | null, active: boolean, load?:
       if (entry.asking !== null || (!force && Date.now() - entry.at < MAIL_REFRESH_MS)) return;
       const url = mailNotesUrl(MCP_ENDPOINT);
       if (url === null && load === undefined) return;
-      const token = async (refresh: false | { rejected: string }) => (await mint.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
+      const token = async (refresh: false | { rejected: string }) => (await mint.current({ workspaceId }, refresh)).accessToken;
       entry.asking = (load !== undefined ? load() : mailNotesThroughGateway({ url: url!, token }))
         .catch(() => null)
         .then((answer) => {

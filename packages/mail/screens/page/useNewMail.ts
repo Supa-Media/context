@@ -1,7 +1,7 @@
 /** How much new mail the rail's Mail button marks, from whichever mail page this person has. */
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { type Id, MCP_ENDPOINT, useConsoleGrant, useFlagOnceKnown } from "@context/mail/host/start";
+import { MCP_ENDPOINT, useConsoleGrant, useFlagOnceKnown } from "@context/mail/host/start";
 import { AGENT_MAIL_APP_FLAG } from "../app/AgentMailPage";
 import type { MailRoute } from "./MailRouteContext";
 import { askUnread, unreadOf, UNREAD_ASK, UNREAD_FIRST_MS, UNREAD_TICK_MS } from "./unreadMail";
@@ -34,7 +34,7 @@ function useUnreadMail(route: MailRoute | undefined): number {
   useEffect(() => {
     const url = mailNotesUrl(MCP_ENDPOINT);
     if (workspaceId === null || !closed || url === null) return;
-    const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
+    const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId }, refresh)).accessToken;
     const ask = () => {
       if (!hidden()) void askUnread(workspaceId, () => askMailGatewayFor({ url, token, body: UNREAD_ASK }));
     };

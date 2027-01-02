@@ -2,7 +2,7 @@
 
 import { useMemo, useRef } from "react";
 import { useReadNote, useReadPicture, useWriteNote } from "@context/mail/host/notes";
-import { type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/mail/host/start";
+import { MCP_ENDPOINT, useConsoleGrant } from "@context/mail/host/start";
 import type { MailNoteIO } from "./MailThread";
 import { askMailGateway, mailHitsAnswer, mailNotesUrl, mailReadsAnswer } from "./useMailNotes";
 
@@ -16,18 +16,17 @@ export function useMailIO(workspaceId: string): MailNoteIO {
   const grant = useRef(latest);
   grant.current = latest;
   return useMemo(() => {
-    const id = workspaceId as Id<"workspaces">;
     return {
-      read: (path) => readNote({ workspaceId: id, path }),
-      write: (path, text, expectedEtag) => writeNote({ workspaceId: id, path, text, expectedEtag }),
+      read: (path) => readNote({ workspaceId, path }),
+      write: (path, text, expectedEtag) => writeNote({ workspaceId, path, text, expectedEtag }),
       // A bot's logo, named on its card: read through the card, which is its gate, as the bots page reads it.
-      picture: (notePath, leaf) => readNoteImage(id, notePath, leaf),
+      picture: (notePath, leaf) => readNoteImage(workspaceId, notePath, leaf),
       pictureKey: (leaf) => `${workspaceId}|${leaf}`,
       // Opening a conversation is reading it: the read is kept, and who has read it comes back (`/files/mail` `{read}`).
       reads: async (path) => {
         const url = mailNotesUrl(MCP_ENDPOINT);
         if (url === null) return null;
-        const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
+        const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId }, refresh)).accessToken;
         const body = await askMailGateway({ url, token, body: { read: path } }).catch(() => null);
         return body === null ? null : mailReadsAnswer(body);
       },
@@ -35,7 +34,7 @@ export function useMailIO(workspaceId: string): MailNoteIO {
       search: async (q) => {
         const url = mailNotesUrl(MCP_ENDPOINT);
         if (url === null) return null;
-        const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
+        const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId }, refresh)).accessToken;
         const body = await askMailGateway({ url, token, body: { q } }).catch(() => null);
         return body === null ? null : mailHitsAnswer(body);
       },

@@ -31,3 +31,6 @@ export function useOpenAddress() {
   const router = useRouter();
   return useCallback((address: string) => router.push(address as Href), [router]);
 }
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostPlaces = Fits<typeof import("./places"), typeof import("@context/mail/host/places")>;
