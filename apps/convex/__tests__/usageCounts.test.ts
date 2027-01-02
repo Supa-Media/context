@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { COUNT_ROWS, personDays, usageCounts, workspaceDays } from "../functions/lib/adminFns/usageCounts";
+import { COUNT_ROWS, MOST_WORKSPACES, personDays, usageCounts, workspaceDays } from "../functions/lib/adminFns/usageCounts";
 
 const ENV = { CLOUDFLARE_ANALYTICS_TOKEN: "t", CLOUDFLARE_ANALYTICS_ACCOUNT_ID: "0".repeat(32) };
 const DAY = "2027-01-02";
@@ -61,6 +61,8 @@ describe("the counters", () => {
     expect(quiet.asked).toEqual([]);
     const refused = (async () => new Response("no", { status: 403 })) as unknown as typeof fetch;
     await expect(usageCounts(ENV, nobody, refused)).rejects.toThrow(/could not be read/);
+    const full = analytics(Array.from({ length: COUNT_ROWS }, () => ({ workspace: "ada" })));
+    await expect(usageCounts(ENV, nobody, full.fetchImpl)).rejects.toThrow(/too many/);
     await usageCounts({ ...ENV, APP_ENV: "staging" }, nobody, quiet.fetchImpl);
     expect(quiet.asked[0]).toContain("FROM context_calls_staging ");
   });
@@ -80,6 +82,9 @@ test("a workspace's days carry its tool calls, and a day of anything else is act
   expect(asked[0]).toContain("double1, 0.0))");
   const full = analytics(Array.from({ length: COUNT_ROWS }, () => ({ workspace: "ada", day: DAY, calls: 1 })));
   expect((await workspaceDays(ENV, DAY, full.fetchImpl)).cut).toBe(true);
+  const many = analytics(Array.from({ length: MOST_WORKSPACES + 1 }, (_, i) => ({ workspace: `w${i}`, day: DAY, calls: 1 })));
+  const capped = await workspaceDays(ENV, DAY, many.fetchImpl);
+  expect([capped.workspaces.length, capped.cut]).toEqual([MOST_WORKSPACES, true]);
   expect(await workspaceDays({}, DAY)).toEqual({ workspaces: [], cut: false });
 });
 

@@ -88,6 +88,7 @@ export const peopleActivity = action({
       personNotes(env, now),
     ]);
     const rows = (await ctx.runQuery(internal.functions.consolePeopleActivity.activityRows, { at: now, counted: counted.workspaces })) as ActivityRows;
-    return joinActivity({ ...rows, truncated: rows.truncated || counted.cut }, "refused" in counted ? counted.refused : notes, now);
+    const out = joinActivity({ ...rows, truncated: rows.truncated || counted.cut }, notes, now);
+    return "refused" in counted ? { ...out, notesError: out.notesError ?? counted.refused } : out;
   },
 });

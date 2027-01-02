@@ -20,8 +20,10 @@ const METRICS: ReadonlySet<string> = new Set(USAGE_METRICS);
 /** Totals by client family end in the family, and cover Premium workspaces only. */
 const BY_FAMILY = "(blob2 LIKE 'mcp.calls.%' OR blob2 LIKE 'mcp.request_tokens.%' OR blob2 LIKE 'mcp.response_tokens.%')";
 const DAY = "toStartOfInterval(timestamp, INTERVAL '1' DAY)";
-/** The most rows one read takes; a read that fills it is said to be cut. */
+/** The most rows one read takes. A read that fills it is said to be cut, or refused where a figure would be wrong. */
 export const COUNT_ROWS = 50_000;
+/** The most workspaces handed to one query, which looks each one up (Convex takes at most 8,192 in a list). */
+export const MOST_WORKSPACES = 4_000;
 
 export function usageEnv(): TexStatsEnv {
   return {
@@ -70,6 +72,8 @@ export async function usageCounts(
 ): Promise<UsageCounts | null> {
   const seen = await ask(env, (table) => `SELECT index1 AS workspace FROM ${table} WHERE ${from(firstDay)} AND blob1 = 'usage' GROUP BY workspace LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl);
   if (seen === null) return null;
+  // Cut, it would leave test workspaces in: no figure rather than a wrong one.
+  if (seen.length >= COUNT_ROWS) throw new Error("The usage counts could not be read: too many workspaces for one read");
   const all = seen.map((row) => text(row.workspace)).filter((id) => WORKSPACE.test(id));
   const workspaces = all.filter((id) => !leftOut.has(id));
   if (workspaces.length === 0) return { counts: [], active: [], workspaces };
@@ -101,7 +105,8 @@ export async function workspaceDays(env: TexStatsEnv, firstDay: string, fetchImp
     days.push({ day: dayOf(row.day), calls: whole(row.calls) });
     byWorkspace.set(workspaceId, days);
   }
-  return { workspaces: [...byWorkspace].map(([workspaceId, days]) => ({ workspaceId, days })), cut: rows.length >= COUNT_ROWS };
+  const workspaces = [...byWorkspace].map(([workspaceId, days]) => ({ workspaceId, days }));
+  return { workspaces: workspaces.slice(0, MOST_WORKSPACES), cut: rows.length >= COUNT_ROWS || workspaces.length > MOST_WORKSPACES };
 }
 
 export type PersonDay = { day: string; person: string; wrote: boolean; called: boolean };

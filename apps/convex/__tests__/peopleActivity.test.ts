@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
@@ -140,6 +140,23 @@ describe("a person's last 30 days", () => {
     expect(body.length).toBeGreaterThan(8_000_000);
     const fetchImpl = (async () => new Response(body, { status: 200 })) as unknown as typeof fetch;
     expect(await personNotes(ENV, Date.UTC(2026, 10, 28, 18), fetchImpl)).toHaveLength(50_000);
+  });
+
+  test("workspace counts refused, the notes that did come back still show, and the page says so", async () => {
+    const t = setupTest();
+    vi.stubEnv(ADMIN_EMAILS_ENV_VAR, "staff@example.invalid");
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_TOKEN", "t");
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_ACCOUNT_ID", "0".repeat(32));
+    const staff = await createUser(t, "staff@example.invalid");
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) =>
+      String(init.body).includes("person-note")
+        ? new Response(JSON.stringify({ data: [{ user: staff, kind: "person-note", what: "created", by: "app", day: `${dayKey(Date.now())} 00:00:00`, n: 3 }] }))
+        : new Response("no", { status: 403 }));
+    const out = await asUser(t, staff).action(api.functions.consolePeopleActivity.peopleActivity, {});
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    expect(out.people[0].created.app).toBe(3);
+    expect(out.notesError).toMatch(/could not be read/);
   });
 
   test("staff only", async () => {
