@@ -30,5 +30,5 @@ export function testDb(path = ":memory:") {
       }
     },
   };
-  return { db: driver, calls };
+  return { db: driver, calls, count: (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).all()[0] as { n: number }).n };
 }

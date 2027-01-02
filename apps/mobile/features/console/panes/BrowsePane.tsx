@@ -671,6 +671,7 @@ export function BrowsePane({
         setMenu={setFolderMenu}
         actions={menuActions}
         notes={homeSource.notes}
+        paths={homeSource.paths}
         folders={homeSource.folders}
         holdSelect={holdSelect}
       />

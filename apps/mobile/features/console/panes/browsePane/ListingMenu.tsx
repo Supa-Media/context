@@ -17,6 +17,7 @@ export function ListingMenu({
   setMenu,
   actions,
   notes,
+  paths,
   folders,
   holdSelect,
 }: {
@@ -24,6 +25,7 @@ export function ListingMenu({
   setMenu: (menu: FolderMenuState) => void;
   actions: ActionContext;
   notes: readonly HomeNote[];
+  paths?: readonly string[];
   folders: readonly string[];
   holdSelect: (row: TreeRow) => (() => void) | undefined;
 }) {
@@ -35,7 +37,7 @@ export function ListingMenu({
     const selectMany = holdSelect(row);
     return (
       <HoldMenu
-        preview={holdPreview({ kind: row.kind === "folder" ? "folder" : "file", path: row.path, name: row.name }, notes, folders, Date.now())}
+        preview={holdPreview({ kind: row.kind === "folder" ? "folder" : "file", path: row.path, name: row.name }, notes, folders, Date.now(), paths)}
         layout={layout}
         onOpen={() => runMenuAction("open", target, actions)}
         {...(selectMany === undefined ? {} : { onSelectMany: selectMany })}

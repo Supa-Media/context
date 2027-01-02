@@ -162,6 +162,19 @@ export function humanEdits(
   return edits;
 }
 
+/** Every note the page may name: pinned, opened or edited, written by a person's hand, or filed today. */
+export function inboxPaths(pins: readonly HomePin[], recents: readonly HomeRecent[], entries: readonly InboxActivity[]): string[] {
+  const paths = new Set<string>();
+  for (const pin of pins) if (pin.kind === "note") paths.add(pin.path);
+  for (const recent of recents) paths.add(recent.path);
+  // Whose hand it was is the page's to say; a note moved since is at its new name.
+  for (const path of humanEdits(entries, [], () => true).keys()) paths.add(path);
+  // With nothing written by hand the page lists the newest, and the feed may name one this phone has not synced yet.
+  for (const path of feedWrites(entries).keys()) paths.add(path);
+  for (const entry of entries) if (entry.kind === "moved") for (const [, to] of entry.moves ?? []) paths.add(to);
+  return [...paths].sort();
+}
+
 /** The one group with no day. */
 export const ALL_NOTES = "All notes";
 

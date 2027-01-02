@@ -12,7 +12,7 @@ import { adoptMirroredTree } from "../../features/console/files/fileBrowser/live
 import type { FileBrowser } from "../../features/console/files/browser";
 import { currentEpoch } from "../../features/offline/epoch";
 import { mirroredFolders, mirroredNames } from "../../features/offline/mirrorFolders";
-import { publishMirrorListed } from "../../features/offline/mirrorEvents";
+import { publishMirrorListed, publishMirrorNotesChanged } from "../../features/offline/mirrorEvents";
 import { serialiseIndex, type MirrorEntry, type MirrorIndex } from "../../features/offline/mirrorIndex";
 import { guardMirror, type MirrorStore } from "../../features/offline/mirrorStoreCore";
 import { treeOf } from "../../features/offline/mirrorTree";
@@ -143,6 +143,15 @@ describe("the file browser on a phone", () => {
     expect(names("")).toEqual(["work"]);
     expect(browser.listings["home"]).toBeUndefined();
     expect(whole).not.toHaveBeenCalled();
+  });
+
+  test("a note that came into the copy with no walk is named: its folder counts it", async () => {
+    await write(indexOf([entry("work/plan.md")]));
+    await mount();
+    await write(indexOf([entry("work/plan.md"), entry("work/made.md")]));
+    await act(async () => publishMirrorNotesChanged(WS));
+    await settle(3_100);
+    expect(browser.deviceNames?.paths).toEqual(["work/made.md", "work/plan.md"]);
   });
 
   test("a workspace the server refuses leaves nothing of the phone's copy drawn, nor its names", async () => {

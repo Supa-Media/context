@@ -27,6 +27,7 @@ import { useFilterInView } from "./filtersInView";
  */
 export function lookInFor({
   notes,
+  paths,
   folders,
   scope,
   rootLabel,
@@ -35,6 +36,8 @@ export function lookInFor({
   scopes = null,
 }: {
   notes: readonly { path: string; tags: readonly string[] }[];
+  /** Every note, where `notes` holds only those with a tag. */
+  paths?: readonly string[];
   folders: readonly string[];
   /** The folder "Search in <folder>" narrowed to, or `null`. */
   scope: string | null;
@@ -49,7 +52,7 @@ export function lookInFor({
       const typed = query.trim() !== "";
       const chosen = look as LookIn;
       const hits = typed || chosen === "folders" || chosen === "tags"
-        ? findPlaces({ query, notes, folders, scope, rootLabel })
+        ? findPlaces({ query, notes, folders, scope, rootLabel, ...(paths === undefined ? {} : { paths }) })
         : { folders: [], tags: [] };
       const counts = { notes: found, folders: hits.folders.length, tags: hits.tags.length };
       const shownFolders = chosen === "all" || chosen === "folders" ? hits.folders : [];

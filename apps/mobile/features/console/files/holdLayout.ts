@@ -97,6 +97,8 @@ export function holdPreview(
   notes: readonly HomeNote[],
   folders: readonly string[],
   now: number,
+  /** Every note, where `notes` holds only the ones on screen. */
+  paths: readonly string[] = notes.map((note) => note.path),
 ): HoldPreview {
   if (entry.kind === "folder") {
     const prefix = `${entry.path}/`;
@@ -110,7 +112,7 @@ export function holdPreview(
     return {
       kind: "folder",
       title: folderLabel(entry.name),
-      meta: [countLabel(inside.length, subfolders), ...(latest > 0 ? [`changed ${whenLabel(latest, now)}`] : [])].join(
+      meta: [countLabel(paths.filter((path) => path.startsWith(prefix)).length, subfolders), ...(latest > 0 ? [`changed ${whenLabel(latest, now)}`] : [])].join(
         " · ",
       ),
       notes: newest,
