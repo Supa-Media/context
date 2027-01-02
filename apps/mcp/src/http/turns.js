@@ -9,7 +9,7 @@
  * **A caller may hang up** (2027-01-02). A Worker stops a cancelled request where it stands: no `finally` runs, no
  * timer fires, nothing it awaits comes back. A plain count gave such a turn to nobody ever again, so two hang-ups
  * closed the batch reads of an isolate until it was replaced. So a turn is a lease its own request keeps renewing
- * while it lives, and so is a place in the line: what a dead request held is free after `leaseMs`.
+ * while it lives, and so is a place in the line: what a dead request held is free soon after.
  *
  * Per isolate and best effort: another isolate keeps its own count.
  */
@@ -17,6 +17,8 @@
 const LOOK_AGAIN_MS = 40;
 /** Long enough that a request kept from its timers by another's work is not taken for a dead one. */
 const LEASE_MS = 10_000;
+/** A place in the line is renewed at every look, and losing one costs a living request only its place. */
+const PLACE_MS = 1_000;
 
 /**
  * @param {{limit: number, waitMs: number, leaseMs?: number, now?: () => number, timers?: {setTimeout: Function, setInterval: Function, clearInterval: Function}}} cap
@@ -41,7 +43,7 @@ export function leasedTurns({ limit, waitMs, leaseMs = LEASE_MS, now = Date.now,
     }
     return free > 0;
   };
-  const renew = (leases, who) => leases.set(who, now() + leaseMs);
+  const renew = (leases, who, ms) => leases.set(who, now() + ms);
   return {
     async run(work) {
       const who = Symbol("turn");
@@ -51,12 +53,12 @@ export function leasedTurns({ limit, waitMs, leaseMs = LEASE_MS, now = Date.now,
           line.delete(who);
           return null;
         }
-        renew(line, who);
+        renew(line, who, PLACE_MS);
         await new Promise((resolve) => timers.setTimeout(resolve, LOOK_AGAIN_MS));
       }
       line.delete(who);
-      renew(held, who);
-      const alive = timers.setInterval(() => renew(held, who), leaseMs / 5);
+      renew(held, who, leaseMs);
+      const alive = timers.setInterval(() => renew(held, who, leaseMs), leaseMs / 5);
       try {
         return await work();
       } finally {

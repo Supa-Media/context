@@ -84,12 +84,15 @@ test("turns whose callers hung up are somebody else's once the lease is over", a
   assert.equal(await turns.run(async () => "later"), "later");
 });
 
-test("a place in the line whose caller hung up holds nobody back", async () => {
+test("a place in the line whose caller hung up is given up in about a second, however long a turn's lease", async () => {
   const { timers, hangUp } = requests();
-  const turns = leasedTurns({ limit: 1, waitMs: 2_000, leaseMs: 150, timers });
-  void turns.run(forever);
+  const turns = leasedTurns({ limit: 1, waitMs: 2_000, leaseMs: 60_000, timers });
+  let finish;
+  const first = turns.run(() => new Promise((resolve) => (finish = resolve)));
   void turns.run(async () => assert.fail("a dead request never runs"));
   hangUp();
+  finish();
+  await first;
   assert.equal(await turns.run(async () => "after"), "after");
 });
 
