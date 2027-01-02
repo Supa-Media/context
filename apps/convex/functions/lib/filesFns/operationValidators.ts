@@ -236,7 +236,7 @@ export const operationValidator = v.union(
     bytes: v.bytes(),
     contentType: v.string(),
   }),
-  v.object({ kind: v.literal("readPublishedImages"), leaves: v.array(v.string()) }),
+  v.object({ kind: v.literal("readPublishedImages"), leaves: v.array(v.string()), forPage: v.optional(v.boolean()) }),
   v.object({ kind: v.literal("readPublishedFile"), leaf: v.string() }),
   v.object({ kind: v.literal("readImage"), leaf: v.string() }),
   v.object({ kind: v.literal("addBuiltInFolder"), role: v.string() }),

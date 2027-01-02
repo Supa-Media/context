@@ -98,6 +98,8 @@ describe("a page's pictures at their own addresses", () => {
     expect(second.headers.get("Content-Type")).toBe("image/jpeg");
     expect(new Uint8Array(await second.arrayBuffer())).toEqual(bytes(9));
     expect(pageReads).toBe(1);
+    // Kept when the page was answered, so no picture reads the page's whole answer again.
+    expect([...stored.keys()].filter((key) => key.startsWith("https://site-picture.invalid/"))).toHaveLength(2);
     // And again from the picture's own kept copy.
     expect(new Uint8Array(await (await visit(photo)).arrayBuffer())).toEqual(bytes(7));
   });
@@ -128,6 +130,13 @@ describe("a page's pictures at their own addresses", () => {
     const { page } = await linkedPage();
     expect(page.emoji.wave).toBe(ICON);
     expect(page.design.frame).toContain(ICON);
+  });
+
+  it("serves a page whose pictures come to the most Convex sends, a design's included", async () => {
+    answers.acme = () => Response.json({ revision, cacheable: true, address: { ...PAGE, images: { "big.png": `data:image/png;base64,${"A".repeat(15_400_000)}` } } });
+    const answer = await visit(`${ASK}&pictures=linked`);
+    expect(answer.status).toBe(200);
+    expect(((await answer.json()) as typeof PAGE).images).toEqual({ "big.png": expect.stringMatching(/^\/_site\/picture\/acme\//) });
   });
 
   it("gives an app that does not ask, and an answer that is not kept, the pictures inline", async () => {

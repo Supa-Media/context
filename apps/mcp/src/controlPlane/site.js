@@ -4,7 +4,7 @@
  */
 import { CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
 
-/** A saved page drawn for the browser, its pictures inside it: two sets of 4 MB, as text (`lib/fileOps/publishedImages.ts`). */
+/** A saved page drawn for the browser, its pictures inside it: its own up to 7 MB and its design's 4 MB, as text (`lib/fileOps/publishedImages.ts`). */
 export const DRAFT_PAGE_BYTE_CAP = 20_000_000;
 
 export function createSiteMethods({ post, required }) {

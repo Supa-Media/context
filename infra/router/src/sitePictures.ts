@@ -75,9 +75,15 @@ async function picturesIn(address: Record<string, unknown>): Promise<PagePicture
   );
 }
 
-/** A page's answer with each picture replaced by its address. */
-export async function linkPictures(ask: SitePageAsk, text: string): Promise<string> {
-  return JSON.stringify(await linkedAddress(ask, text));
+/** A page's answer with each picture replaced by its address, and each picture kept there first (`keepPictures`). */
+export async function linkPictures(ask: SitePageAsk, text: string, copy: string | null): Promise<string> {
+  const cache = cacheOrNull();
+  let keeping: Promise<void> | undefined;
+  const linked = await linkedAddress(ask, text, (pictures) => {
+    if (cache !== null && copy !== null) keeping = keepPictures(cache, copy, pictures);
+  });
+  await keeping;
+  return JSON.stringify(linked);
 }
 
 /** The same, as the object it is; `found` is told every picture it carried, by hash. */
@@ -131,14 +137,20 @@ function bytesOf(base64: string): ArrayBuffer {
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)).buffer;
 }
 
-/** Keep a page's pictures at the edge, as their own addresses look for them. */
+/**
+ * Keep a page's pictures at the edge, as their own addresses look for them.
+ * Waited for before the page is answered: a browser asks for them all at once,
+ * and each one not kept yet reads the page's whole answer, up to 15 MB, into
+ * memory again.
+ */
 export async function keepPictures(cache: Cache, copy: string, pictures: PagePictures): Promise<void> {
   await Promise.all(
-    [...pictures].map(([hash, { base64, type }]) => {
+    [...pictures].map(async ([hash, { base64, type }]) => {
+      if (await cache.match(pictureKey(copy, hash)).catch(() => undefined)) return;
       const kept = new Response(bytesOf(base64), {
         headers: { "Content-Type": `image/${type}`, "Cache-Control": `public, max-age=${PICTURE_KEPT_SECONDS}` },
       });
-      return cache.put(pictureKey(copy, hash), kept).catch(() => undefined);
+      await cache.put(pictureKey(copy, hash), kept).catch(() => undefined);
     }),
   );
 }
