@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { UsageBatch, counters, sendCounters } from "../src/usage/batch.js";
 import { markPersonActive } from "../src/usage/mark.js";
+import { FAMILY_COUNTERS, USAGE_COLUMNS, WORKSPACE_COUNTERS } from "../../../packages/shared/src/usageMetrics.cjs";
 import { countPersonDay, countUsage } from "../src/usage/points.js";
 
 const workspaceId = "workspace1";
@@ -77,6 +78,11 @@ test("an unreadable storage still sends", async () => {
 });
 
 const dataset = (points) => ({ writeDataPoint: ({ indexes, blobs, doubles }) => points.push([...indexes, ...blobs, ...doubles]) });
+test("a counter keeps its column for good: history is read by place, so a new one goes at the end", () => {
+  assert.deepEqual(USAGE_COLUMNS.slice(0, 7), ["mcp.tool_call", "mcp.session", "search.query", "note.write", "mcp.request_tokens", "mcp.response_tokens", "mcp.calls"]);
+  assert.deepEqual([...USAGE_COLUMNS].sort(), [...WORKSPACE_COUNTERS, ...FAMILY_COUNTERS].sort());
+});
+
 /** What a gateway writes to Analytics Engine, as `[index, blob, ...numbers]`, the numbers in `USAGE_COLUMNS`' order. */
 const counted = () => {
   const points = [];

@@ -1,7 +1,7 @@
 "use strict";
 /**
  * The product's usage counters, as one closed list for both sides: the gateway writes a counter only under a name here
- * (`apps/mcp/src/observability/callCounts.js`), and the control plane reads only these back
+ * (`apps/mcp/src/usage/points.js`), and the control plane reads only these back
  * (`apps/convex/functions/lib/usage.ts`). A name that arrives as free text would be one a caller chooses.
  */
 
@@ -19,7 +19,7 @@ const FAMILY_COUNTERS = Object.freeze(["mcp.request_tokens", "mcp.response_token
  * end. One point a call, in a dataset of its own: Analytics Engine keeps a share of the points a request writes
  * together, and of a busy dataset's, which would drop a quiet workspace's whole day.
  */
-const USAGE_COLUMNS = Object.freeze([...WORKSPACE_COUNTERS, ...FAMILY_COUNTERS]);
+const USAGE_COLUMNS = Object.freeze(["mcp.tool_call", "mcp.session", "search.query", "note.write", "mcp.request_tokens", "mcp.response_tokens", "mcp.calls"]);
 
 function clientFamily(clientName) {
   const name = typeof clientName === "string" ? clientName.toLowerCase() : "";

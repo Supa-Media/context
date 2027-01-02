@@ -40,7 +40,8 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
   those rows now. Every reader adds them to the points, and the longest window is 90 days, so from 2027-04-02 nothing
   needs them. They are not in `context_calls` because Analytics Engine keeps only a share of that busy dataset's
   points (weights of 1 to 10 on 2027-01-02), which would drop a quiet person's whole day. A sandbox and a pull
-  request's preview count nothing that production reads. A deployment without the analytics token shows its rows
+  request's preview count nothing that production reads. The calls of 2027-01-02 from 7:51 UTC until this shipped were
+  counted there and are read by nothing, so that day is a few hours short. A deployment without the analytics token shows its rows
   alone, and a refused read is an error, never a run of zeroes. Tests: `apps/mcp/test/usageBatch.test.mjs`,
   `apps/convex/__tests__/usageCounts.test.ts`, `apps/convex/__tests__/usage.test.ts`.
 
