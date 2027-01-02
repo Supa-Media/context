@@ -18,7 +18,14 @@
  *   over later moves to it without a reload;
  * - closed to be authorized again (every five minutes, or the person lost
  *   access): reconnect at once with a fresh grant;
- * - anything else: reconnect after a growing wait, reading Convex meanwhile.
+ * - anything else: reconnect after a growing wait.
+ *
+ * A socket that was answering and closed in either of those two ways keeps what
+ * it last said for up to `RECONNECT_GRACE_MS` while the next one opens. Handing
+ * every topic to Convex at each close made every open app read all of them there
+ * every five minutes, and all of them at once after each deploy. A refusal on
+ * the way back (the ticket, or a socket that closes before it opens) ends the
+ * wait at once: that is how an access taken away clears the screen.
  *
  * A write (`run`) is answered by the object; while the socket is not open or
  * the object does not serve the write, it rejects with `not_served` and the
@@ -46,6 +53,8 @@ export const NOT_SERVED_RETRY_MS = 5 * 60_000;
 const PING_MS = 30_000;
 const MAX_BACKOFF_MS = 30_000;
 const OP_TIMEOUT_MS = 15_000;
+/** How long a topic's last answer stands while a socket that was answering is opened again. */
+export const RECONNECT_GRACE_MS = 10_000;
 
 export function accessSocketUrl(gatewayOrigin: string, side: AccessSide): string {
   const url = new URL(ACCESS_SOCKET_PATH, gatewayOrigin);
@@ -119,6 +128,11 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
   let retry: unknown = null;
   let ping: unknown = null;
   let nextOp = 0;
+  /** Topics this or the last socket answered with rows. */
+  const answered = new Set<string>();
+  /** Topics standing on the last socket's answer, and when that ends. */
+  const standing = new Set<string>();
+  let grace: unknown = null;
   const waiting = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: unknown }>();
 
   const clear = () => {
@@ -137,14 +151,46 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
       keepAlive();
     }, PING_MS);
   };
-  /** Every topic back to Convex, and every write in flight refused so its caller asks Convex. */
-  const unserved = () => {
-    for (const topic of topics) options.onTopic(topic, undefined);
+  const endGrace = () => {
+    if (grace !== null) clearTimer(grace);
+    grace = null;
+    standing.clear();
+  };
+  /** One topic's answer from the socket that is open now. */
+  const heard = (topic: string, rows: unknown | undefined) => {
+    if (rows === undefined) answered.delete(topic);
+    else answered.add(topic);
+    standing.delete(topic);
+    if (standing.size === 0) endGrace();
+    options.onTopic(topic, rows);
+  };
+  /** Every write in flight refused so its caller asks Convex, and every topic handed back but those in `kept`. */
+  const unserved = (kept?: ReadonlySet<string>) => {
+    for (const topic of topics) if (kept?.has(topic) !== true) options.onTopic(topic, undefined);
+    if (kept === undefined) {
+      answered.clear();
+      endGrace();
+    }
     for (const [id, held] of waiting) {
       clearTimer(held.timer);
       held.reject(new AccessRefusal("not_served"));
       waiting.delete(id);
     }
+  };
+
+  /** The socket was answering and dropped: what it said stands until the next one answers, or the wait ends. */
+  const hold = () => {
+    for (const topic of topics) if (answered.has(topic)) standing.add(topic);
+    unserved(standing);
+    if (standing.size === 0 || grace !== null) return;
+    grace = setTimer(() => {
+      const over = [...standing];
+      endGrace();
+      for (const topic of over) {
+        answered.delete(topic);
+        if (topics.includes(topic)) options.onTopic(topic, undefined);
+      }
+    }, RECONNECT_GRACE_MS);
   };
 
   const connect = async () => {
@@ -164,10 +210,12 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
     try {
       ticket = await (options.ticket ?? ((value: string) => fetchLiveTicket({ gatewayOrigin: options.gatewayOrigin, token: value, socket: ACCESS_SOCKET_PATH })))(token);
     } catch (error) {
-      unserved();
+      const status = (error as { status?: number })?.status;
+      // Refused ends the wait. A gateway that could not answer (a deploy, the network) leaves it to run out.
+      if (standing.size === 0 || (status !== undefined && status < 500)) unserved();
       failures += 1;
       // A token the gateway refused is minted afresh next time.
-      if ((error as { status?: number })?.status === 401) refresh = { rejected: token };
+      if (status === 401) refresh = { rejected: token };
       return later(failures >= 3 ? NOT_SERVED_RETRY_MS : backoffMs(failures - 1));
     }
     if (stopped) return;
@@ -184,9 +232,9 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
       if (frame === null) return;
       if (frame.t === "rows") {
         failures = 0;
-        options.onTopic(frame.topic, frame.rows);
+        heard(frame.topic, frame.rows);
       } else if (frame.t === "not_served") {
-        options.onTopic(frame.topic, undefined);
+        heard(frame.topic, undefined);
       } else if (frame.t === "ack") {
         const held = waiting.get(frame.id);
         if (held === undefined) return;
@@ -200,7 +248,8 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
     live.onclose = (event) => {
       if (socket === live) socket = null;
       clear();
-      unserved();
+      if (stopped || !opened || event.code === ACCESS_CLOSE_NOT_SERVED || event.code === ACCESS_CLOSE_FORBIDDEN) unserved();
+      else hold();
       if (stopped) return;
       if (event.code === ACCESS_CLOSE_NOT_SERVED || event.code === ACCESS_CLOSE_FORBIDDEN) return later(NOT_SERVED_RETRY_MS);
       // Every five minutes, to check the grant again. Buying the next ticket is that check, with the same token.
