@@ -103,7 +103,7 @@ for (const app of Object.keys(HOMES)) {
   });
 
   test(`${app}: it takes no more from the rest of the app than it did`, () => {
-    const now = new Set([...imports].filter(([file]) => file.startsWith(`${HOSTS}${app}/`)).flatMap(([, all]) => all).map(({ path }) => path).filter((path) => !path.startsWith(`${APP}features/design`))).size;
+    const now = new Set([...imports].filter(([file]) => file.startsWith(`${HOSTS}${app}/`)).flatMap(([, all]) => all).map(({ path }) => path).filter((path) => !path.startsWith(`${APP}features/design`) && !path.startsWith(HOSTS))).size;
     assert.ok(now <= TAKEN[app], `${now} files, ${TAKEN[app]} at most`);
   });
 }

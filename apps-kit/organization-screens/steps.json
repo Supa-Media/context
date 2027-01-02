@@ -1,0 +1,142 @@
+{
+  "thread": "codex-org-screens",
+  "goal": "what Organization's screens ask Context for is written in Organization's own package, in its own words. Nobody using the app sees a difference.",
+  "again": [],
+  "owns": [
+    "packages/organization/host/draw.d.ts",
+    "packages/organization/host/draw.js",
+    "packages/organization/host/settings.d.ts",
+    "packages/organization/host/settings.js",
+    "packages/organization/host/faces.d.ts",
+    "packages/organization/host/faces.js",
+    "packages/organization/host/shell.d.ts",
+    "packages/organization/host/shell.js",
+    "packages/organization/host/areas.d.ts",
+    "packages/organization/host/areas.js",
+    "packages/organization/host/folder.d.ts",
+    "packages/organization/host/folder.js",
+    "packages/organization/host/page.d.ts",
+    "packages/organization/host/page.js",
+    "packages/organization/host/bots.d.ts",
+    "packages/organization/host/bots.js",
+    "packages/organization/host/notes.d.ts",
+    "packages/organization/host/notes.js",
+    "packages/organization/host/places.d.ts",
+    "packages/organization/host/places.js",
+    "packages/organization/host/start.d.ts",
+    "packages/organization/host/start.js",
+    "apps/mobile/features/console/appHosts/organization/draw.ts",
+    "apps/mobile/features/console/appHosts/organization/settings.ts",
+    "apps/mobile/features/console/appHosts/organization/faces.ts",
+    "apps/mobile/features/console/appHosts/organization/shell.ts",
+    "apps/mobile/features/console/appHosts/organization/areas.ts",
+    "apps/mobile/features/console/appHosts/organization/folder.ts",
+    "apps/mobile/features/console/appHosts/organization/page.ts",
+    "apps/mobile/features/console/appHosts/organization/bots.ts",
+    "apps/mobile/features/console/appHosts/organization/notes.ts",
+    "apps/mobile/features/console/appHosts/organization/places.ts",
+    "apps/mobile/features/console/appHosts/organization/start.ts",
+    "apps/mobile/__tests__/appBoundary.test.ts",
+    "packages/organization/screens/**"
+  ],
+  "steps": [
+    {
+      "id": "drawing",
+      "title": "Say what Organization draws with",
+      "needs": [],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/organization/draw.ts",
+        "apps/mobile/features/console/appHosts/organization/settings.ts",
+        "apps/mobile/features/console/appHosts/organization/faces.ts",
+        "apps/mobile/features/console/appHosts/organization/shell.ts"
+      ],
+      "do": "Write the contracts `packages/organization/host/{draw,settings,faces,shell}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. `settings` stays a group of its own, apart from `draw` and `places`, even where they name the same thing: one shared group would put both in the web app's first load. These are controls, marks, pictures and the shape of a page. The sketch lines and the office's colours are plain data and functions: give them their exact shapes.",
+      "prove": [
+        "node apps-kit/contracts.mjs organization draw settings faces shell",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/organization/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/organization"
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    },
+    {
+      "id": "areas",
+      "title": "Say what Organization asks of areas and folders",
+      "needs": [
+        "drawing"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/organization/areas.ts",
+        "apps/mobile/features/console/appHosts/organization/folder.ts",
+        "apps/mobile/features/console/appHosts/organization/page.ts"
+      ],
+      "do": "Write the contracts `packages/organization/host/{areas,folder,page}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. `data` is done already and is the example. `Listings` (in `folder`) is carried and handed back, never read.",
+      "prove": [
+        "node apps-kit/contracts.mjs organization areas folder page",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/organization/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/organization"
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    },
+    {
+      "id": "people",
+      "title": "Say what Organization asks of bots, notes and addresses",
+      "needs": [
+        "areas"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/organization/bots.ts",
+        "apps/mobile/features/console/appHosts/organization/notes.ts",
+        "apps/mobile/features/console/appHosts/organization/places.ts"
+      ],
+      "do": "Write the contracts `packages/organization/host/{bots,notes,places}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. `notes.ts` also passes three functions out of the gateway's `lists.js`: declare them like the rest.",
+      "prove": [
+        "node apps-kit/contracts.mjs organization bots notes places",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/organization/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/organization"
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    },
+    {
+      "id": "start",
+      "title": "Say what Organization needs before its page opens",
+      "needs": [
+        "people"
+      ],
+      "read": [
+        "docs/decisions/app-and-console/screens-behind-doors.md",
+        "packages/organization/host/data.d.ts",
+        "apps/mobile/features/console/appHosts/organization/data.ts",
+        "apps/mobile/__tests__/appBoundary.test.ts",
+        "apps/mobile/features/console/appHosts/organization/start.ts"
+      ],
+      "do": "Write the contracts `packages/organization/host/{start}.d.ts` in the app's own words. Work from the use, not from the console: list what the screens import from each group and which fields, props and arguments they touch, and declare those and no more. Use the SDK's own types where one exists (`@context/sdk/folder` has `ListNote`, `FolderListSource`, `Properties`; `@context/sdk/screens` has colours, icons and controls). A type two groups share is declared once and imported from the contract beside it (`./faces`). Then end the console's file with the `Fits` lines, as `appHosts/organization/data.ts` does, take the group's line out of `STILL_BORROWS` in `appBoundary.test.ts`, and typecheck. `start` is the only group loaded before a page opens, so it gains no import that isn't there now. `Id` is Convex's: an id is a string to Organization, so take the brand away in the console's file, not in a screen.",
+      "prove": [
+        "node apps-kit/contracts.mjs organization start",
+        "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+        "node --test scripts/sdkScreenDoors.test.mjs scripts/sdkAppRemoval.test.mjs",
+        "cd apps/mobile && npx jest --maxWorkers=50% __tests__/appBoundary __tests__/apps/organization __tests__/org __tests__/office __tests__/seat __tests__/position __tests__/projectAuthority __tests__/railApps __tests__/withoutA __tests__/documentScroll __tests__/nativeWindowEvents",
+        "ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js --quiet packages/organization/screens && cd apps/mobile && npx eslint --quiet features/console/appHosts/organization",
+        "test -z \"$(grep -nE 'organization/host' apps/mobile/__tests__/appBoundary.test.ts)\""
+      ],
+      "breaks": "Where the typecheck says a thing handed to the console lacks a field the screens never touch, don't copy the console's whole type. Add a small function in the console's `appHosts` file that takes what the contract gives. Or, for a value the app only carries and hands back, declare the function that takes it back as a method of an interface (`useHeadlines(...): ...`, not `useHeadlines: (...) => ...`), which TypeScript compares more loosely. Never `any`, a cast through `unknown` or a ts-comment: the proof refuses them."
+    }
+  ]
+}

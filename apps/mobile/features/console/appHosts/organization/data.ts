@@ -6,5 +6,8 @@ export { metricOf, parse, workspaceMetricFor } from "../../files/data/metrics";
 export type { MetricNote } from "../../files/data/metrics";
 export { leadingNumber, splitTarget } from "../../files/data/targets";
 export { hitStrips } from "../../files/data/trendPoints";
-export type { Listings } from "../../files/data/useDataWorkspace";
 export { alongOf, progressOf } from "../../files/data/verdict";
+
+type Fits<Host extends Contract, Contract> = Host;
+/** Everything Organization's contract declares, supplied and of a type that fits. */
+export type HostData = Fits<typeof import("./data"), typeof import("@context/organization/host/data")>;

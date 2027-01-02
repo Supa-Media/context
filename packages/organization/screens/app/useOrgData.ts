@@ -6,8 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AREAS } from "@context/organization/host/areas";
-import type { Listings } from "@context/organization/host/data";
-import type { FolderPageHost } from "@context/organization/host/folder";
+import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import type { ListNote } from "@context/organization/host/notes";
 import { areasFolderNow, useAreasOn } from "@context/organization/host/places";
 import { onReturnToApp } from "@context/organization/host/shell";

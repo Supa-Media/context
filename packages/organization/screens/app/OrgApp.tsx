@@ -6,9 +6,8 @@
  */
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { Listings } from "@context/organization/host/data";
 import { ToastHost } from "@context/organization/host/draw";
-import type { FolderPageHost } from "@context/organization/host/folder";
+import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import { useMailRoute } from "@context/organization/host/places";
 import { PhoneWorkTop } from "@context/organization/host/shell";
 import { Button, type Colors, EmptyState, space, Text, useThemedStyles } from "@context/sdk/screens";
