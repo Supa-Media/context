@@ -20,7 +20,7 @@ const LINES = [{ at: new Date(AT).toISOString(), kind: "added", paths: ["1-proje
 let mockNews: unknown;
 let mockPending = false;
 const mockRun = jest.fn(async (_op: string, _args?: unknown): Promise<unknown> => ({ seenAt: AT }));
-const mockList = jest.fn(async () => LINES);
+const mockList = jest.fn(async (): Promise<unknown[]> => LINES);
 jest.mock("convex/react", () => ({
   ...jest.requireActual<typeof import("convex/react")>("convex/react"),
   useAction: () => mockList,
@@ -127,4 +127,32 @@ test("a press lost between connections is sent when the news comes back, once, a
   mockNews = news([AT + 9, AT]);
   await draw();
   expect(mockRun).toHaveBeenCalledTimes(calls);
+});
+
+test("your own line dated ahead of the clock is caught up with once, not for ever", async () => {
+  mockList.mockResolvedValueOnce([{ ...LINES[0], at: "2099-01-01T00:00:00.000Z", by: "@me" }]);
+  mockNews = news([null, AT - 50]);
+  let taken = AT;
+  mockRun.mockImplementation(async () => ({ seenAt: (taken += 1) }));
+  await draw();
+  await draw();
+  expect(mockRun).toHaveBeenCalledTimes(1);
+});
+
+test("an older press that fails late does not replace a newer one", async () => {
+  mockNews = news([AT, AT - 50]);
+  await draw();
+  const clock = jest.spyOn(Date, "now").mockReturnValue(AT);
+  let failFirst = () => {};
+  mockRun.mockImplementationOnce(() => new Promise((_resolve, reject) => { failFirst = () => reject(new AccessRefusal("timeout")); }));
+  await act(async () => view.markSeen());
+  clock.mockReturnValue(AT + 10_000);
+  mockRun.mockRejectedValueOnce(new AccessRefusal("not_served"));
+  await act(async () => view.markSeen());
+  await act(async () => failFirst());
+  clock.mockReturnValue(AT + 20_000);
+  mockNews = news([AT, AT - 50]);
+  await draw();
+  expect(mockRun).toHaveBeenLastCalledWith("mark_activity_seen", { workspaceId: "ws_a", agoMs: 10_000 });
+  clock.mockRestore();
 });

@@ -126,8 +126,12 @@ export function useActivity(
     fires when the marker is actually behind, so this is at most one mutation
     per visit to a context somebody else has quietly moved.
   */
+  const caughtUpWith = useRef<ActivityEntry[] | null>(null);
   useEffect(() => {
     if (!shouldCatchUp(entries, seenAt, loaded, me)) return;
+    // Once for what is on screen: a line dated ahead of the clock stays newer than any press, and would be pressed for ever.
+    if (caughtUpWith.current === entries) return;
+    caughtUpWith.current = entries;
     markSeen();
   }, [entries, seenAt, loaded, me, markSeen]);
 

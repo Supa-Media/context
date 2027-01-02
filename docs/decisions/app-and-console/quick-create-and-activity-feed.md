@@ -405,7 +405,8 @@ person, and the person's object asks each workspace they are in when the app
 subscribes (`activity_news` on the access socket,
 `apps/mcp/src/workspaceStore/activityNews.js`). Nothing keeps a second copy of
 the time. The socket opens again every few minutes, so a dot may be that late.
-A workspace that does not answer in three seconds leaves only its own dot out.
+A workspace that does not answer in a second loses its own dot and unread line
+until the next time, and no other does.
 When a member last caught up is that workspace's own row about them, answered
 with the news and moved forward only, on its own clock. It is not kept with the
 person: a personal workspace holds nothing other workspaces depend on (decided

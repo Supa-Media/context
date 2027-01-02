@@ -13,7 +13,7 @@
  *
  * `ws.activity.latest` `{userId}` → `{served: false}` where the notes or the members are not read from here, else
  * `{served: true, at, seenAt}`: milliseconds. `at` is null for no line, or none they may know of; `seenAt` only for
- * nobody's member. A member's first ask starts their mark, so nothing from before it ever looks new.
+ * somebody who is no member here. A member's first ask starts their mark, so nothing from before it ever looks new.
  * `ws.activity.seen` `{userId, agoMs}` → `{served, seenAt}`: they caught up, `agoMs` ago.
  */
 
@@ -24,8 +24,11 @@ import { HOMES } from "./api.js";
 export const ACTIVITY_LATEST_OP = "ws.activity.latest";
 export const ACTIVITY_SEEN_OP = "ws.activity.seen";
 
-/** How long a person's object waits for one workspace: a slow one leaves its own dot out, never everybody's. */
-export const ACTIVITY_WAIT_MS = 3_000;
+/**
+ * How long a person's object waits for one workspace: shorter than the app waits for the whole answer (`TOPIC_WAIT_MS` in
+ * `useObjectAccess.ts`), so a slow one loses its own dot and unread line until the next answer, and nobody else's.
+ */
+export const ACTIVITY_WAIT_MS = 1_000;
 
 /** The marks' table: one row a member. */
 export function activityMarks(sql) {

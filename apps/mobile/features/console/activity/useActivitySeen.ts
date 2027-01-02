@@ -43,7 +43,7 @@ export function useActivitySeen(personal: string | null): ActivitySeen {
           if (typeof at === "number" && owed.current === kept) setPressed((held) => new Map(held).set(workspaceId, Math.max(at, held.get(workspaceId) ?? 0)));
         },
         (error: unknown) => {
-          if (!(error instanceof AccessRefusal) || error.code === "not_served" || error.code === "timeout") kept.set(workspaceId, pressedAt);
+          if (!(error instanceof AccessRefusal) || error.code === "not_served" || error.code === "timeout") kept.set(workspaceId, Math.max(pressedAt, kept.get(workspaceId) ?? 0));
         },
       );
     },

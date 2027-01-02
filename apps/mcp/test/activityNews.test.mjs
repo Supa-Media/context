@@ -15,6 +15,7 @@ import { activityLatest, activityMarks, activitySeen, newsOf } from "../src/work
 import { reachClient } from "../src/workspaceStore/reachClient.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
+import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
 
 let DatabaseSync = null;
 try {
@@ -180,6 +181,17 @@ test("a press the workspace did not hear is said so, and one it refuses is refus
   await assert.rejects(press(() => { throw new Error("down"); }), { code: "not_served" });
   await assert.rejects(press(() => ({ served: false })), { code: "not_served" });
   await assert.rejects(press(() => ({ served: true, error: "forbidden" })), { code: "forbidden" });
+});
+
+test("the control plane's door can't read or move a member's mark", { skip }, async () => {
+  const ns = namespace();
+  await workspace(ns, "ws_a");
+  const through = async (op) => {
+    const request = new Request("https://gateway.test/internal/workspace-store", { method: "POST", headers: { authorization: "Bearer s", "x-workspace-ticket": "t", "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ userId: "user_m", home: "object" }) });
+    return (await handleWorkspaceStoreDoor(request, { WORKSPACE_STORE: ns, GATEWAY_SECRET: "s" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: "ws_a", owners: [] }) } })).status;
+  };
+  assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
+  for (const op of ["ws.activity.latest", "ws.activity.seen"]) assert.equal(await through(op), 403, op);
 });
 
 test("a line dated ahead of the clock is no news until then", { skip }, async () => {
