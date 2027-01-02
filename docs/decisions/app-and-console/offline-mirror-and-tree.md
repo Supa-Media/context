@@ -550,17 +550,12 @@ reader's clearance, and nothing reaches the device that a walk would not have
 brought anyway. It rides the Convex connection the app already holds, so there
 is no socket per note or per folder.
 
-**Since 2027-01-01 the app hears this from the workspace's object, not from
-Convex (SUPA-93).** A browser tab asks for the change signal on the tree socket
-it already holds (`useLiveTree.ts` `onChanged`, `workspaceStore/treeHead.js`),
-and a device that keeps a copy already had a socket of its own for it. The
-signal is a digest of what this reader may see, so a change they may not see
-does not move it; an edit to a note's text does, and a tab still walks at most
-once in `TREE_SIGNAL_FLOOR_MS`. The gateway stopped naming changed paths to
-Convex on `/gateway/tree/touch`, where nothing had read them since the file tree
-left it; that route carries only forwarding addresses and folder icons now.
-What follows describes the Convex stamps, still written for app builds from
-before this and removed once those are gone.
+**Since 2027-01-01 the app hears this from the workspace's object (SUPA-93).**
+A browser tab asks for the change signal on the tree socket it already holds
+(`useLiveTree.ts` `onChanged`, `workspaceStore/treeHead.js`); a device with a
+copy has a socket of its own for it. It is a digest of what this reader may
+see; a tab still walks at most once in `TREE_SIGNAL_FLOOR_MS`. What follows is
+the Convex stamps, still written for older app builds until those are gone.
 
 **One stamp per audience, and a reader sees only their own.** A single stamp
 per workspace would tell a team member *when* the owner touched a private

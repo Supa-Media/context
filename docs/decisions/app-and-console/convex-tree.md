@@ -76,7 +76,7 @@ rolled back by reading the old way, because the bucket stays the files' truth.
    (`lib/schema/nodes.ts`) are filled by sweeps and kept current by
    re-checking every change:
    - console changes, through `keepTreeAndAnnounce`;
-   - gateway changes, through `/gateway/tree/touch`;
+   - gateway changes, through `/gateway/tree/touch` (until 2027-01-01);
    - email captures, which ask for a sweep.
 
    Nothing answers a person from them. A parity check

@@ -315,8 +315,8 @@ export async function runTreeHintChecks(check) {
       A PAGE CAN ALSO PUBLISH A FOLDER OUTSIDE `website/` (`folder: features`),
       and this Worker cannot know which. So a change that may narrow — a move,
       a privacy change, `privacy.md` written — names its paths, and the control
-      plane asks its route index whether they reach the site. Paths and an id,
-      which the tree touch already carries; never text. Sabotage-checked:
+      plane asks its route index whether they reach the site. Paths and an id;
+      never text. Sabotage-checked:
       reporting only `website/` paths fails both checks below.
     */
     reset();
