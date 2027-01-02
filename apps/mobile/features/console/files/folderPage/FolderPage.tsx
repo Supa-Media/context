@@ -57,6 +57,7 @@ import { faceFor } from "./taskFace";
 import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
 import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
+import { FilesOnly } from "./FilesOnly";
 import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasPage as AreasView } from "./AreasPage";
 import { USE_AREA_CHOICES } from "./areaChoicesHere";
@@ -147,16 +148,6 @@ export function FolderPage(props: Parameters<typeof ActiveFolderPage>[0]) {
     : ActiveFolderPage;
   const role = data?.contexts.find((each) => each.id === data.selectedContextId)?.role;
   return <Page {...props} {...(role === undefined ? {} : { role })} />;
-}
-
-function FilesOnly({ fallbackTitle, icon, compact, titleActions, rule, files }: Parameters<typeof ActiveFolderPage>[0]) {
-  const styles = useThemedStyles(makeStyles);
-  return <>
-    <FolderHead title={fallbackTitle} icon={icon ?? null} switcher={null} large={compact} actions={titleActions} plain>
-      {rule}
-    </FolderHead>
-    <View style={styles.contents}>{files}</View>
-  </>;
 }
 
 function ActiveFolderPage({
