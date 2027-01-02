@@ -233,6 +233,20 @@ describe("a published page's pasted pictures", () => {
     }
   });
 
+  test("storage that does not answer is never told as a picture that is not there", async () => {
+    vi.stubEnv("GATEWAY_SECRET", GATEWAY);
+    const f = await site();
+    const whole = operations.executeOperation;
+    const down = (kind: string) => vi.spyOn(operations, "executeOperation").mockImplementation(async (...args) => {
+      if (args[2].kind === kind) throw new Error("storage down");
+      return await whole(...args);
+    });
+    const reads = down("readImage");
+    expect((await ask(f, { routePath: "/", picture: "paste-be3b688afc175efb.png" })).status).toBe(503);
+    reads.mockRestore();
+    expect((await ask(f, { routePath: "/", picture: "paste-be3b688afc175efb.png" })).status).toBe(200);
+  });
+
   test("which workspace a page is in is said to the gateway alone, with the page's pictures and no credential", async () => {
     vi.stubEnv("GATEWAY_SECRET", GATEWAY);
     const f = await site({ "website/team.md": MEMBERS, "website/hidden.md": DRAFT });

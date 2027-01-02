@@ -302,6 +302,8 @@ async function askSitePage(ask: SitePageAsk, convexOrigin: string, ctx: Executio
     // The address answers nothing that may be kept now, so what was kept for it goes.
     ctx.waitUntil(Promise.all([cache.delete(pageKey(ask, revision)), cache.delete(pageKey(ask, revision, "checked"))]).catch(() => undefined));
   }
+  // Not kept, so neither could its pictures be: each would have the page made again. It carries them itself.
+  if (!ask.inline && kind === "page") return await askSitePage({ ...ask, inline: true }, convexOrigin, ctx);
   return { kind, keptUnder: null, copy: null, memberParts, read: async () => address };
 }
 

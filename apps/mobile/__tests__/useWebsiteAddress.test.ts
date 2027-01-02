@@ -118,6 +118,16 @@ describe("where the answer comes from", () => {
     await mount();
     expect(mockResolve).toHaveBeenCalledWith({ handle: "atlas", routePath: "/", pictures: "linked" });
   });
+
+  test("a Convex that refuses the word is asked without it", async () => {
+    mockSignedIn = true;
+    mockOrigin = "https://context.lc";
+    mockResolve.mockRejectedValueOnce(new Error("extra field"));
+    mockResolve.mockResolvedValueOnce(page("Members see this"));
+    await mount();
+    expect(mockResolve).toHaveBeenLastCalledWith({ handle: "atlas", routePath: "/" });
+    expect(seen.at(-1)).toMatchObject({ markdown: "Members see this" });
+  });
 });
 
 // The browser asks for the page before the app runs, so the site may change in between.

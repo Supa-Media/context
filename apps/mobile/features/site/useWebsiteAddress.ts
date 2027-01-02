@@ -41,7 +41,8 @@ function useAskAddress(): { ask: AskAddress; signedIn: boolean; ready: boolean }
       if (edge?.revision !== undefined && !noteAnswered(args.handle, edge.revision)) edge = await fetchEdgeAddress(plain);
       return edge?.address ??
         // On the router's origin a page's pictures have addresses there, so a page of many is whole signed in too.
-        (await resolveAddress(edgeOrigin() === null ? plain : { ...plain, pictures: "linked" }));
+        // A Convex rolled back to before it knew the word is asked without it.
+        (edgeOrigin() === null ? await resolveAddress(plain) : await resolveAddress({ ...plain, pictures: "linked" }).catch(() => resolveAddress(plain)));
     },
     [resolveAddress, signedIn],
   );

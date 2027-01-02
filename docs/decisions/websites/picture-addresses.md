@@ -38,10 +38,18 @@ judges the page the same way. That picture's bytes do pass through Convex, one
 at a time and under no page total.
 
 **How long.** A picture is kept at the edge a day under its page's own copy, and
-looked for again behind a visit after five minutes, so one deleted from storage
-stops on the next. The gateway keeps which pictures a page publishes for 30
-seconds, so that one page's pictures are one question; a page taken back is
-refused by the router before that.
+looked for again behind a visit after an hour, so one deleted from storage while
+its page still shows it stops on the next. The gateway keeps which pictures a
+page publishes for 30 seconds, so a page's pictures are not a question each. Only
+a yes is taken from that list. The router refuses a page taken back at once;
+somebody who asks the gateway itself, by a name the page showed them, may get
+that picture for the rest of the 30 seconds.
+
+**An outage is not an answer.** Only a 404 the gateway marks `Site-Picture: none`,
+or Convex's own for a page it could read, drops a kept picture; anything else is
+a 503. The gateway reads three at once in an isolate (`http/inFlight.js`), and the
+router passes the bytes on without holding them, because a page's pictures are
+all asked for together and would not all fit in memory.
 
 ### What is still inside the answer
 
@@ -52,6 +60,9 @@ refused by the router before that.
   no router: 40 and 7 MB for a page, 2 MB for one. An address is answered for
   anyone, so a members-only page names none.
 - The homepage snapshot's: 24 and 4 MB.
+- An answer the router may not keep (a restriction pending, a site not scanned
+  yet), with a page's 40 and 7 MB: its pictures could not be kept either, and
+  each would have the whole page made again.
 
 If the whole answer would still pass 15 MB, under Convex's 16 MiB and the
 router's `MAX_ANSWER`, the page's last inline pictures are left out. The site

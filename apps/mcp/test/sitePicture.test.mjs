@@ -109,15 +109,21 @@ test("a control plane that does not answer is not an answer, and the next pictur
   assert.equal((await w.ask({ ...PAGE, leaf: SHOWN })).status, 200);
 });
 
-test("a page's pictures are one question, and a page taken back is judged again within half a minute", async () => {
+test("a page's pictures are a question or two, and a page taken back is judged again within half a minute", async () => {
   const w = await world();
   const at = Date.now();
-  const ask = (now) => handleSitePicture(new Request(`https://gateway.test${SITE_PICTURE_PATH}`, { method: "POST", body: JSON.stringify({ ...PAGE, leaf: SHOWN }) }), w.env, now);
-  assert.deepEqual((await Promise.all([ask(at), ask(at), ask(at)])).map(({ status }) => status), [200, 200, 200]);
+  const ask = (now, leaf = SHOWN) => handleSitePicture(new Request(`https://gateway.test${SITE_PICTURE_PATH}`, { method: "POST", body: JSON.stringify({ ...PAGE, leaf }) }), w.env, now);
+  assert.equal((await ask(at)).status, 200);
+  const many = await Promise.all(Array.from({ length: 20 }, () => ask(at)));
+  assert.deepEqual(new Set(many.map(({ status }) => status)), new Set([200]));
   assert.equal(w.state.asked.length, 1);
-  w.state.pages.clear();
-  assert.equal((await ask(at + PUBLISHED_KEPT_MS)).status, 404);
+  // Published a moment later: a list from before never says a picture is not there.
+  w.state.pages.set("atlas/brief", { workspaceId: "wTeam", leaves: [SHOWN, HIDDEN] });
+  assert.equal((await ask(at + 1_000, HIDDEN)).status, 200);
   assert.equal(w.state.asked.length, 2);
+  w.state.pages.clear();
+  assert.equal((await ask(at + 1_000 + PUBLISHED_KEPT_MS)).status, 404);
+  assert.equal(w.state.asked.length, 3);
 });
 
 test("the object gives a picture's reader no rules, and its binding opens for its own workspace alone", async () => {

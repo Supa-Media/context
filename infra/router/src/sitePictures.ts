@@ -160,29 +160,39 @@ function storedLeaf(address: Record<string, unknown>, handle: string, hash: stri
 }
 
 const LEAF = "Picture-Leaf";
-/** Says a stored picture was read, or looked for again, in the last `PICTURE_CACHE_SECONDS`. */
+/** How long a kept stored picture goes before it is looked for again. Its name is a hash of its bytes, so it can only be gone. */
+const LOOKED_SECONDS = 3_600;
+/** Says a stored picture was read, or looked for again, in the last `LOOKED_SECONDS`. */
 const lookedKey = (copy: string, hash: string) => new Request(`https://site-picture.invalid/v2-looked/${copy}/${hash}`);
 
 /**
  * A stored picture, read and kept under its page's copy. One no longer stored
  * is dropped. Kept ones are served at once and looked for again behind the
- * visit, so a deleted picture goes within a visit of `PICTURE_CACHE_SECONDS`.
+ * visit (`answered` false), so a deleted one goes a visit after `LOOKED_SECONDS`.
  */
-async function keepStored(cache: Cache | null, copy: string | null, hash: string, leaf: string, read: () => Promise<ArrayBuffer | null>): Promise<Response | null> {
-  const bytes = await read();
+async function keepStored(
+  cache: Cache | null,
+  copy: string | null,
+  hash: string,
+  leaf: string,
+  read: () => Promise<Response | null>,
+  ctx: ExecutionContext,
+  answered = true,
+): Promise<Response | null> {
+  const found = await read();
   const type = sitePictureType(leaf);
   const key = cache === null || copy === null ? null : pictureKey(copy, hash);
-  if (bytes === null || type === null) {
+  if (found === null || type === null) {
     if (key !== null) await cache!.delete(key).catch(() => undefined);
     return null;
   }
   const contentType = `image/${type === "jpg" ? "jpeg" : type}`;
-  if (key !== null) {
-    const kept = new Response(bytes, { headers: { "Content-Type": contentType, [LEAF]: leaf, "Cache-Control": `public, max-age=${PICTURE_KEPT_SECONDS}` } });
-    const looked = new Response("1", { headers: { "Cache-Control": `public, max-age=${PICTURE_CACHE_SECONDS}` } });
-    await Promise.all([cache!.put(key, kept), cache!.put(lookedKey(copy!, hash), looked)]).catch(() => undefined);
-  }
-  return picture(bytes, contentType);
+  if (key === null) return picture(found.body, contentType);
+  const [toKeep, toAnswer] = answered ? found.body!.tee() : [found.body!, null];
+  const kept = new Response(toKeep, { headers: { "Content-Type": contentType, [LEAF]: leaf, "Cache-Control": `public, max-age=${PICTURE_KEPT_SECONDS}` } });
+  const looked = new Response("1", { headers: { "Cache-Control": `public, max-age=${LOOKED_SECONDS}` } });
+  ctx.waitUntil(cache!.put(key, kept).then(() => cache!.put(lookedKey(copy!, hash), looked)).catch(() => undefined));
+  return toAnswer === null ? null : picture(toAnswer, contentType);
 }
 
 export async function sitePictureResponse(
@@ -206,7 +216,8 @@ export async function sitePictureResponse(
   if (!routePath.startsWith("/") || routePath.length > 1024 || /[\u0000-\u001f\u007f\\]/.test(routePath)) return refusal(404);
   if (convexOrigin === null) return refusal(503);
   const cache = cacheOrNull();
-  const stored = (copy: string | null, leaf: string) => keepStored(cache, copy, hash, leaf, () => readStoredPicture(ask, leaf, convexOrigin, gateway));
+  const stored = (copy: string | null, leaf: string, answered = true) =>
+    keepStored(cache, copy, hash, leaf, () => readStoredPicture(ask, leaf, convexOrigin, gateway), ctx, answered);
   try {
     const revision = await siteRevision(convexOrigin, handle);
     const page = await readSitePage(ask, convexOrigin, ctx, revision);
@@ -215,7 +226,7 @@ export async function sitePictureResponse(
       const hit = await cache.match(pictureKey(page.copy, hash)).catch(() => undefined);
       const leaf = hit?.headers.get(LEAF) ?? null;
       if (leaf !== null && !(await cache.match(lookedKey(page.copy, hash)).catch(() => undefined))) {
-        ctx.waitUntil(stored(page.copy, leaf).catch(() => undefined));
+        ctx.waitUntil(stored(page.copy, leaf, false).catch(() => undefined));
       }
       if (hit) return picture(hit.body, hit.headers.get("Content-Type") ?? "application/octet-stream");
     }

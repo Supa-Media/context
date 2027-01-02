@@ -19,11 +19,12 @@ import { storeForOpenedBinding } from "../session.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { openedForPublishedPicture } from "../store/objectBinding.js";
 import { imageRefFor } from "../tools/readImage.js";
+import { inFlightGate } from "./inFlight.js";
 
 export const SITE_PICTURE_PATH = "/site/picture";
 /** As many as a picture can be stored with: `MAX_SITE_PICTURE_BYTES` in `@context/shared`. */
 export const MAX_SITE_PICTURE_BYTES = 5_000_000;
-/** Long enough that one page's pictures, asked for together, are one question. The router judges the page again itself. */
+/** Long enough that one page's pictures are a question or two. The router judges the page again itself, on every picture. */
 export const PUBLISHED_KEPT_MS = 30_000;
 
 const MAX_BODY = 4_096;
@@ -36,19 +37,26 @@ const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
 const none = () => new Response(null, { status: 404, headers: { ...HEADERS, "Site-Picture": "none" } });
 const cannotSay = () => new Response(null, { status: 503, headers: HEADERS });
 
-/** Which pictures a page publishes, by what was asked: ids and names only, never a credential. */
+/**
+ * Pictures one isolate reads at once: each holds its bytes up to three times over while it is opened (sealed, plain,
+ * answered), and a page's are all asked for together. One that gets no turn is asked of the control plane by the router.
+ */
+const reading = inFlightGate(3, 6_000);
+
+/** Which pictures a page publishes, by what was asked: ids and names only, never a credential, and only settled answers. */
 const published = new Map();
 
-function publishedPictures(env, ask, now) {
+/** The workspace whose published page at `ask` shows `leaf`, or null. Only a yes is taken from what is kept: a picture just published is asked about. */
+async function workspaceShowing(env, ask, leaf, now) {
   const key = JSON.stringify([env.CONTROL_PLANE_URL ?? "", ask.handle, ask.routePath, ask.legacySlug ?? null]);
   const held = published.get(key);
-  if (held && now - held.at < PUBLISHED_KEPT_MS) return held.answer;
-  const answer = createControlPlane(env).publishedPictures(ask);
+  if (held && now - held.at < PUBLISHED_KEPT_MS && held.page.leaves.includes(leaf)) return held.page.workspaceId;
+  const page = await createControlPlane(env).publishedPictures(ask);
+  published.delete(key);
+  if (page === null) return null;
   if (published.size >= MAX_HELD) published.delete(published.keys().next().value);
-  published.set(key, { at: now, answer });
-  // A question that failed is asked again by the next picture.
-  answer.catch(() => published.get(key)?.answer === answer && published.delete(key));
-  return answer;
+  published.set(key, { at: now, page });
+  return page.leaves.includes(leaf) ? page.workspaceId : null;
 }
 
 export const forgetPublishedPictures = () => published.clear();
@@ -75,19 +83,23 @@ export async function handleSitePicture(request, env, now = Date.now()) {
   const named = await asked(request);
   if (named === null) return none();
   try {
-    const page = await publishedPictures(env, named.ask, now);
-    if (page === null || !page.leaves.includes(named.ref.leaf)) return none();
-    const { opened, reason } = await openedForPublishedPicture(page.workspaceId, env);
-    if (opened === null) {
-      console.log(JSON.stringify({ event: "site_picture_not_opened", reason }));
-      return cannotSay();
-    }
-    const file = await getWithLegacyFallback(storeForOpenedBinding(opened, page.workspaceId, env), named.ref.key);
-    if (!file || file.size > MAX_SITE_PICTURE_BYTES) return none();
-    const bytes = await file.arrayBuffer();
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_SITE_PICTURE_BYTES) return none();
-    return new Response(bytes, { headers: { ...HEADERS, "Content-Type": named.ref.mimeType } });
+    return await reading.run(() => readPicture(env, named, now));
   } catch {
     return cannotSay();
   }
+}
+
+async function readPicture(env, { ref, ask }, now) {
+  const workspaceId = await workspaceShowing(env, ask, ref.leaf, now);
+  if (workspaceId === null) return none();
+  const { opened, reason } = await openedForPublishedPicture(workspaceId, env);
+  if (opened === null) {
+    console.log(JSON.stringify({ event: "site_picture_not_opened", reason }));
+    return cannotSay();
+  }
+  const file = await getWithLegacyFallback(storeForOpenedBinding(opened, workspaceId, env), ref.key);
+  if (!file || file.size > MAX_SITE_PICTURE_BYTES) return none();
+  const bytes = await file.arrayBuffer();
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_SITE_PICTURE_BYTES) return none();
+  return new Response(bytes, { headers: { ...HEADERS, "Content-Type": ref.mimeType, "Content-Length": String(bytes.byteLength) } });
 }

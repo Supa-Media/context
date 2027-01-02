@@ -13,6 +13,8 @@ const PAGE = { kind: "page", siteName: "Acme", routePath: "/brief", audience: "p
 
 let revision: string;
 let address: Record<string, unknown>;
+let inlineAddress: Record<string, unknown> | null;
+let cacheable: boolean;
 let stored: Map<string, Response>;
 let gatewayAsks: unknown[];
 let convexAsks: Record<string, unknown>[];
@@ -24,11 +26,13 @@ let picture: string;
 const GATEWAY = { fetch: async (_url: string, init: RequestInit) => (gatewayAsks.push(JSON.parse(String(init.body))), await gatewayAnswer()) };
 const CTX = { waitUntil: (promise: Promise<unknown>) => void waiting.push(promise), passThroughOnException: () => {} } as unknown as ExecutionContext;
 const jpeg = () => new Response(BYTES, { headers: { "Content-Type": "image/jpeg" } });
+const octets = () => new Response(BYTES, { headers: { "Content-Type": "application/octet-stream" } });
 const none = () => new Response(null, { status: 404, headers: { "Site-Picture": "none" } });
 
 beforeEach(async () => {
   picture = (await sitePictureAddress("acme", LEAF, "/brief"))!;
   revision = "4:rel_1:scanned";
+  [inlineAddress, cacheable] = [null, true];
   address = { ...PAGE, images: { [LEAF]: picture } };
   [stored, gatewayAsks, convexAsks, waiting] = [new Map(), [], [], []];
   gatewayAnswer = jpeg;
@@ -39,7 +43,7 @@ beforeEach(async () => {
     if (url.pathname === "/domain/resolve") return Response.json({ handle: "other", homeSlug: null });
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     convexAsks.push(body);
-    return body.picture === undefined ? Response.json({ revision, cacheable: true, address }) : convexPicture();
+    return body.picture === undefined ? Response.json({ revision, cacheable, address: body.pictures === undefined ? (inlineAddress ?? address) : address }) : convexPicture();
   }));
   vi.stubGlobal("caches", { default: {
     match: async (request: Request) => stored.get(request.url)?.clone(),
@@ -71,7 +75,7 @@ describe("a page's stored picture", () => {
   });
 
   it("is read through Convex where there is no gateway, it fails, or it does not know the question", async () => {
-    convexPicture = jpeg;
+    convexPicture = octets;
     expect((await visit(picture, { gateway: false })).bytes).toEqual(BYTES);
     for (const answer of [() => new Response(null, { status: 503 }), () => new Response("Not found", { status: 404 }), () => Promise.reject(new Error("down"))]) {
       forget("site-picture.invalid");
@@ -79,6 +83,28 @@ describe("a page's stored picture", () => {
       expect((await visit(picture)).bytes).toEqual(BYTES);
     }
     expect(pictureAsks()).toHaveLength(4);
+    // A Convex from before this answers the page itself: never kept as a picture.
+    forget("site-picture.invalid");
+    convexPicture = () => Response.json({ revision, cacheable: true, address });
+    expect((await visit(picture)).status).toBe(503);
+    expect([...stored.keys()].some((key) => key.includes("site-picture.invalid"))).toBe(false);
+  });
+
+  it("keeps its copy through an outage", async () => {
+    await visit(picture);
+    gatewayAnswer = () => new Response(null, { status: 503 });
+    convexPicture = () => new Response(null, { status: 503 });
+    forget("v2-looked");
+    expect((await visit(picture)).bytes).toEqual(BYTES);
+    expect((await visit(picture)).bytes).toEqual(BYTES);
+  });
+
+  it("travels inside a page that may not be kept, which would otherwise be made again for each", async () => {
+    cacheable = false;
+    const inline = `data:image/jpeg;base64,${btoa(String.fromCharCode(...BYTES))}`;
+    inlineAddress = { ...PAGE, images: { [LEAF]: inline } };
+    const got = JSON.parse(new TextDecoder().decode((await visit("/_site/page?handle=acme&path=%2Fbrief&pictures=linked")).bytes)) as { images: Record<string, string> };
+    expect(got.images[LEAF]).toBe(inline);
   });
 
   it("is nothing when the gateway says it is not there, and an outage is not kept as that", async () => {

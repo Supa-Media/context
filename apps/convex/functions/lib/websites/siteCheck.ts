@@ -49,6 +49,7 @@ import { MAX_PAGE_IMAGES, MAX_PAGE_IMAGES_TOTAL, MAX_PUBLISHED_IMAGE_BYTES } fro
 import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "./links";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { scanWebsiteRoutes } from "./routes";
+import { homeSiteHandle } from "./snapshot";
 
 /** `![alt](target "title")`: a picture embed with a title, which is where a label lives. */
 const PICTURE_TITLE = /!\[[^\]\n]*\]\(\s*<?([^\s()<>]+)>?\s+(?:"([^"\n]*)"|'([^'\n]*)')\s*\)/g;
@@ -452,7 +453,7 @@ function pictureProblem(name: string, bytes: number | null, inline: boolean): st
   if (!/\.(?:png|jpe?g|gif|webp)$/i.test(name)) return "sites draw PNG, JPEG, GIF and WebP pictures";
   if (bytes === null) return "no picture is stored under this exact name";
   if (inline && bytes > MAX_PUBLISHED_IMAGE_BYTES) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB is over the ${MAX_PUBLISHED_IMAGE_BYTES / 1024 / 1024} MB a site's design, a members-only page or a link preview draws; attach a smaller copy`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB is over the ${MAX_PUBLISHED_IMAGE_BYTES / 1024 / 1024} MB a site's design, a members-only page, a link preview or the homepage draws; attach a smaller copy`;
   }
   return null;
 }
@@ -493,7 +494,7 @@ async function sizePictures(
   return [...sized, ...skipped, ...pictures.filter((picture) => picture.problem !== null)];
 }
 
-/** Members-only pages whose pictures together are over what one draws, so some show as words. */
+/** Pages that carry their pictures inside them (members-only ones) and whose pictures together are over what one draws, so some show as words. */
 export function heavyPages(pages: readonly Page[], pictures: readonly SiteCheckPicture[]): SiteCheck["warnings"] {
   const size = new Map(pictures.map((picture) => [picture.name, picture.problem === null ? (picture.bytes ?? 0) : 0]));
   const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
@@ -541,7 +542,8 @@ export async function siteCheckFor(
     shares: published.entries.filter((entry) => entry.kind === "share"),
     ...(inspect === undefined ? {} : { inspect }),
   });
-  const open = new Set(snapshot.statuses.filter((status) => status.audience === "public" && status.code === undefined).map((status) => status.objectKey));
+  // The pages whose pictures have addresses (`images.ts`). The homepage's whole site travels in one answer (`snapshot.ts`).
+  const open = new Set(facts.handle === homeSiteHandle() ? [] : snapshot.statuses.filter((status) => status.audience === "public" && status.code === undefined).map((status) => status.objectKey));
   const previews = new Set(snapshot.pages.map(({ markdown }) => websitePreviewImage(markdown)?.leaf));
   const pictures = await sizePictures(ctx, workspaceId, analysis.pictures, ({ name, usedBy }) => previews.has(name) || usedBy.some((path) => !open.has(path)));
   return {
