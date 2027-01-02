@@ -245,7 +245,6 @@ export const operationValidator = v.union(
     kind: v.literal("emojiStore"),
     name: v.string(),
     bytes: v.bytes(),
-    previous: v.union(v.string(), v.null()),
   }),
   v.object({ kind: v.literal("emojiRemove"), name: v.string(), leaf: v.string() }),
   v.object({ kind: v.literal("emojiRename"), from: v.string(), to: v.string(), leaf: v.string() }),

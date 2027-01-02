@@ -21,8 +21,14 @@ the `folderIcons` and `customEmoji` rows are read and written by nothing, and
 wait to be deleted. Until then the object answers `{carried: false}` to
 everything, and the gateway leaves a move's icons to the control plane.
 
+Where the rows could not be carried yet, a reader is answered from them.
+
 **An object that does not answer is an error,** in the app's list and in a
-change: never an empty list, and never a change said to be saved. A published
+change: never an empty list, and never a change said to be saved. A change is
+asked once more first, since a deploy restarts the object mid-call and a move
+that loses its icons says nothing; moves that feed one another are not, as a
+second pass would move an icon twice. An emoji's old picture goes only after no
+name points at it. A published
 page is the exception: its emoji show as their names, and the page still opens.
 
 **Who asks.** A move made through the gateway carries the icons in the object
@@ -35,8 +41,8 @@ asks through the door, goes on filtering by the workspace's rules
 **The file is still written.** `.context/folder-icons.json` follows each change
 in the format it always had (`workspaceStore/looksFile.js`), from whoever made
 the change, and nothing reads it back. A write that fails stays owed and goes
-with the next change or sync. After a storage move it is written again for the
-new bucket, and the emoji names stay, with the pictures the move copies. A change landing while the file is written, or a slower
+with the next change or sync. After a storage move it is owed to the
+new bucket (`iconsVersion` in `smallDataState`, paid by the sync), and the emoji names stay, with the pictures the move copies. A change landing while the file is written, or a slower
 writer putting an older file down last, sends it round again.
 
 **What a simplification costs.** Letting a carry through twice brings back a

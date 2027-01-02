@@ -7,8 +7,8 @@
  * one barrier that opens a credential. Their names, and the leaf each picture
  * is under, are held by the workspace's object (`lib/smallData/looks.ts`):
  * listing the emoji, and "is this name taken", ask it and never list the image
- * store. A picture is written before its name, and its name removed before the
- * picture, so a listed name always has its picture in the bucket.
+ * store. A picture is written before its name, and a name removed or pointed
+ * elsewhere before the picture it had goes, so a listed name always has its picture in the bucket.
  *
  * ## Who may do what
  *
@@ -112,7 +112,7 @@ async function leafOf(ctx: ActionCtx, workspaceId: Id<"workspaces">, name: strin
 const notFound = () => toConvexError(fileNotFound());
 
 /**
- * Store a picture under `name` and then its row. A name already held is
+ * Store a picture under `name` and then the name. A name already held is
  * `DESTINATION_EXISTS` unless `replace` is set; a replacement of another type
  * removes the old picture once the new one is written.
  */
@@ -128,11 +128,12 @@ async function store(
   if (previous !== null && !replace) {
     throw new ConvexError({ code: "DESTINATION_EXISTS", message: `This workspace already has :${name}:.` });
   }
-  const result = (await run(ctx, workspaceId, "editor", { kind: "emojiStore", name, bytes, previous })) as Extract<
+  const result = (await run(ctx, workspaceId, "editor", { kind: "emojiStore", name, bytes })) as Extract<
     OperationResult,
     { kind: "emojiStored" }
   >;
   await changeLooks(ctx, workspaceId, { kind: "emoji", name: result.name, leaf: result.leaf });
+  if (previous !== null && previous !== result.leaf) await run(ctx, workspaceId, "editor", { kind: "emojiRemove", name, leaf: previous });
   return { name: result.name, leaf: result.leaf };
 }
 
@@ -197,6 +198,7 @@ export const rename = action({
     })) as Extract<OperationResult, { kind: "emojiStored" }>;
     await changeLooks(ctx, args.workspaceId, { kind: "emoji", name: result.name, leaf: result.leaf });
     await changeLooks(ctx, args.workspaceId, { kind: "emoji", name: args.from, leaf: null });
+    await run(ctx, args.workspaceId, "editor", { kind: "emojiRemove", name: args.from, leaf });
     return { name: result.name, leaf: result.leaf };
   },
 });

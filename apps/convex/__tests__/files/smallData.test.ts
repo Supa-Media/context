@@ -31,8 +31,11 @@ import { type Fixture, danglingWorkspaceId, errorShape, fixture, share } from ".
  *    held before the import wins" fails;
  *  - `purgeSmallDataBatch` skipping the ledger: "deleting the tree purges
  *    the rows" fails;
- *  - `looksOf` answering none when the object fails: "an object that fails is
- *    an error" fails; `fileIcons` without `always`: "a storage move" fails.
+ *  - a storage move owing the new bucket nothing, or `fileIcons` without
+ *    `always`: "a storage move" and "a new bucket's icons file" fail;
+ *  - asking every move twice: "a change is asked again" fails;
+ *  - answering none where the rows could not be carried: "where they can't be
+ *    carried yet" fails.
  *
  * Every value is obviously fake; this repository is public.
  */
@@ -292,6 +295,62 @@ describe("the rows leave with the workspace", () => {
   });
 });
 
+describe("an object that misses one call", () => {
+  const down = (): never => {
+    throw new Error("the object restarted");
+  };
+
+  test("a new bucket's icons file is still written when the first try fails", async () => {
+    const f = await fixture();
+    await asUser(f.t, f.owner).action(api.functions.folderIcons.set, { workspaceId: f.workspaceId, path: "1-projects", icon: "🚀" });
+    await sync(f);
+    f.backend.seed(FOLDER_ICONS_KEY, serializeFolderIcons({ "9-stray": "👻" }));
+    const missed = vi.spyOn(looksObject(f.workspaceId), "get").mockImplementationOnce(down);
+    await f.t.run(async (ctx) => {
+      const { keepKeyedTreeForStorage } = await import("../../functions/nodesPurge");
+      await keepKeyedTreeForStorage(ctx, f.workspaceId);
+    });
+    await settle(f);
+    expect(missed).toHaveBeenCalled();
+    expect(parseFolderIcons(fileText(f, FOLDER_ICONS_KEY))).toEqual({ "9-stray": "👻" });
+    await sync(f);
+    expect(parseFolderIcons(fileText(f, FOLDER_ICONS_KEY))).toEqual({ "1-projects": "🚀" });
+  });
+
+  test("a change is asked again, and moves that feed one another are not", async () => {
+    const f = await fixture();
+    await asUser(f.t, f.owner).action(api.functions.folderIcons.set, { workspaceId: f.workspaceId, path: "1-projects", icon: "🚀" });
+    const change = async (moves: Array<{ from: string; to: string }>) =>
+      await f.t.run(async () => {
+        const { changeLooks } = await import("../../functions/lib/smallData/looks");
+        await changeLooks({ scheduler: { runAfter: async () => null } } as never, f.workspaceId, { kind: "moved", moves });
+      });
+    const asked = vi.spyOn(looksObject(f.workspaceId), "change");
+    asked.mockImplementationOnce(down);
+    await change([{ from: "1-projects", to: "7-work" }]);
+    expect(iconsOf(f)).toEqual({ "7-work": "🚀" });
+    asked.mockImplementationOnce(down);
+    await expect(change([{ from: "7-work", to: "8-done" }, { from: "1-projects", to: "7-work" }])).rejects.toThrow("restarted");
+    expect(iconsOf(f)).toEqual({ "7-work": "🚀" });
+  });
+
+  test("a renamed or replaced emoji keeps its old picture until the name has moved", async () => {
+    const f = await fixture();
+    const as = asUser(f.t, f.owner);
+    await as.action(api.functions.emoji.add, { workspaceId: f.workspaceId, name: "ship", bytes: PNG.buffer });
+    const asked = vi.spyOn(looksObject(f.workspaceId), "change").mockImplementation(down);
+    await expect(as.action(api.functions.emoji.rename, { workspaceId: f.workspaceId, from: "ship", to: "boat" })).rejects.toThrow();
+    asked.mockRestore();
+    expect((await as.action(api.functions.emoji.read, { workspaceId: f.workspaceId, name: "ship" })).contentType).toBe("image/png");
+    await as.action(api.functions.emoji.rename, { workspaceId: f.workspaceId, from: "ship", to: "boat" });
+    expect(fileText(f, ".context/assets/images/emoji-ship.png")).toMatch(/^context\.logical-delete/);
+    const gif = new TextEncoder().encode("GIF89a-animated-bytes");
+    await as.action(api.functions.emoji.add, { workspaceId: f.workspaceId, name: "boat", bytes: gif.buffer as ArrayBuffer, replace: true });
+    expect(fileText(f, ".context/assets/images/emoji-boat.png")).toMatch(/^context\.logical-delete/);
+    expect((await as.action(api.functions.emoji.read, { workspaceId: f.workspaceId, name: "boat" })).contentType).toBe("image/gif");
+  });
+});
+
 describe("Convex's rows go to the workspace's object once", () => {
   /** A workspace from before: its files imported, its icons and emoji still rows, and nothing in its object. */
   async function before(): Promise<Fixture> {
@@ -316,6 +375,14 @@ describe("Convex's rows go to the workspace's object once", () => {
     await asUser(f.t, f.owner).action(api.functions.folderIcons.set, { workspaceId: f.workspaceId, path: "2-areas", icon: null });
     await sync(f);
     expect(await list(f)).toEqual([{ path: "1-projects", icon: "📌" }]);
+  });
+
+  test("where they can't be carried yet, Convex's rows still answer", async () => {
+    const f = await before();
+    vi.spyOn(looksObject(f.workspaceId), "get").mockReturnValue({ carried: false });
+    vi.spyOn(looksObject(f.workspaceId), "carry").mockReturnValue({ carried: false } as never);
+    expect(await list(f)).toEqual([{ path: "1-projects", icon: "📌" }, { path: "2-areas", icon: "🌲" }]);
+    expect(await carriedAt(f)).toBeFalsy();
   });
 
   test("the first change brings them before it is made", async () => {

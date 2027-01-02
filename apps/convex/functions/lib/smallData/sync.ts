@@ -50,8 +50,7 @@ export async function readBucketSmallData(store: FileStore, looksCarried = false
 export async function runSmallDataSync(ctx: ActionCtx, workspaceId: Id<"workspaces">, store: FileStore): Promise<boolean> {
   try {
     let snapshot = await ctx.runQuery(internal.functions.smallData.snapshot, { workspaceId });
-    const newBucket = !snapshot.looks.imported;
-    if (newBucket) {
+    if (!snapshot.looks.imported) {
       const found = await readBucketSmallData(store, snapshot.looks.carried);
       await ctx.runMutation(internal.functions.smallData.imported, { workspaceId, ...found, now: Date.now() });
       snapshot = await ctx.runQuery(internal.functions.smallData.snapshot, { workspaceId });
@@ -63,11 +62,12 @@ export async function runSmallDataSync(ctx: ActionCtx, workspaceId: Id<"workspac
     }
     const client = looksClient(ctx, workspaceId);
     if (client !== null && (snapshot.looks.carried || (await carryLooks(ctx, workspaceId, client)))) {
-      await fileIcons(client, store, { always: newBucket && snapshot.looks.carried });
+      await fileIcons(client, store, { always: snapshot.looks.owed !== null });
     }
     await ctx.runMutation(internal.functions.smallData.exported, {
       workspaceId,
       ...(snapshot.forwarding === null ? {} : { forwarding: snapshot.forwarding.version }),
+      ...(snapshot.looks.owed === null ? {} : { icons: snapshot.looks.owed }),
     });
     return true;
   } catch {

@@ -67,6 +67,7 @@ export async function resetSmallDataForStorage(ctx: MutationCtx, workspaceId: Id
     syncAt: undefined,
     // Owed to the new bucket, written once its own files are merged in.
     ...(anyEntry === null ? {} : { forwardingVersion: state.forwardingVersion + 1 }),
+    ...(state.looksCarriedAt === undefined ? {} : { iconsVersion: state.iconsVersion + 1 }),
   });
   await requestSmallDataSync(ctx, workspaceId);
 }

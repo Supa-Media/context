@@ -401,14 +401,13 @@ export async function executeOperation(
         const bytes = await readImage(store, operation.leaf);
         return { kind: "image", bytes };
       }
-      // An emoji by the leaf Convex holds for its name (`functions/emoji.ts`): no listing of the image store.
+      // An emoji by the leaf the workspace holds for its name (`functions/emoji.ts`): no listing of the image store.
       case "emojiRead":
         return { kind: "emojiImage", ...(await readCustomEmoji(store, operation)) };
       case "emojiStore": {
         const stored = await storeCustomEmoji(store, {
           name: operation.name,
           bytes: new Uint8Array(operation.bytes),
-          previous: operation.previous,
         });
         return { kind: "emojiStored", ...stored };
       }

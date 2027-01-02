@@ -81,7 +81,7 @@ describe("names and leaves", () => {
 describe("the store", () => {
   test("stores under a leaf the bytes chose, and reads it back by that leaf", async () => {
     const store = memoryStore();
-    expect(await storeCustomEmoji(store, { name: "parrot", bytes: GIF, previous: null })).toEqual({
+    expect(await storeCustomEmoji(store, { name: "parrot", bytes: GIF })).toEqual({
       name: "parrot",
       leaf: "emoji-parrot.gif",
     });
@@ -92,34 +92,23 @@ describe("the store", () => {
 
   test("an SVG, or anything that is not an image, is refused", async () => {
     const store = memoryStore();
-    expect(await codeOf(storeCustomEmoji(store, { name: "x", bytes: SVG, previous: null }))).toBe("PATH_INVALID");
+    expect(await codeOf(storeCustomEmoji(store, { name: "x", bytes: SVG }))).toBe("PATH_INVALID");
     expect(await listCustomEmoji(store)).toEqual([]);
   });
 
-  test("a replacement of another type leaves one picture", async () => {
+  test("a replacement of another type leaves the old picture until the name points at the new", async () => {
     const store = memoryStore();
-    await storeCustomEmoji(store, { name: "api", bytes: PNG, previous: null });
-    await storeCustomEmoji(store, { name: "api", bytes: GIF, previous: "emoji-api.png" });
-    expect(await listCustomEmoji(store)).toEqual([{ name: "api", leaf: "emoji-api.gif" }]);
-    expect(await store.get(`${IMAGE_PREFIX}emoji-api.png`)).toBeNull();
-  });
-
-  test("a previous leaf that is not this name's own is refused before anything is written", async () => {
-    const store = memoryStore();
-    await writeImage(store, { leaf: "paste-4b2c9f1a3d5e7081.png", bytes: PNG, contentType: "image/png" });
-    for (const previous of ["paste-4b2c9f1a3d5e7081.png", "emoji-other.png", "../privacy.md"]) {
-      expect(await codeOf(storeCustomEmoji(store, { name: "api", bytes: GIF, previous }))).toBe("FILE_NOT_FOUND");
-    }
-    expect(await store.get(`${IMAGE_PREFIX}paste-4b2c9f1a3d5e7081.png`)).not.toBeNull();
-    expect(await listCustomEmoji(store)).toEqual([]);
+    await storeCustomEmoji(store, { name: "api", bytes: PNG });
+    expect(await storeCustomEmoji(store, { name: "api", bytes: GIF })).toEqual({ name: "api", leaf: "emoji-api.gif" });
+    expect(await store.get(`${IMAGE_PREFIX}emoji-api.png`)).not.toBeNull();
   });
 
   test("the listing the import reads is emoji only: pastes and icons in the same store never appear", async () => {
     const store = memoryStore();
     await writeImage(store, { leaf: "paste-4b2c9f1a3d5e7081.png", bytes: PNG, contentType: "image/png" });
     await writeImage(store, { leaf: "icon-4b2c9f1a3d5e7081.png", bytes: PNG, contentType: "image/png" });
-    await storeCustomEmoji(store, { name: "lgtm", bytes: PNG, previous: null });
-    await storeCustomEmoji(store, { name: "ship", bytes: GIF, previous: null });
+    await storeCustomEmoji(store, { name: "lgtm", bytes: PNG });
+    await storeCustomEmoji(store, { name: "ship", bytes: GIF });
     expect(await listCustomEmoji(store)).toEqual([
       { name: "lgtm", leaf: "emoji-lgtm.png" },
       { name: "ship", leaf: "emoji-ship.gif" },
@@ -142,11 +131,12 @@ describe("the store", () => {
     expect(await store.get(`${IMAGE_PREFIX}paste-4b2c9f1a3d5e7081.png`)).not.toBeNull();
   });
 
-  test("rename moves the picture; remove takes it away", async () => {
+  test("rename copies the picture; remove takes one away", async () => {
     const store = memoryStore();
-    await storeCustomEmoji(store, { name: "old", bytes: PNG, previous: null });
+    await storeCustomEmoji(store, { name: "old", bytes: PNG });
     await renameCustomEmoji(store, { from: "old", to: "new", leaf: "emoji-old.png" });
-    expect((await listCustomEmoji(store)).map((emoji) => emoji.name)).toEqual(["new"]);
+    expect((await listCustomEmoji(store)).map((emoji) => emoji.name)).toEqual(["new", "old"]);
+    await removeCustomEmoji(store, { name: "old", leaf: "emoji-old.png" });
     await removeCustomEmoji(store, { name: "new", leaf: "emoji-new.png" });
     expect(await listCustomEmoji(store)).toEqual([]);
   });

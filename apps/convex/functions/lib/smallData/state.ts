@@ -46,9 +46,22 @@ function initialState(workspaceId: Id<"workspaces">) {
   };
 }
 
-/** Whether the ledger's file is behind its rows. The icons' file is their object's to follow (`looks.ts`). */
+/** Whether the ledger's file is behind its rows. */
+export function ledgerOwed(state: SmallDataState): boolean {
+  return state.forwardingExported < state.forwardingVersion;
+}
+
+/**
+ * Whether the icons' file is owed to a bucket the workspace moved to. What a change owes it is the object's to know
+ * (`looks.ts`), and it can't tell one bucket from the next.
+ */
+export function iconsOwed(state: SmallDataState): boolean {
+  return state.looksCarriedAt !== undefined && state.iconsExported < state.iconsVersion;
+}
+
+/** Whether either file is. */
 export function exportOwed(state: SmallDataState | null): boolean {
-  return state !== null && state.forwardingExported < state.forwardingVersion;
+  return state !== null && (ledgerOwed(state) || iconsOwed(state));
 }
 
 /** Whether a sync wants to run: never imported, or a file owed a write. */

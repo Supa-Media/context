@@ -106,7 +106,7 @@ export type FileOperation =
   | { kind: "addBuiltInFolder"; role: string }
   /** An emoji's picture, by the leaf Convex holds for its name (`functions/emoji.ts`). */
   | { kind: "emojiRead"; name: string; leaf: string }
-  | { kind: "emojiStore"; name: string; bytes: ArrayBuffer; previous: string | null }
+  | { kind: "emojiStore"; name: string; bytes: ArrayBuffer }
   | { kind: "emojiRemove"; name: string; leaf: string }
   | { kind: "emojiRename"; from: string; to: string; leaf: string }
   | { kind: "pluginInventory" }
