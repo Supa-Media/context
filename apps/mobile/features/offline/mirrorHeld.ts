@@ -229,7 +229,7 @@ export async function commitDraft(
     for (const entry of put) updated.set(entry.path, entry);
     return updated;
   });
-  if (before !== null) treeFollows(before.entries, entries);
+  if (before !== null) treeFollows(before.entries, entries, [...remove, ...put.map((entry) => entry.path)]);
   keep(store, scope, workspaceId, { index: { ...rest, folders, entries }, revision });
   return true;
 }
