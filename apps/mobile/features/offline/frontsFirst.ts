@@ -44,7 +44,8 @@ export function frontsFirst({ held, ask, changed, refreshMs }: Inputs) {
       if ((!stands || Date.now() - before.at >= refreshMs) && asking.get(key)?.device !== device) {
         const mine = { device };
         asking.set(key, mine);
-        void ask(folders, options).then(
+        // Without this caller's signal: later readers stand on the same request.
+        void ask(folders, options?.epoch === undefined ? undefined : { epoch: options.epoch }).then(
           (front) => {
             if (asking.get(key) !== mine) return;
             asking.delete(key);

@@ -20,7 +20,7 @@ import { testDb } from "./sqliteDb";
 const WS = "w1";
 const ABOUT = "work/one/about.md";
 let store: MirrorStore;
-let server: (folders: readonly string[]) => Promise<ListNote[]>;
+let server: (folders: readonly string[], signal?: AbortSignal) => Promise<ListNote[]>;
 let asks: number;
 let now: number;
 const realNow = Date.now;
@@ -39,9 +39,9 @@ const served = (said: string): ListNote => ({ ...parseListNote(ABOUT, said, 9), 
 const source = () => {
   const io: FolderListIO = {
     folderNotes: () => new Promise(() => {}),
-    frontNotes: (folders) => {
+    frontNotes: (folders, options) => {
       asks += 1;
-      return server(folders);
+      return server(folders, options?.signal);
     },
     readNotes: async () => Promise.reject(new Error("not asked here")),
     readNote: async () => Promise.reject(new Error("not asked here")),
@@ -183,4 +183,21 @@ test("one request stands for every read while it is out, until something is writ
   announceBucketWrite({ workspaceId: WS, path: ABOUT });
   await list.loadFront!(["work/one"]);
   expect(asks).toBe(2);
+});
+
+test("the next reader still hears the server when the first has gone", async () => {
+  await keep([entry(ABOUT)], { [ABOUT]: text("open") });
+  server = async (_, signal) => {
+    await settle();
+    if (signal?.aborted === true) throw new Error("cancelled");
+    return [served(text("done"))];
+  };
+  const { list, told } = source();
+  const first = new AbortController();
+  await list.loadFront!(["work/one"], { signal: first.signal });
+  first.abort();
+  await list.loadFront!(["work/one"]);
+  await settle();
+  await settle();
+  expect([asks, told()]).toEqual([1, 1]);
 });
