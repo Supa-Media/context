@@ -177,7 +177,7 @@ export async function switchAct(ask, store, session, env, card, person) {
   }
   if (op === "switch") {
     const sharedProbe = flagOn ? await readSharedProbe(store, bot).catch(() => null) : null;
-    if (flagOn && sharedProbe !== null && sharedProbe.testId === ask.testId) {
+    if (flagOn && sharedProbe !== null && !sharedProbe.own && sharedProbe.testId === ask.testId) {
       const changed = () => refuse("This bot’s setup changed. Check the current provider, then test again.");
       if (sharedProbe.revision !== revision || ask.revision !== revision || sharedProbe.path !== card.path) return changed();
       if (!Number.isFinite(sharedProbe.until) || sharedProbe.until <= Date.now()) {
@@ -222,7 +222,7 @@ export async function switchAct(ask, store, session, env, card, person) {
       return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
         ...(handoff?.ok ? {} : { warning: "Saved. The runner couldn’t confirm the handoff. Check its activity." }) });
     }
-    const probe = entry?.meta.probe ?? prior?.meta.antigravity.claudeProbe;
+    const probe = sharedProbe?.own ? sharedProbe : entry?.meta.probe ?? prior?.meta.antigravity.claudeProbe;
     if (flagOn) {
       if (!probe || probe.testId !== ask.testId)
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
@@ -271,6 +271,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (!content) return stale();
     const written = await toolWriteNote(...args, { path: card.path, content, expected_etag: revision });
     if (written.isError) return flagOn ? refuse("This bot’s setup changed. Check the current provider, then test again.") : stale();
+    if (probe.own) await clearSharedProbe(store, bot, probe.testId).catch(() => null);
     const handoff = await callRunner(env,"/next-run",where);
     return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
       ...(handoff?.ok ? {} : {warning:"Saved. The runner couldn’t confirm the handoff. Check its activity."}) });
@@ -347,7 +348,9 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (op === "models") return ok({ models });
     if (!models.includes(model)) return refuse("Choose a model available on this ChatGPT plan.");
   }
-  if ((!entry && !prior) || (codex && auth.version !== entry?.meta.codex.version)) return stale();
+  // A bot that went to a shared login from its own Claude has no sign-in of its own to keep this test beside.
+  const alone = flagOn && !codex && !entry && !prior;
+  if ((!entry && !prior && !alone) || (codex && auth.version !== entry?.meta.codex.version)) return stale();
   // The companies an OpenRouter key's test may use, chosen as a run's are.
   const offer = !codex && billing === "openrouter-key" ? await readOffer(model).catch(() => undefined) : undefined;
   if (offer === null) return refuse("OpenRouter doesn’t offer this bot’s model now. Pick another on its card.");
@@ -380,6 +383,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     const meta = await previewTest({ text: note.body, props: p, target: { harness, model, billing: auth.billing, shared: false }, sharedOnly, store, bot, environment, logins, env, session });
     return ok({ testId, revision, harness, model, ...meta });
   };
+  if (alone) return (await saveSharedProbe(store, bot, { ...probe, own: true })) === null ? stale() : okTest();
   if (prior && !codex) {
     const saved=await profile(store,prior);
     return saved && await updateAccount(store,prior,saved,{claudeProbe:probe}) ? okTest() : stale();
