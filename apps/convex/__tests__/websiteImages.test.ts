@@ -15,6 +15,7 @@ import { memoryStore } from "./storeStub.helpers";
 import { publishedImageBatch } from "../functions/lib/fileOps/publishedImages";
 import { MAX_PUBLISHED_IMAGE_BYTES, picturesThatFit } from "../functions/lib/websites/images";
 import { heavyPages } from "../functions/lib/websites/siteCheck";
+import { asUser } from "./fixtures.helpers";
 import { fixture, publish, type Fixture } from "./website.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
@@ -182,6 +183,77 @@ describe("a published page's pasted pictures", () => {
     });
     const body = (await answer.json()) as { address: { images?: Record<string, string> } };
     expect(body.address.images).toEqual(EXPECTED);
+  });
+
+  const ask = (f: Fixture, body: object, secret?: string) =>
+    f.t.fetch("/site/page", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(secret === undefined ? {} : { Authorization: `Bearer ${secret}` }) },
+      body: JSON.stringify({ handle: "atlas", ...body }),
+    });
+  const MEMBERS = `---\ntitle: Team\naudience: members\n---\n\n![[paste-5ec2e75ec2e75ec2.png]]\n`;
+  const DRAFT = `---\ntitle: Hidden\ndraft: true\n---\n\n![[paste-5ec2e75ec2e75ec2.png]]\n`;
+  const GATEWAY = "a-gateway-secret-for-this-test-only";
+
+  test("asked for linked, a page names every picture it shows and reads none, however many and however large", async () => {
+    const many = Array.from({ length: 60 }, (_, at) => `paste-${String(at).padStart(16, "a")}.png`);
+    const f = await site({ "website/photos.md": `---\ntitle: Photos\nfavicon: paste-be3b688afc175efb.png\n---\n\n${many.map((leaf) => `![[${leaf}]]`).join("\n")}\n` });
+    const read = vi.spyOn(operations, "executeOperation");
+    const { address } = (await (await ask(f, { routePath: "/photos", pictures: "linked" })).json()) as { address: { images: Record<string, string> } };
+    expect(Object.keys(address.images).sort()).toEqual([...many, "paste-be3b688afc175efb.png"].sort());
+    for (const url of Object.values(address.images)) expect(url).toMatch(/^\/_site\/picture\/atlas\/[0-9a-f]{64}\.png\?path=%2Fphotos$/);
+    expect(new Set(Object.values(address.images)).size).toBe(61);
+    expect(read.mock.calls.length).toBeGreaterThan(0);
+    for (const [, , operation] of read.mock.calls) {
+      if (operation.kind === "readPublishedImages") expect(operation.leaves).toEqual([]);
+      expect(operation.kind).not.toBe("readImage");
+    }
+    read.mockRestore();
+    // Signed in or not, the app's own question is answered the same.
+    const seen = await f.t.action(api.functions.websites.resolveAddress, { handle: "atlas", routePath: "/photos", pictures: "linked" });
+    expect(seen).toMatchObject({ kind: "page", images: address.images });
+  });
+
+  test("one picture's bytes come only for a page that shows it to anyone", async () => {
+    const f = await site({ "website/team.md": MEMBERS, "website/hidden.md": DRAFT });
+    const shown = await ask(f, { routePath: "/", picture: "paste-be3b688afc175efb.png" });
+    expect([shown.status, new Uint8Array(await shown.arrayBuffer())]).toEqual([200, PNG]);
+    // Over what an inline picture may be, under what can be stored.
+    expect((await ask(f, { routePath: "/", picture: "paste-4444444444444444.png" })).status).toBe(200);
+    for (const [routePath, picture] of [
+      ["/", "paste-5ec2e75ec2e75ec2.png"], // stored, not on this page
+      ["/", "paste-c0dec0dec0dec0de.png"], // only in code
+      ["/", "paste-9999999999999999.png"], // not stored
+      ["/", "../secret.md"],
+      ["/team", "paste-5ec2e75ec2e75ec2.png"],
+      ["/hidden", "paste-5ec2e75ec2e75ec2.png"],
+      ["/absent", "paste-be3b688afc175efb.png"],
+    ]) {
+      expect([routePath, picture, (await ask(f, { routePath, picture })).status]).toEqual([routePath, picture, 404]);
+    }
+  });
+
+  test("which workspace a page is in is said to the gateway alone, with the page's pictures and no credential", async () => {
+    vi.stubEnv("GATEWAY_SECRET", GATEWAY);
+    const f = await site({ "website/team.md": MEMBERS, "website/hidden.md": DRAFT });
+    for (const secret of [undefined, "another"]) {
+      const refused = await ask(f, { routePath: "/", pictures: "held" }, secret);
+      expect([refused.status, (await refused.text()).includes(f.workspaceId)]).toEqual([401, false]);
+    }
+    const held = await (await ask(f, { routePath: "/", pictures: "held" }, GATEWAY)).json();
+    expect(held).toEqual({ pictures: { workspaceId: f.workspaceId, leaves: ["paste-be3b688afc175efb.png", "paste-4444444444444444.png", "paste-9999999999999999.png", "paste-0123456789abcdef.jpg"] } });
+    for (const routePath of ["/team", "/hidden", "/absent"]) {
+      expect(await (await ask(f, { routePath, pictures: "held" }, GATEWAY)).json()).toEqual({ pictures: null });
+    }
+  });
+
+  test("a members-only page names no address, and still carries its pictures to a member's app", async () => {
+    const f = await site({ "website/team.md": MEMBERS });
+    const { address } = (await (await ask(f, { routePath: "/team", pictures: "linked" })).json()) as { address: { kind: string } };
+    expect(address.kind).toBe("authentication_required");
+    expect(JSON.stringify(address)).not.toContain("_site/picture");
+    const seen = await asUser(f.t, f.owner).action(api.functions.websites.resolveAddress, { handle: "atlas", routePath: "/team", pictures: "linked" });
+    expect(seen).toMatchObject({ images: { "paste-5ec2e75ec2e75ec2.png": EXPECTED["paste-be3b688afc175efb.png"] } });
   });
 
   test("a page that embeds none carries none", async () => {

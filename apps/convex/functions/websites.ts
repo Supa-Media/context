@@ -285,6 +285,7 @@ export const resolveAddress = action({
     handle: v.string(),
     routePath: v.string(),
     legacySlug: v.optional(v.string()),
+    pictures: v.optional(v.literal("linked")),
   },
   returns: resolvedAddressValidator,
   handler: resolveWebsiteAddressHandler,

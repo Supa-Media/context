@@ -238,7 +238,7 @@ export async function siteResponse(
     return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
   }
   if (binding !== null && isSitePictureRequest(url)) {
-    return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);
+    return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding, env.GATEWAY);
   }
   if (binding !== null && isSiteFileRequest(url)) {
     return await siteFileResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, binding);

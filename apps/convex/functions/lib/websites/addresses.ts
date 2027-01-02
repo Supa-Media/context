@@ -23,6 +23,7 @@ import { shortLinkSlugFrom } from "../shareSlug";
 import {
   normalizedHandle,
   normalizedRoutePath,
+  renderWebsitePage,
   resolveWebsitePageAs,
 } from "./resolver";
 
@@ -135,13 +136,16 @@ export async function websiteAddressPreviewHandler(
   };
 }
 
+/** Draws a page with its stored pictures at their own addresses (`images.ts`), for a caller on an origin the router serves. */
+export const drawnWithAddresses: typeof renderWebsitePage = (ctx, args) => renderWebsitePage(ctx, { ...args, linked: true });
+
 /** Public website-first address resolver; it never returns a bearer token. */
 export async function resolveWebsiteAddressHandler(
   ctx: ActionCtx,
-  args: { handle: string; routePath: string; legacySlug?: string },
+  { pictures, ...args }: { handle: string; routePath: string; legacySlug?: string; pictures?: "linked" },
 ): Promise<ResolvedWebsiteAddress> {
   const actorUserId = (await getAuthUserId(ctx)) as Id<"users"> | null;
-  return await resolveWebsiteAddressAs(ctx, args, actorUserId);
+  return await resolveWebsiteAddressAs(ctx, args, actorUserId, pictures === "linked" ? drawnWithAddresses : undefined);
 }
 
 /**

@@ -460,3 +460,4 @@ test/alertPicture.test.mjs
 test/alertSender.test.mjs
 test/moveToTeam.test.mjs
 test/signedTicket.test.mjs
+test/sitePicture.test.mjs

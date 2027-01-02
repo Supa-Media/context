@@ -10,10 +10,10 @@ export const MAX_PUBLISHED_IMAGE_BYTES = 2 * 1024 * 1024;
 /** All pictures in one answer together, the homepage's whole site included. */
 export const MAX_PUBLISHED_IMAGES_TOTAL = 4 * 1024 * 1024;
 /**
- * What one website page's own pictures, its icon included, may come to. More
- * than the answers above because the router gives these an address each
- * (`infra/router/src/sitePictures.ts`). The whole answer has its own cap
- * (`MAX_PAGE_ANSWER`, `lib/websites/images.ts`).
+ * What one website page's own pictures, its icon included, may come to where
+ * they travel inside its answer: a members-only page, the native app. A page
+ * anyone may see names them by address and has no such cap
+ * (`lib/websites/images.ts`). The whole answer has its own (`MAX_PAGE_ANSWER`).
  */
 export const MAX_PAGE_IMAGES = 40;
 export const MAX_PAGE_IMAGES_TOTAL = 7 * 1024 * 1024;

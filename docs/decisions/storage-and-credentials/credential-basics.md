@@ -81,6 +81,14 @@ to prevent:
   map yet (an older push), and two live folders doing the `tex` job, which the
   job rules never leave (`builtInFolders.ts` clears the old one) and where the
   control plane's pick follows its own index order.
+- **One reader nobody signed in for: a published page's picture** (the owner,
+  2027-01-01). The object answers it the sealed copy and no rules
+  (`reader: "picture"`), and the gateway asks only after the control plane said,
+  resolving the page as a stranger, that it shows that very picture
+  (`openedForPublishedPicture`, `http/sitePicture.js`). The store it opens reads
+  that one file and reaches no session or tool, and a miss is never filled from
+  `/gateway/binding`, which still takes a person's token. `test/sitePicture.test.mjs`
+  fails if another picture, page or workspace can be read this way.
 - **A data key only where the object says there is one.** The control plane
   answers "no key" and "a key that would not open" alike, so a copy is kept
   and served only when it carries a key exactly where the object records the

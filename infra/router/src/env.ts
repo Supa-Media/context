@@ -12,6 +12,7 @@ export interface Env {
   TEXTS_SIMULATOR?: Fetcher; // staging only (`textsSimulator.ts`)
   DEV_SIGN_IN?: string; // "on" on staging and previews only (`devSignIn.ts`)
   TEXTS?: Fetcher; // the texting Worker, for a chat's live view of its jobs (`messagesThreads.ts`)
+  GATEWAY?: Fetcher; // the MCP gateway, for a published page's stored pictures (`storedPicture.ts`); Convex is asked without it
   CLEAN_URLS?: string; // "on" to enable Clean URLs (SUPA-233 Option A); off by default
   NOTE_READER?: string; // "off" to stop offering the note reader on note addresses (`noteReader.ts`); on by default
   APPLE_APP_ID?: string; // Universal links stay off until configured.

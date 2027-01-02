@@ -516,16 +516,15 @@ fail if either comes back, or if a non-inline picture gets through.
 Decided 2026-09-28, when a screenshot pasted into `@context-lc`'s
 `website/use-cases.md` drew in the editor and showed "Not in this bucket" on
 the homepage. It is the emoji rule again, for the same reason: a site loads no
-images, so the pictures a page embeds arrive inside its answer as `data:` URLs
-(`lib/websites/images.ts`). Only a bare stored leaf the published text embeds
+images from elsewhere, so a page anyone may see names each picture by its own address on the site, and any other
+answer carries them as `data:` URLs (`lib/websites/images.ts`, [picture-addresses](./websites/picture-addresses.md)). Only a bare stored leaf the published text embeds
 outside code (`![[paste-….png]]`, `![alt](paste-….png)`) is read, through the
 store's own `readImage` leaf rule at the publication clearance, so publishing a
-page publishes the pictures in it and no other object in the store. A picture
-over 2 MB, past 4 MB in one answer (the homepage's whole site is one answer) or 7 MB for one website page
-([why](websites/picture-addresses.md#how-much-one-page-may-show)), past 24 leaves (40 for a page), or of a
-type browsers do not draw (HEIC, SVG) is left out and shows as missing. The router and the app each re-check
-every entry and keep only an inline PNG, JPEG, GIF or WebP under a stored leaf, so no answer can make a
-visitor's browser fetch an address. The homepage's editor answers `loadImage` from the snapshot; a `/@handle`
+page publishes the pictures in it and no other object in the store. An inline
+picture past [its caps](websites/picture-addresses.md#what-is-still-inside-the-answer), or any picture of a
+type browsers do not draw (HEIC, SVG), is left out and shows as missing. The router and the app each re-check
+every entry and keep only an inline PNG, JPEG, GIF or WebP or that one kind of address, so no answer can make
+a visitor's browser fetch another site's. The homepage's editor answers `loadImage` from the snapshot; a `/@handle`
 page draws an image line as the editor lays it out, with its width and alignment. A remote image stays text.
 
 Whoever can Publish chooses what a page embeds, so a leaf named on a page is
@@ -533,7 +532,7 @@ published even when the same picture is also pasted into a private note: the
 leaf is a content hash, which nobody can name without having seen the picture.
 
 **What a simplification costs.** A route that answered for any leaf would
-publish every picture in the store, so a large picture's own address
+publish every picture in the store, so a picture's own address
 ([picture-addresses](./websites/picture-addresses.md)) never names one.
 `apps/convex/__tests__/websiteImages.test.ts`,
 `apps/mobile/__tests__/websiteImages.test.ts` and

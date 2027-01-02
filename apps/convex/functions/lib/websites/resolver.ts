@@ -638,20 +638,21 @@ export async function renderWebsitePage(
      * be drawn; `texts` and `catalog` are the saved site's, for a page not published yet.
      */
     design?: { notes: DesignNote[]; text: string; html: boolean; kept?: boolean; texts?: ReadonlyMap<string, string> };
-    catalog?: WebsiteLinkCatalog;
+    catalog?: WebsiteLinkCatalog; linked?: boolean; // its pictures by address, not inline (`images.ts`)
   },
 ): Promise<ResolvedWebsitePage> {
   // The look Publish kept, or rebuilt from the live notes where it kept none
   // that still matches (`bakedDesign.ts`). A failure to read either is
   // `incomplete`: the page is answered without its look, and never kept at the
   // edge as if that were the site.
+  const linked = args.linked === true ? { handle: normalizedHandle(args.handle)!, drawn: args } : undefined;
   const designing: Promise<{ design: WebsiteDesign | null } | "failed"> =
     args.design === undefined || (args.design.notes.length === 0 && !args.design.html)
       ? Promise.resolve({ design: null })
       : pageDesign(ctx, args.workspaceId, args.objectKey, args.viewerAudience, args.design);
   // An HTML page's words are its HTML; its prose is notes, never published.
   if (args.design?.html === true) {
-    const [drawn, assets] = await Promise.all([designing, pagePictures(ctx, args.workspaceId, args.page)]);
+    const [drawn, assets] = await Promise.all([designing, pagePictures(ctx, args.workspaceId, args.page, "", linked)]);
     if (drawn === "failed" || drawn.design === null) {
       return { ...args.page, ...assets, kind: "page", ...(drawn === "failed" ? { incomplete: true as const } : {}) };
     }
@@ -684,7 +685,7 @@ export async function renderWebsitePage(
   const markdown = rewriteWebsiteLinks(withLists, linkOptions, readableShares);
   const [emoji, assets, drawn] = await Promise.all([
     readPublishedEmoji(ctx, args.workspaceId, [markdown]).catch(() => ({})),
-    pagePictures(ctx, args.workspaceId, args.page, markdown),
+    pagePictures(ctx, args.workspaceId, args.page, markdown, linked),
     designing,
   ]);
   const design = drawn === "failed" ? null : drawn.design;

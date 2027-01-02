@@ -84,7 +84,8 @@ export const BINDING_OPS = Object.freeze({ OPEN: "ws.open", PUT: "ws.binding.put
 /**
  * `ws.open {userId, audience?, chatNames?, room?}`: everything a request's store is built from, in one call. Where this
  * object decides access (`accessHome: "object"`) and `userId` is a live member, the member rules and the sealed binding;
- * for a guest's or a chat's reading (`audience`), its own rules and the binding; for anybody else, neither, so the
+ * for a guest's or a chat's reading (`audience`), its own rules and the binding; for a published page's picture, the
+ * binding and no rules; for anybody else, neither, so the
  * gateway asks the control plane as before. With `room`, a group chat's people, the answer says who each of them is here
  * and what the rows give them (`peopleAnswer`). `ws.binding.put`, `ws.binding.clear` as above.
  * Answers `null` for any other op.
@@ -143,6 +144,20 @@ export function serveBindingCall(store, op, fields, accessHomeObject) {
           rules,
           binding: rules !== null && kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
           epoch: kept.epoch,
+        });
+      }
+      /*
+        One picture of a published page, for nobody (`http/sitePicture.js`): the sealed binding and no rules, so nothing
+        opened by it can be read as a member or a guest would. Only the gateway asks this; the door refuses `ws.open`.
+      */
+      if (fields.audience === "picture") {
+        return Response.json({
+          home: store.rows.home(),
+          encryption: store.rows.encryption(),
+          member: false,
+          reader: "picture",
+          rules: null,
+          binding: kept.sealed !== null ? { sealed: kept.sealed, at: kept.at } : null,
         });
       }
       const room = member && Array.isArray(fields.room) ? peopleAnswer(members, fields.room, { room: true }) : null;
