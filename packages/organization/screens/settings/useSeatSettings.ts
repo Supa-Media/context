@@ -8,7 +8,7 @@
  * dropping assistant powers left with a vacant end; nobody else changes the grants.
  */
 
-import { type ConsoleContext, errorWords, type Id, MCP_ENDPOINT, properties, splitNote, useConsoleGrant, useReadNote, useWriteNote } from "@context/organization/host/start";
+import { type ConsoleContext, errorWords, MCP_ENDPOINT, properties, splitNote, useConsoleGrant, useReadNote, useWriteNote } from "@context/organization/host/start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { writePositionFields } from "./positionNote";
 import { readSeatData, requestAuthority, type Request, type SeatData } from "@context/organization/host/approvals";
@@ -63,7 +63,7 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
       live.current = false;
     };
   }, []);
-  const workspaceId = context.id as Id<"workspaces">;
+  const workspaceId = context.id;
 
   const send = useCallback(
     (request: Request) =>

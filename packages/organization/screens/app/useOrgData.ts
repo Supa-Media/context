@@ -10,7 +10,7 @@ import type { FolderPageHost, Listings } from "@context/organization/host/folder
 import type { ListNote } from "@context/organization/host/notes";
 import { areasFolderNow, useAreasOn } from "@context/organization/host/places";
 import { onReturnToApp } from "@context/organization/host/shell";
-import { errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { errorWords, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import type { OrgLiveSnapshot } from "../office/officeModel";
 import { useOrgLiveIO, type OrgLiveIO } from "../office/useOrgLiveIO";
 import { readAreaNotes, useAreaNotes } from "../page/useAreaNotes";
@@ -76,7 +76,7 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
         url: `${new URL(MCP_ENDPOINT).origin}/@${encodeURIComponent(context.slug)}/files/project-authority`,
         workspaceId: context.id,
         request,
-        token: async (refresh) => (await mint({ workspaceId: context.id as Id<"workspaces"> }, refresh)).accessToken,
+        token: async (refresh) => (await mint({ workspaceId: context.id }, refresh)).accessToken,
       }) as Promise<Record<string, unknown>>,
     [context.id, context.slug, mint],
   );

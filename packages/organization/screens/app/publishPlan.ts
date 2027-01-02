@@ -115,7 +115,7 @@ export class Refused extends Error {}
 /** Lines of front matter put into a note's text; throws, in words, one that can't be written. */
 export function withLines(text: string, changes: readonly Change[]): string {
   return changes.reduce((at, [key, value]) => {
-    const made = setNoteProperty(at, key, value) as { text: string } | { error: string };
+    const made = setNoteProperty(at, key, value);
     if ("error" in made) throw new Refused(`That can’t be saved: ${made.error}.`);
     return made.text;
   }, text);

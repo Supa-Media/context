@@ -5,3 +5,6 @@ export { botKey } from "../../faces/botIdentity";
 export { AccessoryGlyph } from "../../files/AccessoryGlyph";
 export { OwnerFace } from "../../files/folderPage/Glyphs";
 export type { Face } from "../../files/folderPage/Glyphs";
+type Fits<Host extends Contract, Contract> = Host;
+/** Everything Organization's contract declares, supplied and of a type that fits. */
+export type HostFaces = Fits<typeof import("./faces"), typeof import("@context/organization/host/faces")>;

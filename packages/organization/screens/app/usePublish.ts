@@ -6,9 +6,9 @@
  * it runs loses nothing.
  */
 import { metricOf } from "@context/organization/host/data";
-import { announceBucketWrite, type ListNote, noteHeading, noteProperties, useEntryMoves } from "@context/organization/host/notes";
+import { announceBucketWrite, noteHeading, noteProperties, useEntryMoves } from "@context/organization/host/notes";
 import { ABOUT_NOTE, toFileError } from "@context/organization/host/places";
-import { errorWords, type Id, useReadNote, useWriteNote } from "@context/organization/host/start";
+import { errorWords, useReadNote, useWriteNote } from "@context/organization/host/start";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { writePositionFields } from "../settings/positionNote";
 import { chartForConfigure, linksAfterSeats } from "../settings/seatSettings";
@@ -97,8 +97,8 @@ export async function runStep(step: PublishStep, io: NoteIO, over: boolean): Pro
 }
 
 function saidNow(step: Extract<PublishStep, { kind: "props" }>, text: string): string {
-  const properties = noteProperties(text) as ListNote["properties"];
-  return step.of === "area" ? areaSaid(properties) : metricSaid(metricOf({ path: step.path, properties, heading: noteHeading(text) as string | null }));
+  const properties = noteProperties(text);
+  return step.of === "area" ? areaSaid(properties) : metricSaid(metricOf({ path: step.path, properties, heading: noteHeading(text) }));
 }
 
 /** Carries out `steps` in order. What is left when one fails, with why; nothing left when all are done. */
@@ -135,7 +135,7 @@ export function usePublish(context: { readonly id: string; readonly role?: strin
   const write = useWriteNote();
   const { moveEntry, trashEntry } = useEntryMoves();
   const { busy, stuck } = useOrgDraft(context.id);
-  const workspaceId = context.id as Id<"workspaces">;
+  const workspaceId = context.id;
 
   // Each announced once it has landed, so the rest of the console reloads what changed too.
   const told = (...paths: string[]) => paths.forEach((path) => announceBucketWrite({ workspaceId: context.id, path }));
