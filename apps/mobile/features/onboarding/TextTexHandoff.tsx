@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState, type ComponentProps, type ComponentType } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
-import { Path, Rect, Svg } from "react-native-svg";
+import { lazyView } from "../app/lazyView";
 import { Tex } from "../chaos/Tex";
 import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
@@ -8,9 +8,18 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { fonts, layout, leading, pointerType as t, space } from "../design/tokens";
-import { lightColors } from "../design/tokens/colors";
 import { TEXT_TEX_COPY as COPY, deviceOf, shownNumber, type TextTexDevice } from "./textTex";
-import { qrPath } from "./textTexQr";
+
+type Code = typeof import("./TextTexCode").TextTexCode;
+/**
+ * Its own chunk: the encoder is 21 KB, for a screen most people never see, and two lazy screens draw this page, which would put it in everybody's first load.
+ * Where it can't be loaded nothing is drawn: a reload or an error would take the number and Skip away with it.
+ */
+const TextTexCode: ComponentType<ComponentProps<Code>> =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? lazyView(() => import("./TextTexCode").then((m) => m.TextTexCode, (): ComponentType<ComponentProps<Code>> => () => null))
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require("./TextTexCode") as typeof import("./TextTexCode")).TextTexCode;
 
 /** The device this page is drawn on, read once. */
 export function currentTextTexDevice(): TextTexDevice {
@@ -101,16 +110,13 @@ export function TextTexHandoff({
 /** The QR and the number: small under the button on a Mac, the one action where Messages can't open. */
 function TexQr({ qr, number, small }: { qr: string; number: string; small: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const { size, d } = useMemo(() => qrPath(qr), [qr]);
-  const quiet = 2;
   const drawn = small ? 112 : 152;
   return (
     <View style={styles.qr} testID="text-tex-qr">
-      <Svg width={drawn} height={drawn} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} accessibilityLabel={COPY.underQr}>
-        {/* Ink on paper from the light palette in either theme: a scanner reads dark on light, and an inverted code fails on many phones. */}
-        <Rect x={-quiet} y={-quiet} width={size + quiet * 2} height={size + quiet * 2} fill={lightColors.ground} />
-        <Path d={d} fill={lightColors.text} />
-      </Svg>
+      {/* The box holds its size while the code loads, so the words under it stay put. */}
+      <View style={{ width: drawn, height: drawn }}>
+        <TextTexCode text={qr} drawn={drawn} />
+      </View>
       <Text style={styles.caption}>{COPY.underQr}</Text>
       <Text style={styles.caption}>
         {COPY.underNumber}{" "}

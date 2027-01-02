@@ -1,4 +1,4 @@
-import { ButtonGroupContext } from "@context/organization/host/draw";
+import { ButtonGroupContext } from "@context/organization/host/settings";
 import { type ConsoleContext, errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import { Button, space, Text, TextField } from "@context/sdk/screens";
 import { useCallback, useEffect, useRef, useState } from "react";
