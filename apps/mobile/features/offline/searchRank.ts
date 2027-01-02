@@ -1,5 +1,7 @@
 /** How a search over this device's notes folds, ranks and quotes them. See `mirrorSearch.ts` for what it searches. */
 
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+
 /**
  * How much of one note is searched and held in memory.
  *
@@ -90,6 +92,9 @@ export function queryTerms(query: string): string[] {
   return [...new Set(long.length > 0 ? long : words)];
 }
 
+/** A note's file name, for one with no heading. */
+export const fileTitle = (path: string) => (withoutTextExtension(path.split("/").pop() ?? path) as string);
+
 /** A note's own `#` heading, or its filename — `noteTitle` in the gateway. */
 function titleOf(path: string, text: string): { title: string; line: number } {
   const lines = text.split("\n", 400);
@@ -97,7 +102,7 @@ function titleOf(path: string, text: string): { title: string; line: number } {
   if (at !== -1) {
     return { title: lines[at]!.replace(/^#{1,6}\s+/, "").trim().slice(0, 200), line: at };
   }
-  return { title: (path.split("/").pop() ?? path).replace(/\.md$/i, ""), line: -1 };
+  return { title: fileTitle(path), line: -1 };
 }
 
 export interface Doc {

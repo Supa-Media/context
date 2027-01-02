@@ -3,7 +3,7 @@ import type { CacheScope } from "./keys";
 import { readNoteBodyAt } from "./mirror";
 import type { DeviceSearchAnswer } from "./mirrorSearch";
 import type { MirrorStore } from "./mirrorStoreCore";
-import { docOf, fold, foldChar, nameScore, rankDocs, type Doc } from "./searchRank";
+import { docOf, fileTitle, fold, foldChar, nameScore, rankDocs, type Doc } from "./searchRank";
 
 /** How many of the notes found are read to be ranked by their words. The best by name come first, then the newest. */
 export const RANKED_NOTES = 200;
@@ -46,7 +46,7 @@ export const LOOKED_AT_ONCE = 1_000;
 
 /** One for each word in the name, and a name that has them all before any that does not. */
 function byName(path: string, heading: string | null, terms: readonly string[], whole: string): number {
-  const name = { foldedTitle: fold(heading ?? (path.split("/").pop() ?? path).replace(/\.md$/i, "")), foldedPath: fold(path) };
+  const name = { foldedTitle: fold(heading ?? fileTitle(path)), foldedPath: fold(path) };
   const all = nameScore(name, terms, whole);
   return all !== null ? 1_000 + all : terms.filter((term) => name.foldedTitle.includes(term) || name.foldedPath.includes(term)).length;
 }
