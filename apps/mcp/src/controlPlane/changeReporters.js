@@ -1,8 +1,7 @@
 /**
  * The reporters a write's `recordChange` reaches for, bound to one workspace.
  * Split out of `http/route.js` so every store a request opens binds the same
- * ones: a move is a write like any other, and the Convex tree hears of it only
- * through `reportTreeTouch`.
+ * ones.
  */
 
 import { scheduleSearch } from "../searchRefresh.js";
@@ -27,8 +26,6 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
   attachSmallData(store, workspaceId, controlPlane, readLedger);
   store.reportTreeChange = (audiences) =>
     controlPlane.reportTreeChange(workspaceId, audiences).catch(() => {});
-  store.reportTreeTouch = (touch) =>
-    controlPlane.reportTreeTouch(workspaceId, touch).catch(() => {});
   store.reportWebsiteChange = (paths) =>
     controlPlane.reportWebsiteChange(workspaceId, paths).catch(() => {});
   store.reportRoutineChange = (paths, userId) =>

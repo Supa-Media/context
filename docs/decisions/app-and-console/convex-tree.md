@@ -365,7 +365,7 @@ land, before the links pointing at it are repaired (`lib/nodes/landedTouch.ts`),
 because that repair can read every note in the workspace; the repair reads a
 few notes ahead and re-reads any note it changes just before writing it.
 
-A gateway write reaches the tree through `/gateway/tree/touch`, a second or
+(Until 2027-01-01.) A gateway write reaches the tree through `/gateway/tree/touch`, a second or
 so later. An agent that writes a note and lists its folder straight away can
 miss it until the touch lands.
 

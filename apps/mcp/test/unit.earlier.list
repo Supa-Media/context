@@ -124,10 +124,8 @@ test/toolTitles.test.mjs
 test/treeFacts.test.mjs
 test/treeHeadAccess.test.mjs
 test/treeLinks.test.mjs
-test/treeTouchOf.test.mjs
 test/treeReferenceInventory.test.mjs
 test/treeServed.test.mjs
-test/treeTouchReporting.test.mjs
 test/treeWriteNames.test.mjs
 test/vault.test.mjs
 test/vaultSecretDoors.test.mjs
