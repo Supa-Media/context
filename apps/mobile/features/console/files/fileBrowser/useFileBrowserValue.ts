@@ -73,7 +73,6 @@ type FileBrowserValueDeps =
   & Pick<WritesAndImagesValues, "loadImage" | "storeImage" | "submitForm">
   & Pick<
     OfflineQueueValues,
-    | "deviceNames"
     | "listings"
     | "mirrorStatus"
     | "offline"
@@ -165,7 +164,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
     discard, discardLocalCopies, dismissToast, download, workspaceExport, imageExport,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
-    deviceNames, linkPaths, notePathsIndexed, listings, loadImage, loadNoteIcon, loading, mayShare, mirrorStatus, move, moveDestinations,
+    linkPaths, notePathsIndexed, listings, loadImage, loadNoteIcon, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
     opening, paste, pending, probeNotePath, olderEdits, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
@@ -327,7 +326,6 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
      
       setScope,
       openLinkPaths,
-      deviceNames,
       linkPaths,
       notePathsIndexed,
       updateStorageLayout: options.isOwner === true && options.device === undefined ? updateStorageLayout : undefined,
@@ -409,7 +407,6 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       conflict,
       flushAutosave,
       keepMine,
-      deviceNames,
       linkPaths,
       notePathsIndexed,
       listings,

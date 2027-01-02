@@ -25,7 +25,6 @@ import type { OpOutcome, OpSent } from "../../../offline/sync";
 import { applyNoteCreate } from "../optimistic";
 import { queuedOpSender, storedNoteReader } from "../queuedWrite";
 import type { PendingOp } from "../../../offline/outbox";
-import { overlayNames } from "../../../offline/deviceNames";
 import { overlayKey, overlayListings } from "../../../offline/overlay";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -49,7 +48,6 @@ type OfflineQueueDeps =
   & Pick<
     BrowserStateValues,
     | "bucketListings"
-    | "deviceNames"
     | "collaborationPaths"
     | "dispatch"
     | "editor"
@@ -65,7 +63,7 @@ type OfflineQueueDeps =
 
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
-    options, archiveEntry, bucketListings, collaborationPaths, createDirectory, deviceNames: bucketNames, dispatch, drawLocally, editor,
+    options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, drawLocally, editor,
     editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, unsentCreates, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
   } = deps;
 
@@ -299,7 +297,6 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     () => [...kept.rows.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),
     [bucketListings, shapedOutbox, overlayOnlineMoves, kept.rows],
   );
-  const deviceNames = useMemo(() => overlayNames(bucketNames, shapedOutbox), [bucketNames, shapedOutbox]);
   keptListings.current = listings;
 
   /*
@@ -336,7 +333,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   useEffect(() => () => releaseAncestors(editorHold), [editorHold]);
 
   return {
-    onExternalWrite, onSaved, announceSaved, onOpLanded, onCreateMoved, offline, offlineRef, deviceNames, listings, listingsRef,
+    onExternalWrite, onSaved, announceSaved, onOpLanded, onCreateMoved, offline, offlineRef, listings, listingsRef,
     mirrorStatus, readShared, kept,
   };
 }

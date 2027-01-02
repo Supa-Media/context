@@ -115,7 +115,6 @@ export function usePaletteSearch({
     paletteOpen && reachability === "offline",
   );
   const listings = data.files.listings;
-  const names = data.files.deviceNames;
   /*
     Each folder's rows, kept while search is open: bots write to a busy
     workspace all day, and one folder changing must not remake every row of it
@@ -125,11 +124,11 @@ export function usePaletteSearch({
   const rows = useMemo<ListingRows>(() => new WeakMap(), [naming, paletteOpen]);
   const paletteItems = useMemo(() => {
     if (!paletteOpen) return [];
-    const all = itemsFromPaths(names === undefined || names.paths.length === 0 ? mirrorPaths : names.paths, itemsFromListings(listings, naming, rows), naming, names?.folders);
+    const all = itemsFromPaths(mirrorPaths, itemsFromListings(listings, naming, rows), naming);
     return scope === null
       ? all
       : all.filter((item) => item.kind === "command" || item.id.startsWith(scopePrefix(scope)));
-  }, [paletteOpen, mirrorPaths, names, listings, naming, rows, scope]);
+  }, [paletteOpen, mirrorPaths, listings, naming, rows, scope]);
   /*
     An untyped search lists the notes somebody was just in: for a signed-in
     person their own Recent, the list phone Home draws, so every tab and

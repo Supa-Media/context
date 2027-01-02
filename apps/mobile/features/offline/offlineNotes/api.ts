@@ -1,4 +1,3 @@
-import { mirroredFolders, mirroredNames } from "../mirrorFolders";
 import { linkedSending } from "../linkedCreate";
 import {
   clearDraft,
@@ -256,21 +255,9 @@ export function buildOfflineNotesApi({
     cachedListing: async (path) => {
       if (copies === null) return null;
       const mirror = await openSavedCopies();
-      if (mirror === null) return getListing(store, copies.scope, copies.workspaceId, path);
-      const found = await mirroredFolders(mirror, copies.scope, copies.workspaceId, [path]);
-      if (found === undefined) return mirroredListing(mirror, copies.scope, copies.workspaceId, path);
-      const listing = found.value.get(path);
-      return listing === undefined ? null : { value: listing, cachedAt: found.cachedAt };
-    },
-    cachedFolders: async (workspaceId, folders) => {
-      if (copies === null || copies.workspaceId !== workspaceId) return undefined;
-      const mirror = await openSavedCopies();
-      return mirror === null ? undefined : mirroredFolders(mirror, copies.scope, copies.workspaceId, folders);
-    },
-    cachedNames: async (workspaceId) => {
-      if (copies === null || copies.workspaceId !== workspaceId) return undefined;
-      const mirror = await openSavedCopies();
-      return mirror === null ? undefined : mirroredNames(mirror, copies.scope, copies.workspaceId);
+      return mirror === null
+        ? getListing(store, copies.scope, copies.workspaceId, path)
+        : mirroredListing(mirror, copies.scope, copies.workspaceId, path);
     },
     cachedTree: async (workspaceId) => {
       if (copies === null || copies.workspaceId !== workspaceId) return null;
