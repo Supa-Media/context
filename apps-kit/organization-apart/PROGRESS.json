@@ -3,5 +3,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-02T05:13:50.508Z"
+  },
+  "chart-answers": {
+    "state": "open",
+    "tries": 1,
+    "failed": "NODE_OPTIONS=--max-old-space-size=6144 pnpm --dir apps/mobile typecheck",
+    "at": "2027-01-02T05:18:35.283Z"
   }
 }
