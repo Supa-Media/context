@@ -59,10 +59,7 @@ date the gateway, the console and the SDK itself all failed to build without
   workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
   It is told of apps that are on too, and keeps that. Until told, an app is at
   its default. With Projects off, stall alerts and the index
-  reads behind them stop; who holds a project is still answered.
-  Nobody is asked for a step, no bot is told of a project, and none is passed on (the owner, 2027-01-02: "it should
-  remove the UI and stop the functionality of the app"). Each step asked before is let go as in a parked project,
-  with the sheet as it is, and asked again from what the sheet says once Projects is on (`letGo` in `lifecycleAsks.js`). A step that
+  reads behind them stop; who holds a project is still answered. A step that
   fell due before Projects was turned back on never alerts; one already alerted still
   escalates.
 - **An app may start off** (2026-12-31). `startsOff: true` in its presentation

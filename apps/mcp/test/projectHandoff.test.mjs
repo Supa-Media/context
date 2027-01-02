@@ -128,7 +128,7 @@ test("the bot a project is passed to is looked at now, and saving it again wakes
   wake.noted("lead");
   assert.equal(wake.wake(), T0 + LOOK_MS);
   let change = { from: "worker", to: "checker" };
-  const store = { projectHandoff: true, isOn: () => true, soon: wake.soon, projectHolders: { saved: () => change }, props: () => null, rows: { byNoteId: () => ({ path: "projects/p/about.md" }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { projectHandoff: true, soon: wake.soon, projectHolders: { saved: () => change }, props: () => null, rows: { byNoteId: () => ({ path: "projects/p/about.md" }) }, lifecycleAsks: { treeChanged() {} } };
   const looks = () => Object.fromEntries(sql.exec("SELECT bot, look_at FROM ws_work_wakes").toArray().map((row) => [row.bot, Number(row.look_at)]));
   clock += 60_000;
   aboutSaved(store, { noteId: "n1", path: "projects/p/about.md" });

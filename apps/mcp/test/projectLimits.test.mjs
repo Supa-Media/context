@@ -50,7 +50,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
     passedAt: holders.since, savedAt: () => w.at, touchedAt: () => w.touched, isBot, lastCheck: (bot) => w.checks[bot] ?? null,
     ladder: () => w.ladder, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
-  const store = { projectHandoff: true, isOn: () => true, soon() {}, props: () => w.props, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
+  const store = { projectHandoff: true, soon() {}, props: () => w.props, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
   return Object.assign(w, {
     sql, limits, store,
     /** The note saved: its bytes, then its row. */

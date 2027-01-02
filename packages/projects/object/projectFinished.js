@@ -17,7 +17,6 @@
 import { namesIn, shortWords } from "../../shared/src/plainWords.cjs";
 import { isFinished } from "../rules/ownedProjects.js";
 import { finishedAsk } from "../rules/standingStill.js";
-import { askLater } from "./askLater.js";
 import { FINISHED, prepareFinishes } from "./projectAsks.js";
 import { botNamed, reachedPerson } from "./projectHandoff.js";
 
@@ -32,12 +31,11 @@ const said = (value) => (Array.isArray(value) ? value.join(", ") : value === nul
  *
  * @param {any} db
  * @param {{pathOf: (noteId: string) => string | null, askerOf: (owner: unknown) => string | null, accountOf?: (handle: string) => string | null,
- *   soon?: (bot: string) => void, enabled?: () => boolean, isOn?: () => boolean, now?: () => number}} deps
+ *   soon?: (bot: string) => void, enabled?: () => boolean, now?: () => number}} deps
  *   `askerOf`: the bot (its mail name) or person (`@handle`) an `owner:` line names first, or null.
  */
-export function projectFinished(db, { pathOf, askerOf, accountOf = () => null, soon = () => {}, enabled = () => true, isOn = () => true, now = Date.now }) {
+export function projectFinished(db, { pathOf, askerOf, accountOf = () => null, soon = () => {}, enabled = () => true, now = Date.now }) {
   prepareFinishes(db);
-  const later = askLater(db, FINISHED);
   const isPerson = (asker) => asker.startsWith("@");
 
   function settled(noteId, asker) {
@@ -45,25 +43,7 @@ export function projectFinished(db, { pathOf, askerOf, accountOf = () => null, s
     if (isPerson(asker)) db.asks().receipt({ source: "comment", noteId, thread: FINISHED, by: "note", kind: "resolve", at: now() });
   }
 
-  function ask(noteId, asker, at) {
-    if (isPerson(asker)) db.asks().open({ source: "comment", noteId, thread: FINISHED, owedBy: asker, at });
-    else soon(asker);
-  }
-
   return {
-    /** Projects was turned off: a person asked to accept a project is let go, and asked again by `askAgain`. */
-    letGo() {
-      // full-scan-ok: only finished projects nobody accepted yet
-      for (const { note_id: noteId } of all(db.exec("SELECT note_id FROM ws_project_finishes WHERE asker LIKE '@%'")))
-        if (db.asks().receipt({ source: "comment", noteId, thread: FINISHED, by: "note", kind: "resolve", at: now() }).length > 0) later.add(noteId);
-    },
-    /** Projects is on again. */
-    askAgain() {
-      for (const noteId of later.take()) {
-        const row = all(db.exec("SELECT asker FROM ws_project_finishes WHERE note_id = ?", noteId))[0];
-        if (row !== undefined && enabled()) ask(noteId, row.asker, now());
-      }
-    },
     /**
      * A project's note was saved: `change` is its holder's (`projectHolders.js` `saved`), `props` its front matter, and
      * `hand` the account of a person who saved it in the app, or null.
@@ -78,8 +58,8 @@ export function projectFinished(db, { pathOf, askerOf, accountOf = () => null, s
         if (isPerson(asker) && hand !== null && accountOf(asker) === hand) return;
         const at = now();
         db.exec("INSERT INTO ws_project_finishes (note_id, finished_by, asker, status, accepted, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET finished_by = excluded.finished_by, asker = excluded.asker, status = excluded.status, accepted = excluded.accepted, at = excluded.at", noteId, change.from, asker, status, accepted, at);
-        if (isOn()) ask(noteId, asker, at);
-        else later.add(noteId);
+        if (isPerson(asker)) db.asks().open({ source: "comment", noteId, thread: FINISHED, owedBy: asker, at });
+        else soon(asker);
         console.log(JSON.stringify({ event: "project_finished", noteId, person: isPerson(asker) }));
         return;
       }
@@ -88,7 +68,7 @@ export function projectFinished(db, { pathOf, askerOf, accountOf = () => null, s
     },
     /** What waits for `bot` to accept, as projects of its work list. */
     rowsFor(bot, sees) {
-      if (!enabled() || !isOn()) return [];
+      if (!enabled()) return [];
       return all(db.exec("SELECT * FROM ws_project_finishes WHERE asker = ? ORDER BY at", bot)) // full-scan-ok: only finished projects nobody accepted yet
         .flatMap(({ note_id: noteId, finished_by: by, status, at }) => {
           const path = pathOf(noteId);
@@ -111,7 +91,6 @@ export function projectFinishedHere(app) {
     },
     accountOf: (handle) => db.people().find((each) => each.handle === handle)?.account ?? null,
     soon: (bot) => app.soon(bot),
-    isOn: app.isOn,
     enabled: () => app.projectHandoff === true && db.fourMessages(),
   });
 }

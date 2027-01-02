@@ -22,7 +22,7 @@ const BOTS = ["worker", "boss", "lead"];
 
 function world(props) {
   const { sql } = durableSqlite();
-  const w = { on: true, clock: T0, soon: [], online: () => true, props: { status: "in progress", owner: "boss", assignee: "worker", ...props } };
+  const w = { clock: T0, soon: [], online: () => true, props: { status: "in progress", owner: "boss", assignee: "worker", ...props } };
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const facts = { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) };
@@ -31,13 +31,13 @@ function world(props) {
   const limits = projectLimits(appDb(sql), {
     held: () => (w.props.status === "finished" ? [] : [{ noteId: "n1", path: PATH, holder: w.props.assignee }]),
     holderAt: holders.holder, passedAt: holders.since, passedBy: holders.passedBy, savedAt: () => w.clock, isBot,
-    lastCheck: (bot) => (w.online(bot) ? w.clock : T0 - 30 * 24 * 60 * 60 * 1000), ladder: () => ["lead"], soon, now, isOn: () => w.on,
+    lastCheck: (bot) => (w.online(bot) ? w.clock : T0 - 30 * 24 * 60 * 60 * 1000), ladder: () => ["lead"], soon, now,
   });
   const finished = projectFinished(appDb(sql), {
     pathOf: () => PATH, askerOf: (owner) => (isBot(owner) ? owner : owner ? `@${owner}` : null),
-    accountOf: (handle) => (handle === "@nora" ? "acct-nora" : null), soon, now, isOn: () => w.on,
+    accountOf: (handle) => (handle === "@nora" ? "acct-nora" : null), soon, now,
   });
-  const store = { isOn: () => w.on, props: () => w.props, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { props: () => w.props, soon, projectHandoff: true, projectHolders: holders, projectLimits: limits, projectFinished: finished, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
   const save = (change, by) => {
     w.clock += 1000;
     Object.assign(w.props, change);
@@ -48,7 +48,7 @@ function world(props) {
   // The table is made by the first ask written to it.
   const kept = () => sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'ws_obligations'").toArray().length > 0;
   const owed = () => (kept() ? sql.exec("SELECT owed_by FROM ws_obligations WHERE thread = 'finished' AND receipt IS NULL").toArray().map((row) => row.owed_by) : []);
-  return Object.assign(w, { sql, facts, save, owed, limits, finished, waits: (bot, sees = () => true) => finished.rowsFor(bot, sees), raised: () => limits.raisedNow()("n1", w.props.assignee) });
+  return Object.assign(w, { sql, facts, save, owed, limits, waits: (bot, sees = () => true) => finished.rowsFor(bot, sees), raised: () => limits.raisedNow()("n1", w.props.assignee) });
 }
 
 test("a finished project is in its asker's work list, who is started, until they add their accepted line", () => {
@@ -63,46 +63,6 @@ test("a finished project is in its asker's work list, who is started, until they
   assert.equal(w.waits("boss").length, 1, "a save that says nothing of it");
   w.save({ accepted: "boss" });
   assert.deepEqual(w.waits("boss"), []);
-});
-
-test("with Projects off nobody is told of it or asked to accept it, and once it is on they are", () => {
-  const turned = (w, on) => void ((w.on = on), on ? w.finished.askAgain() : w.finished.letGo());
-  const bot = world();
-  turned(bot, false);
-  bot.save({ status: "finished" });
-  assert.deepEqual([bot.waits("boss"), bot.soon], [[], []]);
-  turned(bot, true);
-  assert.deepEqual([bot.waits("boss").length, bot.soon], [1, ["boss"]]);
-
-  const person = world({ owner: "kim" });
-  person.save({ status: "finished" });
-  assert.deepEqual(person.owed(), ["@kim"]);
-  person.clock += 1000;
-  turned(person, false);
-  assert.deepEqual(person.owed(), []);
-  person.clock += 1000;
-  turned(person, true);
-  assert.deepEqual(person.owed(), ["@kim"]);
-  person.clock += 1000;
-  turned(person, false);
-  person.save({ accepted: "kim" });
-  person.clock += 1000;
-  turned(person, true);
-  assert.deepEqual(person.owed(), [], "accepted while it was off");
-});
-
-test("with Projects off no project goes up, and one saved meanwhile is looked over once it is on", () => {
-  const w = world({ status: "finished" });
-  w.limits.run(w.clock);
-  assert.equal(w.limits.wake(), null, "nothing is held");
-  w.on = false;
-  w.save({ status: "in progress" });
-  w.online = (bot) => bot !== "worker";
-  w.clock += 30 * 24 * 60 * 60 * 1000;
-  w.limits.run(w.clock);
-  assert.deepEqual([w.raised(), w.limits.wake()], [null, null]);
-  w.on = true;
-  assert.equal(typeof w.limits.wake(), "number");
 });
 
 test("sent back, it leaves the list; finished again, it waits again, whatever an accepted line from before says", () => {

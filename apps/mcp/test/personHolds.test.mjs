@@ -36,7 +36,7 @@ function world() {
     passedAt: holders.since, passedBy: holders.passedBy, answered: (noteId, since) => assigneeAnswer(appDb(sql), noteId, since),
     savedAt: () => w.at, isBot, lastCheck: () => w.clock, ladder: () => ["lead"], soon: (bot) => w.soon.push(bot), now,
   });
-  const store = { projectHandoff: true, isOn: () => true, soon: (bot) => w.soon.push(bot), props: () => w.props, projectHolders: holders, projectLimits: limits, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
+  const store = { projectHandoff: true, soon: (bot) => w.soon.push(bot), props: () => w.props, projectHolders: holders, projectLimits: limits, rows: { byNoteId: () => ({ path: PATH }) }, lifecycleAsks: { treeChanged() {} } };
   const save = (assignee) => {
     w.props.assignee = assignee;
     w.at = w.clock;
@@ -50,7 +50,7 @@ test("a block on a person with a mailbox is refused, by handle, card name or pos
   const { sql } = durableSqlite();
   seedSeats(sql, [{ id: "pos-8", name: "Sales lead", title: "Sales lead", kind: "human", actor: "acct-nora", handle: "nora" }]);
   const store = {
-    db: appDb(sql), projectHandoff: true, isOn: () => true, areasRoot: () => "areas", bots: () => ({ cardOf: () => null }),
+    db: appDb(sql), projectHandoff: true, areasRoot: () => "areas", bots: () => ({ cardOf: () => null }),
     facts: factsOf({ "areas/people/nora.md": { kind: "person", name: "Nora Quill" }, "areas/people/ben.md": { kind: "person" } }),
     rows: { filesUnder: () => [{ path: "areas/people/nora.md" }, { path: "areas/people/ben.md" }] },
     lifecycleAsks: { unreached: (names) => names.filter((name) => name !== "@nora") },
@@ -66,7 +66,7 @@ test("a block on a bot written as a person is refused as one on the bot, unless 
   const cards = new Map(["Lead", "Ben"].map((name) => [name.toLowerCase(), { path: `bots/nora/${name.toLowerCase()}/about.md`, props: { bot: name, mail_name: name.toLowerCase() } }]));
   const cardOf = (name) => cards.get(String(name).toLowerCase()) ?? null;
   const store = {
-    db: appDb(sql), projectHandoff: true, isOn: () => true, areasRoot: () => "areas", bots: () => ({ cardOf, cardOfMail: cardOf }),
+    db: appDb(sql), projectHandoff: true, areasRoot: () => "areas", bots: () => ({ cardOf, cardOfMail: cardOf }),
     facts: factsOf({ "areas/people/ben.md": { kind: "person" } }), rows: { filesUnder: () => [{ path: "areas/people/ben.md" }] },
     lifecycleAsks: { unreached: (names) => names },
   };
