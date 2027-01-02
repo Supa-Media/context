@@ -20,7 +20,7 @@ import type { PageBody } from "../ports";
 import { AskTo } from "./AskTo";
 import { BackKey, CloseKey, MutedMark } from "./Bits";
 import { BotLine } from "./BotLine";
-import { Composer, type Draft } from "./Composer";
+import { Composer, isGoing, type Draft } from "./Composer";
 import { usePhoneShell } from "../../../phoneShell/PhoneShellContext";
 import { ChatFace } from "./Faces";
 import { NoteContext } from "./filesPort";
@@ -208,7 +208,7 @@ export function ThreadPane({
             </View>
           ) : (
             <>
-              {asked === null || thread === null ? null : <AskTo parties={parties} asked={asked} several={false} tagged={taggedIn(draft.words, parties)} onAsk={(next) => onDraft({ ...draft, to: next })} />}
+              {asked === null || thread === null ? null : <AskTo parties={parties} asked={asked} several={false} tagged={taggedIn(draft.words, parties)} onAsk={(next) => isGoing(draft) || onDraft({ ...draft, to: next })} />}
               <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={hint} label={placeholder} note={note} onSend={(sent) => onSend(sent, thread === null ? null : asked)} />
             </>
           )}

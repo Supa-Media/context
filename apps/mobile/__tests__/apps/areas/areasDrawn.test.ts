@@ -2,10 +2,10 @@
  * @jest-environment jsdom
  */
 /**
- * The list and the chart the Areas app draws (`packages/areas/screens`), behind a switch that is off for everyone. They
- * do what today's do: the same presses go to the same places, the same folds are kept, and a number is judged the same.
+ * The list and the chart the Areas app draws (`packages/areas/screens`): where a press goes, what stays folded, and how
+ * a number is judged.
  *
- * Sabotage, confirmed: the switch on by default, `metricFor` judging a proposed target, the list's top row starting
+ * Sabotage, confirmed: `metricFor` judging a proposed target, the list's top row starting
  * folded, or a phone's top fold hiding its areas.
  */
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
@@ -14,10 +14,9 @@ import { act, createElement } from "react";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { createRoot, type Root } from "react-dom/client";
-import { FLAGS } from "@context/shared/src/flags.cjs";
 import type { ListNote } from "../../../features/console/files/listBlock/model";
-import { REBUILT_AREAS_FLAG } from "../../../features/console/files/folderPage/areas/rebuiltSwitch";
-import { RebuiltAreas, type RebuiltAreasProps } from "../../../features/console/files/folderPage/areas/rebuiltAreas";
+import { periodBeside } from "../../../features/console/files/folderPage/areas/headline";
+import { AreasDrawn, type AreasDrawnProps } from "../../../features/console/files/folderPage/areas/AreasDrawn";
 import { areaTree } from "../../../features/console/files/folderPage/areas/seat";
 import { forgetFolds } from "../../../features/console/files/folderPage/foldMemory";
 import { all, one, press, strip } from "../../projectPage/fixtures";
@@ -39,9 +38,9 @@ const close = () => {
   container?.remove();
 };
 
-async function render(view: "list" | "chart", overrides: Partial<RebuiltAreasProps> = {}, notes = NOTES) {
+async function render(view: "list" | "chart", overrides: Partial<AreasDrawnProps> = {}, notes = NOTES) {
   close();
-  const props: RebuiltAreasProps = {
+  const props: AreasDrawnProps = {
     view,
     inside: false,
     Mail: () => null,
@@ -63,10 +62,10 @@ async function render(view: "list" | "chart", overrides: Partial<RebuiltAreasPro
   container = document.createElement("div");
   document.body.appendChild(container);
   mounted = createRoot(container);
-  await act(async () => mounted!.render(createElement(RebuiltAreas, props)));
+  await act(async () => mounted!.render(createElement(AreasDrawn, props)));
 }
 
-const costs = (value: string): Partial<RebuiltAreasProps> => ({
+const costs = (value: string): Partial<AreasDrawnProps> => ({
   readingOf: (seat) => (seat.folder === "areas/finance" ? ({ value, date: "2026-11-23", series: [480, 640] } as never) : undefined),
 });
 const label = (id: string) => one(id).getAttribute("aria-label");
@@ -77,8 +76,12 @@ beforeEach(() => {
 });
 afterEach(close);
 
-test("the switch is on for staff only", () => {
-  expect(FLAGS[REBUILT_AREAS_FLAG]).toMatchObject({ defaultOn: false, staff: true });
+test("the time a metric covers follows its name, unless the name already says it", () => {
+  expect(periodBeside({ label: "New actives", period: "this week" })).toBe("this week");
+  expect(periodBeside({ label: "Net burn", period: "MTD" })).toBe("MTD");
+  expect(periodBeside({ label: "Weekly deploys", period: "this week" })).toBe("");
+  expect(periodBeside({ label: "Deploys per week", period: "7d" })).toBe("");
+  expect(periodBeside({ label: "Returning users", period: "" })).toBe("");
 });
 
 describe("the list", () => {

@@ -1,22 +1,15 @@
 /** /e2e-fixture?screen=areas-app&at=areas (or areas/signups). at=first starts with no areas. */
-import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import type { AnswerRow } from "@context/areas/rules/checkIns.js";
 import { parseResponsesFile, renderFormBlock, renderResponsesFile } from "../../../../mcp/src/forms.js";
 import { densityFor } from "../../app/frame";
 import { useAreasAppSlot } from "../../console/files/folderPage/areasSlotHere";
-import { REBUILT_AREAS_FLAG } from "../../console/files/folderPage/areas/rebuiltSwitch";
 import type { FolderPageHost } from "../../console/files/folderPage/useFolderPage";
 import { readFence, type FormSubmission } from "../../console/files/formBlock";
 import type { FolderListing } from "../../console/files/types";
 import { useColors } from "../../design/theme";
 import { projectsStore } from "../projects/projectsStore";
-
-// The local flag answer is scoped to this fixture. Leaving it doesn't change other pages.
-const client = {
-  watchQuery: () => ({ localQueryResult: () => [REBUILT_AREAS_FLAG], onUpdate: () => () => {} }),
-} as unknown as ConvexReactClient;
 
 const ME = "@Kim";
 const DAY = 86_400_000;
@@ -169,11 +162,9 @@ function Slot({ at }: { at: string }) {
 export function AreasAppFixture({ at = "areas" }: { at?: string }) {
   const colors = useColors();
   return (
-    <ConvexProvider client={client}>
-      <View style={[styles.page, { backgroundColor: colors.noteSheet }]}>
-        <Slot key={at} at={at} />
-      </View>
-    </ConvexProvider>
+    <View style={[styles.page, { backgroundColor: colors.noteSheet }]}>
+      <Slot key={at} at={at} />
+    </View>
   );
 }
 

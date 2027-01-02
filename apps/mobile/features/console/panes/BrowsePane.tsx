@@ -619,6 +619,7 @@ export function BrowsePane({
           wide={!compact}
         >
           <DocumentSurface
+            workspace={data.selectedContextId ?? ""}
             selected={selected}
             compact={compact}
             commsRoute={commsRoute}

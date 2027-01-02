@@ -48,7 +48,7 @@ export function AgentMailFixture({ at }: { at?: string }) {
 
 /** `&slow=1` with `at=files`: a file never finishes going up. */
 const SLOW = typeof location !== "undefined" && new URLSearchParams(location.search).get("slow") === "1";
-const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
+const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
 
 const groupsMail = () => fakeMail({ threads: GROUP_THREADS, named: GROUP_PEOPLE, directs: GROUP_DIRECTS, groups: FAKE_GROUPS });
 const busyMail = () => fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES });

@@ -1,4 +1,4 @@
-/** What Areas draws. The host's Areas page reaches these through one file (`areas/rebuiltAreas.tsx`). */
+/** What Areas draws. The host's Areas page reaches these through one file (`areas/AreasDrawn.tsx`). */
 export { AreaPanel } from "./AreaPanel";
 export { AreaRoutines } from "./AreaRoutines";
 export { AreasChart } from "./AreasChart";

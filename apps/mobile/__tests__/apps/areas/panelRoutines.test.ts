@@ -19,7 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Draft, RoutineRow } from "../../../features/console/files/folderPage/areas/areaRoutines";
 import type { PanelRoutinesTools } from "../../../features/console/files/folderPage/areas/PanelRoutines";
-import { RebuiltRoutines } from "../../../features/console/files/folderPage/areas/rebuiltRoutines";
+import { PanelRoutines } from "../../../features/console/files/folderPage/areas/PanelRoutines";
 import { all, one, press, strip } from "../../projectPage/fixtures";
 
 const NOW = Date.UTC(2026, 11, 9, 15);
@@ -63,7 +63,7 @@ async function render(more: Partial<PanelRoutinesTools> = {}) {
   container ??= document.body.appendChild(document.createElement("div"));
   mounted ??= createRoot(container);
   const metrics = { frame: { x: 0, y: 0, width: 1440, height: 900 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-  await act(async () => mounted!.render(createElement(SafeAreaProvider, { initialMetrics: metrics }, createElement(RebuiltRoutines, { tools, compact: false }))));
+  await act(async () => mounted!.render(createElement(SafeAreaProvider, { initialMetrics: metrics }, createElement(PanelRoutines, { tools, compact: false }))));
 }
 async function type(id: string, value: string) {
   const input = one(id) as HTMLInputElement;

@@ -104,6 +104,8 @@ export async function commitListing(
   let downloads = false;
   const committed = await updateIndex(store, epoch, scope, workspaceId, async (index) => {
     if (index.listedAt !== undefined && index.listedAt > listing.listedAt) return false;
+    pruned = 0;
+    downloads = false;
     // Whatever this changes, the list is no longer the one that was marked.
     delete index.said;
     for (const entry of listed.values()) {
@@ -134,11 +136,9 @@ export async function commitListing(
     // A catch-up prunes exactly what it names; a complete walk, what it did not.
     const leaving = delta ? [...delta.gone] : complete ? [...index.entries.keys()].filter((path) => !listed.has(path)) : [];
     for (const path of leaving) {
-      if (!index.entries.has(path)) continue;
       await store.removeBody(scope, workspaceId, "current", path);
       await store.removeBody(scope, workspaceId, "base", path);
-      index.entries.delete(path);
-      pruned += 1;
+      if (index.entries.delete(path)) pruned += 1;
     }
     if (delta) {
       // Taken below, with the place they were asked from.
@@ -399,6 +399,7 @@ async function fetchContext(
   const now = deps.now();
 
   const reconciled = await updateIndex(store, epoch, scope, workspaceId, async (index) => {
+    run.pruned = committed?.pruned ?? 0;
     /*
       A newer walk committed while this one was downloading — the console's
       own refresh, typically. Its metadata stands: this run still records the
@@ -410,13 +411,12 @@ async function fetchContext(
     const drop = async (path: string) => {
       await store.removeBody(scope, workspaceId, "current", path);
       await store.removeBody(scope, workspaceId, "base", path);
-      index.entries.delete(path);
-      run.pruned += 1;
+      if (index.entries.delete(path)) run.pruned += 1;
     };
 
     // What the server refused to read is an answer about that path, whether or
     // not the listing around it finished.
-    for (const path of gone) if (index.entries.has(path)) await drop(path);
+    for (const path of gone) await drop(path);
 
     if (complete && !superseded && listing.delta === undefined) {
       for (const path of [...index.entries.keys()]) {

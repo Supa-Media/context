@@ -1,5 +1,5 @@
 /**
- * A metric as a chart's box draws it, on the Areas chart (`AreasChart.tsx`) and the org chart (`organization/page/OrgSeatAreas.tsx`):
+ * A metric as the org chart's box draws it (`organization/page/OrgSeatAreas.tsx`):
  * its name with the time it covers, then the value with the goal in words, coloured by the verdict. The verdict's own
  * words are on the hover tip and in what a screen reader hears.
  */
@@ -10,13 +10,17 @@ import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { areasType, pointerType } from "../../../../design/tokens";
 import { useHoverTitle } from "../../../../design/useHoverTitle";
-import { metricTip } from "./AreaMetricCell";
 import type { Headline } from "../../data/headline";
 import { periodBeside } from "./headline";
 
 function valueInk(colors: Colors, headline: Headline): string {
   if (headline.status === "hidden" || headline.status === "loading" || headline.proposed) return colors.muted;
   return headline.state === "met" ? colors.okText : headline.state === "missed" ? colors.warnText : colors.text;
+}
+
+/** The words a hover tip says about a metric: its verdict, name, time range, sources, target and date. */
+export function metricTip(headline: Headline): string {
+  return `${headline.proposed ? "Proposed target, not agreed yet: " : headline.verdict === null ? "" : `${headline.verdict.words}: `}${headline.label}${headline.period === "" ? "" : ` (${headline.period})`}${headline.source === "" ? "" : ` · ${headline.source}`}${headline.target === "" ? "" : `, target ${headline.target}`}${headline.date === "" ? "" : `, ${headline.date}`}`;
 }
 
 /** What a screen reader says of a box's metric: the verdict in words, which the box shows only in colour (its hover tip is `metricTip`). */

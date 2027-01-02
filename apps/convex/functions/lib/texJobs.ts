@@ -16,6 +16,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { getMembership } from "./workspaceAuth";
 import { removalsOf } from "./accessHandOff/connection";
+import { liveGrantsForClient } from "./grants/liveForClient";
 
 /** A token pair minted by the calling action: hashes only, never the plaintext. */
 export type MintedToken = { hashedAccessToken: string; hashedRefreshToken: string };
@@ -61,13 +62,8 @@ export async function applyTexJobGrant(
     now: number;
   },
 ): Promise<HeldGrant> {
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
-    .collect();
-  const over = grants.filter(
-    (grant) => grant.clientId === args.clientId && grant.status === "active" && (grant.accessTokenExpiresAt ?? 0) <= args.now,
-  );
+  const grants = await liveGrantsForClient(ctx, args);
+  const over = grants.filter((grant) => (grant.accessTokenExpiresAt ?? 0) <= args.now);
   // One still waiting to end in the person's object would end the new run with it.
   const ending = over.length === 0 ? null : await removalsOf(ctx, over);
   const reusable = over.find((grant) => ending?.has(grant._id) !== true);
@@ -102,12 +98,8 @@ export async function endTexJobGrant(
   args: { clientId: string; userId: Id<"users">; workspaceId: Id<"workspaces">; hashedAccessToken?: string; now: number },
 ): Promise<EndedGrant[]> {
   const ended: EndedGrant[] = [];
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
-    .collect();
+  const grants = await liveGrantsForClient(ctx, args);
   for (const grant of grants) {
-    if (grant.clientId !== args.clientId || grant.status !== "active") continue;
     if (args.hashedAccessToken !== undefined && grant.hashedAccessToken !== args.hashedAccessToken) continue;
     if ((grant.accessTokenExpiresAt ?? 0) > args.now) {
       await ctx.db.patch(grant._id, { accessTokenExpiresAt: args.now });

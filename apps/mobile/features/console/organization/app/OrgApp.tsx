@@ -107,7 +107,7 @@ export function OrgApp({ route, compact, host: given, listings, onOpen }: { rout
         const sent = await mail(seat, text);
         return "error" in sent && typeof sent.error === "string" ? sent.error : null;
       }}
-      {...(mailRoute === undefined ? {} : { openMail: mailRoute.openMail })}
+      {...(mailRoute === undefined ? {} : { openMail: mailRoute.openHome })}
       {...(onOpen === undefined ? {} : { openNote: onOpen })}
       publishing={publishing}
       reload={data.reload}

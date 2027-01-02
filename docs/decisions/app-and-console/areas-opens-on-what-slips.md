@@ -1,6 +1,6 @@
 # Areas opens on what is slipping
 
-2027-01-01. The staff view puts the areas that need attention first. Each
+2027-01-01. Areas puts the areas that need attention first. Each
 one shows its trend and the latest explanation someone gave. Opening it
 shows the earlier answers, so a reader can see what changed.
 
@@ -19,6 +19,12 @@ areas it covers, who answers, when it asks and the questions in its form.
 The answers live in the sheet named by that form. Changing the schedule
 on screen edits the same note. Pausing keeps the earlier answers.
 
-The new pages stay staff-only until a person decides to open them more
-widely. A schedule tells people what is waiting when they visit Areas.
+Everyone in a shared workspace has had these pages since the owner
+decided so on 2027-01-01. A personal workspace keeps the plain list.
+“Notes and routines” on an area opens its folder page, where its notes,
+routines, owner, mail, projects and main number are still changed
+(`AreasAppSlot.tsx`), and “List and chart” on the first page opens the whole
+folder, with the workspace's own goal. Moving any of them elsewhere is a separate decision.
+
+A schedule tells people what is waiting when they visit Areas.
 Sending reminders is a separate decision.

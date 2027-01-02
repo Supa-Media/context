@@ -13,7 +13,6 @@ import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { NotePageFixture } from "./NotePageFixture";
 import { PhoneShellFixture } from "./PhoneShellFixture";
 import { PageReturnMemoryFixture } from "./PageReturnMemoryFixture";
-import { fixtureFlags } from "./fixtureFlags";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -136,8 +135,6 @@ export interface FixtureParams {
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
   warn?: string | string[];
   checkout?: string | string[];
-  /** Extra fixture-only flags for the `myFlags` stub, comma-separated (`app.page-return-memory`); see `fixtureFlags.ts`. */
-  flags?: string | string[];
   /** `screen=page-return-memory`: cold timing trials (default 12). */
   trials?: string | string[];
   /** `screen=page-return-memory`: warm Notes→Mail→Notes return cycles per trial (default 2). */
@@ -175,8 +172,6 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
-  /** The Areas screens: `1` draws the versions rebuilt inside the Areas app. */
-  rebuilt?: string | string[];
   areas?: string | string[];
   reader?: string | string[];
   states?: string | string[];
@@ -282,8 +277,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "areas-app") return <AreasAppFixture at={first(params.at)} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
-  if (first(params.screen) === "area-routines") return <AreaRoutinesFixture rebuilt={first(params.rebuilt) === "1"} />;
-  if (first(params.screen) === "metric-picker") return <MetricPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.at) === "none"} />;
+  if (first(params.screen) === "area-routines") return <AreaRoutinesFixture />;
+  if (first(params.screen) === "metric-picker") return <MetricPickerFixture none={first(params.at) === "none"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
   // SUPA-361 synthetic fixture route: Bots -> bot -> Setup -> Harness (opened by `bot=<slug>&connect=codex`), at 390px
   // and 1440px, never the phone's bot chat. Fixture-only; see BotsPageFixture's `?harness=` states.
@@ -294,7 +289,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate lists over many bots and agents.
-  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.areas) === "none"} few={first(params.areas) === "few"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
+  if (first(params.screen) === "bot-picker") return <BotPickerFixture none={first(params.areas) === "none"} few={first(params.areas) === "few"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.
@@ -376,7 +371,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const cycles = Number(first(params.cycles));
     return (
       <PageReturnMemoryFixture
-        flags={first(params.flags)}
         trials={Number.isFinite(trials) && trials > 0 ? trials : undefined}
         cycles={Number.isFinite(cycles) && cycles >= 0 ? cycles : undefined}
       />
@@ -425,10 +419,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
-    const flags = first(params.flags);
-    if (flags === undefined) return visual;
-    const client = { watchQuery: () => ({ localQueryResult: () => fixtureFlags({ flags }), onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
-    return <ConvexProvider client={client}>{visual}</ConvexProvider>;
+    return visual;
   }
 
   // Every surface that offers a stopped meeting back. See its own header.

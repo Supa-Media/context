@@ -172,14 +172,14 @@ describe("an area's metric on the Areas page", () => {
     expect(row).toContain("$9.40");
     expect(row).toContain("over $5");
     // The verdict is on the hover tip; the projects count took its place on the row (the owner, 2026-11-26).
-    expect(one("area-metric", finance).getAttribute("title")).toContain("Exceeds target");
+    expect(finance.querySelector("[title]")!.getAttribute("title")).toContain("Exceeds target");
     // The time-range tag left the row for people who do not read "MTD" (the owner, 2026-11-26).
     expect(all("area-metric-period", finance)).toHaveLength(0);
-    expect(one("area-metric", finance).getAttribute("title")).toContain("(MTD)");
+    expect(finance.querySelector("[title]")!.getAttribute("title")).toContain("(MTD)");
     // The sources and their age stay off the row (the area metric rows board), and in its hover tip.
     expect(row).not.toContain("Stripe + Cloudflare");
     expect(row).not.toContain("last row");
-    expect(one("area-metric", finance).getAttribute("title")).toContain("Stripe + Cloudflare");
+    expect(finance.querySelector("[title]")!.getAttribute("title")).toContain("Stripe + Cloudflare");
   });
 
   test("a sheet the reader cannot read makes it Hidden, and names no sheet", async () => {
@@ -200,25 +200,26 @@ describe("an area's metric on the Areas page", () => {
     await press(one("menu-item-metric"));
     const picker = one("metric-picker");
     expect(strip(picker.textContent)).toContain("Design metric");
-    expect(strip(picker.textContent)).toContain("Design · nora");
-    expect(strip(picker.textContent)).toContain("Saved in areas/design/about.md");
     const option = one("metric-option-data/metrics/revenue-per-ai-dollar.md");
     expect(strip(option.textContent)).toContain("Stripe + Cloudflare · used by Finance");
     await press(option);
-    await press(one("metric-target-under"));
+    expect(strip(picker.textContent)).toContain("Saves to areas/design/about.md");
+    await press(one("metric-target-shape"));
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    await press(one("metric-target-shape-at-most"));
     const input = one("metric-target-value") as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       setter.call(input, "$3");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(strip(one("metric-target-hint").textContent)).toBe("Green when the latest value is under $3.");
+    expect(strip(one("metric-target-hint").textContent)).toBe("On track when the latest value is at most $3.");
     await press(one("metric-picker-save"));
     await act(async () => {});
     expect(w.writes).toHaveLength(1);
     const changes = new Map(w.writes[0]!.changes);
     expect(w.writes[0]!.target).toBe("areas/design/about.md");
-    expect(changes.get("metrics")).toEqual(["Revenue per AI dollar · target under $3"]);
+    expect(changes.get("metrics")).toEqual(["Revenue per AI dollar · target at most $3"]);
     expect(w.toasts).toEqual(["Design now tracks Revenue per AI dollar."]);
     expect(all("metric-picker")).toHaveLength(0);
   });
@@ -227,9 +228,9 @@ describe("an area's metric on the Areas page", () => {
     await render(world());
     await press(one("area-more-areas/finance"));
     await press(one("menu-item-metric"));
-    expect(one("metric-option-data/metrics/revenue-per-ai-dollar.md").getAttribute("aria-checked")).toBe("true");
+    expect(one("metric-option-data/metrics/revenue-per-ai-dollar.md").getAttribute("aria-current")).toBe("true");
     expect((one("metric-target-value") as HTMLInputElement).value).toBe("$5");
-    expect(one("metric-target-over").getAttribute("aria-checked")).toBe("true");
+    expect(strip(one("metric-target-shape").textContent)).toBe("At least");
   });
 
   test("a reader sees No metric yet on the line too", async () => {
@@ -238,15 +239,11 @@ describe("an area's metric on the Areas page", () => {
     expect(all("area-pick-areas/design")).toHaveLength(0);
   });
 
-  test("on a phone the picker is a sheet whose Over and Under are both whole, the value beside them and the hint under", async () => {
+  test("on a phone an area's ⋯ opens the picker, and how the goal is judged is a line of its own", async () => {
     await render(world(), { compact: true });
-    // A phone row has no ⋯ and no chip; the open folder's head opens its seat menu.
-    expect(all("area-pick-areas/design")).toHaveLength(0);
-    await press(one("area-row-root"));
+    await press(one("area-more-areas/design"));
     await press(one("menu-item-metric"));
-    expect(strip(one("metric-target-over").textContent)).toBe("Over");
-    expect(strip(one("metric-target-under").textContent)).toBe("Under");
-    // The hint is its own line, not squeezed into the row with the segment and the value.
+    await press(one("metric-option-data/metrics/revenue-per-ai-dollar.md"));
     expect(one("metric-target-hint").parentElement).not.toBe(one("metric-target-value").parentElement);
   });
 });

@@ -6,6 +6,7 @@
  */
 
 import type { Visibility } from "../console/files/types";
+import { during } from "../observability/timing/stalls";
 
 export const MIRROR_INDEX_VERSION = 1;
 
@@ -109,6 +110,14 @@ export function emptyIndex(): MirrorIndex {
   return { v: MIRROR_INDEX_VERSION, entries: new Map(), folders: new Map() };
 }
 
+/** A partial set of rows must be walked again, without a cursor or a same-list mark. */
+export const INTERRUPTED_LIST = {
+  complete: false,
+  listedComplete: false,
+  incomplete: "interrupted",
+  manifestUsable: false,
+} as const;
+
 /* ------------------------------ serialisation ----------------------------- */
 
 const VISIBILITY = /^(private|team|@.+)$/;
@@ -148,6 +157,17 @@ export function parseEntry(value: unknown): MirrorEntry | null {
  * next sync rebuilds it — rather than as entries with `undefined` in them.
  */
 export function parseIndex(raw: string | null): MirrorIndex | null {
+  return during("list-read", () => decodeIndex(raw));
+}
+
+// A delta cannot remove a damaged row whose path did not survive parsing.
+// Keep this hint out of the serialized metadata and discard it with the copy.
+const damaged = new WeakSet<MirrorIndex>();
+export function needsReplacement(index: MirrorIndex): boolean {
+  return damaged.has(index);
+}
+
+function decodeIndex(raw: string | null): MirrorIndex | null {
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<Omit<SerialisedIndex, "v">> & { v?: unknown };
@@ -162,6 +182,14 @@ export function parseIndex(raw: string | null): MirrorIndex | null {
       if (Array.isArray(pair) && typeof pair[0] === "string" && isVisibility(pair[1])) {
         folders.set(pair[0], pair[1]);
       }
+    }
+    // The map loses a row for each rejected entry or duplicate path. Keep
+    // readable rows, but never use a partial list to skip the next full walk.
+    if (entries.size !== parsed.entries.length ||
+        (parsed.folders !== undefined && (!Array.isArray(parsed.folders) || folders.size !== parsed.folders.length))) {
+      const partial: MirrorIndex = { v: MIRROR_INDEX_VERSION, entries, folders, ...INTERRUPTED_LIST };
+      damaged.add(partial);
+      return partial;
     }
     return {
       v: MIRROR_INDEX_VERSION,
@@ -194,9 +222,11 @@ interface SerialisedIndex extends Omit<MirrorIndex, "entries" | "folders"> {
 }
 
 export function serialiseIndex(index: MirrorIndex): string {
-  const { entries, folders, ...meta } = index;
-  const out: SerialisedIndex = { ...meta, entries: [...entries.values()], folders: [...folders] };
-  return JSON.stringify(out);
+  return during("list-write", () => {
+    const { entries, folders, ...meta } = index;
+    const out: SerialisedIndex = { ...meta, entries: [...entries.values()], folders: [...folders] };
+    return JSON.stringify(out);
+  });
 }
 
 function isChangeCursor(value: unknown): value is ChangeCursor {

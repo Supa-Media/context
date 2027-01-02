@@ -192,7 +192,7 @@ describe("the thread reads Slack style", () => {
   });
 
   test("while Agent Mail is open the active tab says so; closed, the title being typed shows as before", () => {
-    const open: MailRoute = { open: true, workspaceId: "ws", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const open: MailRoute = { open: true, workspaceId: "ws", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const edit = { path: "notes/a.md", label: "A" };
     expect(mailTabLabel(open, "bots/grok-bot/mail/nora.md", edit)).toEqual({ path: "bots/grok-bot/mail/nora.md", label: "Agent Mail" });
     expect(mailTabLabel({ ...open, open: false }, "notes/a.md", edit)).toBe(edit);
@@ -224,7 +224,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", ...(slug === undefined ? {} : { slug }), openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", ...(slug === undefined ? {} : { slug }), openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const opened: string[] = [];
     await act(async () => {
       root.render(createElement(MailPage, { route, compact, onOpen: (path: string) => void opened.push(path), onClose: () => {} }));
@@ -361,7 +361,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const fixture = { load: async () => ({ notes: ROWS, complete: true }), io };
     const draw = async () => {
       await act(async () => {
@@ -413,7 +413,7 @@ describe("the page", () => {
         act(() => root.unmount());
         container.remove();
       });
-      const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+      const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
       const fixture = { load: async () => ({ notes: ROWS, complete: true }), io };
       await act(async () => {
         root.render(createElement(ThemeProvider, { scheme, children: createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture }) }));
@@ -451,7 +451,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     await act(async () => {
       root.render(createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture: { load: async () => ({ notes: ROWS, complete: true }), io } }));
     });
@@ -481,7 +481,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openHome: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     await act(async () => {
       root.render(createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture: { load: async () => ({ notes: ROWS, complete: true }), io } }));
     });

@@ -247,9 +247,9 @@ goal to reach has been climbed, in the verdict's colour (`ObjectiveBar.tsx`,
 unchanged ("it was fine the way it was"). How an area helps the objective is
 one optional word, `contributes: adds up | converts | drives | protects |
 comes first`, picked from a dropdown in the side panel only, never on a card
-(`PanelContribution.tsx`). A target not agreed yet is written
+(`packages/areas/screens/AreaPanel.tsx`). A target not agreed yet is written
 `Name · proposed target 200`: it is drawn grey with no verdict, its hover tip
-says so, and the panel offers Mark agreed. How old a reading is stays in the
+says so, and the panel offers Agree. How old a reading is stays in the
 hover tip and the panel.
 
 **What it is not.** No number is added up from areas or sub-areas into the

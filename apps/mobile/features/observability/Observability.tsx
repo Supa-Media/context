@@ -8,6 +8,7 @@ import { TOUCH_EVENT, VISIT_EVENT } from "@context/shared";
 import { initObservability, trackActive, trackEvent, trackScreen } from "./client";
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { watchHidden } from "./timing/queue";
+import { watchStalls } from "./timing/stalls";
 import { timeRequests } from "./timing/requests";
 import { pageOpened, TOUCHES, watchPresses } from "./timing/screens";
 import { onFirstTouch, visitSource } from "./visit";
@@ -55,6 +56,7 @@ export function Observability({ children }: { children: ReactNode }) {
     if (source !== null) trackEvent(VISIT_EVENT, { source });
     const stopPresses = watchPresses();
     const stopPerformance = watchPerformance();
+    const stopStalls = Platform.OS === "web" ? undefined : watchStalls();
     const stopTouch = onFirstTouch(() => trackEvent(TOUCH_EVENT));
     return () => {
       cancelStart();
@@ -63,6 +65,7 @@ export function Observability({ children }: { children: ReactNode }) {
       stopTouch();
       stopPresses();
       stopPerformance();
+      stopStalls?.();
     };
   }, []);
 

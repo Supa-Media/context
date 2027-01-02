@@ -24,6 +24,7 @@ import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { wakeChatReplyLook } from "./lib/textGroupLooks";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "@context/shared/src/texContract/texClients.cjs";
+import { liveGrantsForClient } from "./lib/grants/liveForClient";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
 const MAX_PATH = 1024;
@@ -493,12 +494,7 @@ async function seatAsk(
   if (asks.length === 0) return null;
   const personal = await personalWorkspaceOf(ctx, userId);
   if (personal === null) return null;
-  const texts = (
-    await ctx.db
-      .query("oauthGrants")
-      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", personal).eq("userId", userId))
-      .take(100)
-  ).find((g) => g.clientId === TEXTS_CLIENT_ID && g.status === "active");
+  const [texts] = await liveGrantsForClient(ctx, { workspaceId: personal, userId, clientId: TEXTS_CLIENT_ID });
   if (texts === undefined) return null;
   const rows = await ctx.db
     .query("noteMailboxes")

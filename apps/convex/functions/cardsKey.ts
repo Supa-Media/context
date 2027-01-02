@@ -12,6 +12,7 @@ import { SCOPE_PRIVATE, SCOPE_READ, clampScopes, hasOperationScope } from "./lib
 import { hashToken } from "./lib/crypto";
 import { consumeRateLimit } from "./lib/rateLimit";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
+import { liveGrantsForClient } from "./lib/grants/liveForClient";
 
 /**
  * The card key: the grant the Context app leaves for its Messages extension,
@@ -124,13 +125,8 @@ async function applyCardsKeyWork(
     // id rides in `consoleInstanceId`, the column that already tells one
     // first-party instance from another.
     const device = `cards:${args.deviceId}`;
-    const existing = await ctx.db
-      .query("oauthGrants")
-      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.actorUserId))
-      .collect();
-    const reusable = existing.find(
-      (grant) => grant.clientId === CARDS_CLIENT_ID && grant.status === "active" && grant.consoleInstanceId === device,
-    );
+    const existing = await liveGrantsForClient(ctx, { workspaceId: args.workspaceId, userId: args.actorUserId, clientId: CARDS_CLIENT_ID });
+    const reusable = existing.find((grant) => grant.consoleInstanceId === device);
     let grantId: Id<"oauthGrants">;
     if (reusable === undefined) {
       grantId = await ctx.db.insert("oauthGrants", {

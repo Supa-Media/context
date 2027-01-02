@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View, type TextInput } from "react-native";
 import {
-  areasType, BackButton, Button, fonts, Icon, layout, pointerType, PressRow, space, SwipeChoice, Text, TextField,
+  areasType, Button, fonts, Icon, layout, pointerType, PressRow, space, SwipeChoice, Text, TextField,
   TextLink, touchType, useThemedStyles, type Colors,
 } from "@context/sdk/screens";
 import type { AreaPageProps } from "./contract";
@@ -13,12 +13,11 @@ const PHONE_LINE_HEIGHT = LINE_HEIGHT - layout.minTouchTarget;
 
 export function AreaPage(page: AreaPageProps) {
   const styles = useThemedStyles(makeStyles);
-  const { area, compact, draw, checkIns, projects, others, onAddNumber, onAddCheckIn, onBack, onEdit, onSay } = page;
+  const { area, compact, draw, onEdit, onSay } = page;
   const { name, folder, part, good, number, line, standing: { state, quiet, since } } = area;
   const landing = useLanding(folder);
   const [width, setWidth] = useState(0);
   const stacked = compact || (width > 0 && width < layout.noteColumn);
-  const hasSide = !!(others.length || onAddNumber || checkIns.length || onAddCheckIn || projects?.length);
   const ring = <draw.Ring seed={folder} state={state} part={part} size={compact ? space.x7 : space.x5} />;
   const status = (
     <Text style={styles.muted} testID="area-page-state">
@@ -27,32 +26,25 @@ export function AreaPage(page: AreaPageProps) {
   );
   return (
     <View {...landing} style={styles.page} testID="area-page" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <AreaBar compact={compact}>
-        {compact ? (
-          <View style={styles.grow}><BackButton to="Areas" onPress={onBack} touch testID="area-back" /></View>
-        ) : (
-          <>
-            {ring}
-            <View style={[styles.grow, styles.heading]}>
-              <Text role="heading" style={styles.title}>{name}</Text>
-              {status}
-            </View>
-          </>
-        )}
-        {onEdit ? (
-          <View>
-            {compact ? <TextLink style={styles.touchLink} label="Edit" onPress={onEdit} testID="area-page-edit" />
-              : <Button label="Edit" kind="quiet" onPress={onEdit} testID="area-page-edit" />}
+      {/* On a phone the console's own bar is over this, with the way back in it. */}
+      {compact ? null : (
+        <AreaBar>
+          {ring}
+          <View style={[styles.grow, styles.heading]}>
+            <Text role="heading" style={styles.title}>{name}</Text>
+            {status}
           </View>
-        ) : null}
-      </AreaBar>
+          {onEdit ? <View><Button label="Edit" kind="quiet" onPress={onEdit} testID="area-page-edit" /></View> : null}
+        </AreaBar>
+      )}
       <View style={styles.columns}>
         <View style={styles.grow}>
           <ScrollView key={`reading-${folder}`} contentContainerStyle={[styles.content, compact && styles.phone]}>
             {compact ? (
               <View style={styles.phoneTitle}>
                 <View>{ring}</View>
-                <AreaTitle compact>{name}</AreaTitle>
+                <View style={styles.grow}><AreaTitle compact>{name}</AreaTitle></View>
+                {onEdit ? <TextLink style={styles.touchLink} label="Edit" onPress={onEdit} testID="area-page-edit" /> : null}
               </View>
             ) : null}
             {good ? (
@@ -71,11 +63,11 @@ export function AreaPage(page: AreaPageProps) {
                 aim={number.aim} faces={facesOnLine(page, line.days)} />
             ) : !number && area.weeks.length ? <Weeks area={area} draw={draw} compact={compact} /> : null}
             <Answers {...page} />
-            {stacked && hasSide ? <Related {...page} /> : null}
+            {stacked ? <Related {...page} /> : null}
           </ScrollView>
           <Say key={folder} folder={folder} drafts={page.drafts} onSay={onSay} compact={compact} />
         </View>
-        {!hasSide ? <View testID="area-page-side" /> : !stacked ? (
+        {!stacked ? (
           <ScrollView key={folder} style={styles.side} contentContainerStyle={styles.sideContent}>
             <Related {...page} />
           </ScrollView>
@@ -127,7 +119,7 @@ function Answers({ said, compact, label, dayOf, draw }: AreaPageProps) {
   );
 }
 
-function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAddCheckIn, onCheckInNote, onProject }: AreaPageProps) {
+function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAddCheckIn, onCheckInNote, onProject, onFolder }: AreaPageProps) {
   const styles = useThemedStyles(makeStyles);
   const heading = (name: string) => <Text role="heading" style={[styles.bold, compact && styles.touch]}>{name}</Text>;
   const facts = (title: string, detail: string) => (
@@ -180,6 +172,9 @@ function Related({ draw, compact, others, checkIns, projects, onAddNumber, onAdd
           ))}
         </View>
       ) : null}
+      <PressRow testID="area-folder" style={styles.row} hoverStyle={styles.hover} accessibilityLabel="Notes and routines" onPress={onFolder}>
+        {facts("Notes and routines", "Also its mail and main goal")}
+      </PressRow>
     </View>
   );
 }

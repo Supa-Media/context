@@ -1,11 +1,10 @@
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { PanelRoutines, type PanelRoutinesTools } from "../../console/files/folderPage/areas/PanelRoutines";
 import type { Draft, RoutineRow } from "../../console/files/folderPage/areas/areaRoutines";
-import { RebuiltRoutines } from "../../console/files/folderPage/areas/rebuiltRoutines";
 import { useColors } from "../../design/theme";
 
 /**
- * `screen=area-routines[&rebuilt=1]`: an area panel's Routines on its own, at the panel's width, with a routine in each
+ * `screen=area-routines`: an area panel's Routines on its own, at the panel's width, with a routine in each
  * state its last run can be in, then a loading one, an area with none and one no bot holds. Nothing here reaches a gateway.
  */
 const NOW = Date.UTC(2026, 11, 9, 15);
@@ -50,14 +49,14 @@ const AREAS: PanelRoutinesTools[] = [
   tools({ routines: ROWS.slice(0, 1).map((each) => ({ ...each, last: { at: NOW - HOUR, outcome: "no_bot", answeredAt: null } })), budget: null }),
 ];
 
-export function AreaRoutinesFixture({ rebuilt = false }: { rebuilt?: boolean }) {
+export function AreaRoutinesFixture() {
   const colors = useColors();
   const compact = useWindowDimensions().width < 700;
   return (
     <ScrollView style={{ backgroundColor: colors.surface }} contentContainerStyle={styles.page}>
       {AREAS.map((each, index) => (
         <View key={index} style={styles.panel} testID={`routines-${index}`}>
-          {rebuilt ? <RebuiltRoutines tools={each} compact={compact} /> : <PanelRoutines tools={each} />}
+          <PanelRoutines tools={each} compact={compact} />
         </View>
       ))}
     </ScrollView>

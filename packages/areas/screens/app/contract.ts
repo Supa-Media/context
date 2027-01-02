@@ -76,6 +76,8 @@ export interface AreasHomeProps extends Shared {
   readonly canSay: (folder: string) => boolean;
   readonly onArea: (folder: string) => void;
   readonly onAdd: (() => void) | null;
+  /** The Areas folder itself: every area as a list or a chart, and the workspace's own goal. */
+  readonly onFolder: () => void;
 }
 
 export interface AreaNumber {
@@ -102,8 +104,8 @@ export interface AreaPageProps extends Shared {
   readonly onAddCheckIn: (() => void) | null;
   readonly onCheckInNote: (folder: string) => void;
   readonly onProject: (folder: string) => void;
-  /** Back to all areas, on a phone. */
-  readonly onBack: () => void;
+  /** The area as its folder: its notes, routines, owner and mail. */
+  readonly onFolder: () => void;
 }
 
 /** One area one check-in asks the reader about. */

@@ -1,16 +1,12 @@
-/**
- * The list and the chart as the Areas app draws them (`packages/areas/screens`), handed what this page knows. For now
- * they stand beside today's, behind `areas.rebuilt-pages`, which is on for staff only (SUPA-553).
- */
+/** The list and the chart, drawn by the Areas app (`packages/areas/screens`) and handed what this page knows. */
 import type { ComponentType } from "react";
 import { AreasChart, AreasList, type AreaMetric, type AreasPageProps as DrawnProps, type MenuFrom } from "@context/areas/screens";
 import type { AreaNode, Seat } from "../areaSeat";
 import { useFolds, type FoldHome } from "../foldMemory";
 import type { Face } from "../Glyphs";
 import { areaTitle } from "../noteLines";
-import { metricTip } from "./AreaMetricCell";
 import { areaStatus } from "./areaStatus";
-import { metricWords } from "./ChartMetric";
+import { metricTip, metricWords } from "./ChartMetric";
 import { ObjectiveBar } from "./ObjectiveBar";
 import { headlineOf, periodBeside } from "./headline";
 import { pressPoint } from "./pressPoint";
@@ -34,7 +30,7 @@ export function metricFor(seat: Seat, reading: Reading | undefined): AreaMetric 
   };
 }
 
-export interface RebuiltAreasProps {
+export interface AreasDrawnProps {
   view: "list" | "chart";
   Mail: DrawnProps["Mail"];
   inside: boolean;
@@ -54,7 +50,7 @@ export interface RebuiltAreasProps {
   remember?: FoldHome;
 }
 
-export const RebuiltAreas: ComponentType<RebuiltAreasProps> = ({ view, readingOf, onMenu, onArea, rootPeeks, remember, ...page }) => {
+export const AreasDrawn: ComponentType<AreasDrawnProps> = ({ view, readingOf, onMenu, onArea, rootPeeks, remember, ...page }) => {
   const [flipped, toggle] = useFolds(remember === undefined ? undefined : { ...remember, view });
   const top = page.tree.seat.folder;
   const drawn: DrawnProps = {

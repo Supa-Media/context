@@ -37,6 +37,7 @@ import { reachBlockers, type Blocker } from "./textGroupBlockers";
 import { speaksUpOf } from "./texChatRules";
 import { heldBy, tellChat, type ChatKey } from "./accessHandOff/chatConnection";
 import { peopleHashes, unlockedSlugs } from "./groupHoldPeople";
+import { liveGrantsForClient } from "./grants/liveForClient";
 
 /** The client every group grant is minted for, and its name (`functions/textGroups.ts` holds the same two). */
 const TEXTS_GROUP_CLIENT_ID = "context_texts_group";
@@ -284,14 +285,9 @@ async function mintHomeOnlyGrant(
   // One grant per holder per chat, per kind of reach and per guest; a new turn's token replaces the last, which stays good
   // until its own expiry. A grant minted before reach was the asker's (no `reachFor`) is never reused: its earlier tokens
   // keep the chat's reach they were minted with, and it runs out on its own.
-  const grants = await ctx.db
-    .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", input.pinned._id).eq("userId", input.holder))
-    .collect();
+  const grants = await liveGrantsForClient(ctx, { workspaceId: input.pinned._id, userId: input.holder, clientId: TEXTS_GROUP_CLIENT_ID });
   const reusable = grants.find(
     (grant) =>
-      grant.clientId === TEXTS_GROUP_CLIENT_ID &&
-      grant.status === "active" &&
       grant.texGroup?.homeOnly === true &&
       grant.texGroup.lab !== true && // a Lab test chat's grant is its own (`textGroupLabSession.ts`)
       grant.texGroup.groupId === input.chat._id &&
