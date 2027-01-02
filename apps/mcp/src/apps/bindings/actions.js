@@ -1,4 +1,5 @@
 import { areasStopping } from "../../areas/stopping.js";
+import { botsStopping } from "../../botRunner/stopping.js";
 import { organizationStopping } from "../../organization/stopping.js";
 import { projectHandlers } from "../../projects/handlers.js";
 import { seatCheckHost } from "../../projects/actions/seatCheck.js";
@@ -21,6 +22,7 @@ export const actionBindings = {
   },
   areas: { stopping: areasStopping },
   organization: { stopping: organizationStopping },
+  bots: { stopping: botsStopping },
   meetings: {
     list: ({ store, scope, rules, overrides, args }) => toolListMeetings(store, scope, rules, overrides, args),
     read: ({ store, scope, rules, overrides, args }) => toolReadMeeting(store, scope, rules, overrides, args),

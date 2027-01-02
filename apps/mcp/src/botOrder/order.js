@@ -20,6 +20,7 @@
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { BUSY, runnerOn, unboundOwner } from "../botRunner/appRoute.js";
+import { botsOffHere } from "../botRunner/botsOff.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { noteProperties } from "../lists/properties.js";
@@ -143,6 +144,7 @@ async function orderOf({ props, path, bot, store, env, session, environment }) {
 export async function orderAct(ask, store, session, env, { consoleDoor = false } = {}) {
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
   if (!validOrderAsk(ask)) return [{ error: "invalid_request" }, 400];
+  if (await botsOffHere(store)) return ok({ on: false, off: true });
   if (!runnerOn(env)) return ok({ on: false });
   const saving = ask.op === "order-save";
   if (saving && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];

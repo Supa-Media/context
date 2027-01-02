@@ -40,6 +40,7 @@ import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { toolError, toolText } from "../tools/results.js";
 import { askOfBody, BUSY, runAct, runnerOn } from "./appRoute.js";
+import { BOTS_OFF } from "./botsOff.js";
 import { runnerCard } from "./cards.js";
 
 const { noteLinkUrl } = noteAppLink;
@@ -75,7 +76,7 @@ export async function toolBotRun(store, raw, session) {
 
 /** What the agent is told beside each answer, so it does the next step with the person. */
 function answerOf(op, body) {
-  if (body.on === false) return { on: false, next: "The bot runner isn't on in this deployment." };
+  if (body.on === false) return { on: false, next: body.off === true ? BOTS_OFF : "The bot runner isn't on in this deployment." };
   if (op === "login-start") {
     return { ...body, next: "Give the person url. They sign in to Claude there and copy the code it shows; pass that code back with login-finish and this loginId." };
   }

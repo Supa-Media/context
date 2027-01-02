@@ -16,7 +16,7 @@ import { BINDINGS, REMOVALS, bindingWithout, withoutLines } from "./without-app.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
-const APPS = ["areas", "meetings", "organization", "projects"];
+const APPS = ["areas", "bots", "meetings", "organization", "projects"];
 /** Tests of an app inside the console's own pages. They go with that app, so they may name it and no other. */
 function testsOf(app) { return `apps/mobile/__tests__/apps/${app}/`; }
 // The only places that may name an app: one list for the server, one for the
@@ -40,6 +40,7 @@ const FOR_APPS = ["sdk", "shared"];
 // Files of an app that still import something else. Only shrinks.
 const STILL_REACH = {
   areas: [],
+  bots: [],
   meetings: ["packages/meetings/package.json", "packages/meetings/test/chunks.test.mjs",
     "packages/meetings/test/recorder.test.mjs", "packages/meetings/test/test.mjs"],
   organization: [],

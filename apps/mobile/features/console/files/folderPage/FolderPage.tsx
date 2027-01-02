@@ -64,6 +64,7 @@ import { USE_AREA_CHOICES } from "./areaChoicesHere";
 import { AREAS } from "./areasHere";
 import { areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./projectAreas";
+import { useBotsOn } from "../../plugins/botsOn";
 import { botsShelfOf, TEX_AND_BOTS, useBotDirectory, useBotsFolderNotes } from "../../appDoors/bots/folder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
@@ -212,7 +213,8 @@ function ActiveFolderPage({
 }) {
   const styles = useThemedStyles(makeStyles);
   const areasOn = useAreasOn();
-  const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
+  const botsOn = useBotsOn();
+  const botsShelf = !botsOn || host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
   const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading, aboutPath, onSelect);
   const loaded = useFolderNotes(host, folder, directory?.notes);
   const redesign = useProjectsRedesign();

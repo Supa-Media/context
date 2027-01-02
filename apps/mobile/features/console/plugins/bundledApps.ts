@@ -10,6 +10,8 @@ export { projectsReads as folderReads } from "@context/projects/screens/logic/re
 
 export { areasPresentation } from "@context/areas/presentation";
 
+export { botsPresentation } from "@context/bots/presentation";
+
 export { organizationPresentation } from "@context/organization/presentation";
 
 export { meetingsPresentation as recordingPresentation } from "@context/meetings/presentation";

@@ -470,3 +470,4 @@ test/turns.workerd.test.mjs
 test/looksInObject.test.mjs
 test/activityNews.test.mjs
 test/organizationSwitch.test.mjs
+test/botsSwitch.test.mjs

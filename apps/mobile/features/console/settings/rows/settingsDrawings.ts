@@ -63,7 +63,7 @@ const FROM_CONTEXT = {
 } as const;
 
 /** The built-in folders' drawings a settings row uses. */
-const FROM_JOBS = { globe: "website", archive: "archive", mic: "meetings", drive: "data", projects: "projects", areas: "areas" } as const;
+const FROM_JOBS = { globe: "website", archive: "archive", mic: "meetings", drive: "data", projects: "projects", areas: "areas", bots: "bots" } as const;
 
 export type SettingsIconName = keyof typeof OWN | keyof typeof FROM_CONTEXT | keyof typeof FROM_JOBS | "trash";
 

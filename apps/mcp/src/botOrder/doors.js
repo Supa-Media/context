@@ -8,6 +8,7 @@ import { handleBotRun } from "../botRunner/appRoute.js";
 import { toolBotRun } from "../botRunner/mcpAct.js";
 import { json } from "../http/responses.js";
 import { toolError, toolText } from "../tools/results.js";
+import { BOTS_OFF } from "../botRunner/botsOff.js";
 import { isOrderAsk, orderAct } from "./order.js";
 
 const MAX_BODY_BYTES = 4096;
@@ -39,7 +40,7 @@ export async function handleBotRunDoor(request, store, session, env) {
 export async function toolBotRunDoor(store, raw, session) {
   if (!isOrderAsk(raw) || session === null || session === undefined) return toolBotRun(store, raw, session);
   const [body, status] = await orderAct(raw, store, session, store?.env ?? {});
-  if (status === 200) return toolText(JSON.stringify(body.on === false ? { on: false, next: "The bot runner isn't on in this deployment." } : { ...body, ...nextOf(raw, body) }));
+  if (status === 200) return toolText(JSON.stringify(body.on === false ? { on: false, next: body.off === true ? BOTS_OFF : "The bot runner isn't on in this deployment." } : { ...body, ...nextOf(raw, body) }));
   if (body.error === "invalid_request") return toolError(`invalid: ${SHAPE}`);
   return toolError(`refused: ${body.error === "forbidden" ? "this connection can't change how the bot runs" : body.message}`);
 }

@@ -6,6 +6,7 @@
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { areasRootOf, botCards, speakersOf } from "../tools/notes/botCards.js";
+import { unlessOff } from "./botsOff.js";
 import { servedListingStore } from "../tree/served.js";
 
 const { cardByMailName, cardName, cardOwner } = botFolders;
@@ -43,5 +44,5 @@ export async function runnerCard(store, bot, trace = {}) {
   });
   if (card === null) return null;
   const owner = cardOwner(card).toLowerCase();
-  return { path: card.path, props: card.props ?? {}, name: cardName(card) || bot, owner, mine: owner !== "" && me.includes(owner), home: areaRoutines.botsHome(root) };
+  return unlessOff(store, { path: card.path, props: card.props ?? {}, name: cardName(card) || bot, owner, mine: owner !== "" && me.includes(owner), home: areaRoutines.botsHome(root) });
 }

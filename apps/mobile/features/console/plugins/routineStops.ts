@@ -15,6 +15,7 @@ export type RoutineStops = number | "counting" | null;
 const READS: Readonly<Record<string, (send: AppReadSend) => Promise<unknown>>> = {
   "context-app-areas": (send) => readApp.call(send, { app: "areas", action: "stopping" }),
   "context-app-organization": (send) => readApp.call(send, { app: "organization", action: "stopping" }),
+  "context-app-bots": (send) => readApp.call(send, { app: "bots", action: "stopping" }),
 };
 export const hasRoutines = (id: string) => Object.hasOwn(READS, id);
 

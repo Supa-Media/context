@@ -17,8 +17,11 @@ const { DEFAULT_ROUTINE_ZONE, weekOf } = areaRoutines;
 /** Marks kept by name: the routines' own, and the one-time jobs of `docAsks.js` and `bootstrapDocs.js`. */
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_area_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
 
-/** Bots carries out every app's routines, so they all stop with it. */
-const withBots = (stops) => ({ ...stops, [BOTS]: Object.values(stops).reduce((sum, each) => sum + each, 0) });
+/** Bots carry out every app's routines, so all of them stop with Bots. */
+const withBots = (stops) => {
+  const all = Object.values(stops).reduce((sum, each) => sum + each, 0);
+  return all === 0 ? stops : { ...stops, [BOTS]: all };
+};
 
 /**
  * `{noted, treeChanged, wake, run, budget, recordMail, state}` over the object's SQL. `tell(message)` hands a due
