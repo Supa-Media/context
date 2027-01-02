@@ -146,9 +146,6 @@ test("rotation in a keyed workspace rewraps the live note through its row, and l
         ? { rotation: null }
         : { encryptionKey: { keys: { k1: KEY_1, k2: KEY_2 } }, rotation: { fromGeneration: "k1", toGeneration: "k2" } },
     treeManifest: async () => ({ served: true, entries: tree, cursor: null }),
-    reportTreeTouch: async (touch) => {
-      cp.calls.push(["touch", touch]);
-    },
   });
 
   const text = (await toolRotateEncryptionKeys(rotating, "private")).content[0].text;

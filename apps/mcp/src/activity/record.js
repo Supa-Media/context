@@ -22,7 +22,6 @@ import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
 import { timestampSlug } from "../notes/paths.js";
 import { sendsTreeHint, treeHintOf } from "./changes.js";
 import { indexWrittenNotesAfterResponse } from "../search/writeProjection.js";
-import { treeEditsOf, treeTouchOf } from "../tree/record.js";
 import { keepHistoryActivityLater } from "../history/record.js";
 import { phase } from "../mcp/phase.js";
 import { activityBot } from "../live/activityBot.js";
@@ -293,29 +292,8 @@ function treeAudiencesOf(paths, known, rules, overrides) {
  * is. Only a session-bound store has a reporter; see `reportTreeChange`.
  */
 function announceTreeChange(store, action, paths, details) {
-  const touch = treeTouchOf(action, paths, details);
-  const edited = treeEditsOf(action, paths, details);
-  const reports = sendsTreeHint(action, details) && typeof store.reportTreeChange === "function";
-  if (touch === null && edited.length === 0 && !reports) return;
+  if (!sendsTreeHint(action, details) || typeof store.reportTreeChange !== "function") return;
   const work = (async () => {
-    // The Convex tree re-checks what the change named (`reportTreeTouch`).
-    if (touch !== null && typeof store.reportTreeTouch === "function") {
-      // A visibility change rewrote the manifest, whatever path it recorded:
-      // the control plane refreshes its copy of the rules only for a touch
-      // that names that file (`treeTouchOf`, `lib/nodes/touch.ts`).
-      const files = touch.files ?? [];
-      await store.reportTreeTouch({
-        paths: touch.paths ?? [],
-        files: touch.privacy === true && !files.includes(PRIVACY_KEY) ? [...files, PRIVACY_KEY] : files,
-        // So pins and recents follow an agent's moves (`lib/placesFollow.ts`).
-        ...(Array.isArray(touch.moves) ? { moves: touch.moves.map(([from, to]) => ({ from, to })) } : {}),
-        left: touch.left,
-      });
-    } else if (edited.length > 0 && typeof store.reportTreeTouch === "function") {
-      // A save of a note's text: its new version, gathered with others (`treeEditsOf`).
-      await store.reportTreeTouch({ paths: [], files: [], edited });
-    }
-    if (!reports) return;
     const hint = treeHintOf(action, Array.isArray(paths) ? paths : [], details);
     const state = await loadPrivacyState(store);
     if (state.error) return;

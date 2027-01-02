@@ -17,6 +17,7 @@ import { gatewayOriginFrom } from "../../../meetings/gateway";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { openObjectTree, type ObjectTree } from "./objectTree";
 import { setObjectServes } from "./objectServes";
+import { deviceFirst } from "../../../offline/deviceFirst";
 import { opensAsDocument, parentPath } from "../paths";
 import type { FolderListing } from "../types";
 import type { Listings } from "./types";
@@ -52,6 +53,12 @@ interface LiveTreeDeps {
    * deleted, by anybody. The open note uses it to follow a move made elsewhere.
    */
   onVanished?: (paths: string[]) => void;
+  /**
+   * Something this person may see changed in the workspace, in a folder on screen or not. Said only where nothing else
+   * says it: a device that keeps a copy has a socket of its own for that (`useNodeFeed.ts`). Never for the first answer,
+   * which describes what opening the workspace already asked for.
+   */
+  onChanged?: () => void;
   offline: boolean;
 }
 
@@ -63,7 +70,7 @@ export function vanishedFiles(before: ReadonlySet<string> | undefined, page: Fol
 }
 
 export function useLiveTree(deps: LiveTreeDeps): void {
-  const { workspaceId, expanded, selectedPath, listings, commitLive, onVanished, offline } = deps;
+  const { workspaceId, expanded, selectedPath, listings, commitLive, onVanished, onChanged, offline } = deps;
   const selectedIsFolder = selectedPath !== null && (listings[selectedPath] !== undefined || !opensAsDocument(selectedPath));
   const key = useMemo(
     () => liveFolders(expanded, selectedPath, selectedIsFolder).join("\n"),
@@ -97,13 +104,20 @@ export function useLiveTree(deps: LiveTreeDeps): void {
 
   // The socket to the workspace's object: one per workspace, kept while the tree is on screen.
   const mint = useConsoleGrant();
-  const latest = useRef({ apply, onVanished, key });
-  latest.current = { apply, onVanished, key };
+  const latest = useRef({ apply, onVanished, onChanged, key });
+  latest.current = { apply, onVanished, onChanged, key };
   const objectTree = useRef<ObjectTree | null>(null);
   useEffect(() => {
     if (workspaceId === null || offline || gatewayOrigin === null) return;
+    let seen: string | null = null;
     const tree = openObjectTree({
       gatewayOrigin,
+      head: !deviceFirst(),
+      onHead: (token) => {
+        const before = seen;
+        seen = token;
+        if (before !== null && before !== token) latest.current.onChanged?.();
+      },
       token: async (refresh) => (await mint({ workspaceId }, refresh)).accessToken,
       onServed: (served) => setObjectServes(workspaceId, served),
       onListing: (folder, page) => {

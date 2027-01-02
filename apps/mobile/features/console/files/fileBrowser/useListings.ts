@@ -15,8 +15,6 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 import { isServerRefusal, toFileError } from "../browser";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import type { FolderListing } from "../types";
@@ -457,6 +455,11 @@ export function useListings(deps: ListingsDeps) {
     vanishListeners.current.add(listener);
     return () => void vanishListeners.current.delete(listener);
   }, []);
+  // Somebody changed something this person may see: walk again, for what the folders on screen do not show (Home, pins
+  // and recents, and folders not open).
+  const onChanged = useCallback(() => {
+    if (workspaceId !== null && offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId, { background: true });
+  }, [workspaceId]);
   // A workspace on this Mac has no tree in the cloud to follow.
   const followed = cloudWorkspace(options) as typeof workspaceId;
   useLiveTree({
@@ -466,37 +469,9 @@ export function useListings(deps: ListingsDeps) {
     listings,
     commitLive,
     onVanished,
+    onChanged,
     offline: offlineRef.current.reachability === "offline",
   });
-
-  /*
-    The hint that somebody changed this context's tree — a colleague, an agent,
-    a meeting, an import — pushed over the Convex connection the console
-    already holds (`functions/treeSignals.ts`). It carries a timestamp and
-    nothing else, filtered to the audiences this person belongs to, so a new
-    value means only "walk again": the walk is the gateway's list (`gatewayTree.ts`), and what it
-    commits is what redraws the tree above. The first value is not a change —
-    the entry effect already asked for a walk — so only a value that differs
-    from one this context already answered is.
-  */
-  const treeSignal = useQuery(
-    api.functions.treeSignals.treeSignal,
-    followed !== null ? { workspaceId: followed } : "skip",
-  );
-  const seenSignal = useRef<{ workspaceId: string | null; value: number | null | undefined }>({
-    workspaceId: null,
-    value: undefined,
-  });
-  useEffect(() => {
-    if (workspaceId === null || treeSignal === undefined) return;
-    const seen = seenSignal.current;
-    seenSignal.current = { workspaceId, value: treeSignal };
-    if (seen.workspaceId !== workspaceId || seen.value === undefined || seen.value === treeSignal) return;
-    // Where the live tree answers, Convex has already sent every folder on
-    // screen, and the walk is of the same tree (`servedNodesStore`): it keeps
-    // what the folders do not show current, Home, pins and recents.
-    if (offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId, { background: true });
-  }, [treeSignal, workspaceId]);
 
   /**
    * The note-path index, fetched once per context — best-effort, and never

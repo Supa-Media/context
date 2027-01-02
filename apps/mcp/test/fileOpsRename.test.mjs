@@ -130,8 +130,7 @@ async function recorded(t, from, to, options = {}) {
   }
   await new Promise((resolve) => setTimeout(resolve, 50));
   const audit = w.puts.filter(({ url }) => url.includes("/.context/audit/")).map(({ body }) => JSON.parse(body));
-  const toldTree = w.posts.filter(({ url }) => url.endsWith("/gateway/tree/touch")).map(({ body }) => JSON.parse(body));
-  return { audit, told, toldTree, of: (action) => audit.find((entry) => entry.action === action) };
+  return { audit, told, of: (action) => audit.find((entry) => entry.action === action) };
 }
 
 test("a team note's rename is recorded for the team, as the person's, and its open editor is told", { skip }, async (t) => {
@@ -151,14 +150,13 @@ for (const [what, from, to, options] of [
   ["a team note moved into a private folder, onto a trashed team note's name", "open/old name.md", "kept/Layoffs.md", { left: [{ path: "kept/Layoffs.md", visibility: "team" }] }],
 ]) {
   test(`${what} is never recorded as the team's, and no room hears its name`, { skip }, async (t) => {
-    const { of, audit, told, toldTree } = await recorded(t, from, to, options);
+    const { of, audit, told } = await recorded(t, from, to, options);
     assert.ok(of("move_note") && of("update_note"), "both are recorded");
     assert.ok(audit.every((entry) => entry.details.team_visible !== true), JSON.stringify(audit));
     assert.equal(of("update_note").details.visibility, "private");
     // Who is told the note went from its old name: whoever could open it there, by the rules from before the move.
     const sawIt = from.startsWith("open/") && options.own !== "private" ? "team" : "private";
     assert.equal(of("move_note").details.source_visibility, sawIt);
-    assert.deepEqual(toldTree.flatMap((body) => (body.left ?? []).map((one) => [one.path, one.audiences.includes("team")])), [[from, sawIt === "team"]]);
     assert.ok(!JSON.stringify(told.filter(({ step }) => step !== "/committed").map(({ body }) => body)).includes("Layoffs"), JSON.stringify(told));
   });
 }

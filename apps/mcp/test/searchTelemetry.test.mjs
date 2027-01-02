@@ -70,7 +70,6 @@ function fakeControlPlane() {
     reportSearchTiming: async (fields) => { calls.push({ path: "/gateway/search-timing", body: fields }); return { ok: true }; },
     reportSearchOpen: async (body) => { calls.push({ path: "/gateway/search-open", body }); return { ok: true }; },
     reportTreeChange: async () => {},
-    reportTreeTouch: async () => {},
     reportWebsiteChange: async () => {},
     reportRoutineChange: async () => {},
     reportActivity: async () => {},

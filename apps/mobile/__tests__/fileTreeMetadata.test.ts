@@ -30,9 +30,8 @@ import type { MirrorStore } from "../features/offline/mirrorStoreCore";
  *  - **a newer live listing wins** — replacing a folder regardless of when its
  *    own listing started fails "a walk older than a live listing does not
  *    undo it".
- *  - **a hint asks for a walk** — dropping the tree signal's effect fails
- *    "a hint that the tree changed asks for a walk, and its first value does
- *    not".
+ *  - **a change asks for a walk** — dropping `onHead` from `useLiveTree` fails
+ *    "a change pushed by the workspace's object asks for a walk".
  *  - **a person's own change asks at once** — dropping the `own` request in
  *    `useRunOperation` fails "a person's own new, renamed or deleted note".
  *  - **a refusal takes the tree down** — keeping device rows after the root
@@ -45,15 +44,17 @@ jest.mock("../features/offline/mirrorStore", () => ({
 }));
 
 const actions: Record<string, (args: never) => Promise<unknown>> = {};
-/** What the tree hint query answers, and who is watching it. */
-const mockSignal = {
-  value: undefined as number | null | undefined,
-  listeners: new Set<() => void>(),
-  set(value: number | null) {
-    this.value = value;
-    for (const listener of this.listeners) listener();
+/** The tree's sockets, as `useLiveTree` opened them. */
+const mockSockets: Array<{ head?: boolean; onHead?: (token: string) => void }> = [];
+jest.mock("../features/console/files/fileBrowser/objectTree", () => ({
+  openObjectTree: (options: { head?: boolean; onHead?: (token: string) => void }) => {
+    mockSockets.push(options);
+    return { watch: () => {}, close: () => {} };
   },
-};
+}));
+/** Whether this device keeps a copy of its own, and so a socket of its own for changes. */
+let mockKeepsCopy = false;
+jest.mock("../features/offline/deviceFirst", () => ({ deviceFirst: () => mockKeepsCopy }));
 const bound: Record<string, (args: never) => Promise<unknown>> = {};
 
 jest.mock("convex/react", () => {
@@ -66,19 +67,7 @@ jest.mock("convex/react", () => {
       bound[name] ??= (args: never) => actions[name]!(args);
       return bound[name];
     },
-    useQuery: (ref: never, args: unknown) => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { useSyncExternalStore } = require("react") as typeof import("react");
-      const name = getFunctionName(ref);
-      const value = useSyncExternalStore(
-        (listener: () => void) => {
-          mockSignal.listeners.add(listener);
-          return () => mockSignal.listeners.delete(listener);
-        },
-        () => mockSignal.value,
-      );
-      return name === "functions/treeSignals:treeSignal" && args !== "skip" ? value : undefined;
-    },
+    useQuery: () => undefined,
     useMutation: () => async () => undefined,
   };
 });
@@ -210,7 +199,8 @@ let unmount: (() => void) | null = null;
 
 beforeEach(() => {
   window.localStorage.clear();
-  mockSignal.value = undefined;
+  mockSockets.length = 0;
+  mockKeepsCopy = false;
   mockMirror = memoryMirrorStore();
   paths = ["index.md", "1-projects/pilot.md", "1-projects/deep/nested/plan.md"];
   emptyFolders = [];
@@ -242,22 +232,32 @@ describe("the tree is drawn from metadata the device holds", () => {
     expect(refreshRequests).toEqual([W]);
   });
 
-  test("a hint that the tree changed asks for a walk, and its first value does not", async () => {
+  test("a change pushed by the workspace's object asks for a walk, and its first answer does not", async () => {
     unmount = mount();
     await settle();
     expect(refreshRequests).toEqual([W]);
+    const socket = mockSockets.at(-1)!;
+    expect(socket.head).toBe(true);
 
-    act(() => mockSignal.set(1_000));
+    act(() => socket.onHead!("ab12"));
     await settle();
     expect(refreshRequests).toEqual([W]);
 
-    act(() => mockSignal.set(2_000));
+    act(() => socket.onHead!("cd34"));
     await settle();
     expect(refreshRequests).toEqual([W, W]);
 
-    act(() => mockSignal.set(2_000));
+    // The same answer again, as a reconnect gives: nothing changed.
+    act(() => socket.onHead!("cd34"));
     await settle();
     expect(refreshRequests).toEqual([W, W]);
+  });
+
+  test("a device that keeps a copy does not ask for the changes twice", async () => {
+    mockKeepsCopy = true;
+    unmount = mount();
+    await settle();
+    expect(mockSockets.at(-1)!.head).toBe(false);
   });
 
   test("a person's own new, renamed or deleted note is in the tree at once, and the device lists again for it", async () => {

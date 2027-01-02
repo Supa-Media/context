@@ -76,7 +76,7 @@ rolled back by reading the old way, because the bucket stays the files' truth.
    (`lib/schema/nodes.ts`) are filled by sweeps and kept current by
    re-checking every change:
    - console changes, through `keepTreeAndAnnounce`;
-   - gateway changes, through `/gateway/tree/touch`;
+   - gateway changes, through `/gateway/tree/touch` (until 2027-01-01);
    - email captures, which ask for a sweep.
 
    Nothing answers a person from them. A parity check
@@ -365,7 +365,7 @@ land, before the links pointing at it are repaired (`lib/nodes/landedTouch.ts`),
 because that repair can read every note in the workspace; the repair reads a
 few notes ahead and re-reads any note it changes just before writing it.
 
-A gateway write reaches the tree through `/gateway/tree/touch`, a second or
+(Until 2027-01-01.) A gateway write reaches the tree through `/gateway/tree/touch`, a second or
 so later. An agent that writes a note and lists its folder straight away can
 miss it until the touch lands.
 
@@ -586,7 +586,7 @@ Four things write the rows, and one thing decides whether they may be served.
 
 - **A change made through us is re-checked by name.** The console's changes
   before they answer (`touchNodesNow`); the gateway's on `/gateway/tree/touch`
-  a second or so after (`treeTouchOf`); email asks for a sweep. A save of a
+  a second or so after (until 2027-01-01); email asks for a sweep. A save of a
   note's text alone (`update_note`, encrypt, decrypt) is sent as `edited`,
   gathered on the tree's row for three seconds and re-checked together
   (`nodes.queueEdits`, `flushEdits`), so a burst of typing pauses is one
@@ -657,8 +657,7 @@ What fails if reversed:
   file; `apps/mcp/test/privacyAuthority.test.mjs`: every privacy decision
   reads the held rules, never a rule edited into the file.
 
-- `apps/convex/__tests__/gatewayTreeTouch.test.ts` and
-  `apps/mcp/test/treeTouchReporting.test.mjs`: a save of a note's text reaches
+- `apps/convex/__tests__/gatewayTreeTouch.test.ts`: a save of a note's text reaches
   the tree, gathered; `nodes/convexNodes.test.ts` and
   `nodesOperationRouting.test.ts`: a finished sweep re-checks a stale or
   differing proof, and a difference is confirmed before it stops the tree

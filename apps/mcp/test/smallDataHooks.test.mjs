@@ -122,7 +122,6 @@ function heldStore(ledger, { withToken = true } = {}) {
       return true;
     },
     reportTreeChange: async () => {},
-    reportTreeTouch: async () => {},
     reportWebsiteChange: async () => {},
     reportRoutineChange: async () => {},
     reportContextMove: async () => {},

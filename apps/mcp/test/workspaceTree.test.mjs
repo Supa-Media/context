@@ -313,6 +313,26 @@ test("readers who see different things share one read of the rows in a pass", { 
   assert.equal(walks, 1);
 });
 
+test("a tab naming its folders again reads no rows for a head it already has", { skip }, async () => {
+  // Sabotage record (2027-01-01): `sendHeads` on every watch, as before → `walks` is 1.
+  const w = socketWorld();
+  const tab = w.open(reader("team")).server;
+  await w.tree.message(tab, JSON.stringify({ t: "watch", folders: [""], head: true }));
+  let walks = 0;
+  const exec = w.sql.exec;
+  w.sql.exec = function (query, ...binds) {
+    if (/^SELECT path, etag FROM ws_rows/.test(query)) walks += 1;
+    return exec.call(this, query, ...binds);
+  };
+  await w.tree.message(tab, JSON.stringify({ t: "watch", folders: ["", "projects"], head: true }));
+  assert.equal(walks, 0);
+  assert.equal(heads(tab).length, 1);
+  // A change after it still reaches the tab.
+  await w.call("ws.rows.put", { rows: [row("n1", "projects/plan.md", "file", { etag: "v2", size: 10, uploaded: 1000 })] });
+  await w.tree.flushHeads();
+  assert.equal(heads(tab).length, 2);
+});
+
 test("the head is the same on a new socket when nothing changed, so a reconnect costs no catch-up", { skip }, async () => {
   const w = socketWorld();
   const first = w.open(reader("team")).server;
