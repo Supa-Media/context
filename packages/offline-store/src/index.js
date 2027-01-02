@@ -1,3 +1,6 @@
+/** The folder a path is in, as "a/b/", and "" at the top: everything after the last "/" taken off. */
+const FOLDER = (path) => `rtrim(${path}, replace(${path}, '/', ''))`;
+
 /** A driver across a process boundary can allow just these statements, by name. */
 export const STATEMENTS = Object.freeze({
   wal: "PRAGMA journal_mode = WAL",
@@ -9,6 +12,8 @@ export const STATEMENTS = Object.freeze({
   createRow: `CREATE TABLE IF NOT EXISTS row (
     scope TEXT NOT NULL, ws TEXT NOT NULL, path TEXT NOT NULL, json TEXT NOT NULL,
     PRIMARY KEY(scope, ws, path)) WITHOUT ROWID`,
+  // One folder's notes without reading any other's. Made over the rows already there.
+  indexFolder: `CREATE INDEX IF NOT EXISTS row_folder ON row(scope, ws, ${FOLDER("path")}, path)`,
   createBody: `CREATE TABLE IF NOT EXISTS body (
     scope TEXT NOT NULL, ws TEXT NOT NULL, slot TEXT NOT NULL, path TEXT NOT NULL, text TEXT NOT NULL,
     PRIMARY KEY(scope, ws, slot, path)) WITHOUT ROWID`,
@@ -17,6 +22,19 @@ export const STATEMENTS = Object.freeze({
   readIndex: `SELECT json_set(meta, '$.entries', json((
     SELECT json_group_array(json(r.json)) FROM row r WHERE r.scope = l.scope AND r.ws = l.ws
   ))) AS whole FROM list l WHERE scope = ? AND ws = ?`,
+  // The list with the notes of the asked folders only. `beneath` is every folder that holds a note, and what
+  // the first one there inherits: how a folder nothing names is known, and what its row says.
+  readFolders: `SELECT json_set(meta, '$.entries', json((
+    SELECT json_group_array(json(r.json)) FROM json_each(?) asked CROSS JOIN row r INDEXED BY row_folder
+      WHERE r.scope = l.scope AND r.ws = l.ws AND ${FOLDER("r.path")} = asked.value
+  )), '$.beneath', json((
+    SELECT json_group_array(json_array(folder, json_extract(first.json, '$.inherited'))) FROM (
+      SELECT ${FOLDER("path")} AS folder, MIN(path) AS path FROM row WHERE scope = l.scope AND ws = l.ws GROUP BY 1
+    ) JOIN row first USING (path) WHERE first.scope = l.scope AND first.ws = l.ws
+  ))) AS whole FROM list l WHERE scope = ? AND ws = ?`,
+  readPaths: `SELECT (
+    SELECT json_group_array(r.path) FROM row r WHERE r.scope = l.scope AND r.ws = l.ws
+  ) AS paths FROM list l WHERE scope = ? AND ws = ?`,
   listed: "SELECT 1 FROM list WHERE scope = ? AND ws = ?",
   updateList: "UPDATE list SET meta = ? WHERE scope = ? AND ws = ? AND meta <> ?",
   putList: `INSERT INTO list(scope, ws, meta) VALUES (?, ?, ?)
@@ -63,6 +81,12 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
   await one(sql.wal);
   await one(sql.secureDelete);
   await driver.run([[sql.createList, []], [sql.createRow, []], [sql.createBody, []]]);
+  // A full disk can refuse it. Everything else still works, and a read by folder is then refused too.
+  try {
+    await one(sql.indexFolder);
+  } catch (error) {
+    if (isDamaged?.(error)) throw error;
+  }
 
   let changes = 0;
   let cleaned = 0;
@@ -96,6 +120,15 @@ export async function openSqlNotes(driver, onDirty, isDamaged) {
     async readIndex(scope, ws) {
       const [list] = await one(sql.readIndex, [scope, ws]);
       return list?.whole ?? null;
+    },
+    async readFolders(scope, ws, folders) {
+      const asked = folders.map((folder) => (folder === "" ? "" : `${folder}/`));
+      const [list] = await one(sql.readFolders, [JSON.stringify(asked), scope, ws]);
+      return list?.whole ?? null;
+    },
+    async readPaths(scope, ws) {
+      const [list] = await one(sql.readPaths, [scope, ws]);
+      return list?.paths ?? null;
     },
     async writeIndex(scope, ws, json) {
       const { entries, ...meta } = JSON.parse(json);

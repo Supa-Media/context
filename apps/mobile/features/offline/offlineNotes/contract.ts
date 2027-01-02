@@ -59,6 +59,14 @@ export interface OfflineNotes {
    */
   cachedTree: (workspaceId: string) => Promise<MirroredTree | null>;
   /**
+   * The same for `folders` alone, read from the phone's database without the
+   * rest of the workspace (`mirrorFolders.ts`). `undefined` where this device
+   * cannot answer by folder, and `cachedTree` is asked.
+   */
+  cachedFolders: (workspaceId: string, folders: readonly string[]) => Promise<MirroredTree | undefined>;
+  /** Every note's path on this device, or `undefined` as above. */
+  cachedPaths: (workspaceId: string) => Promise<readonly string[] | undefined>;
+  /**
    * The body a three-way merge may use as the ancestor of a draft typed on
    * `baseEtag` — see `mirroredAncestor`. Not `cachedNote`: that is the newest
    * copy, for reading, and the newest copy is exactly what the ancestor is not

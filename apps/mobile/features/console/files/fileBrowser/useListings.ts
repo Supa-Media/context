@@ -18,13 +18,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { isServerRefusal, toFileError } from "../browser";
-import { onMirrorListed, requestMirrorRefresh } from "../../../offline/mirrorEvents";
-import type { MirroredTree } from "../../../offline/mirror";
+import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import type { FolderListing } from "../types";
 import { cloudWorkspace, type FileBrowserOptions, type Listings } from "./types";
 import { couldNotFinish, retryUnfinishedRead } from "./retryRead";
-import { during } from "../../../observability/timing/stalls";
-import { adoptMirroredTree, stampLiveFolders, wantsLiveListing } from "./liveListing";
+import { wantsLiveListing } from "./liveListing";
+import { useDeviceListings } from "./useDeviceListings";
 import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
@@ -52,6 +51,7 @@ type ListingsDeps =
     | "selectedPath"
     | "setClipboard"
     | "setExpanded"
+    | "setDevicePaths"
     | "setIndexedPaths"
     | "setListings"
     | "setLoading"
@@ -64,7 +64,7 @@ type ListingsDeps =
 export function useListings(deps: ListingsDeps) {
   const {
     confirmOnlineMoves, setBusy, setToasts, renamingRef, dispatch, expanded, selectedPath, listFiles, listedAtRef, nextListingStamp, listings, notePathsAction, offlineRef, openRun,
-    searchContext, setClipboard, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
+    searchContext, setClipboard, setDevicePaths, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
     setOpening, setSelectedPath, workspaceId, workspaceGenerationRef, options,
   } = deps;
 
@@ -76,6 +76,7 @@ export function useListings(deps: ListingsDeps) {
   }>());
   const epoch = workspaceGenerationRef.current.epoch;
   const isCurrent = useCallback(() => workspaceGenerationRef.current.epoch === epoch, [epoch]);
+  const device = useDeviceListings({ workspaceId, tier: options.tier, listings, listedAtRef, offlineRef, isCurrent, setListings, setDevicePaths });
   /** One folder from the gateway, asked again for a few seconds while it is too busy to answer. */
   const askListing = useCallback(
     (path: string) => {
@@ -185,6 +186,7 @@ export function useListings(deps: ListingsDeps) {
       const started = nextListingStamp();
       const commit = (folder: string, page: FolderListing | null, live = false, refused = false) => {
         if (!isCurrent()) return;
+        if (live && folder === "") device.rootAnswered(refused);
         fetched[folder] = page ?? undefined;
         landPage(folder, page, started, live, refused);
       };
@@ -201,6 +203,8 @@ export function useListings(deps: ListingsDeps) {
             commit(folder, cached?.value ?? null);
             return;
           }
+          // Nothing of it on screen yet: what the phone holds is drawn while the server is asked.
+          void device.drawFromDevice(folder);
           try {
             const page = await askListing(folder);
             if (!isCurrent()) return;
@@ -240,7 +244,7 @@ export function useListings(deps: ListingsDeps) {
       );
       return { servedFromCache, pages: fetched };
     },
-    [askListing, isCurrent, landPage, nextListingStamp, workspaceId],
+    [askListing, device, isCurrent, landPage, nextListingStamp, workspaceId],
   );
 
   /**
@@ -293,28 +297,6 @@ export function useListings(deps: ListingsDeps) {
    * is that it moves one commit later than the prop does.
    */
   const [contextId, setContextId] = useState<string | null>(null);
-
-  /**
-   * Lay a tree read off the device over the listings — every folder at once.
-   *
-   * `fromDevice` is the tree as it was when this context was opened: it fills
-   * only folders nothing has listed yet, because anything already here came
-   * from the bucket this session. Otherwise the tree is a walk the mirror just
-   * committed — see `adoptMirroredTree` for what a complete walk and a partial
-   * one may each replace.
-   */
-  const adoptTree = useCallback(
-    (tree: MirroredTree, options: { fromDevice: boolean }) => {
-      const listedAt = listedAtRef.current;
-      setListings((current) => {
-        if (!isCurrent()) return current;
-        const next = during("adopt", () => adoptMirroredTree(current, tree, listedAt, options.fromDevice));
-        stampLiveFolders(next, tree, listedAt);
-        return next;
-      });
-    },
-    [isCurrent],
-  );
 
   /**
    * Take the root's own listing without disturbing anything else in the map.
@@ -384,11 +366,9 @@ export function useListings(deps: ListingsDeps) {
       that is already here, so a slower read of the device cannot put an older
       answer on top of a live one.
     */
-    const root = { refused: false };
+    device.rootAnswered(false);
     void (async () => {
-      const tree = await offlineRef.current.cachedTree(workspaceId).catch(() => null);
-      if (cancelled || !isCurrent() || tree === null || root.refused) return;
-      adoptTree(tree, { fromDevice: true });
+      if (!(await device.drawOpening()) || cancelled) return;
       setLoading(false);
     })();
     if (offlineRef.current.reachability !== "offline") requestMirrorRefresh(workspaceId);
@@ -427,7 +407,7 @@ export function useListings(deps: ListingsDeps) {
         // taken down with it.
         // One the server was too busy to give is neither: what is drawn stays.
         if (isServerRefusal(error) && !couldNotFinish(error)) {
-          root.refused = true;
+          device.rootAnswered(true);
           // Root refusal removes the entire visible tree, so discard every
           // online overlay before clearing its underlying listings.
           confirmOnlineMoves("", null, true);
@@ -447,28 +427,7 @@ export function useListings(deps: ListingsDeps) {
     return () => {
       cancelled = true;
     };
-  }, [adoptTree, askListing, isCurrent, nextListingStamp, takeRootListing, workspaceId]);
-
-  /*
-    Redraw from the device's tree whenever the mirror commits a new listing of
-    this context — its own five-minute pass, or the refresh the effect above
-    asked for. That is how a folder another person or an agent created appears
-    without anybody reloading.
-  */
-  useEffect(() => {
-    if (workspaceId === null) return;
-    let latest = 0;
-    return onMirrorListed((listed) => {
-      if (listed !== workspaceId) return;
-      const ticket = (latest += 1);
-      void offlineRef.current
-        .cachedTree(workspaceId)
-        .then((tree) => {
-          if (isCurrent() && tree !== null && ticket === latest) adoptTree(tree, { fromDevice: false });
-        })
-        .catch(() => {});
-    });
-  }, [adoptTree, isCurrent, workspaceId]);
+  }, [device, askListing, isCurrent, nextListingStamp, takeRootListing, workspaceId]);
 
   /*
     The folders on screen, live from Convex where the tree serves this
@@ -478,10 +437,11 @@ export function useListings(deps: ListingsDeps) {
   const commitLive = useCallback(
     (folder: string, page: FolderListing | null, refused: boolean) => {
       if (workspaceId === null || !isCurrent()) return;
+      if (folder === "") device.rootAnswered(refused);
       if (page !== null) offlineRef.current.rememberListing(page);
       landPage(folder, page, nextListingStamp(), true, refused);
     },
-    [isCurrent, landPage, nextListingStamp, workspaceId],
+    [device, isCurrent, landPage, nextListingStamp, workspaceId],
   );
   // Who wants to hear that a file left a live folder: the open note, to follow a move made elsewhere.
   const vanishListeners = useRef(new Set<(paths: string[]) => void>());

@@ -15,6 +15,10 @@ export function openSqlNotes(driver: SqlDriver, onDirty?: () => void, isDamaged?
   readonly wholeFirst: true;
   tidy(): Promise<void>;
   readIndex(scope: Scope, ws: string): Promise<string | null>;
+  /** As `readIndex`, with the notes directly in `folders` only, and `beneath`: `[folder + "/", inherited][]`. */
+  readFolders(scope: Scope, ws: string, folders: readonly string[]): Promise<string | null>;
+  /** Every note's path, as a JSON array. */
+  readPaths(scope: Scope, ws: string): Promise<string | null>;
   writeIndex(scope: Scope, ws: string, json: string): Promise<void>;
   applyIndex(scope: Scope, ws: string, put: readonly unknown[], remove: readonly string[], meta: string | null): Promise<boolean>;
   readBody(scope: Scope, ws: string, slot: Slot, path: string): Promise<string | null>;
