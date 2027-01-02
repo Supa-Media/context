@@ -51,6 +51,7 @@ import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../mail/botPairs.js";
 import { adoptMail } from "./mailAdopt.js";
 import { markBotReads } from "./mailRows/botReads.js";
 import { MAIL_ROW_OPS, isMailRowOp, serveMailRows } from "./mailRows/index.js";
+import { MAIL_JOIN_OPS, isMailJoinOp, serveMailJoins } from "./mailJoins.js";
 import { ASKS_LIST_OP, serveAsksList } from "./asks/list.js";
 import { ASKS_LEAVE_OP, serveAsksLeave } from "./asks/looks.js";
 
@@ -58,7 +59,7 @@ const { EVERYONE, newFor, parseMail } = mail;
 
 export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", UNBIND: "ws.mail.unbind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key", ADOPT: "ws.mail.adopt" });
 // Agent Mail's reads and marks from its rows are mail ops too, judged as a read is (`mailRows/index.js`, SUPA-292).
-const OPS = new Set([...Object.values(MAIL_OPS), ...Object.values(MAIL_ROW_OPS), ASKS_LIST_OP, ASKS_LEAVE_OP]);
+const OPS = new Set([...Object.values(MAIL_OPS), ...Object.values(MAIL_ROW_OPS), ...Object.values(MAIL_JOIN_OPS), ASKS_LIST_OP, ASKS_LEAVE_OP]);
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
 export const MAX_WAIT_MS = 120_000;
@@ -179,6 +180,12 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
       bound = bind();
     }
     return { served: true, ...bound };
+  }
+  // An AI connection's joins (`mailJoins.js`).
+  if (isMailJoinOp(op)) {
+    store.mailBots ??= mailBots(store.sql);
+    const note = text(fields.path, 1024) ? (visibleNote(store, judge, fields.path)?.row ?? null) : null;
+    return await serveMailJoins(store, op, fields, { judge, note, Refused: MailAskRefused });
   }
   // The open threads in some mail folders, for an area's view and the org view (`mailThreadsOp.js`).
   if (op === MAIL_OPS.THREADS) {

@@ -412,6 +412,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
       bind: async (fields) => await ask("ws.mail.bind", fields),
       unbind: async (fields) => await ask("ws.mail.unbind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
+      // An AI connection's joins (`workspaceStore/mailJoins.js`, `mail/joins.js`).
+      join: async (fields) => await ask("ws.mail.join", fields),
+      box: async (fields) => await ask("ws.mail.box", fields),
+      unjoin: async (fields) => await ask("ws.mail.unjoin", fields),
+      handover: async (fields) => await ask("ws.mail.handover", fields),
       // How many logins the workspace holds, for an owner (`workspaceStore/botLogins.js`).
       logins: async (fields) => await ask("ws.botlogins.count", fields),
       // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).

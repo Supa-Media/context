@@ -74,7 +74,16 @@ const mailboxView = v.object({
   /** A seat's mailbox (`seatAsk`): only a seat run's bounded token answers on it (`/tex/mail-run`). */
   seat: v.optional(v.literal(true)),
   ownerLines: v.optional(v.array(v.string())),
+  /** An ordinary connection's join, which the gateway may carry to the note's own object (`joinMailbox` `carry`). */
+  plain: v.optional(v.literal(true)),
+  /** Carried there already: the object answers for it. */
+  moved: v.optional(v.literal(true)),
 });
+
+/** A join by a connection as itself: no job's, machine's, chat's or seat's, and not Tex's or the advisor's. */
+function isPlain(row: Doc<"noteMailboxes">): boolean {
+  return row.jobId === undefined && row.machineId === undefined && row.chatId === undefined && row.seat !== true && !ROSTER_NAMES.has(row.name);
+}
 
 function view(row: Doc<"noteMailboxes">) {
   return {
@@ -85,6 +94,8 @@ function view(row: Doc<"noteMailboxes">) {
     readThrough: row.readThrough ?? null,
     ...(row.seat === true ? { seat: true as const } : {}),
     ...(row.ownerLines === undefined ? {} : { ownerLines: row.ownerLines }),
+    ...(isPlain(row) ? { plain: true as const } : {}),
+    ...(row.movedAt === undefined ? {} : { moved: true as const }),
   };
 }
 
@@ -187,9 +198,16 @@ export const joinMailbox = internalMutation({
      * grant's own person's; the gateway pushes new mail down its socket. See `jobMailboxes`.
      */
     machineId: v.optional(v.string()),
+    /**
+     * The note's own object is to keep this join (`apps/mcp/src/mail/joins.js`): nothing is added here. This
+     * connection's own ordinary join is marked moved and handed back, as often as asked; a name nobody live holds
+     * here answers `free`. Every check a join makes is made.
+     */
+    carry: v.optional(v.boolean()),
   },
   returns: v.union(
     v.object({ ok: v.literal(true), mailbox: mailboxView }),
+    v.object({ ok: v.literal(true), free: v.literal(true) }),
     v.object({ ok: v.literal(false), error: v.union(v.literal("name_taken"), v.literal("refused")) }),
     // A job part joined under a name that is not its job's own: `name` is the one it must use.
     v.object({ ok: v.literal(false), error: v.literal("own_name"), name: v.string() }),
@@ -205,6 +223,7 @@ export const joinMailbox = internalMutation({
     // the call, it never joins as one of the person's machines, and never as a roster name (Tex, the advisor).
     if (live.onlyJob !== null && ((args.jobId !== undefined && args.jobId !== live.onlyJob) || args.machineId !== undefined)) return refused;
     if (live.onlyJob !== null && ROSTER_NAMES.has(args.name)) return refused;
+    if (args.carry === true && (live.onlyJob !== null || "helper" in live || args.jobId !== undefined || args.machineId !== undefined || isTexOwnClient(live.grant.clientId))) return refused;
     // Only Tex's own clients speak as Tex or the advisor: any other grant under "tex" would sign as the
     // person's Tex and hold the seat their own Tex is given on the note (`texSeatMailbox`).
     if (ROSTER_NAMES.has(args.name) && !isTexOwnClient(live.grant.clientId)) return refused;
@@ -243,7 +262,13 @@ export const joinMailbox = internalMutation({
         .first();
       if (own !== null && own.name !== args.name) return { ok: false as const, error: "own_name" as const, name: own.name };
     }
+    if (mine && args.carry === true) {
+      if (isPlain(mine) && mine.movedAt === undefined) await ctx.db.patch(mine._id, { movedAt: Date.now() });
+      return { ok: true as const, mailbox: view((await ctx.db.get(mine._id))!) };
+    }
     if (mine) {
+      // Joined here again, as a job or a machine or where the note's object does not answer: this row is the join.
+      if (mine.movedAt !== undefined) await ctx.db.patch(mine._id, { movedAt: undefined });
       // A rejoin that names a job re-binds the mailbox to it; a rejoin that names none leaves the binding as it is.
       if (jobId !== undefined && mine.jobId !== jobId) await ctx.db.patch(mine._id, { jobId });
       if (machineId !== undefined && mine.machineId !== machineId) await ctx.db.patch(mine._id, { machineId });
@@ -252,10 +277,13 @@ export const joinMailbox = internalMutation({
     // Another connection's join holds the name only while that connection lives; a dead one's row is removed here.
     let held = false;
     for (const row of joins) {
+      // A moved one holds nothing: the object has said whether its connection still does.
+      if (row.movedAt !== undefined) continue;
       if (await joinIsDead(ctx, row)) await ctx.db.delete(row._id);
       else held = true;
     }
     if (held) return { ok: false as const, error: "name_taken" as const };
+    if (args.carry === true) return { ok: true as const, free: true as const };
     const id = await ctx.db.insert("noteMailboxes", {
       mailboxId: args.mailboxId,
       grantId: live.grant._id,
@@ -340,7 +368,7 @@ export const handOverBotJoins = internalMutation({
     const earlier = new Set(args.fromGrants.slice(0, 50));
     let moved = 0;
     for (const row of rows) {
-      if (row.grantId === live.grant._id || row.chatId !== undefined) continue;
+      if (row.grantId === live.grant._id || row.chatId !== undefined || row.movedAt !== undefined) continue;
       const dead = await joinIsDead(ctx, row);
       if (!dead && !earlier.has(row.grantId)) continue;
       const holder = await ctx.db.get(row.grantId);

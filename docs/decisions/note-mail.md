@@ -33,11 +33,11 @@ customer's content in the customer's bucket and travels with the note.
   text against what it writes back; hiding the block from reads would make an
   agent's rewrite delete or duplicate mail. The header says it is there.
 
-## Mailboxes are per connection, in the control plane
+## Mailboxes are per connection, beside the note
 
-`write_note { path, mail: { join: "builder" } }` asks Convex
-(`functions/noteMail.ts`, `/gateway/mail/join`) for a mailbox: workspace,
-note path, name, and how far it has read, bound to the **grant** that joined.
+An agent joins with a short name. An AI client's or a managed bot's join is a row in the note's workspace object
+(SUPA-93, 2027-01-02, `workspaceStore/mailJoins.js`); Tex's own, a job's, a machine's, a seat's, a chat's and a helper's are the
+control plane's (`functions/noteMail.ts`). `mail/joins.js` asks both, so a name is one connection's, and carries older joins over.
 The answer is its id, and the agent passes `mailbox` on every call after.
 
 - **Any tool takes `mailbox`.** When it is passed and mail is new for that

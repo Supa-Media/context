@@ -24,6 +24,15 @@ export function createMailMethods({ post }) {
     },
 
     /**
+     * What the control plane holds of an ordinary connection's join, before the note's own object keeps it
+     * (`mail/joins.js`): `{ free: true }` nobody's, `{ mailbox }` with `moved: true` its own, marked moved and now the
+     * object's, or `{ mailbox }` / `{ error }` as a join answers.
+     */
+    async carryMailbox(accessToken, workspaceId, path, name) {
+      return await post("/gateway/mail/join", { accessToken, workspaceId, path, name, carry: true });
+    },
+
+    /**
      * Leave a note's mail: this token's grant's own joins on the note removed, all of them or only `name`'s
      * (`functions/noteMail.ts` `leaveMailbox`). `{ left: [names] }` (empty when nothing was joined) or `{ error }`.
      */
