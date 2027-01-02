@@ -24,7 +24,7 @@
  * them, which is the right behaviour for a document somebody was handed.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useConvexAuth } from "convex/react";
@@ -103,6 +103,8 @@ export function ShareScreen({
   const reader = useLinkReader(auth.isLoading ? undefined : auth.isAuthenticated);
   const [opened, setOpened] = useState<Opened | Error | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
+  const asked = useRef(0);
+  const [trying, setTrying] = useState(false);
   // One of the two, never both: a short link's token never reaches this screen.
   const shortHandle = shortLink?.handle;
   const shortSlug = shortLink?.slug;
@@ -129,8 +131,11 @@ export function ShareScreen({
     // Not gated on being *authenticated*: an unlisted link's reader never is.
     if (reader === null || address === null) return;
     let cancelled = false;
-    // Reset so navigating between notes shows the loading state rather than the previous note's text.
-    setOpened(undefined);
+    // Another try keeps the page it was pressed on, so the button keeps focus. Anything else resets,
+    // so navigating between notes shows the loading state rather than the previous note's text.
+    if (asked.current !== attempt) setTrying(true);
+    else setOpened(undefined);
+    asked.current = attempt;
     openLink({ ...address, ...(requestedPath === null ? {} : { path: requestedPath }) }, reader)
       .then((answer) => {
         if (!cancelled) setOpened(answer);
@@ -138,6 +143,9 @@ export function ShareScreen({
       .catch((error: unknown) => {
         // Carried as it arrived: `resolveShareView` reads only whether to sign in or to try again off it.
         if (!cancelled) setOpened(error instanceof Error ? error : new Error("unavailable"));
+      })
+      .finally(() => {
+        if (!cancelled) setTrying(false);
       });
     return () => {
       cancelled = true;
@@ -266,7 +274,7 @@ export function ShareScreen({
 
   const onSite = site !== undefined;
   if (view.kind === "loading") return <FlowWait bare={onSite} words="Opening the note…" testID="share-page" />;
-  if (view.kind === "unreached") return <Unreached bare={onSite} onRetry={() => setAttempt((count) => count + 1)} />;
+  if (view.kind === "unreached") return <Unreached bare={onSite} trying={trying} onRetry={() => { if (!trying) setAttempt((count) => count + 1); }} />;
   if (view.kind !== "ready") return <Unavailable bare={onSite} />;
 
   const foot = (
@@ -328,10 +336,10 @@ export function Unavailable({ bare = false }: { bare?: boolean }) {
 }
 
 /** Nobody could say what the link opens, so the page doesn't say it is gone. */
-export function Unreached({ bare, onRetry }: { bare: boolean; onRetry: () => void }) {
+export function Unreached({ bare, trying = false, onRetry }: { bare: boolean; trying?: boolean; onRetry: () => void }) {
   return (
     <FlowEnd bare={bare} icon="link" title="This note didn't open" testID="share-unreached" action={{ label: "Try again", onPress: onRetry }}>
-      The link may still work. Try again in a moment.
+      {trying ? "Trying again…" : "The link may still work."}
     </FlowEnd>
   );
 }

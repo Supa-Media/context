@@ -157,6 +157,7 @@ export const LINK_PAGES: Readonly<Record<string, () => ReactNode>> = {
   "share-folder": () => <Folder note={folder} bar={{}} onOpen={none} foot={null} />,
   "share-gone": () => <Unavailable />,
   "share-unreached": () => <Unreached bare={false} onRetry={none} />,
+  "share-unreached-trying": () => <Unreached bare={false} trying onRetry={none} />,
   "share-unreached-site": () => <Unreached bare onRetry={none} />,
   login: () => <LoginScreen />,
   join: () => <LoginScreen join={{ kind: "invite", inviterHandle: "mara" }} />,

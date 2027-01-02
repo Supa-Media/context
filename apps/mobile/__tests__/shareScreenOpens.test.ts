@@ -76,7 +76,7 @@ async function open(props: { shortLink?: { handle: string; slug: string }; site?
   const draw = async () => await act(async () => { root.render(createElement(ShareScreen as FC<typeof props>, props)); });
   await draw();
   const shown = (id: string) => container.querySelector(`[data-testid="${id}"]`) !== null;
-  return { draw, shown };
+  return { draw, shown, container };
 }
 
 describe("who is reading", () => {
@@ -109,6 +109,24 @@ describe("who is reading", () => {
     mockMint = async () => { throw new Error("RATE_LIMITED"); };
     expect((await open()).shown("share-unreached")).toBe(true);
     expect(mockGone).toEqual([]);
+  });
+
+  test("another try keeps the page, its button and where the keyboard was, and then opens the note", async () => {
+    mockMint = async () => { throw new Error("down"); };
+    const { container, shown } = await open();
+    const button = container.querySelector<HTMLElement>('[data-testid="share-unreached"] [role="button"], [data-testid="share-unreached"] button')!;
+    await act(async () => button.focus());
+    let fail!: () => void;
+    mockMint = () => new Promise((_done, no) => { fail = () => no(new Error("down")); });
+    await act(async () => button.click());
+    expect(container.textContent).toContain("Trying again…");
+    expect(document.activeElement).toBe(button);
+    await act(async () => fail());
+    expect(container.textContent).toContain("The link may still work.");
+    expect(document.activeElement).toBe(button);
+    mockMint = async () => ({ accessToken: "held" });
+    await act(async () => button.click());
+    expect(shown("share-unreached")).toBe(false);
   });
 
   test("nobody signed in goes to sign in, and back", async () => {
