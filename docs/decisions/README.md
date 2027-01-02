@@ -402,7 +402,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A public page is sent finished, without the app](./websites/finished-pages.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
-- [A page's large pictures have their own address](./websites/picture-addresses.md)
+- [A page's pictures have their own address, read from Cloudflare's storage](./websites/picture-addresses.md)
 - [A site can choose its link preview picture with `image:`](./websites/preview-image.md)
 - [Every website is also at `<handle>.ctxlc.site`](./websites/sites-domain.md)
 - A page's pasted pictures travel with the page

@@ -10,6 +10,18 @@ export const DRAFT_PAGE_BYTE_CAP = 20_000_000;
 export function createSiteMethods({ post, required }) {
   return {
     /**
+     * The pictures the page at `ask` (`{handle, routePath, legacySlug?}`) publishes to anyone now, and the workspace it is
+     * in: `{workspaceId, leaves}`, or `null` for no such page. No credential comes with it (`../http/sitePicture.js`).
+     */
+    async publishedPictures(ask) {
+      const pictures = required(await post("/site/page", { ...ask, pictures: "held" }, { timeoutMs: CONTROL_PLANE_SITE_TIMEOUT_MS }), "pictures");
+      if (pictures === null) return null;
+      const { workspaceId, leaves } = pictures;
+      if (typeof workspaceId !== "string" || workspaceId === "" || !Array.isArray(leaves)) throw new ControlPlaneError("malformed pictures");
+      return { workspaceId, leaves };
+    },
+
+    /**
      * `{ action: "status" | "check" | "publish" | "screenshot" | "history" | "domain" | "on", draft?, inspect?, page?, revision?, hostname?, form?, unpublished? }` in; the control plane's
      * answer out, or `null` for every refusal — not an owner or editor, no
      * write scope, no such workspace — so nothing here can tell them apart.

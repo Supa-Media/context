@@ -49,8 +49,9 @@ const CHECKED_SECONDS = 300;
  */
 const KEPT_SECONDS = 86_400;
 /**
- * A page's words plus the pictures it carries. Convex leaves out a page's
- * last pictures past 15 MB of answer (`MAX_PAGE_ANSWER`, `lib/websites/images.ts`).
+ * A page's words plus the pictures it carries: its design's, and every one it
+ * shows for an app that reads no addresses. Convex leaves out a page's last
+ * inline pictures past 15 MB of answer (`MAX_PAGE_ANSWER`, `lib/websites/images.ts`).
  */
 const MAX_ANSWER = 16_000_000;
 
@@ -63,6 +64,8 @@ export interface SitePageAsk {
   handle: string;
   routePath: string;
   legacySlug: string | null;
+  /** For an app that reads no picture addresses: every picture inside the answer, kept apart from the answer with addresses. */
+  inline?: true;
 }
 
 export function isSitePageRequest(url: URL): boolean {
@@ -111,14 +114,15 @@ async function postJson(url: string, body: unknown, limitMs: number): Promise<un
 /**
  * The answer's shape, in the key: a copy kept before pages carried their
  * pictures, design or page icons, whose HTML page lost an embed, or that
- * left out pictures past the old 4 MB, is not served in place of one that does.
+ * left out pictures past the old 4 MB or 7 MB, is not served in place of one that does.
  */
-const PAGE_FORMAT = "v8";
+const PAGE_FORMAT = "v9";
 
 /** Our own key, built from checked parts; the request's URL never reaches it. */
 export function pageKey(ask: SitePageAsk, revision: string, kind: "copy" | "checked" | "visit" = "copy"): Request {
   const legacy = ask.legacySlug === null ? "" : `?legacy=${ask.legacySlug}`;
-  const format = kind === "copy" ? PAGE_FORMAT : `${PAGE_FORMAT}-${kind}`;
+  const shape = ask.inline ? `${PAGE_FORMAT}-inline` : PAGE_FORMAT;
+  const format = kind === "copy" ? shape : `${shape}-${kind}`;
   return new Request(
     `https://site-page.invalid/${format}/${ask.handle}/${encodeURIComponent(revision)}/${encodeURIComponent(ask.routePath)}${legacy}`,
   );
@@ -191,6 +195,8 @@ export interface SitePageAnswer {
   keptUnder: string | null;
   /** Names this copy and no other, so what is made from it is never served for the next one. */
   copy: string | null;
+  /** The copy kept for this revision, in place of an answer Convex calls incomplete. */
+  fallback?: true;
   /** A signed-in member may be shown more than this. */
   memberParts: boolean;
   read: () => Promise<string>;
@@ -271,7 +277,7 @@ async function stillStands(ask: SitePageAsk, convexOrigin: string, revision: str
 
 /** Ask Convex for the whole answer, and keep it when it may be kept. */
 async function askSitePage(ask: SitePageAsk, convexOrigin: string, ctx: ExecutionContext): Promise<SitePageAnswer | null> {
-  const page = parseSitePage(await postJson(`${convexOrigin}/site/page`, askBody(ask), PAGE_TIMEOUT_MS));
+  const page = parseSitePage(await postJson(`${convexOrigin}/site/page`, { ...askBody(ask), ...(ask.inline ? {} : { pictures: "linked" }) }, PAGE_TIMEOUT_MS));
   if (page === null) return null;
   const cache = cacheOrNull();
   const { address, kind, memberParts, revision } = page;
@@ -293,7 +299,7 @@ async function askSitePage(ask: SitePageAsk, convexOrigin: string, ctx: Executio
   // the copy kept for this same revision is the site, this answer is not.
   if (cache !== null && page.stale && revision !== null) {
     const fallback = await cache.match(pageKey(ask, revision)).catch(() => undefined);
-    if (fallback) return { ...held(fallback, null), copy: null };
+    if (fallback) return { ...held(fallback, null), copy: null, fallback: true };
   } else if (cache !== null && !page.cacheable && revision !== null) {
     // The address answers nothing that may be kept now, so what was kept for it goes.
     ctx.waitUntil(Promise.all([cache.delete(pageKey(ask, revision)), cache.delete(pageKey(ask, revision, "checked"))]).catch(() => undefined));
@@ -350,9 +356,9 @@ export async function siteRevisionResponse(request: Request, url: URL, convexOri
  * The page's answer as JSON. Any failure is a 503 with nothing in it, and the
  * app asks Convex itself.
  *
- * An app that says `pictures=linked` gets a kept page with its pictures at
- * their own addresses (`sitePictures.ts`). One that does not (an older
- * bundle) and an answer that is not kept carry them inline, as before.
+ * An app that says `pictures=linked` gets a page with its stored pictures at
+ * their own addresses, and a kept page's others too (`sitePictures.ts`). One
+ * that does not (an older bundle) gets a copy of its own with them inline.
  */
 export async function sitePageResponse(
   request: Request,
@@ -362,15 +368,21 @@ export async function sitePageResponse(
   bound: SiteBinding | null = null,
 ): Promise<Response> {
   if (request.method !== "GET") return answer(405, "{}");
-  const ask = sitePageAsk(url, bound);
-  if (ask === null) return answer(400, "{}");
+  const named = sitePageAsk(url, bound);
+  if (named === null) return answer(400, "{}");
+  const linked = url.searchParams.get("pictures") === "linked";
+  const ask: SitePageAsk = linked ? named : { ...named, inline: true };
   if (convexOrigin === null) return answer(503, "{}");
   try {
     const { revision, stands } = await standing(ask, convexOrigin);
     const page = await readSitePage(ask, convexOrigin, ctx, revision, stands);
     if (page === null) return answer(503, "{}");
-    const linked = url.searchParams.get("pictures") === "linked" && page.keptUnder !== null;
-    return answer(200, linked ? await linkPictures(ask, await page.read(), page.copy) : await page.read(), revision);
+    if (linked && page.kind === "page" && page.keptUnder === null && page.fallback !== true) {
+      // Not kept, so neither could its pictures be: each would have the page made again. It carries them itself.
+      const whole = await readSitePage({ ...ask, inline: true }, convexOrigin, ctx, revision);
+      if (whole !== null) return answer(200, await whole.read(), revision);
+    }
+    return answer(200, linked && page.keptUnder !== null ? await linkPictures(ask, await page.read(), page.copy) : await page.read(), revision);
   } catch {
     return answer(503, "{}");
   }

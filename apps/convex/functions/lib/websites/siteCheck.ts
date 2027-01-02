@@ -49,6 +49,7 @@ import { MAX_PAGE_IMAGES, MAX_PAGE_IMAGES_TOTAL, MAX_PUBLISHED_IMAGE_BYTES } fro
 import { websiteLinkDestination, type WebsiteLinkCatalogEntry } from "./links";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { scanWebsiteRoutes } from "./routes";
+import { homeSiteHandle } from "./snapshot";
 
 /** `![alt](target "title")`: a picture embed with a title, which is where a label lives. */
 const PICTURE_TITLE = /!\[[^\]\n]*\]\(\s*<?([^\s()<>]+)>?\s+(?:"([^"\n]*)"|'([^'\n]*)')\s*\)/g;
@@ -381,10 +382,11 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
       if (label !== "" && leaves.includes(match[1]!)) labelPicture(match[1]!, label);
     }
     const shown = new Set(icon === undefined ? leaves : [icon, ...leaves]).size;
-    if (shown > MAX_PAGE_IMAGES) {
+    // A page anyone may see names its pictures by address, however many (`images.ts`).
+    if (page.audience !== "public" && shown > MAX_PAGE_IMAGES) {
       warnings.push({
         path: page.objectKey,
-        why: `this page shows ${shown} pictures and a page draws at most ${MAX_PAGE_IMAGES}; the rest are left out`,
+        why: `this page shows ${shown} pictures and a members-only page draws at most ${MAX_PAGE_IMAGES}; the rest are left out`,
       });
     }
     for (const match of markdown.matchAll(/!\[[^\]\n]*\]\(\s*<?(https?:\/\/[^)\s>]+)>?/gi)) {
@@ -443,15 +445,15 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
 
 /* ---------------------------------- reading ---------------------------------- */
 
-/** A stored picture's size, or why it cannot be drawn. */
-function pictureProblem(name: string, bytes: number | null): string | null {
+/** Why a stored picture of this size cannot be drawn; `inline`, somewhere that carries it inside the page (`images.ts`). */
+function pictureProblem(name: string, bytes: number | null, inline: boolean): string | null {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(name)) {
     return "a picture is named by the leaf it was stored as, with no folder; write_note images returns it";
   }
   if (!/\.(?:png|jpe?g|gif|webp)$/i.test(name)) return "sites draw PNG, JPEG, GIF and WebP pictures";
   if (bytes === null) return "no picture is stored under this exact name";
-  if (bytes > MAX_PUBLISHED_IMAGE_BYTES) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB is over the ${MAX_PUBLISHED_IMAGE_BYTES / 1024 / 1024} MB a site draws; attach a smaller copy`;
+  if (inline && bytes > MAX_PUBLISHED_IMAGE_BYTES) {
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB is over the ${MAX_PUBLISHED_IMAGE_BYTES / 1024 / 1024} MB a site's design, a members-only page, a link preview or the homepage draws; attach a smaller copy`;
   }
   return null;
 }
@@ -460,6 +462,7 @@ async function sizePictures(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   pictures: SiteCheckPicture[],
+  inline: (picture: SiteCheckPicture) => boolean,
 ): Promise<SiteCheckPicture[]> {
   const unread = pictures.filter((picture) => picture.problem === null);
   // A few at a time: each read holds a whole picture, up to 5 MB, in memory.
@@ -469,7 +472,7 @@ async function sizePictures(
     sized.push(
       ...(await Promise.all(
         wanted.slice(offset, offset + PICTURE_READS_AT_ONCE).map(async (picture) => {
-          const named = pictureProblem(picture.name, 0);
+          const named = pictureProblem(picture.name, 0, false);
           if (named !== null) return { ...picture, problem: named };
           const read = await ctx
             .runAction(internal.functions.files.runFileOperation, {
@@ -479,7 +482,7 @@ async function sizePictures(
             })
             .catch(() => null);
           const bytes = read?.kind === "image" ? read.bytes.byteLength : null;
-          return { ...picture, bytes, problem: pictureProblem(picture.name, bytes) };
+          return { ...picture, bytes, problem: pictureProblem(picture.name, bytes, inline(picture)) };
         }),
       )),
     );
@@ -491,7 +494,7 @@ async function sizePictures(
   return [...sized, ...skipped, ...pictures.filter((picture) => picture.problem !== null)];
 }
 
-/** Pages whose pictures together are over what one page draws, so some show as words. */
+/** Pages that carry their pictures inside them (members-only ones) and whose pictures together are over what one draws, so some show as words. */
 export function heavyPages(pages: readonly Page[], pictures: readonly SiteCheckPicture[]): SiteCheck["warnings"] {
   const size = new Map(pictures.map((picture) => [picture.name, picture.problem === null ? (picture.bytes ?? 0) : 0]));
   const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
@@ -501,7 +504,7 @@ export function heavyPages(pages: readonly Page[], pictures: readonly SiteCheckP
     if (total <= MAX_PAGE_IMAGES_TOTAL) return [];
     return [{
       path: objectKey,
-      why: `this page's pictures come to ${mb(total)} MB and a page draws at most ${mb(MAX_PAGE_IMAGES_TOTAL)} MB; the ones that do not fit show as words, so attach smaller copies`,
+      why: `this page's pictures come to ${mb(total)} MB and a members-only page draws at most ${mb(MAX_PAGE_IMAGES_TOTAL)} MB; the ones that do not fit show as words, so attach smaller copies`,
     }];
   });
 }
@@ -539,12 +542,15 @@ export async function siteCheckFor(
     shares: published.entries.filter((entry) => entry.kind === "share"),
     ...(inspect === undefined ? {} : { inspect }),
   });
-  const pictures = await sizePictures(ctx, workspaceId, analysis.pictures);
+  // The pages whose pictures have addresses (`images.ts`). The homepage's whole site travels in one answer (`snapshot.ts`).
+  const open = new Set(facts.handle === homeSiteHandle() ? [] : snapshot.statuses.filter((status) => status.audience === "public" && status.code === undefined).map((status) => status.objectKey));
+  const previews = new Set(snapshot.pages.map(({ markdown }) => websitePreviewImage(markdown)?.leaf));
+  const pictures = await sizePictures(ctx, workspaceId, analysis.pictures, ({ name, usedBy }) => previews.has(name) || usedBy.some((path) => !open.has(path)));
   return {
     enabled: true,
     draft: await draftOf(snapshot),
     ...analysis,
     pictures,
-    warnings: [...analysis.warnings, ...heavyPages(snapshot.pages, pictures)],
+    warnings: [...analysis.warnings, ...heavyPages(snapshot.pages.filter((page) => !open.has(page.objectKey)), pictures)],
   };
 }

@@ -53,12 +53,13 @@ const LAYOUT = [
   "",
 ].join("\n");
 
-async function checkFixture() {
+async function checkFixture(more: Record<string, string> = {}) {
   vi.stubEnv("APP_ORIGIN", "https://context.lc");
   const f = await fixture();
   const editor = await createUser(f.t, "check-editor@example.invalid");
   await addMember(f.t, f.workspaceId, editor, "editor", f.owner);
   f.backend.seed(`${IMAGES}logo.png`, PNG);
+  for (const [path, text] of Object.entries(more)) f.backend.seed(path, text);
   f.backend.seed(`${IMAGES}hero.png`, new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES + 1));
   f.backend.seed("website/index.md", "---\ntitle: Home\nnav: 1\n---\n\n# Welcome\n\n![[hero.png]]\n");
   f.backend.seed(
@@ -147,10 +148,23 @@ describe("/gateway/site check", () => {
     const f = await checkFixture();
     const pictures = new Map((await check(f, EDITOR))!.pictures.map((picture) => [picture.name, picture]));
     expect(pictures.get("logo.png")).toEqual({ name: "logo.png", bytes: PNG.byteLength, usedBy: ["website/layout.html.md"], labels: [], problem: null });
-    expect(pictures.get("hero.png")!.problem).toMatch(/over the 2 MB a site draws/);
+    // A page anyone may see names its pictures by address, however large they are stored.
+    expect(pictures.get("hero.png")).toMatchObject({ usedBy: ["website/index.md"], bytes: MAX_PUBLISHED_IMAGE_BYTES + 1, problem: null });
     expect(pictures.get("gone.png")).toMatchObject({ usedBy: ["website/about.md"], problem: "no picture is stored under this exact name" });
     expect(pictures.get("https://cdn.test/a.png")!.problem).toMatch(/never loads/);
     expect(pictures.get("images/x.png")!.problem).toMatch(/with no folder/);
+  });
+
+  test("a large picture is named where it travels inside the page: members-only, a link preview, the homepage", async () => {
+    const problem = async (f: Awaited<ReturnType<typeof checkFixture>>) =>
+      (await check(f, EDITOR))!.pictures.find(({ name }) => name === "hero.png")!.problem;
+    const members = await checkFixture({ "website/team.md": "---\ntitle: Team\naudience: members\n---\n\n![[hero.png]]\n" });
+    expect(await problem(members)).toMatch(/over the 2 MB/);
+    const preview = await checkFixture({ "website/share.md": "---\ntitle: Share\nimage: hero.png\n---\n\nWords\n" });
+    expect(await problem(preview)).toMatch(/over the 2 MB/);
+    const home = await checkFixture();
+    vi.stubEnv("HOME_SITE_HANDLE", "atlas");
+    expect(await problem(home)).toMatch(/over the 2 MB/);
   });
 
   test("what the cleaner removes is reported by line, and a removed { content } is an empty site", async () => {

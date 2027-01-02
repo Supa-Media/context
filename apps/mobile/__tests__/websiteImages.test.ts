@@ -83,8 +83,8 @@ describe("which pictures a page publishes", () => {
         "broken.png": 'data:image/png;base64,iVBOR"onerror=',
       }),
     ).toEqual({ [LEAF]: PICTURE });
-    const many = Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`leaf-${i}.png`, SERVED]));
-    expect(Object.keys(publishedImages(many))).toHaveLength(40);
+    const many = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`leaf-${i}.png`, SERVED]));
+    expect(Object.keys(publishedImages(many))).toHaveLength(500);
     expect(publishedImages(null)).toEqual({});
     expect(publishedImages([PICTURE])).toEqual({});
   });

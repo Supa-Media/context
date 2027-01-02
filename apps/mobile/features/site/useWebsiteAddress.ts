@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { ResolvedWebsiteAddress } from "@context/shared";
-import { fetchEdgeAddress } from "./edgeAddress";
+import { edgeOrigin, fetchEdgeAddress } from "./edgeAddress";
 import {
   answerKey,
   heldAnswer,
@@ -39,7 +39,10 @@ function useAskAddress(): { ask: AskAddress; signedIn: boolean; ready: boolean }
       let edge = signedIn ? null : await fetchEdgeAddress(plain);
       // Asked for before the site last changed, as far as this tab knows: once more, which no early answer serves.
       if (edge?.revision !== undefined && !noteAnswered(args.handle, edge.revision)) edge = await fetchEdgeAddress(plain);
-      return edge?.address ?? (await resolveAddress(plain));
+      return edge?.address ??
+        // On the router's origin a page's pictures have addresses there, so a page of many is whole signed in too.
+        // A Convex rolled back to before it knew the word is asked without it.
+        (edgeOrigin() === null ? await resolveAddress(plain) : await resolveAddress({ ...plain, pictures: "linked" }).catch(() => resolveAddress(plain)));
     },
     [resolveAddress, signedIn],
   );

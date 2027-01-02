@@ -97,7 +97,7 @@ test("a preview without Tex has a router that binds no Tex Worker, and keeps eve
   const before = parseJsonc(router);
   const after = parseJsonc(routerWithoutTex(router, "42"));
   assert.doesNotMatch(JSON.stringify(after.env.preview), /context-agent/);
-  before.env.preview.services = [];
+  before.env.preview.services = [{ binding: "GATEWAY", service: "context-mcp-pr42" }];
   assert.deepEqual(after, before);
   assert.throws(() => routerWithoutTex(router, "7"), /bind its Tex Worker/);
 });

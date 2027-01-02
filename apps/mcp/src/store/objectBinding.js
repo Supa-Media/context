@@ -209,6 +209,48 @@ export async function openedFromObject(session, env, { now = Date.now, client = 
 }
 
 /**
+ * The binding of a workspace whose published page shows a picture, for a visitor nobody knows (`http/sitePicture.js`):
+ * `{opened, reason}`, `opened` null whenever the kept copy cannot be used. Nothing is asked of the control plane for it:
+ * the caller reads that one picture through the control plane instead.
+ *
+ * Only the caller's check makes this safe to call: the control plane said, as a stranger sees it, that the page shows that
+ * very picture. So it is never handed to a session or a tool, and the object answers it no rules to read a note by.
+ */
+export async function openedForPublishedPicture(workspaceId, env, { now = Date.now, client = null } = {}) {
+  if (env?.BINDING_FROM_OBJECT === "off") return fail("switched_off");
+  const secret = secretOf(env);
+  if (secret === null) return fail("no_secret");
+  const object = client ?? workspaceClient(env, workspaceId);
+  if (object === null) return fail("no_object");
+  let held;
+  try {
+    held = await object.openForPicture();
+  } catch (error) {
+    return fail("object_unavailable", { failure: failureOf(error) });
+  }
+  if (held?.reader !== "picture") return fail("reader_refused");
+  if (held.home !== "object") return fail("notes_not_in_object");
+  if (!ENCRYPTION_KNOWN.has(held.encryption)) return fail("encryption_unknown");
+  const kept = held.binding;
+  if (!kept || typeof kept.sealed !== "string" || !Number.isFinite(kept.at)) return fail("none_kept");
+  const age = now() - kept.at;
+  if (age > SERVE_STALE_MS || age < -CLOCK_SKEW_MS) return fail("stale");
+  let value;
+  try {
+    value = await openBinding(kept.sealed, { secret, workspaceId });
+  } catch (error) {
+    if (error instanceof BindingSealRefused) return fail("seal_refused");
+    throw error;
+  }
+  if (!value || typeof value !== "object" || !("binding" in value)) return fail("seal_refused");
+  const answer = bindingAnswerOf({ ...value, privacy: null }, (parsed, key) => parsed[key]);
+  if (!keepable(answer, workspaceId, held.encryption)) return fail("kept_not_usable");
+  // A temporary credential may have expired past fresh, as for a member (`openedFromObject`).
+  if (age > FRESH_MS && typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale");
+  return { opened: { ...answer, keyed: true }, reason: null };
+}
+
+/**
  * Keep the control plane's answer `opened` in the object, sealed, under `epoch`. Never throws, and keeps nothing a
  * kept copy must not carry. Asked after the control plane answered, which was asked after `epoch` was read.
  */

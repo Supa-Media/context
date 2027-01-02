@@ -447,6 +447,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
               ? { userId, audience, chatNames }
               : { userId, ...(typeof readPath === "string" ? { read: { path: readPath } } : {}), ...(Array.isArray(room) ? { room } : {}) },
       ),
+    // The sealed binding and no rules, for one picture of a published page (`store/objectBinding.js` `openedForPublishedPicture`).
+    openForPicture: async () => await ask("ws.open", { audience: "picture" }),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
     search: async (asks) => await ask("ws.search", { asks }),
     searchBuild: async () => await ask("ws.search.build"),

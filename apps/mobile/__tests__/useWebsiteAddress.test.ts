@@ -15,9 +15,11 @@ let mockRevision: string | null | undefined = "1:1";
 const mockResolve = jest.fn<(args: unknown) => Promise<ResolvedWebsiteAddress>>();
 const mockEdge = jest.fn<(args: unknown) => Promise<ResolvedWebsiteAddress | null>>(async () => null);
 let mockSignedIn = false;
+let mockOrigin: string | null = null;
 /** The revisions the router's next answers were made under; none left is a router that does not say. */
 let mockAnsweredUnder: string[] = [];
 jest.mock("../features/site/edgeAddress", () => ({
+  edgeOrigin: () => mockOrigin,
   fetchEdgeAddress: async (args: unknown) => {
     const address = await mockEdge(args);
     const revision = mockAnsweredUnder.shift();
@@ -76,6 +78,7 @@ afterEach(() => {
   mockEdge.mockReset();
   mockEdge.mockImplementation(async () => null);
   mockSignedIn = false;
+  mockOrigin = null;
   mockAnsweredUnder = [];
   mockRevision = "1:1";
   // Answers are kept for the tab; each test is a fresh tab.
@@ -104,6 +107,25 @@ describe("where the answer comes from", () => {
     mockResolve.mockResolvedValueOnce(page("Members see this"));
     await mount();
     expect(mockEdge).not.toHaveBeenCalled();
+    expect(seen.at(-1)).toMatchObject({ markdown: "Members see this" });
+    expect(mockResolve).toHaveBeenCalledWith({ handle: "atlas", routePath: "/" });
+  });
+
+  test("on the router's origin, Convex is asked to name the page's pictures rather than carry them", async () => {
+    mockSignedIn = true;
+    mockOrigin = "https://context.lc";
+    mockResolve.mockResolvedValueOnce(page("Members see this"));
+    await mount();
+    expect(mockResolve).toHaveBeenCalledWith({ handle: "atlas", routePath: "/", pictures: "linked" });
+  });
+
+  test("a Convex that refuses the word is asked without it", async () => {
+    mockSignedIn = true;
+    mockOrigin = "https://context.lc";
+    mockResolve.mockRejectedValueOnce(new Error("extra field"));
+    mockResolve.mockResolvedValueOnce(page("Members see this"));
+    await mount();
+    expect(mockResolve).toHaveBeenLastCalledWith({ handle: "atlas", routePath: "/" });
     expect(seen.at(-1)).toMatchObject({ markdown: "Members see this" });
   });
 });

@@ -99,7 +99,7 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     const card = messagesCardResponse(request, url); // the Messages extension's pages
     if (card !== null) return card;
     if (isSitePageRequest(url)) return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
-    if (isSitePictureRequest(url)) return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
+    if (isSitePictureRequest(url)) return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx, null, env.GATEWAY);
     if (isSiteFileRequest(url)) return await siteFileResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
     if (url.pathname === SITE_REVISION_PATH) return await siteRevisionResponse(request, url, readOrigin(env.CONVEX_ORIGIN));
     const decision = route(

@@ -19,9 +19,10 @@ import type { ResolvedWebsiteAddress, WebsiteNavigationItem } from "@context/sha
 import { api, internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, readJsonBody, stringField } from "../gatewayAuth";
-import { resolveWebsiteAddressAs } from "../websites/addresses";
+import { drawnWithAddresses, resolveWebsiteAddressAs } from "../websites/addresses";
 import { base64 } from "../websites/images";
 import { pageFileResponse } from "../websites/pageFile";
+import { heldPicturesResponse, pagePictureResponse } from "../websites/pagePicture";
 import { siteIconHandler } from "../websites/siteIcon";
 import { siteKey } from "../websites/siteVisits";
 import { noteStillPublishes } from "../websites/treeFacts";
@@ -80,6 +81,9 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
  *
  * With `file`, the bytes of a PDF the page links instead (`lib/websites/pageFile.ts`).
  *
+ * With `pictures: "linked"`, the page's stored pictures as addresses, not bytes (`lib/websites/images.ts`). With
+ * `pictures: "held"` or `picture`, what those addresses are answered from instead of the page (`lib/websites/pagePicture.ts`).
+ *
  * `memberParts` says a signed-in member may be shown more than this answer
  * holds, so the router leaves such a page to the app where people are signed in.
  */
@@ -93,14 +97,17 @@ export async function sitePageHandler(ctx: ActionCtx, request: Request): Promise
   const legacySlug = stringField(body, "legacySlug") ?? undefined;
   const file = stringField(body, "file");
   if (file !== null) return await pageFileResponse(ctx, { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) }, file);
-  const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
   const ask = { handle, routePath, ...(legacySlug === undefined ? {} : { legacySlug }) };
+  if (body.pictures === "held") return await heldPicturesResponse(ctx, request, ask);
+  const picture = stringField(body, "picture");
+  if (picture !== null) return await pagePictureResponse(ctx, ask, picture);
+  const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
   if (body.check === true) {
     const judged = await resolveWebsiteAddressAs(ctx, ask, null, async (_ctx, { page }) => page);
     return json({ revision, kind: "incomplete" in judged && judged.incomplete === true ? "unknown" : judged.kind });
   }
   const [address, plan, icon] = await Promise.all([
-    resolveWebsiteAddressAs(ctx, ask, null),
+    resolveWebsiteAddressAs(ctx, ask, null, body.pictures === "linked" ? drawnWithAddresses : undefined),
     ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
     siteIcon(ctx, handle),
   ]);
