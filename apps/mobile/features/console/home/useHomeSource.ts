@@ -64,6 +64,7 @@ function homeNoteOf(entry: MirrorEntry, note: ListNote | undefined): HomeNote {
     noteType: note?.properties.type,
     lede: note?.lede ?? null,
     tags: note === undefined ? [] : allTagsOf(note),
+    ...(note === undefined ? { unread: true as const } : {}),
   };
   made.set(entry, { properties: note?.properties, heading: note?.heading, row });
   return row;
@@ -239,6 +240,8 @@ export function useHomeSource(
   const listed = useMemo<HomeSource>(() => {
     if (!asked || !standIn) return EMPTY;
     const notes: HomeNote[] = [];
+    // Where a copy is coming, its tags are. Where none is kept, these rows are all there will be.
+    const unread = workspaceId != null && reader !== undefined ? { unread: true as const } : {};
     const folders = new Set<string>();
     const shared = new Set<string>();
     for (const listing of Object.values(listings)) {
@@ -256,7 +259,7 @@ export function useHomeSource(
             title: noteTitle(entry.path, undefined, undefined),
             lede: null,
             tags: [],
-            unread: true,
+            ...unread,
           });
         }
       }
@@ -264,12 +267,12 @@ export function useHomeSource(
     if (everyPath !== undefined) {
       const held = new Set(notes.map((note) => note.path));
       for (const path of everyPath) {
-        if (!held.has(path) && isMarkdown(path)) notes.push({ path, title: noteTitle(path, undefined, undefined), lede: null, tags: [], unread: true });
+        if (!held.has(path) && isMarkdown(path)) notes.push({ path, title: noteTitle(path, undefined, undefined), lede: null, tags: [], ...unread });
       }
     }
     if (notes.length === 0 && folders.size === 0 && everyPath === undefined) return EMPTY;
     return { notes, folders: [...folders], shared, ...(everyPath === undefined ? {} : { undated: true }) };
-  }, [asked, standIn, listings, everyPath]);
+  }, [asked, workspaceId, standIn, listings, everyPath]);
 
   /*
     The device's copy has no jobs or order on its folders, so they always come
