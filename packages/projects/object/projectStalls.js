@@ -346,6 +346,15 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
       return next === null ? rescan : Math.min(Number(next), rescan);
     },
     drain,
+    /** Projects is off: an alert still waiting with a bot goes. What was alerted is kept, so none is sent twice. */
+    letGo() {
+      // full-scan-ok: stall rows are dropped a month after their step, so there are few.
+      for (const open of all(db.exec("SELECT path, note_id FROM ws_project_stalls WHERE cleared_at IS NULL AND note_id IS NOT NULL"))) {
+        const noteId = open.note_id;
+        for (const { bot } of all(db.exec("SELECT DISTINCT bot FROM ws_bot_asks WHERE note_key = ? AND kind = 'mail' AND sender = ?", noteId, STALL_FROM))) inbox()?.clear?.(bot, { noteId, note: open.path }, now());
+      }
+    },
+    askAgain() {},
     /** Projects was turned on or off here: nothing else may be due, so the alarm is set again from `wake`. */
     switched() {
       projectsOff(db, { now }).switched(apps.isOn("projects"));

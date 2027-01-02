@@ -105,7 +105,7 @@ function start(host) {
   function follow() {
     const on = isOn();
     host.together(() => {
-      for (const asks of [app.lifecycleAsks, assigneeRoutes, app.projectFinished]) on ? asks.askAgain() : asks.letGo();
+      for (const asks of [app.lifecycleAsks, app.projectStalls, assigneeRoutes, app.projectFinished]) on ? asks.askAgain() : asks.letGo();
     });
   }
   try {

@@ -156,11 +156,12 @@ export function assigneeRoutesWatch(db, { rows, noteText, isMail, inbox, isBot, 
     /** Projects was turned off: whoever was asked is let go, and asked again by `askAgain`. */
     letGo() {
       // full-scan-ok: a row for each project given to a person, once when Projects goes off.
-      for (const { note_id: noteId, bot } of all(db.exec("SELECT note_id, bot FROM ws_assignee_routes WHERE bot != ''"))) {
-        const queued = all(db.exec("SELECT 1 FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? LIMIT 1", noteId, THREAD)).length > 0;
+      for (const { note_id: noteId } of all(db.exec("SELECT note_id FROM ws_assignee_routes WHERE bot != ''"))) {
+        // Each bot that has it: another took it where the first one's work was handed over.
+        const queued = all(db.exec("SELECT bot FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND kind = 'doc'", noteId, THREAD));
         const cleared = owed.receipt({ source: "comment", noteId, thread: THREAD, by: "note", kind: "resolve", at: now() });
-        if (!queued && cleared.length === 0) continue;
-        inbox()?.dropDoc?.(bot, { noteId, note: rows.byNoteId(noteId)?.path }, THREAD);
+        if (queued.length + cleared.length === 0) continue;
+        for (const { bot } of queued) inbox()?.dropDoc?.(bot, { noteId, note: rows.byNoteId(noteId)?.path }, THREAD);
         later.add(noteId);
       }
     },

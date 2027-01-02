@@ -242,12 +242,22 @@ test("off: no bot is asked for a step or told of a project, old or new, and on a
     const asked = queued();
     const people = owed();
     assert.deepEqual([asked, people], [["lifecycle:brief", "lifecycle:brief"], 1]);
+    // A manager told that a step's bot is away, a project handed to another bot, and an alert that one stands still.
+    const noteId = (path) => w.store.rows.byPath(path).noteId;
+    const inbox = w.store.areaRoutines.inbox;
+    inbox.add({ bot: "boss", noteId: noteId("projects/opened/lifecycle.csv"), note: "projects/opened/lifecycle.csv", kind: "doc", from: "context", at: Date.now(), ask: true, addressed: "one", thread: "lifecycle-relay:brief:forge", threadKey: "lifecycle-relay:brief:forge" });
+    inbox.add({ bot: "boss", noteId: noteId("projects/held/about.md"), note: "projects/held/about.md", kind: "doc", at: Date.now(), ask: true, addressed: "one", threadKey: "assignee" });
+    inbox.add({ bot: "boss", noteId: noteId("projects/opened/about.md"), note: "projects/opened/about.md", kind: "mail", from: "context", at: Date.now(), ask: true, addressed: "one" });
+    w.store.sql.exec("INSERT INTO ws_project_stalls (path, due, note_id, owner_bot, alerted_at) VALUES ('projects/opened/about.md', 1, ?, 'boss', 1)", noteId("projects/opened/about.md"));
+    const boss = () => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_bot_asks WHERE bot = 'boss'").toArray()[0].n;
+    assert.equal(boss(), 3);
     const words = async () => (await w.read("projects/opened/lifecycle.csv")).replace(/^(etag|mail): .*$/gm, "");
     const sheet = await words();
 
     await w.turn(false);
     await told();
     assert.deepEqual([queued(), owed(), owed("assignee")], [[], 0, 0]);
+    assert.equal(boss(), 0);
     const ended = w.store.sql.exec("SELECT outcome FROM ws_obligation_events WHERE obligation_kind = 'lifecycle' AND bot = 'forge' ORDER BY rowid DESC LIMIT 1").toArray()[0];
     assert.equal(ended.outcome, "withdrawn", "nobody is said to have done it");
     await w.write({ path: "projects/second/lifecycle.csv", content: "id,step,type,owner,done when,status\nbrief,Write it,blocking,Forge,done,to do\n" });

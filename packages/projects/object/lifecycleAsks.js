@@ -228,6 +228,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const held = seen.get(noteId);
       if (held !== undefined && held.mode !== OFF) saved({ path, text: "" });
     }
+    // And a manager told that a step's bot is away.
+    for (const row of all(db.exec(`SELECT bot, note_id, note, thread_key FROM ws_bot_asks WHERE kind = 'doc' AND thread_key LIKE '${RELAY_THREAD}%'`)))
+      inbox()?.dropDoc?.(row.bot, { noteId: row.note_id, note: row.note }, row.thread_key);
   }
 
   // Every lifecycle sheet, archived ones too.
