@@ -24,9 +24,9 @@ export type { ActivityView } from "./activity";
  * The **entries** come from an action, because they come from the bucket:
  * actions do not re-run when something changes, so they are fetched on arrival
  * and re-fetched when the console says something was written. The **marker** —
- * when this person last caught up — is live, because it has to move the
- * instant they press, and because two devices catching up must agree
- * (`useActivitySeen`).
+ * when this person last caught up — comes over the access socket with the news,
+ * moves as soon as the workspace has taken a press, and reaches their other
+ * devices within a few minutes (`useActivitySeen`).
  *
  * Mixing the two is what makes this affordable: no polling, no subscription
  * over a file, and the list is at most one small read per visit.

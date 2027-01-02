@@ -46,6 +46,7 @@ import { pageCopies } from "./workspaceStore/pageCopies.js";
 import { ACCESS_HOMES } from "./workspaceStore/access.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
 import { allOrNone, texObjects } from "./texStore/objects.js";
+import { activityMarks } from "./workspaceStore/activityNews.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
 import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
@@ -340,6 +341,7 @@ export class WorkspaceStore {
       orgHold: () => orgRouting(this.env, rows.runnerWorkspace())?.hold ?? [],
       // Every connection it keeps is findable from an old refresh token (`workspaceStore/tokenIndex.js`).
       indexRefresh: async (hash, personalWorkspaceId) => await tokenIndexClient(this.env, hash)?.set(personalWorkspaceId),
+      activityMarks: activityMarks(sql),
       members: workspaceMembers(sql, { rowGrants: memberRowGrants(sql, access, rows, facts) }),
       grantFacts: facts,
       // A person's own object, told of a member change (`workspaceStore/reachClient.js`).

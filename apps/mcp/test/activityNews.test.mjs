@@ -1,6 +1,6 @@
 // The "something new" dot on another workspace's mark (src/workspaceStore/activityNews.js, personTopics.js): each
 // workspace's object says when its own `activity.md` last had a line for the one asking, the person's object asks every
-// workspace they are in and keeps only when they last caught up. Fake ids; node:sqlite stands in for a Durable Object's.
+// workspace they are in and keeps neither answer; each workspace keeps when its members caught up. Fake ids; node:sqlite stands in for a Durable Object's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -11,7 +11,7 @@ import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
 import { personAccessTopics } from "../src/workspaceStore/personTopics.js";
 import { recordActivity } from "../src/activity/record.js";
-import { activityLatest, newsOf } from "../src/workspaceStore/activityNews.js";
+import { activityLatest, activityMarks, activitySeen, newsOf } from "../src/workspaceStore/activityNews.js";
 import { reachClient } from "../src/workspaceStore/reachClient.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -47,7 +47,7 @@ function namespace() {
     get(id) {
       if (!objects.has(id.name)) {
         const sql = durableSql();
-        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), reach: () => ({ call: async () => ({}) }), log: () => {} };
+        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), activityMarks: activityMarks(sql), reach: () => ({ call: async () => ({}) }), log: () => {} };
         objects.set(id.name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
       }
       return objects.get(id.name);
@@ -80,39 +80,61 @@ async function workspace(ns, id, { entries = [line(PRIVATE_AT, "private", "2-are
   return store;
 }
 
+const NOW = Date.parse("2027-01-01T12:00:00.000Z");
+const latest = (store, userId, now = NOW) => activityLatest(store, { userId }, now);
+
 test("an owner hears of every line, a member only of the team ones, and nobody else of any", { skip }, async () => {
   const store = await workspace(namespace(), "ws_a");
-  assert.deepEqual(activityLatest(store, { userId: "user_o" }), { served: true, at: Date.parse(PRIVATE_AT) });
-  assert.deepEqual(activityLatest(store, { userId: "user_m" }), { served: true, at: Date.parse(TEAM_AT) });
-  for (const userId of ["user_x", "", undefined, null, 7]) assert.deepEqual(activityLatest(store, { userId }), { served: true, at: null });
+  assert.deepEqual(latest(store, "user_o"), { served: true, at: Date.parse(PRIVATE_AT), seenAt: NOW });
+  assert.deepEqual(latest(store, "user_m"), { served: true, at: Date.parse(TEAM_AT), seenAt: NOW });
+  for (const userId of ["user_x", "", undefined, null, 7]) assert.deepEqual(latest(store, userId), { served: true, at: null, seenAt: null });
   store.members.remove("members", ["user_m"], 5);
-  assert.deepEqual(activityLatest(store, { userId: "user_m" }), { served: true, at: null }, "a member who left hears of nothing");
+  assert.deepEqual(latest(store, "user_m"), { served: true, at: null, seenAt: null }, "a member who left hears of nothing");
 });
 
 test("a workspace with no feed, or with only private lines for a member, has no news", { skip }, async () => {
   const ns = namespace();
-  assert.deepEqual(activityLatest(await workspace(ns, "ws_a", { entries: null }), { userId: "user_o" }), { served: true, at: null });
+  assert.equal(latest(await workspace(ns, "ws_a", { entries: null }), "user_o").at, null);
   const hidden = await workspace(ns, "ws_b", { entries: [line(PRIVATE_AT, "private", "x.md")] });
-  assert.deepEqual(activityLatest(hidden, { userId: "user_m" }), { served: true, at: null });
+  assert.equal(latest(hidden, "user_m").at, null);
 });
 
-test("nothing is answered until both the notes and the members are read from the object", { skip }, async () => {
+test("nothing is answered or kept until both the notes and the members are read from the object", { skip }, async () => {
   const ns = namespace();
-  assert.deepEqual(activityLatest(await workspace(ns, "ws_a", { home: "bucket" }), { userId: "user_o" }), { served: false });
-  assert.deepEqual(activityLatest(await workspace(ns, "ws_b", { members: "convex" }), { userId: "user_o" }), { served: false });
+  for (const store of [await workspace(ns, "ws_a", { home: "bucket" }), await workspace(ns, "ws_b", { members: "convex" })]) {
+    assert.deepEqual(latest(store, "user_o"), { served: false });
+    assert.deepEqual(activitySeen(store, { userId: "user_o" }, NOW), { served: false });
+    assert.equal(store.activityMarks.get("user_o"), null);
+  }
 });
 
-test("a person's object asks each workspace over the wire, and one that fails or hangs leaves only itself out", { skip }, async () => {
-  const ns = namespace();
-  await workspace(ns, "ws_a");
-  const real = reachClient({ WORKSPACE_STORE: ns });
-  const reach = (id) => (id === "ws_down" ? { call: async () => { throw new Error("down"); } } : id === "ws_slow" ? { call: () => new Promise(() => {}) } : id === "ws_none" ? null : real(id));
-  assert.deepEqual(await newsOf(reach, ["ws_down", "ws_a", "ws_slow", "ws_none"], "user_m", 400), [{ workspaceId: "ws_a", at: Date.parse(TEAM_AT) }]);
+test("the workspace keeps when each member caught up: from their first ask, forward only, on its own clock", { skip }, async () => {
+  const store = await workspace(namespace(), "ws_a");
+  const seen = (userId, now, agoMs) => activitySeen(store, { userId, agoMs, at: 9e15 }, now);
+  assert.equal(latest(store, "user_m", 100).seenAt, 100, "nothing from before the first look is ever new");
+  assert.equal(latest(store, "user_m", 120).seenAt, 100, "asking again is not catching up");
+  assert.deepEqual(seen("user_m", 200), { served: true, seenAt: 200 });
+  assert.equal(seen("user_m", 150).seenAt, 200, "a slow clock moves nothing back");
+  assert.equal(seen("user_m", 260, 20).seenAt, 240, "a press sent late counts from when it was pressed");
+  assert.equal(latest(store, "user_o", 300).seenAt, 300, "and each member has a mark of their own");
+  assert.equal(seen("user_o", 310, 9_999).seenAt, 300, "never from before the first look");
+  for (const agoMs of [-1, 1.5, "5", null]) assert.equal(seen("user_m", 400, agoMs).error, "bad_time");
+  for (const userId of ["user_x", undefined, 7]) assert.equal(seen(userId, 400).error, "forbidden");
+  store.members.remove("members", ["user_m"], 5);
+  assert.equal(seen("user_m", 400).error, "forbidden");
+  assert.equal(store.activityMarks.get("user_m"), 240);
+  assert.equal(store.activityMarks.get("user_x"), null);
+});
+
+test("a first press with no ask before it starts the mark now, whatever its age", { skip }, async () => {
+  const store = await workspace(namespace(), "ws_a");
+  assert.equal(activitySeen(store, { userId: "user_m", agoMs: 9_999 }, 10_000).seenAt, 10_000);
 });
 
 const reader = (userId, over = {}) => ({ side: "person", userId, workspaceId: "ws_pm", role: "owner", scope: "private", groups: [], grantId: "g1", deadline: 9e15, ...over });
 
-function personWorld(clock) {
+/** `reach` stands for the other workspaces' objects. */
+function personWorld(reach) {
   const person = personRows(durableSql());
   person.pin("user_m");
   person.put("reach", [
@@ -121,45 +143,43 @@ function personWorld(clock) {
     { workspaceId: "ws_pin", slug: "context-lc", kind: "shared", role: "member", groups: ["#pin"], pinned: true, at: 3 },
   ]);
   person.setHome("object");
-  const asked = [];
-  const reach = (id) => ({ call: async (op, body) => (asked.push([id, op, body]), { served: true, at: 5 }) });
-  return { person, asked, ...personAccessTopics({ person }, { now: () => clock.now, reach }) };
+  return { person, ...personAccessTopics({ person }, { now: () => 100, reach }) };
 }
 
-test("the person's object asks only the workspaces they are in, as themselves", { skip }, async () => {
-  const world = personWorld({ now: 100 });
-  assert.deepEqual(await world.topics.activity_news.rows(reader("user_m")), [{ workspaceId: "ws_a", at: 5 }, { workspaceId: "ws_pm", at: 5 }]);
-  assert.deepEqual(world.asked.map(([id, op, body]) => [id, op, body]), [["ws_a", "ws.activity.latest", { workspaceId: "ws_a", userId: "user_m" }], ["ws_pm", "ws.activity.latest", { workspaceId: "ws_pm", userId: "user_m" }]]);
-  await assert.rejects(async () => await world.topics.activity_news.rows(reader("user_o")), { code: "forbidden" });
-  assert.throws(() => world.topics.activity_seen.rows(reader("user_o")), { code: "forbidden" });
-  assert.throws(() => world.topics.activity_seen.rows(reader("user_m", { side: "workspace" })), { code: "forbidden" });
+test("a person's object asks each workspace over the wire, and one that fails or hangs leaves only itself out", { skip }, async () => {
+  const ns = namespace();
+  await workspace(ns, "ws_a");
+  const real = reachClient({ WORKSPACE_STORE: ns });
+  const reach = (id) => (id === "ws_down" ? { call: async () => { throw new Error("down"); } } : id === "ws_slow" ? { call: () => new Promise(() => {}) } : id === "ws_none" ? null : real(id));
+  const [only, ...rest] = await newsOf(reach, ["ws_down", "ws_a", "ws_slow", "ws_none"], "user_m", 400);
+  assert.deepEqual([only.workspaceId, only.at, rest], ["ws_a", Date.parse(TEAM_AT), []]);
+  // And a press crosses the same way, and is what the workspace says next.
+  const world = personWorld(reach);
+  const { seenAt } = await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a" });
+  assert.ok(seenAt >= only.seenAt);
+  assert.equal((await newsOf(reach, ["ws_a"], "user_m"))[0].seenAt, seenAt);
 });
 
-test("catching up moves forward only, on the object's clock, and only for a workspace they are in", { skip }, async () => {
-  const clock = { now: 100 };
-  const world = personWorld(clock);
-  const seen = () => world.topics.activity_seen.rows(reader("user_m"));
-  assert.deepEqual(seen(), { since: 100, seen: {} }, "nothing from before the first look is ever new");
-  clock.now = 200;
-  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a", at: 9e15 });
-  assert.deepEqual(seen(), { since: 100, seen: { ws_a: 200 } });
-  clock.now = 150;
-  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a" });
-  assert.deepEqual(seen(), { since: 100, seen: { ws_a: 200 } });
+test("the person's object asks and tells only the workspaces they are in, as themselves, and keeps nothing", { skip }, async () => {
+  const asked = [];
+  const world = personWorld((id) => ({ call: async (op, body) => (asked.push([id, op, body]), { served: true, at: 5, seenAt: 4 }) }));
+  assert.deepEqual(await world.topics.activity_news.rows(reader("user_m")), [{ workspaceId: "ws_a", at: 5, seenAt: 4 }, { workspaceId: "ws_pm", at: 5, seenAt: 4 }]);
+  assert.deepEqual(asked.splice(0), [["ws_a", "ws.activity.latest", { workspaceId: "ws_a", userId: "user_m" }], ["ws_pm", "ws.activity.latest", { workspaceId: "ws_pm", userId: "user_m" }]]);
+  assert.deepEqual(await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a", agoMs: 7 }), { seenAt: 4 });
+  assert.deepEqual(asked.splice(0), [["ws_a", "ws.activity.seen", { workspaceId: "ws_a", userId: "user_m", agoMs: 7 }]]);
+  await assert.rejects(async () => await world.topics.activity_news.rows(reader("user_o")), { code: "forbidden" });
   for (const workspaceId of ["ws_pin", "ws_other", undefined, "__proto__"]) {
     await assert.rejects(world.ops.mark_activity_seen(reader("user_m"), { workspaceId }), { code: "forbidden" });
   }
   await assert.rejects(world.ops.mark_activity_seen(reader("user_o"), { workspaceId: "ws_a" }), { code: "forbidden" });
-  clock.now = 260;
-  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a", agoMs: 20 });
-  assert.deepEqual(seen().seen, { ws_a: 240 }, "a press sent late counts from when it was pressed");
-  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_pm", agoMs: 9_999 });
-  assert.equal(seen().seen.ws_pm, 100, "and never from before the first look");
-  for (const agoMs of [-1, 1.5, "5", null]) await assert.rejects(world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a", agoMs }), { code: "bad_time" });
-  world.person.remove("reach", ["workspace:ws_a"], 9);
-  clock.now = 300;
-  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_pm" });
-  assert.deepEqual(seen(), { since: 100, seen: { ws_pm: 300 } }, "a workspace they left is forgotten");
+  assert.deepEqual(asked, []);
+});
+
+test("a press the workspace did not hear is said so, and one it refuses is refused", { skip }, async () => {
+  const press = (answer) => personWorld(() => ({ call: async () => answer() })).ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a" });
+  await assert.rejects(press(() => { throw new Error("down"); }), { code: "not_served" });
+  await assert.rejects(press(() => ({ served: false })), { code: "not_served" });
+  await assert.rejects(press(() => ({ served: true, error: "forbidden" })), { code: "forbidden" });
 });
 
 test("a line dated ahead of the clock is no news until then", { skip }, async () => {

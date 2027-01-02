@@ -406,10 +406,12 @@ subscribes (`activity_news` on the access socket,
 `apps/mcp/src/workspaceStore/activityNews.js`). Nothing keeps a second copy of
 the time. The socket opens again every few minutes, so a dot may be that late.
 A workspace that does not answer in three seconds leaves only its own dot out.
-When the person last caught up with each is the person's own fact, so it is in
-their object (`activity_seen`), moved forward only and on the object's clock.
-Where no mark is held, the time the object first kept marks stands for it, so
-nothing older ever looks new.
+When a member last caught up is that workspace's own row about them, answered
+with the news and moved forward only, on its own clock. It is not kept with the
+person: a personal workspace holds nothing other workspaces depend on (decided
+by the owner, 2027-01-02). A member's first ask starts their mark, so nothing
+older ever looks new. Catching up on one device reaches another the next time
+it asks.
 
 **Being in a quiet context catches you up, and that is not a softening of
 "closing the list marks it read".** One timestamp per workspace cannot say

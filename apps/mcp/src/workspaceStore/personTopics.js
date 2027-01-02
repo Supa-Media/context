@@ -10,9 +10,9 @@
  *
  * Connections are private to the person who added them, including in workspaces with other owners.
  *
- * The Shared read marker is local to this person and uses only the object clock, and so are the marks of when they last
- * caught up with each workspace's activity (`activity_seen`). When each last had news (`activity_news`) is asked of
- * those workspaces as the app subscribes, and kept nowhere (`activityNews.js`). The app's socket opens again every few
+ * The Shared read marker is local to this person and uses only the object clock. When each workspace last had news, and
+ * when this person last caught up with it (`activity_news`), is asked of those workspaces as the app subscribes, and
+ * kept nowhere here (`activityNews.js`). The app's socket opens again every few
  * minutes (`ACCESS_SOCKET_MAX_MS`), which is how often it is asked again.
  * Taking a connection back (`revoke_connection`): this object is the authority for a connection
  * (`access.js`, writes across objects), so it is revoked here first and the control plane's copy written behind it,
@@ -21,7 +21,7 @@
 
 import { ACCESS_HOMES } from "./access.js";
 import { TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
-import { newsOf } from "./activityNews.js";
+import { caughtUp, newsOf } from "./activityNews.js";
 import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, SCHEDULED_CLIENTS, withoutHashes } from "./personRows.js";
 
 /** As `MAX_GRANTS_RETURNED` and the session's workspace cap in the control plane. */
@@ -74,13 +74,6 @@ export function personAccessTopics(store, deps = {}) {
       rows: (reader) => {
         if (!mine(reader)) throw refused("forbidden");
         return { workspaceId: reader.workspaceId, seenAt: person.sharedSeenAt() };
-      },
-    },
-    activity_seen: {
-      served: decides,
-      rows: (reader) => {
-        if (!mine(reader)) throw refused("forbidden");
-        return person.activitySeen(now());
       },
     },
     activity_news: {
@@ -179,12 +172,14 @@ export function personAccessTopics(store, deps = {}) {
     },
     /** `agoMs`: how long ago they pressed, for a press kept while the socket was down. An age, so no clock but this one counts. */
     async mark_activity_seen(reader, { workspaceId, agoMs = 0 }) {
-      if (!decides()) throw refused("not_served");
+      if (!decides() || typeof deps.reach !== "function") throw refused("not_served");
       if (!mine(reader)) throw refused("forbidden");
       if (!mineNow().some((row) => row.workspaceId === workspaceId)) throw refused("forbidden");
-      if (!Number.isSafeInteger(agoMs) || agoMs < 0) throw refused("bad_time");
-      person.markActivitySeen(workspaceId, now(), agoMs);
-      return null;
+      const answer = await caughtUp(deps.reach, workspaceId, { userId: reader.userId, agoMs });
+      // Not heard: the app keeps the press and sends it again.
+      if (answer === null) throw refused("not_served");
+      if (answer.error !== undefined) throw refused(answer.error);
+      return { seenAt: answer.seenAt };
     },
     async revoke_connection(reader, { grantId }) {
       if (!decides()) throw refused("not_served");

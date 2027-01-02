@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { AccessRefusal } from "../../access/objectAccess";
 import { useObjectAccess } from "../../access/useObjectAccess";
 
-/** One workspace's newest line this person may know of (`apps/mcp/src/workspaceStore/activityNews.js`). */
-type News = readonly { workspaceId: string; at: number | null }[];
-/** When they last caught up with each; `since` stands for a workspace with no mark. */
-type Seen = { since: number; seen: Record<string, number> };
+/** Each workspace's newest line this person may know of, and when they last caught up there, as it says itself (`apps/mcp/src/workspaceStore/activityNews.js`). */
+type News = readonly { workspaceId: string; at: number | null; seenAt: number | null }[];
 
 export interface ActivitySeen {
   /** Epoch ms; `undefined` until the marks are known, and nothing is called new before then. */
@@ -27,23 +25,27 @@ export interface ActivitySeen {
  */
 export function useActivitySeen(personal: string | null): ActivitySeen {
   const own = personal as Id<"workspaces"> | null;
-  const marks = useObjectAccess<Seen>("person", own, "activity_seen");
-  const news = useObjectAccess<News>("person", own, "activity_news");
-  const held = marks.rows;
-  const latest = news.rows;
-  const { run } = marks;
+  const { rows: latest, pending, run } = useObjectAccess<News>("person", own, "activity_news");
+  /** What a workspace answered a press with, until the next news says so itself. Later of the two, so neither undoes the other. */
+  const [pressed, setPressed] = useState<ReadonlyMap<string, number>>(new Map());
   /*
-    A press the object never took (the socket was between connections, or died quietly) is kept and sent when the marks
-    next arrive: nothing else would ask again, and the dot would stay. It goes with its age, so what landed since the
+    A press the object never took (the socket was between connections, or died quietly) is kept and sent when the news
+    next arrives: nothing else would ask again, and the dot would stay. It goes with its age, so what landed since the
     press still shows as new.
   */
   const owed = useRef(new Map<string, number>());
   const send = useCallback(
     (workspaceId: string, pressedAt: number) => {
       const kept = owed.current;
-      void run("mark_activity_seen", { workspaceId, agoMs: Math.max(0, Date.now() - pressedAt) }).catch((error: unknown) => {
-        if (!(error instanceof AccessRefusal) || error.code === "not_served" || error.code === "timeout") kept.set(workspaceId, pressedAt);
-      });
+      void run("mark_activity_seen", { workspaceId, agoMs: Math.max(0, Date.now() - pressedAt) }).then(
+        (answer: unknown) => {
+          const at = (answer as { seenAt?: unknown } | null)?.seenAt;
+          if (typeof at === "number" && owed.current === kept) setPressed((held) => new Map(held).set(workspaceId, Math.max(at, held.get(workspaceId) ?? 0)));
+        },
+        (error: unknown) => {
+          if (!(error instanceof AccessRefusal) || error.code === "not_served" || error.code === "timeout") kept.set(workspaceId, pressedAt);
+        },
+      );
     },
     [run],
   );
@@ -51,20 +53,24 @@ export function useActivitySeen(personal: string | null): ActivitySeen {
   // A new map, not an emptied one: a press still on its way for the last account lands in the old one.
   useEffect(() => {
     owed.current = new Map();
+    setPressed(new Map());
   }, [personal]);
   useEffect(() => {
-    if (held === undefined) return;
+    if (latest === undefined) return;
     const waiting = [...owed.current];
     owed.current.clear();
     for (const [workspaceId, pressedAt] of waiting) send(workspaceId, pressedAt);
-  }, [held, send]);
-  return useMemo(
-    () => ({
-      seenAt: (workspaceId) => (held === undefined ? undefined : Object.hasOwn(held.seen, workspaceId) ? held.seen[workspaceId] : held.since),
-      newsAt: (workspaceId) => latest?.find((row) => row.workspaceId === workspaceId)?.at ?? undefined,
-      settled: held !== undefined || marks.pending !== true,
+  }, [latest, send]);
+  return useMemo(() => {
+    const row = (workspaceId: string) => latest?.find((each) => each.workspaceId === workspaceId);
+    return {
+      seenAt: (workspaceId) => {
+        const at = row(workspaceId)?.seenAt ?? undefined;
+        return at === undefined ? undefined : Math.max(at, pressed.get(workspaceId) ?? 0);
+      },
+      newsAt: (workspaceId) => row(workspaceId)?.at ?? undefined,
+      settled: latest !== undefined || pending !== true,
       markSeen,
-    }),
-    [held, latest, marks.pending, markSeen],
-  );
+    };
+  }, [latest, pending, pressed, markSeen]);
 }

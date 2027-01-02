@@ -295,25 +295,6 @@ export function personRows(sql) {
       const previous = sharedSeenAt();
       if (previous === null || at > previous) setMeta("person.sharedSeenAt", String(at));
     },
-    /**
-     * When this person last caught up with each workspace's activity: `{since, seen: {workspaceId: at}}`. `since` is
-     * when this object first kept it, and stands for every workspace with no mark, so nothing older ever looks new.
-     */
-    activitySeen(at) {
-      const held = meta("person.activitySeen");
-      if (held !== null) return JSON.parse(held);
-      const fresh = { since: at, seen: {} };
-      setMeta("person.activitySeen", JSON.stringify(fresh));
-      return fresh;
-    },
-    /** Forward only: a stale tab must not make yesterday's work new again. A workspace they left is forgotten. */
-    markActivitySeen(workspaceId, now, agoMs = 0) {
-      const { since, seen } = self.activitySeen(now);
-      const here = new Set(live("reach").map((row) => row.workspaceId));
-      const kept = Object.fromEntries(Object.entries(seen).filter(([id]) => here.has(id)));
-      kept[workspaceId] = Math.max(now - agoMs, since, kept[workspaceId] ?? 0);
-      setMeta("person.activitySeen", JSON.stringify({ since, seen: kept }));
-    },
     put,
     remove,
     list,

@@ -101,7 +101,6 @@ export function watchPerson(store, access, deps = {}) {
   after("remove", byTable);
   after("snapshot", byTable);
   after("markSharedSeen", () => ["shared_seen"]);
-  after("markActivitySeen", () => ["activity_seen"]);
   after("revoke", () => PERSON_TOPICS.connections);
   after("rotate", () => PERSON_TOPICS.connections);
   after("revokeToken", () => PERSON_TOPICS.connections);
