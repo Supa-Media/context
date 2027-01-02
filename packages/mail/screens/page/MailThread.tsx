@@ -13,12 +13,12 @@
  * a bot by its own logo from its card, and links the note; it never shows the file's path.
  */
 
-import { ConvexError } from "convex/values";
 import { appendMail, openAsk, parseMail, type MailEvent } from "@context/shared/src/mail.cjs";
 import { areaAboutPaths, isReadOnly, mayPost, postersFromAbouts, postersWords } from "@context/shared/src/memoMail.cjs";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { botsVersion, OwnerFace, subscribeBots, UnboundFace } from "@context/mail/host/faces";
 import { audienceContextOf } from "@context/mail/host/people";
+import { refusalOf } from "@context/mail/host/places";
 import { agoLabel } from "@context/mail/host/shell";
 import { areasFolderNow, cardSlug } from "@context/mail/host/start";
 import { BackButton, Button, CloseButton, type Colors, space, Text, TextLink, touchType, useThemedStyles } from "@context/sdk/screens";
@@ -149,9 +149,9 @@ export async function sendMailLine(io: Pick<MailNoteIO, "read" | "write">, targe
 
 /** The words of a save refused because the mail is read-only (`MAIL_READ_ONLY`), or null for any other failure. */
 export function memoRefusalOf(error: unknown): string | null {
-  const data = error instanceof ConvexError ? (error.data as { code?: unknown; message?: unknown } | null) : null;
-  if (data === null || typeof data !== "object" || data.code !== "MAIL_READ_ONLY") return null;
-  return typeof data.message === "string" && data.message !== "" ? data.message : "This mail is read-only.";
+  const data = refusalOf(error);
+  if (data === null || typeof data !== "object" || !("code" in data) || data.code !== "MAIL_READ_ONLY") return null;
+  return "message" in data && typeof data.message === "string" && data.message !== "" ? data.message : "This mail is read-only.";
 }
 
 /** Who may post in a memo at `path`: the nearest area `about.md` above it that names an owner, delegate or holder. */

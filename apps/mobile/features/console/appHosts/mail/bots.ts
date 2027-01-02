@@ -5,3 +5,6 @@ export { useBotRunIO } from "../../botServer/useBotRunIO";
 export type { BotRunIO } from "../../botServer/useBotRunIO";
 export { BOTS_FOLDER, legacyBotsFolder } from "../../files/folderPage/cards";
 export { useAreaRoutineState } from "../../files/folderPage/useAreaRoutineState";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostBots = Fits<typeof import("./bots"), typeof import("@context/mail/host/bots")>;

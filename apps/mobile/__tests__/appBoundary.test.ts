@@ -37,17 +37,6 @@ const DRAWING = ["react-dom", "react-native-gesture-handler", "react-native-rean
 /** What an app still takes from a library of the console's. Each goes behind `packages/<app>/host`, and this list only gets shorter. */
 const STILL_TAKES: readonly string[] = [
   "packages/bots/screens/page/PanelBotHook.tsx imports convex/react",
-  "packages/mail/screens/app/live/LivePage.tsx imports expo-router",
-  "packages/mail/screens/app/live/useLivePorts.tsx imports expo-router",
-  "packages/mail/screens/app/parts/PictureShrinker.tsx imports expo-file-system",
-  "packages/mail/screens/app/parts/PictureShrinker.tsx imports react-native-webview",
-  "packages/mail/screens/app/parts/pageComment.web.ts imports @codemirror/view",
-  "packages/mail/screens/app/parts/pickFiles.ts imports expo-document-picker",
-  "packages/mail/screens/app/parts/pickFiles.ts imports expo-image-picker",
-  "packages/mail/screens/app/parts/pictureOut.ts imports expo-file-system",
-  "packages/mail/screens/app/parts/pictureOut.ts imports expo-sharing",
-  "packages/mail/screens/page/MailThread.tsx imports convex/values",
-  "packages/mail/screens/page/useMailIO.ts imports convex/react",
 ];
 /** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
 const STILL_BORROWS: readonly string[] = [
@@ -60,23 +49,6 @@ const STILL_BORROWS: readonly string[] = [
   "bots/host/server.d.ts",
   "bots/host/shell.d.ts",
   "bots/host/start.d.ts",
-  "mail/host/approvals.d.ts",
-  "mail/host/botCards.d.ts",
-  "mail/host/bots.d.ts",
-  "mail/host/comments.d.ts",
-  "mail/host/draw.d.ts",
-  "mail/host/editor.d.ts",
-  "mail/host/faces.d.ts",
-  "mail/host/files.d.ts",
-  "mail/host/notes.d.ts",
-  "mail/host/offline.d.ts",
-  "mail/host/people.d.ts",
-  "mail/host/places.d.ts",
-  "mail/host/shell.d.ts",
-  "mail/host/start.d.ts",
-  "mail/host/tex.d.ts",
-  "mail/host/texChat.d.ts",
-  "mail/host/voice.d.ts",
   "organization/host/areas.d.ts",
   "organization/host/bots.d.ts",
   "organization/host/data.d.ts",
@@ -112,6 +84,10 @@ test("what an app asks the console for is written in the app's own package", () 
   const groups = readdirSync(packages).flatMap((app) => (existsSync(join(packages, app, "host")) ? readdirSync(join(packages, app, "host")).map((file) => `${app}/host/${file}`) : []));
   const contracts = groups.filter((file) => file.endsWith(".d.ts"));
   expect(contracts.filter((file) => /"@\/features/.test(readFileSync(join(packages, file), "utf8")))).toEqual(STILL_BORROWS);
+  // One written out here is also held to the props the console's components need (`appHostsFit.ts`).
+  const held = [...readFileSync(join(features, "console/appHostsFit.ts"), "utf8").matchAll(/NeedsMore<typeof import\("\.\/appHosts\/([\w/]+)"\), typeof import\("@context\/(\w+)\/host\/(\w+)"\)>/g)];
+  expect(held.every(([, file, app, name]) => file === `${app}/${name}`)).toBe(true);
+  expect(held.map(([, , app, name]) => `${app}/host/${name}.d.ts`).sort()).toEqual(contracts.filter((file) => !STILL_BORROWS.includes(file)).sort());
   // Each is supplied by a file of the console's, and throws where nobody supplies it.
   for (const file of contracts) {
     const [app, , name] = file.replace(".d.ts", "").split("/");

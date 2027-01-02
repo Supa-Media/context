@@ -7,7 +7,6 @@ import { BotMore } from "@context/mail/host/botCards";
 import { AREAS, type Bot, botLookups, BotLookupsScope, botsOf, conversationsOf, type HookRow, mailOfBot, useAreaRoutineState, useNotesIn, useThreads, withHooks } from "@context/mail/host/bots";
 import { type FolderListSource, type ListNote, type PropertyChanges, useWriteNote } from "@context/mail/host/notes";
 import { useAreasOn } from "@context/mail/host/places";
-import type { Id } from "@context/mail/host/start";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Loading } from "@context/sdk/screens";
@@ -60,7 +59,7 @@ export function LiveBotMore({ bot: known, root, held, hooks, source, workspaceId
         openMail={open}
         managed={managed}
         workspaceId={workspaceId}
-        {...(canEdit ? { create: (path: string, text: string) => writeNote({ workspaceId: workspaceId as Id<"workspaces">, path, text }) } : {})}
+        {...(canEdit ? { create: (path: string, text: string) => writeNote({ workspaceId, path, text }) } : {})}
         {...(me === undefined ? {} : { me })}
         {...(workspace === undefined ? {} : { workspace })}
       />

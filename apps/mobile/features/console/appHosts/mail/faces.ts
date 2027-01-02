@@ -11,3 +11,6 @@ export type { FacePicture } from "../../faces/botPictures";
 export { helperOfBot, helperParts } from "../../faces/helperName";
 export { OwnerFace } from "../../files/folderPage/Glyphs";
 export type { Face } from "../../files/folderPage/Glyphs";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostFaces = Fits<typeof import("./faces"), typeof import("@context/mail/host/faces")>;

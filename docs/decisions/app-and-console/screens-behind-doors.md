@@ -31,10 +31,13 @@ that isn't, or startup loads both. The big views load through the console's
 own `loadWorkspaceViews`: a second `import()` of them puts them all in the
 first load.
 
-Most of the `.d.ts` files still point at the console's own types.
-`STILL_BORROWS` and `STILL_TAKES` in `apps/mobile/__tests__/appBoundary.test.ts`
-list what is left, and only get shorter. When both are empty, the packages
-stand alone.
+A contract is written in the app's own words: what its screens use and no
+more. Each `appHosts` file ends with a `Fits` line, where the typecheck shows
+that the console's code can stand in for it, and `features/console/appHostsFit.ts`
+holds the contract to every prop the console's components need. Mail's are
+done. `STILL_BORROWS` and `STILL_TAKES` in
+`apps/mobile/__tests__/appBoundary.test.ts` list what is left for the others,
+and only get shorter. When both are empty, the packages stand alone.
 
 `scripts/sdkScreenDoors.test.mjs` sets these limits, excluding
 `features/design/`.

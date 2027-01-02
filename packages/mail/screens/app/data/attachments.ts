@@ -6,18 +6,12 @@
 
 import { kindOfFileName, MAX_NOTE_FILE_BYTES, NOTE_FILE_KINDS } from "@context/shared/src/noteFiles.cjs";
 import { previewUrlOf, revokeUrl, shrinkPicture } from "@context/mail/host/start";
+import type { OnPhone } from "@context/mail/host/pictures";
 import { makeSmaller } from "./smaller";
 
 export type Stored = { ok: true; leaf: string } | { ok: false; problem: string };
 
-/** A file the phone app was handed: where its own copy is, which is what is sent and drawn. */
-export interface OnPhone {
-  uri: string;
-  name: string;
-  type: string;
-  /** In bytes, or 0 where the picker did not say. */
-  size: number;
-}
+export type { OnPhone };
 /** What a picker, a paste or a drop hands over. */
 export type Picked = File | OnPhone;
 /** What is stored and drawn: a browser's bytes, or the phone's own copy. */
