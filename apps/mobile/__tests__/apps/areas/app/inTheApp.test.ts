@@ -29,7 +29,6 @@ jest.mock("../../../../features/agent/useConsoleGrant", () => ({
 import type { FormSubmission } from "../../../../features/console/files/formBlock";
 import { useAreasAppSlot } from "../../../../features/console/files/folderPage/areasSlotHere";
 import { useAreasAppSlot as noAreasSlot } from "../../../../features/console/files/folderPage/noAreas";
-import { rebuiltAreas } from "../../../../features/console/files/folderPage/areas/rebuiltSwitch";
 import { forgetPageCache } from "../../../../features/console/files/folderPage/pageCache";
 import type { FolderPageHost } from "../../../../features/console/files/folderPage/useFolderPage";
 import { setJobFoldersNow } from "../../../../features/console/files/jobIcons/jobFoldersNow";
@@ -138,13 +137,11 @@ const tap = async (id: string) => (await press(one(id)), await settle());
 
 beforeEach(() => {
   mockView = switched(true);
-  rebuiltAreas.forced = true;
   setJobFoldersNow({ inbox: "inbox", archive: "archive", projects: "projects", areas: "areas", data: "data" });
 });
 afterEach(() => {
   close();
   forgetPageCache();
-  rebuiltAreas.forced = null;
 });
 
 describe("where it opens", () => {
@@ -159,13 +156,9 @@ describe("where it opens", () => {
     }
   });
 
-  test("never with the switch off, the app off, or nobody signed in", async () => {
-    rebuiltAreas.forced = false;
-    const w = await open("areas");
-    expect(all("the-note")).toHaveLength(1);
-    rebuiltAreas.forced = true;
+  test("never with the app off, or nobody signed in", async () => {
     mockView = switched(false);
-    await open("areas", w, { compact: true });
+    const w = await open("areas", undefined, { compact: true });
     expect(all("the-note")).toHaveLength(1);
     mockView = switched(true);
     await open("areas", w, { host: false });
@@ -173,14 +166,57 @@ describe("where it opens", () => {
     expect((noAreasSlot as (...given: unknown[]) => unknown)(false, {})).toBeNull();
   });
 
-  test("an area opens by its own address, from the list, a row and back", async () => {
+  test("never in a personal workspace, whose areas all have one owner", async () => {
+    const w = world();
+    Object.assign(w.host, { personal: true });
+    for (const at of ["areas", "areas/search"]) {
+      await open(at, w);
+      expect([at, all("the-note").length]).toEqual([at, 1]);
+    }
+  });
+
+  test("an area's folder, with its notes and routines, is one press away and ends when something else opens", async () => {
+    for (const edits of [true, false]) {
+      const w = await open("areas/search", world({ edits }));
+      await tap("area-folder");
+      expect(all("the-note")).toHaveLength(1);
+      await open("areas", w);
+      expect(all("areas-home")).toHaveLength(1);
+      await open("areas/search", w);
+      expect(all("area-page")).toHaveLength(1);
+    }
+  });
+
+  test("a note opened from an area's folder comes back to that folder, and another area opens as itself", async () => {
+    const w = await open("areas/search");
+    await tap("area-folder");
+    // The console hands the slot no host while a note is open.
+    await open("areas/search/plan.md", w, { host: false });
+    await open("areas/search", w);
+    expect(all("the-note")).toHaveLength(1);
+    Object.assign(w.host, { workspaceId: "ws_other" });
+    await open("areas/search", w);
+    expect(all("area-page")).toHaveLength(1);
+    await open("areas/team", w);
+    expect(all("area-page")).toHaveLength(1);
+  });
+
+  test("the whole folder, with the list, the chart and the workspace's goal, opens from the first page", async () => {
+    const w = await open("areas");
+    await tap("areas-home-folder");
+    expect(all("the-note")).toHaveLength(1);
+    await open("areas/search", w);
+    await open("areas", w);
+    expect(all("areas-home")).toHaveLength(1);
+  });
+
+  test("an area opens by its own address, from the list and a row", async () => {
     const w = await open("areas");
     await tap("areas-side-areas/search");
     await tap("areas-row-areas/team");
     await open("areas/team", w, { compact: true });
     expect(all("areas-side")).toHaveLength(0);
-    await tap("area-back");
-    expect(w.went).toEqual(["areas/search", "areas/team", "areas"]);
+    expect(w.went).toEqual(["areas/search", "areas/team"]);
   });
 });
 
@@ -192,7 +228,7 @@ describe("what it shows", () => {
     expect(label("areas-home-check-in")).toBe("Check in, 1 waiting");
     await open("areas/team", w);
     expect(words("area-page-side")).toContain("Every Monday at 9:00 AM Asks ada");
-    expect(words("area-page-side")).toMatch(/Projects short-form in progress$/i);
+    expect(words("area-page-side")).toMatch(/Projects short-form in progress Notes and routines/i);
   });
 
   test("a reader can answer but change nothing", async () => {

@@ -1,5 +1,8 @@
-/** The app takes a folder's place only after the reader's own notes say it is an area. */
-import type { ComponentType } from "react";
+/**
+ * The app takes a folder's place only after the reader's own notes say it is an area. Shared workspaces only, as the folder
+ * page beneath is. An area's notes, routines, owner and mail stay on that folder page, one press from the area.
+ */
+import { useState, type ComponentType } from "react";
 import { View } from "react-native";
 import { extensionOf } from "@context/shared/src/fileKinds.cjs";
 import { lazyView } from "../../../../../app/lazyView";
@@ -9,7 +12,6 @@ import { areasFolderNow } from "../../../jobIcons/jobFoldersNow";
 import { parentPath } from "../../../paths";
 import { workspaceViewsNow } from "../../../workspaceViewsNow";
 import { useFolderNotes, type FolderPageHost } from "../../useFolderPage";
-import { useRebuiltAreas } from "../rebuiltSwitch";
 import { areaTree } from "../seat";
 import { flatSeats } from "./flatSeats";
 import type { WorkspaceAreasProps } from "./WorkspaceAreas";
@@ -36,10 +38,15 @@ function candidate(path: string | null, root: string, listings: Listings) {
 }
 
 export function useAreasAppSlot(compact: boolean, { host, listings, selected, isOwner = false, onSelect, submit }: Given) {
-  const rebuilt = useRebuiltAreas();
   const enabled = useAreasOn();
   const root = areasFolderNow();
-  const active = rebuilt && enabled === true && host && candidate(selected, root, listings) ? host : undefined;
+  const [asFolder, setAsFolder] = useState<{ workspaceId: string; path: string } | null>(null);
+  const ours = candidate(selected, root, listings);
+  // A note opened from it comes back to it; there is no host while a note is open. Opening another area, or leaving, ends it.
+  const same = asFolder !== null && asFolder.path === selected && (!host || host.workspaceId === asFolder.workspaceId);
+  const inside = asFolder !== null && !ours && selected?.startsWith(`${asFolder.path}/`) === true;
+  if (asFolder !== null && !same && !inside) setAsFolder(null);
+  const active = enabled === true && host && host.personal !== true && !same && ours ? host : undefined;
   const page = useFolderNotes(active, root);
   const notes = page.notes;
   if (!active || !selected || page.failed) return null;
@@ -49,6 +56,6 @@ export function useAreasAppSlot(compact: boolean, { host, listings, selected, is
   const key = [active.workspaceId, active.source.tabKey, active.botOwnerHandle, page.canEdit, root].join("\n");
   return (
     <WorkspaceAreas key={key} compact={compact} host={active} listings={listings} selected={selected}
-      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} submit={submit} />
+      isOwner={isOwner} root={root} loaded={notes} onSelect={onSelect} onFolder={() => setAsFolder({ workspaceId: active.workspaceId, path: selected })} submit={submit} />
   );
 }

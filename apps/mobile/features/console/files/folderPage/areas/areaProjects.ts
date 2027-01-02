@@ -19,6 +19,7 @@
  * wrote is never lost. See `docs/decisions/app-and-console/areas-as-seats.md`.
  */
 
+import type { Face } from "../Glyphs";
 import type { ListNote } from "../../listBlock/model";
 import { baseName, folderLabel } from "../../paths";
 import { summarizeFolder } from "../model";
@@ -165,4 +166,14 @@ export function servesWhere(area: string, project: AreaProject): string {
   if (project.area === null || areaKey(project.area) === areaKey(area)) return "";
   const said = project.area.replace(/\/+$/, "");
   return areaTitle(said.slice(said.lastIndexOf("/") + 1));
+}
+
+/** What the area panel's Projects is handed. */
+export interface PanelProjectsTools {
+  readonly projects: AreaProjects;
+  readonly choices: readonly AreaProject[];
+  readonly faceOf: (owner: string | null) => Face;
+  readonly open: (folder: string) => void;
+  /** Absent for a reader. */
+  readonly attach?: (project: AreaProject, area: string | null) => Promise<string | null>;
 }

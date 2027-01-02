@@ -129,10 +129,10 @@ describe("the Areas folder", () => {
     expect(strip(one("area-box-areas/engineering").textContent)).not.toContain("1 note");
   });
 
-  test("an empty seat is a dashed box that offers Assign owner, which opens the seat", async () => {
+  test("an empty seat says so and offers Assign owner, which opens the seat", async () => {
     await mount(host([], { notes: AREAS }), LISTING);
     await press(view("chart"));
-    expect(one("area-box-areas/design").querySelector('[aria-label="Design, no owner"]')).not.toBeNull();
+    expect(one("area-box-areas/design").querySelector('[aria-label*="o owner"]')).not.toBeNull();
     await press(one("area-assign-areas/design"));
     expect(all("seat-dialog")).toHaveLength(1);
   });
@@ -177,7 +177,7 @@ describe("the Areas folder", () => {
   // menu opens with the area and its holder, how to reach them, and an icon on every action.
   test("the seat menu opens with the area, who holds it and how to reach them, then the prototype's actions", async () => {
     await mount(host([], { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for engineering"]')!);
+    await press(one("area-more-areas/engineering"));
     const menu = one("menu-root");
     expect(strip(one("seat-menu-head", menu).textContent)).toContain("Engineering");
     expect(strip(one("seat-menu-holder", menu).textContent)).toContain("Doer");
@@ -195,7 +195,7 @@ describe("the Areas folder", () => {
     ["engineering", false],
   ])("the %s seat menu offers Open chart: %s", async (name, offered) => {
     await mount(host([], { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>(`[aria-label="Options for ${name}"]`)!);
+    await press(one(`area-more-areas/${name}`));
     const labels = Array.from(one("menu-root").querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]')).map((node) => strip(node.textContent).trim());
     expect(labels.includes("Open chart")).toBe(offered);
     expect(labels).not.toContain("Open");
@@ -228,9 +228,9 @@ describe("the Areas folder", () => {
     expect(strip(where.textContent)).toContain("$512");
     // Against its goal in words, with one verdict, so a number says whether it is good (the owner, 2026-11-24 and 2026-11-26).
     expect(strip(where.textContent)).toContain("under $600");
-    // The list row and the chart box both say the verdict in colour, with the words on the hover tip (the owner, 2026-11-26).
+    // The list row and the chart box keep how far past it is for the hover tip (the owner, 2026-11-26).
     expect(strip(where.textContent)).not.toContain("Exceeds target");
-    expect(one("area-metric", where).getAttribute("title")).toContain("Exceeds target");
+    expect(Array.from(where.querySelectorAll("[title]"), (each) => each.getAttribute("title")).join(" ")).toContain("Exceeds target");
     // The trend is in the side panel, not on the row or the box.
     expect(all("area-trend", where)).toHaveLength(0);
   });
@@ -238,7 +238,7 @@ describe("the Areas folder", () => {
   // Stage C: an area picks one of the workspace's metrics; with none to pick, the picker says so.
   test("Pick a metric… opens the metric picker, empty in a workspace with no metrics", async () => {
     await mount(host([], { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for engineering"]')!);
+    await press(one("area-more-areas/engineering"));
     await press(one("menu-item-metric"));
     expect(all("seat-dialog")).toHaveLength(0);
     expect(all("metric-picker")).toHaveLength(1);
@@ -249,7 +249,7 @@ describe("the Areas folder", () => {
   // The owner, 2026-11-24: one metric per area; another metric is a sub-area of its own.
   test("an area with a metric is offered Change metric…, which opens the picker with its target", async () => {
     await mount(host([], { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for finance"]')!);
+    await press(one("area-more-areas/finance"));
     expect(all("menu-item-metric").map((node) => strip(node.textContent).trim())).toEqual(["Change metric…"]);
     await press(one("menu-item-metric"));
     expect(all("metric-picker")).toHaveLength(1);
@@ -257,7 +257,7 @@ describe("the Areas folder", () => {
 
   test("its seat still offers no second metric", async () => {
     await mount(host([], { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for finance"]')!);
+    await press(one("area-more-areas/finance"));
     await press(one("menu-item-edit"));
     expect(document.querySelectorAll('[aria-label="Metric name"]')).toHaveLength(1);
     expect(all("seat-add-metric")).toHaveLength(0);
@@ -266,7 +266,7 @@ describe("the Areas folder", () => {
   test("Edit seat writes the seat to the area's about.md and the card to people/", async () => {
     const writes: Write[] = [];
     await mount(host(writes, { notes: AREAS }), LISTING);
-    const options = document.querySelector<HTMLElement>('[aria-label="Options for engineering"]');
+    const options = one("area-more-areas/engineering");
     expect(options).not.toBeNull();
     await press(options!);
     const edit = all("menu-root")
@@ -298,7 +298,7 @@ describe("the Areas folder", () => {
       { path: "areas/finance/costs.md", properties: { owner: "Finance coworker (Grok Bot) for Nora" } },
     ];
     await mount(host(writes, { notes }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for finance"]')!);
+    await press(one("area-more-areas/finance"));
     const edit = all("menu-root")
       .flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]')))
       .find((node) => strip(node.textContent).trim() === "Edit seat…");
@@ -326,7 +326,7 @@ describe("the Areas folder", () => {
     const writes: Write[] = [];
     const notes = AREAS.map((note) => (note.path === "areas/about.md" ? { ...note, properties: { agents: "Claude, Codex" } } : note));
     await mount(host(writes, { notes }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for engineering"]')!);
+    await press(one("area-more-areas/engineering"));
     const edit = all("menu-root")
       .flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]')))
       .find((node) => strip(node.textContent).trim() === "Edit seat…");
@@ -347,7 +347,7 @@ describe("the Areas folder", () => {
   test("saving a seat without touching a card writes no card", async () => {
     const writes: Write[] = [];
     await mount(host(writes, { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for finance"]')!);
+    await press(one("area-more-areas/finance"));
     const edit = all("menu-root")
       .flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]')))
       .find((node) => strip(node.textContent).trim() === "Edit seat…");
@@ -360,7 +360,7 @@ describe("the Areas folder", () => {
 
   test("a member sees the seat but is offered no Save", async () => {
     await mount(host(null, { notes: AREAS }), LISTING);
-    await press(document.querySelector<HTMLElement>('[aria-label="Options for finance"]')!);
+    await press(one("area-more-areas/finance"));
     const edit = all("menu-root")
       .flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>('[data-testid^="menu-item-"]')))
       .find((node) => strip(node.textContent).trim() === "View seat…");

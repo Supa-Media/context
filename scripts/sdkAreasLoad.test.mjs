@@ -26,7 +26,7 @@ test("asking whether a folder is an area loads none of the pages that draw one",
   const names = [...seen].map((file) => file.slice(CONSOLE.length + 1));
   assert.ok(names.includes("files/folderPage/areas/app/AreasAppSlot.tsx"), "the slot was followed");
   const areas = names.filter((name) => name.startsWith("files/folderPage/areas/")).sort();
-  assert.deepEqual(areas, ["app/AreasAppSlot.tsx", "app/flatSeats.ts", "rebuiltSwitch.ts", "seat.ts"].map((name) => `files/folderPage/areas/${name}`));
+  assert.deepEqual(areas, ["app/AreasAppSlot.tsx", "app/flatSeats.ts", "seat.ts"].map((name) => `files/folderPage/areas/${name}`));
   const pages = names.filter((name) => /folderPage\/(?:bots|organization)\/|AreasPage|workspaceViews\.ts/.test(name));
   assert.deepEqual(pages, []);
 });

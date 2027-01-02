@@ -1,37 +1,18 @@
 /**
- * An area picks its one metric (the data sources boards, 05; empty, 13b): the
- * workspace's metrics as radio rows, each with the sources it reads, the
- * areas that use it, its trend and its latest value worked out as it is
- * read; "New metric…"; and the area's own target, Over or Under a value, with
- * a line saying when it is drawn green. Save writes the seat's own line,
- * `metrics: [Revenue per AI dollar · target over $5]`, to the area's
- * `about.md` (`areaMetric.ts`, `pickedEdit`), and nothing else.
- *
- * A card in the middle of the window on a pointer; a sheet on a phone's
- * bottom edge, where the target's value has a line of its own beside Over
- * and Under so neither word is cut (the board clips "Under").
+ * An area picks its one metric and the goal it is judged by, drawn by `packages/areas/screens/MetricPicker.tsx`. A goal is
+ * said and written as the side panel says and writes it, `at most $3`, so the words on screen are the ones it is judged
+ * by; a goal nobody changed is saved exactly as it was written. Save writes the seat's own line, `metrics: [...]`, to
+ * the area's `about.md` (`areaMetric.ts`, `pickedEdit`), and nothing else.
  */
-
-import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
-import { Dialog, DialogActions } from "../../../../design/components/Dialog";
-import { TextField } from "../../../../design/components/Input";
-import { Icon } from "../../../../design/components/Icon";
-import { Text } from "../../../../design/components/Text";
-import { pointerType, radii } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { OwnerFace, type Face } from "../Glyphs";
-import { splitTarget, type TargetMode } from "../../data/targets";
-import { optionMatches, targetHint, type MetricOption } from "./areaMetric";
-import { EmptyPicker, NewMetricRow, OptionRow, Segment } from "./MetricPickerParts";
+import { MetricPicker as Drawn } from "@context/areas/screens";
+import { Spark } from "../../data/Parts";
+import { directedTarget, leadingNumber, type TargetMode } from "../../data/targets";
+import { GOAL_SHAPES, goalParts, goalTarget, saysDirection, type GoalWord } from "./goalDirection";
+import type { MetricOption } from "./areaMetric";
 
 export interface MetricPickerProps {
   /** The area as drawn: "Finance". */
   area: string;
-  face: Face;
-  /** Its owner as drawn, or null for none. */
-  owner: string | null;
   /** The note Save writes: `areas/finance/about.md`. */
   aboutPath: string;
   options: readonly MetricOption[];
@@ -52,147 +33,37 @@ export interface MetricPickerProps {
   onClose: () => void;
 }
 
-export function MetricPicker(props: MetricPickerProps) {
-  const { area, face, owner, aboutPath, options, known, current, sheet, onNewMetric, onConnect, onSave, onClose } = props;
-  const styles = useThemedStyles(makeStyles);
-  const start = splitTarget(props.target);
-  const [picked, setPicked] = useState<string | null>(current);
-  const [mode, setMode] = useState<TargetMode>(start.mode);
-  const [value, setValue] = useState(start.value);
-  const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const shown = useMemo(() => options.filter((option) => optionMatches(option, query)), [options, query]);
-  const empty = known && options.length === 0;
-  const choice = options.find((option) => option.path === picked && !option.duplicate) ?? null;
+const MOST: GoalWord = "At most";
+const modeOf = (shape: string): TargetMode => (shape === MOST ? "under" : "over");
+/** What a row shows: nothing while the workspace is still working its value out. */
+const valueOf = (shown: string) => (shown === "…" ? null : shown === "—" ? "No value" : shown);
 
-  const save = async () => {
-    if (choice === null || busy) return;
-    setBusy(true);
-    setProblem(null);
-    const why = await onSave(choice, mode, value).catch(() => "That change could not be saved.");
-    setBusy(false);
-    if (why === null) onClose();
-    else setProblem(why);
-  };
-
-  const target = (
-    <View style={styles.targetBlock}>
-      <Text style={styles.label}>Target</Text>
-      <View style={styles.targetRow}>
-        <Segment mode={mode} phone={sheet} onChange={setMode} />
-        <TextField
-          label="Target value"
-          labelHidden
-          size="md"
-          containerStyle={sheet ? styles.valueFieldPhone : styles.valueField}
-          value={value}
-          onChangeText={setValue}
-          placeholder="$5"
-          accessibilityLabel="Target value"
-          onSubmitEditing={() => void save()}
-          testID="metric-target-value"
-        />
-        {sheet ? null : (
-          <Text style={styles.hint} testID="metric-target-hint">
-            {targetHint(mode, value)}
-          </Text>
-        )}
-      </View>
-      {sheet ? (
-        <Text style={[styles.hint, styles.hintPhone]} testID="metric-target-hint">
-          {targetHint(mode, value)}
-        </Text>
-      ) : null}
-    </View>
-  );
-
+export function MetricPicker({ area, aboutPath, options, known, current, target, sheet, onNewMetric, onConnect, onSave, onClose }: MetricPickerProps) {
+  const { word, bar: now } = goalParts(target);
+  /** The goal as Save writes it. */
+  const lineOf = (shape: string, bar: string) => (shape === word && bar.trim() === now ? target : goalTarget(shape as GoalWord, bar));
   return (
-    <Dialog title={`${area} metric`} onClose={onClose} sheet={sheet} width={520} testID="metric-picker">
-      <View style={styles.sub}>
-        <OwnerFace face={face} size={14} />
-        <Text style={styles.subWords} numberOfLines={1}>{`${area} · ${owner ?? "No owner"}`}</Text>
-      </View>
-
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {empty ? (
-          <EmptyPicker phone={sheet} {...(onConnect === undefined ? {} : { onConnect })} />
-        ) : (
-          <>
-            <TextField
-              label="Search the workspace's metrics"
-              labelHidden
-              size="md"
-              leading={<Icon name="search" size={13} />}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search the workspace's metrics"
-              accessibilityLabel="Search the workspace's metrics"
-              testID="metric-picker-search"
-            />
-            <View style={styles.list} role="radiogroup" accessibilityLabel="Workspace metrics">
-              {!known ? <Text style={styles.waiting}>Reading the workspace's metrics…</Text> : null}
-              {known && shown.length === 0 ? <Text style={styles.waiting}>No metric has those words.</Text> : null}
-              {shown.map((option, at) => (
-                <OptionRow key={option.path} option={option} on={option.path === picked} first={at === 0} phone={sheet} onPick={() => setPicked(option.path)} />
-              ))}
-              {onNewMetric === undefined ? null : <NewMetricRow phone={sheet} onPress={onNewMetric} />}
-            </View>
-            {target}
-          </>
-        )}
-        {problem === null ? null : (
-          <Text variant="error" role="alert" testID="metric-picker-problem">
-            {problem}
-          </Text>
-        )}
-      </ScrollView>
-
-      {empty ? (
-        <Text style={styles.note}>
-          {onConnect === undefined ? "A metric is a note in the data folder's metrics folder." : (
-            <>
-              Connecting makes a <Text style={styles.noteStrong}>data</Text> folder in your workspace. You can rename or move it; Context finds it by what it holds.
-            </>
-          )}
-        </Text>
-      ) : (
-        <>
-          <Text style={styles.note}>{`Saved in ${aboutPath}`}</Text>
-          <DialogActions>
-            <Button label="Cancel" variant="dialog" onPress={onClose} testID="metric-picker-cancel" />
-            <Button
-              label={busy ? "Saving…" : "Save"}
-              variant="dialogPrimary"
-              disabled={choice === null || busy}
-              onPress={() => void save()}
-              testID="metric-picker-save"
-            />
-          </DialogActions>
-        </>
-      )}
-    </Dialog>
+    <Drawn
+      area={area}
+      compact={sheet}
+      metrics={options.map(({ path, name, line, shown, series, duplicate }) => ({ path, name, from: duplicate ? "Another metric has this name" : line, value: valueOf(shown), trend: series.length < 2 ? null : <Spark series={series} target={null} compact={sheet} />, taken: duplicate }))}
+      known={known}
+      current={current}
+      goal={{ shape: word, shapes: GOAL_SHAPES.map((each) => ({ id: each.word, label: each.word, detail: each.detail })), bar: now }}
+      judged={(shape, bar) => {
+        const line = lineOf(shape, bar);
+        if (line === null) return "With no goal, the number is shown and not judged.";
+        if (leadingNumber(line.replace(/\bby\s.+$/i, "")) === null) return "A goal with no number is shown and not judged.";
+        return `On track when the latest value is ${saysDirection(line) ? "" : `${shape.toLowerCase()} `}${directedTarget(line)}.`;
+      }}
+      savedIn={aboutPath}
+      onNew={onNewMetric ?? null}
+      onConnect={onConnect ?? null}
+      onSave={async (path, shape, bar) => {
+        const option = options.find((each) => each.path === path);
+        return option === undefined ? "That metric is gone. Pick another." : onSave(option, modeOf(shape), bar, lineOf(shape, bar));
+      }}
+      onClose={onClose}
+    />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    sub: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4 },
-    subWords: { fontSize: pointerType.meta, lineHeight: 17, color: colors.muted },
-    scroll: { flexGrow: 0, flexShrink: 1 },
-    body: { gap: 14 },
-
-    list: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, overflow: "hidden" },
-    waiting: { fontSize: pointerType.meta, color: colors.muted, padding: 12 },
-
-    targetBlock: { gap: 6 },
-    label: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600", color: colors.text2 },
-    targetRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    valueField: { width: 112 },
-    valueFieldPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
-    hint: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    hintPhone: { fontSize: pointerType.ui, lineHeight: 18 },
-
-    note: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    noteStrong: { fontWeight: "600", color: colors.text2 },
-  });
