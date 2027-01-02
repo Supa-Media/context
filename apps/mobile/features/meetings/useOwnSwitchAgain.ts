@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { appInstalled } from "../console/plugins/contextPlugins";
 import { useContextPlugins } from "../console/plugins/useContextPlugins";
 import { setShellMeetingsOff, shellTakesMeetingsOff } from "./shellCalendar";
-import { sayMeetingsOff, useMeetingsOff } from "./switchedOff";
+import { meetingsOffChanges, meetingsOffHeard, sayMeetingsOff, useMeetingsOff } from "./switchedOff";
 
 /**
  * Asks the person's own workspace again whether Meetings is on, while this device remembers it off: at the start and each
@@ -27,8 +27,12 @@ export function useOwnSwitchAgain(ownId: string | null | undefined, { shell = fa
   const [times, setTimes] = useState(0);
   const view = useContextPlugins({ workspaceId: id as Id<"workspaces"> | null, times });
   const [asked, setAsked] = useState(false);
-  /** Whose switch was answered since they signed in. */
-  const [heard, setHeard] = useState<string | null>(null);
+  const heard = id !== null && meetingsOffHeard(id);
+  /** How often it had changed when it was asked. */
+  const before = useRef(0);
+  useEffect(() => {
+    if (id !== null) before.current = meetingsOffChanges(id);
+  }, [id, times]);
   useEffect(() => {
     if (id === null) return;
     const back = AppState.addEventListener("change", (now) => {
@@ -40,15 +44,12 @@ export function useOwnSwitchAgain(ownId: string | null | undefined, { shell = fa
   const said = view.state === "loading" ? null : view.state === "failed" || view.settingsError !== null ? "nothing" : appInstalled(view, "meetings") ? "on" : "off";
   useEffect(() => {
     if (id === null || said === null) return;
-    if (said !== "nothing") {
-      sayMeetingsOff(id, said === "on" ? null : "own");
-      setHeard(id);
-    }
+    // Somebody turned it on or off here meanwhile, which is newer.
+    if (said !== "nothing" && before.current === meetingsOffChanges(id)) sayMeetingsOff(id, said === "on" ? null : "own");
     setAsked(true);
   }, [id, said]);
   useEffect(() => {
-    if (id === null) setHeard(null);
-    else if (tells && (off.own || heard === id)) setShellMeetingsOff(off.own);
-  }, [id, tells, heard, off.own]);
+    if (tells && (off.own || heard)) setShellMeetingsOff(off.own);
+  }, [tells, heard, off.own]);
   return asked;
 }

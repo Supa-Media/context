@@ -36,6 +36,11 @@ let reading: Promise<void> | null = null;
 let session = 0;
 /** What the console said in this session, which is newer than what was kept. */
 let heard = new Map<string, Kept | null>();
+/** How many times a workspace's switch was heard to change, so that an answer asked for before one is known to be old. */
+const changes = new Map<string, number>();
+export const meetingsOffChanges = (workspaceId: string): number => changes.get(workspaceId) ?? 0;
+/** Whether the workspace itself answered since this sign-in: what is remembered, and nothing remembered, are not answers. */
+export const meetingsOffHeard = (workspaceId: string): boolean => heard.has(workspaceId);
 const listeners = new Set<() => void>();
 
 function emit(read: boolean, off: ReadonlyMap<string, Kept>): void {
@@ -79,8 +84,14 @@ export const sayOpened = (workspaceId: string | null): void => void (opened = wo
 
 /** What the console just read of one workspace's switches. The write follows; one that fails costs only the next start. */
 export function sayMeetingsOff(workspaceId: string, off: Kept | null, open: () => KeyValueStore = openStore): void {
+  const first = !heard.has(workspaceId);
   heard.set(workspaceId, off);
-  if ((kept.get(workspaceId) ?? null) === off && state.read) return;
+  if ((kept.get(workspaceId) ?? null) === off && state.read) {
+    // Nothing else changed, and whoever waits for an answer has one.
+    if (first) emit(true, kept);
+    return;
+  }
+  changes.set(workspaceId, meetingsOffChanges(workspaceId) + 1);
   const next = new Map(kept);
   if (off === null) next.delete(workspaceId);
   else next.set(workspaceId, off);

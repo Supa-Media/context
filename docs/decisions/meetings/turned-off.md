@@ -63,6 +63,6 @@ in a minute.
 Held by `apps/mobile/__tests__/consoleChrome/meetingsOff.test.ts` (turned off in
 the middle of a recording, on a computer and a phone, the app stopped or not),
 `meetingsSwitch.test.ts`, `appLayoutGate.test.ts` (the calendar) and
-`apps/mcp/test/meetingsApp.test.mjs`. In the desktop app, by
-`turned_off_the_menu_bar_records_nothing_and_what_runs_goes_on`
-(`apps/desktop-tauri/crates/meetings/tests/meeting.rs`).
+`apps/mcp/test/meetingsApp.test.mjs`. In the desktop app the recorder's refusal
+is held by `apps/desktop-tauri/crates/meetings/tests/meeting.rs`; what its menu
+leaves out has no test of its own.

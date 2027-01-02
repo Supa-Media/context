@@ -291,6 +291,52 @@ test("a desktop app is told the switch its person's workspace answers, never a g
   delete scope.desktop;
 });
 
+// Sabotage: apply an answer whatever changed since it was asked → fails.
+test("in a desktop app too, what somebody turns on or off here wins over an older answer", async () => {
+  const scope = globalThis as { desktop?: unknown };
+  const fake = fakeDesktopBridge();
+  scope.desktop = fake.bridge;
+  try {
+    for (const off of [true, false]) {
+      let own: boolean | null = null;
+      act(() => sayMeetingsOff("mine", off ? null : "own"));
+      mockOwn = "nothing yet";
+      mount(createElement(function App() {
+        useOwnSwitchAgain("mine", { shell: true });
+        own = useMeetingsOff().own;
+        return null;
+      }));
+      await settle();
+      act(() => sayMeetingsOff("mine", off ? "own" : null));
+      mockAnswer!(off);
+      await settle();
+      expect([own, fake.upcomingPushes.at(-1)?.meetingsOff]).toEqual([off, off]);
+    }
+  } finally {
+    delete scope.desktop;
+  }
+});
+
+test("turned on here after an ask that failed, the desktop app hears it; elsewhere nobody is asked", async () => {
+  const scope = globalThis as { desktop?: unknown };
+  const fake = fakeDesktopBridge();
+  const App = () => (useOwnSwitchAgain("mine", { shell: true }), null);
+  mount(createElement(App));
+  await settle();
+  expect(mockAsked).toEqual([]);
+  scope.desktop = fake.bridge;
+  try {
+    sayMeetingsOff("mine", "own");
+    mount(createElement(App));
+    await settle();
+    act(() => sayMeetingsOff("mine", null));
+    await settle();
+    expect(fake.upcomingPushes.at(-1)?.meetingsOff).toBe(false);
+  } finally {
+    delete scope.desktop;
+  }
+});
+
 test("without the Meetings tab the panel shows the first it has, and none where it has none", () => {
   expect(visibleAsideTabs({ meetings: false })).not.toContain("meetings");
   expect(visibleAsideTabs({})).toContain("meetings");

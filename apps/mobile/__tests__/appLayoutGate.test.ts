@@ -97,6 +97,8 @@ jest.mock("../features/auth/EndedSession", () => ({
 }));
 
 let mockCalendar = false;
+const mockAgain: unknown[] = [];
+jest.mock("../features/meetings/useOwnSwitchAgain", () => ({ useOwnSwitchAgain: (...asked: unknown[]) => (mockAgain.push(asked), true) }));
 jest.mock("../features/meetings/scheduled", () => ({
   ...(jest.requireActual("../features/meetings/scheduled") as object),
   useScheduledMeetingsSource: ({ enabled }: { enabled: boolean }) => void (mockCalendar = enabled),
@@ -431,6 +433,8 @@ test("today's calendar is read for Join only where the person's own workspace ha
   const nora = () => signedInClient([{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }]);
   render(nora());
   expect(mockCalendar).toBe(true);
+  // The Mac app's menu bar records without the page, so it is told.
+  expect(mockAgain.at(-1)).toEqual(["w1", { shell: true }]);
   act(() => sayMeetingsOff("w2", "shared"));
   render(nora());
   expect(mockCalendar).toBe(true);

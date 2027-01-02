@@ -539,6 +539,18 @@ mod tests {
     }
 
     #[test]
+    fn turned_off_no_call_is_looked_for_and_the_choice_to_watch_is_kept() {
+        let mut settings = Settings::default();
+        settings.detection_enabled = true;
+        assert!(read(&settings).detection_enabled);
+        settings.meetings_off = true;
+        let off = read(&settings);
+        assert!(off.meetings_off && !off.detection_enabled);
+        settings.meetings_off = false;
+        assert!(read(&settings).detection_enabled);
+    }
+
+    #[test]
     fn with_no_keychain_there_is_no_key() {
         let keychain = Keychain {
             missing: true,
