@@ -136,7 +136,10 @@ none, and having none is what draws the newest.
 So Home knows the difference. `useHomePlaces` and `useHomeSource` say whether
 they are `settled`, and until both are, the page under the title stays quiet,
 with grey rows after a second and the best list there is after 2.5 seconds, so
-a phone with no answer is never stranded. The phone keeps the pins and recents
+a phone with no answer is never stranded, and it waits once for each workspace
+opened, not again on the way back from a note (`useHomeOnce`). Somebody with no
+edit of theirs in Recent waits for the activity feed too, which is the other
+place that says what they wrote. The phone keeps the pins and recents
 it was last given for each workspace (`keptPlaces.ts`: names and times, in the
 offline copy, at the clearance that read them, cleared with it), so there is
 usually nothing to wait for. Profile goes away with the page it was over.

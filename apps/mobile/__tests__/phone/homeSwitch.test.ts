@@ -10,6 +10,8 @@
  *  4. `keepPlaces` not called.                               → "the next switch is drawn from the phone, with no answer"
  *  5. `keepPlaces` given the epoch of the write.               → "signing out clears what was kept"
  *  6. Kept places read at any clearance.                     → "what was kept as an owner is not drawn for a member"
+ *  7. `activityLoaded` ignored in `useHomeOnce`.             → "with no edit of theirs in Recent"
+ *  8. `useHomeOnce` called in the page that comes and goes. → "with nothing kept and no answer"
  */
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { openSqlNotes } from "@context/offline-store";
@@ -27,10 +29,11 @@ jest.mock("convex/react", () => ({
 }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
-import { useDetailsHold } from "../../features/console/files/folderPage/detailsHold";
 import { useHomeAsk } from "../../features/console/home/useHomeAsk";
+import { useHomeOnce } from "../../features/console/home/useHomeOnce";
 import { useHomePlaces } from "../../features/console/home/useHomePlaces";
 import { useHomeSource } from "../../features/console/home/useHomeSource";
+import type { InboxActivity } from "../../features/console/home/inboxModel";
 import { PhoneNotes } from "../../features/console/phoneShell/PhoneNotes";
 import { visibilityTierForRole } from "../../features/console/visibility";
 import { currentEpoch, endSession } from "../../features/offline/epoch";
@@ -57,13 +60,14 @@ async function home(role = "owner") {
   const drawn: string[] = [];
   const handed: { ws: Ws; titles: string[]; recents: string[] }[] = [];
   const names = { ws_a: await mirroredNames(store, "private", "ws_a"), ws_b: await mirroredNames(store, "private", "ws_b") };
-  const Page = ({ ws }: { ws: Ws }) => {
+  let feed: { loaded: boolean; entries: readonly InboxActivity[] } = { loaded: true, entries: NONE };
+  const Page = ({ ws, note }: { ws: Ws; note: boolean }) => {
     const places = useHomePlaces(ws, true, visibilityTierForRole(role));
     const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places });
-    const source = useHomeSource(ws, role, LISTINGS[ws], undefined, question);
+    const source = useHomeOnce(ws, useHomeSource(ws, role, LISTINGS[ws], undefined, question), places, feed.loaded);
     useLayoutEffect(() => void handed.push({ ws, titles: source.notes.map((note) => note.title), recents: places.recents.map((each) => each.path) }));
-    const waiting = useDetailsHold(ws, true, source.settled !== false);
-    return createElement(PhoneNotes, { source, waiting, pins: places.pins, recents: places.recents, entries: NONE, isMe, ready: true, opening: null, onOpen: () => {} });
+    // A note open takes Home down, as the console does.
+    return note ? null : createElement(PhoneNotes, { source, waiting: source.settled === false, pins: places.pins, recents: places.recents, entries: feed.entries, isMe, ready: true, opening: null, onOpen: () => {} });
   };
   const see = () => {
     const rows = [...container.querySelectorAll('[data-testid="phone-note-row"]')].map((row) => row.textContent).join(" | ");
@@ -73,12 +77,12 @@ async function home(role = "owner") {
   };
   const watch = new MutationObserver(see);
   watch.observe(container, { childList: true, subtree: true, characterData: true });
-  const open = async (ws: Ws) => {
-    await act(async () => root.render(createElement(Page, { ws })));
+  const open = async (ws: Ws, note = false) => {
+    await act(async () => root.render(createElement(Page, { ws, note })));
     see();
     await settle();
   };
-  return { open, drawn, handed, close: () => act(async () => (watch.disconnect(), root.unmount(), container.remove())) };
+  return { open, drawn, handed, feed: (next: typeof feed) => void (feed = next), close: () => act(async () => (watch.disconnect(), root.unmount(), container.remove())) };
 }
 
 const DAY = 86_400_000;
@@ -152,6 +156,11 @@ test("with nothing kept and no answer, Home still draws in the end; somebody who
   expect(page.drawn.at(-1)).toBe("quiet");
   await settle(2_600);
   expect(page.drawn.at(-1)).toContain("Bot B");
+  // Once is enough: back from a note, still with no answer, the list is there at once.
+  await page.open("ws_b", true);
+  const before = page.drawn.length;
+  await page.open("ws_b");
+  expect(page.drawn.slice(before)).toEqual([expect.stringContaining("Bot B")]);
   await page.close();
   mockLive = { ...mockLive, "ws_b/pins": [], "ws_b/recents": [] };
   const none = await home();
@@ -159,6 +168,18 @@ test("with nothing kept and no answer, Home still draws in the end; somebody who
   expect(none.drawn.at(-1)).toContain("Bot B");
   await none.close();
 }, 10_000);
+
+test("with no edit of theirs in Recent, the feed is waited for before the newest are drawn", async () => {
+  mockLive = { ...mockLive, "ws_b/recents": [] };
+  const page = await home();
+  page.feed({ loaded: false, entries: NONE });
+  await page.open("ws_b");
+  expect(page.drawn.at(-1)).toBe("quiet");
+  page.feed({ loaded: true, entries: [{ at: new Date().toISOString(), kind: "revised", by: "@me", via: null, paths: ["home/mine-b.md"] } as unknown as InboxActivity] });
+  await page.open("ws_b");
+  expect(only(page.drawn)).toEqual(["Mine B"]);
+  await page.close();
+});
 
 test("signing out clears what was kept, and nothing is kept after it", async () => {
   const page = await home();

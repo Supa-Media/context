@@ -8,7 +8,6 @@ import type { FileBrowser } from "../../files/browser";
 import { useMeetingsOn } from "../../plugins/meetingsOn";
 import { placeLine } from "../../storage/macHost";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
-import { useDetailsHold } from "../../files/folderPage/detailsHold";
 import { preloadFronts } from "../../files/folderPage/pageCache";
 import { parentPath } from "../../files/paths";
 import { requestSyncSheet } from "../../files/syncSheetRequest";
@@ -86,14 +85,12 @@ export function PhoneTopPage({
   const { live } = useMeetingsSnapshot();
   // One picked back up is its own note, already on the list.
   const recording = live === null || live.continues !== undefined ? null : { title: live.session.title === UNTITLED_MEETING ? "New meeting" : live.session.title, paused: live.session.state === "paused", onOpen: () => router.push(meetingHref(live.session.id)) };
-  // Another workspace's list is drawn once, when it is the person's own: never the top folder's notes or everyone's newest first.
-  const waiting = useDetailsHold(data.selectedContextId ?? "", true, homeSource.settled !== false);
   // The phone's tabs have their own Notes: names and times, by day.
   if (shell !== null && data.visitor === undefined) {
     return (
       <PhoneNotes
         source={homeSource}
-        waiting={waiting}
+        waiting={homeSource.settled === false}
         pins={places.pins}
         recents={places.recents}
         entries={data.activity?.entries ?? NO_ENTRIES}

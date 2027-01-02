@@ -18,6 +18,7 @@ import type { FolderMenuState } from "./folderMenuState";
 import { useBrowseEncryption } from "./useBrowseEncryption";
 import { useHomePlaces } from "../../home/useHomePlaces";
 import { useHomeAsk } from "../../home/useHomeAsk";
+import { useHomeOnce } from "../../home/useHomeOnce";
 import { useHomeSource } from "../../home/useHomeSource";
 import { visibilityTierForRole } from "../../visibility";
 import { useMacNotePaths } from "../../home/useMacNotePaths";
@@ -117,7 +118,8 @@ export function useFolderListing({
     tagged: folderDialog?.kind === "tags" || folderDialog?.kind === "tagsMany",
     held: folderMenu?.hold === true && folderMenu.target.kind === "row" && folderMenu.target.row.kind === "folder" ? folderMenu.target.row.path : undefined,
   });
-  const listed = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths, homeAsk);
+  const read = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths, homeAsk);
+  const listed = useHomeOnce(data.selectedContextId ?? "", read, places, data.activity?.loaded ?? true);
   const homeSource = useMemo(() => (retryNotes === undefined ? listed : { ...listed, retry: retryNotes, asking: askingNotes }), [listed, retryNotes, askingNotes]);
   // Where a folder page and a folder list read and write notes: this device's copy. The homepage brings its own.
   const local = data.folderLists;
