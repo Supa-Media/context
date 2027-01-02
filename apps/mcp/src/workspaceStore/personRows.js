@@ -307,11 +307,11 @@ export function personRows(sql) {
       return fresh;
     },
     /** Forward only: a stale tab must not make yesterday's work new again. A workspace they left is forgotten. */
-    markActivitySeen(workspaceId, at) {
-      const { since, seen } = self.activitySeen(at);
+    markActivitySeen(workspaceId, now, agoMs = 0) {
+      const { since, seen } = self.activitySeen(now);
       const here = new Set(live("reach").map((row) => row.workspaceId));
       const kept = Object.fromEntries(Object.entries(seen).filter(([id]) => here.has(id)));
-      kept[workspaceId] = Math.max(at, kept[workspaceId] ?? 0);
+      kept[workspaceId] = Math.max(now - agoMs, since, kept[workspaceId] ?? 0);
       setMeta("person.activitySeen", JSON.stringify({ since, seen: kept }));
     },
     put,

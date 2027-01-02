@@ -150,6 +150,12 @@ test("catching up moves forward only, on the object's clock, and only for a work
     await assert.rejects(world.ops.mark_activity_seen(reader("user_m"), { workspaceId }), { code: "forbidden" });
   }
   await assert.rejects(world.ops.mark_activity_seen(reader("user_o"), { workspaceId: "ws_a" }), { code: "forbidden" });
+  clock.now = 260;
+  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a", agoMs: 20 });
+  assert.deepEqual(seen().seen, { ws_a: 240 }, "a press sent late counts from when it was pressed");
+  await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_pm", agoMs: 9_999 });
+  assert.equal(seen().seen.ws_pm, 100, "and never from before the first look");
+  for (const agoMs of [-1, 1.5, "5", null]) await assert.rejects(world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_a", agoMs }), { code: "bad_time" });
   world.person.remove("reach", ["workspace:ws_a"], 9);
   clock.now = 300;
   await world.ops.mark_activity_seen(reader("user_m"), { workspaceId: "ws_pm" });

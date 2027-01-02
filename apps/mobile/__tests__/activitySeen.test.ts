@@ -87,22 +87,26 @@ test("nothing is new before the marks are known, and nothing is when they never 
   expect(view.unseen).toBe(1);
 });
 
-test("catching up names only the workspace", async () => {
+test("catching up names only the workspace, and how long ago", async () => {
   mockSeen = { since: AT - 50, seen: {} };
   await draw();
   act(() => view.markSeen());
-  expect(mockRun).toHaveBeenCalledWith("mark_activity_seen", { workspaceId: "ws_a" });
+  expect(mockRun).toHaveBeenCalledWith("mark_activity_seen", { workspaceId: "ws_a", agoMs: 0 });
 });
 
 test("a press lost between connections is sent when the marks come back, once, and a refusal is not", async () => {
   mockSeen = { since: AT - 50, seen: {} };
   await draw();
-  mockRun.mockRejectedValueOnce(new AccessRefusal("not_served"));
+  const clock = jest.spyOn(Date, "now").mockReturnValue(AT);
+  mockRun.mockRejectedValueOnce(new AccessRefusal("timeout"));
   await act(async () => view.markSeen());
   expect(mockRun).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(AT + 60_000);
   mockSeen = { since: AT - 50, seen: {} };
   await draw();
   expect(mockRun).toHaveBeenCalledTimes(2);
+  expect(mockRun).toHaveBeenLastCalledWith("mark_activity_seen", { workspaceId: "ws_a", agoMs: 60_000 });
+  clock.mockRestore();
   mockRun.mockRejectedValueOnce(new AccessRefusal("forbidden"));
   await act(async () => view.markSeen());
   mockSeen = { since: AT - 50, seen: {} };

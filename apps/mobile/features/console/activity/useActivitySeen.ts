@@ -33,23 +33,31 @@ export function useActivitySeen(personal: string | null): ActivitySeen {
   const latest = news.rows;
   const { run } = marks;
   /*
-    A press while the socket is between connections is kept and sent when the marks next arrive: nothing else would ask
-    again, and the dot would stay.
+    A press the object never took (the socket was between connections, or died quietly) is kept and sent when the marks
+    next arrive: nothing else would ask again, and the dot would stay. It goes with its age, so what landed since the
+    press still shows as new.
   */
-  const owed = useRef(new Set<string>());
-  const markSeen = useCallback(
-    (workspaceId: string) => {
-      owed.current.delete(workspaceId);
-      void run("mark_activity_seen", { workspaceId }).catch((error: unknown) => {
-        if (!(error instanceof AccessRefusal) || error.code === "not_served") owed.current.add(workspaceId);
+  const owed = useRef(new Map<string, number>());
+  const send = useCallback(
+    (workspaceId: string, pressedAt: number) => {
+      const kept = owed.current;
+      void run("mark_activity_seen", { workspaceId, agoMs: Math.max(0, Date.now() - pressedAt) }).catch((error: unknown) => {
+        if (!(error instanceof AccessRefusal) || error.code === "not_served" || error.code === "timeout") kept.set(workspaceId, pressedAt);
       });
     },
     [run],
   );
-  useEffect(() => owed.current.clear(), [personal]);
+  const markSeen = useCallback((workspaceId: string) => send(workspaceId, Date.now()), [send]);
+  // A new map, not an emptied one: a press still on its way for the last account lands in the old one.
   useEffect(() => {
-    if (held !== undefined) for (const workspaceId of [...owed.current]) markSeen(workspaceId);
-  }, [held, markSeen]);
+    owed.current = new Map();
+  }, [personal]);
+  useEffect(() => {
+    if (held === undefined) return;
+    const waiting = [...owed.current];
+    owed.current.clear();
+    for (const [workspaceId, pressedAt] of waiting) send(workspaceId, pressedAt);
+  }, [held, send]);
   return useMemo(
     () => ({
       seenAt: (workspaceId) => (held === undefined ? undefined : Object.hasOwn(held.seen, workspaceId) ? held.seen[workspaceId] : held.since),

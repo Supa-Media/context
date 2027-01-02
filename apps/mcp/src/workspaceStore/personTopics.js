@@ -177,11 +177,13 @@ export function personAccessTopics(store, deps = {}) {
       person.markSharedSeen(now());
       return null;
     },
-    async mark_activity_seen(reader, { workspaceId }) {
+    /** `agoMs`: how long ago they pressed, for a press kept while the socket was down. An age, so no clock but this one counts. */
+    async mark_activity_seen(reader, { workspaceId, agoMs = 0 }) {
       if (!decides()) throw refused("not_served");
       if (!mine(reader)) throw refused("forbidden");
       if (!mineNow().some((row) => row.workspaceId === workspaceId)) throw refused("forbidden");
-      person.markActivitySeen(workspaceId, now());
+      if (!Number.isSafeInteger(agoMs) || agoMs < 0) throw refused("bad_time");
+      person.markActivitySeen(workspaceId, now(), agoMs);
       return null;
     },
     async revoke_connection(reader, { grantId }) {
