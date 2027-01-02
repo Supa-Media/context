@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { OFFICE_FIXTURE, OFFICE_PEOPLE } from "../../../features/e2e/OfficeFixture";
+import { OFFICE_FIXTURE, OFFICE_PEOPLE } from "../../../features/e2e/organization/OfficeFixture";
 import { seatLabel } from "../../../../../packages/organization/screens/page/orgTree";
 import { holderOf, peopleNames, personWords } from "../../../features/approvals/chart/people";
 import { BREAK, botCounts, bottleneckLine, castBottleneck, castOffice, DESKS, handleWords, LOUNGE, mailPairs, rateFigure, seatsWaiting, tagWords } from "../../../../../packages/organization/screens/office/officeCast";
