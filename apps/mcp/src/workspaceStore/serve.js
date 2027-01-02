@@ -378,7 +378,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     const share = shareCall(store, op, fields);
     if (share !== null) return share;
     // This workspace's share links, and what one opens (`shareLinks.js`, `shareLinkOpens.js`).
-    const shareLink = (await serveShareLinks(store, op, fields)) ?? serveShareOpens(store, op, fields);
+    const shareLink = (await serveShareLinks(store, op, fields)) ?? (await serveShareOpens(store, op, fields));
     if (shareLink !== null) return Response.json(shareLink);
     // An outsider's grant, judged here from this object's own grant rows (`grantView.js`).
     const grant = await grantCall(store, op, fields);

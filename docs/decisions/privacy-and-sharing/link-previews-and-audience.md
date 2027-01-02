@@ -55,7 +55,7 @@ live grant.
 Five things carry it, and each fails a test if removed:
 
 - **The title is never read from the note.** It is owner-chosen or derived from
-  the filename (`functions/lib/shareTitle.ts`). A title taken from the body
+  the filename (`packages/shared/src/shareTitle.cjs`). A title taken from the body
   would mean an anonymous crawler triggering a GET against the *customer's*
   bucket on every unfurl, and would put note content in the control plane, which
   non-negotiable #1 forbids. A path is metadata; this is derived from one.

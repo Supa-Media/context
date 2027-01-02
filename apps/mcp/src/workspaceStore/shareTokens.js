@@ -15,7 +15,7 @@
  * **Nothing keeps a token.** The secret is worked out from the share's id with a key only the gateway has
  * (`shareLinkToken`), so an owner can copy their link again and no store could give it away. Another key gives every
  * link another secret: the ones already sent keep opening by their hash, and a copied one's hash is added first
- * (`shareLinks.js` `token`).
+ * (`shareLinks.js` `shown`).
  */
 
 import { TOKEN_HASH } from "./access.js";
@@ -104,17 +104,13 @@ export function serveShareIndex(sql, op, fields) {
 /* -------------------------------- resolving ------------------------------- */
 
 /**
- * Where a presented link is held and what it opens: `{workspaceId, answer}` with the object's `ws.sharelinks.open` answer,
- * or null for a token no object holds (a malformed one, an old one no index names). `objects(workspaceId)` and
- * `index(tokenHash)` are the gateway's clients (`api.js` `workspaceClient(...).shareLinks`, `shareIndexClient`).
+ * The workspace a presented link is held in and the hash to ask it with, or null for a token no object holds (a
+ * malformed one, an old one no index names). `index(tokenHash)` is `shareIndexClient`.
  */
-export async function resolveShareToken(token, { objects, index, reader = null, path = null }) {
+export async function shareTokenHome(token, index) {
   const parsed = parseShareToken(token);
   if (parsed === null) return null;
   const tokenHash = await shareTokenHash(token);
   const workspaceId = parsed.format === "object" ? parsed.workspaceId : await (index(tokenHash)?.get() ?? null);
-  if (typeof workspaceId !== "string") return null;
-  const object = objects(workspaceId);
-  if (object === null) return null;
-  return { workspaceId, answer: await object.open({ tokenHash, ...(reader ? { reader } : {}), ...(path ? { path } : {}) }) };
+  return typeof workspaceId === "string" ? { workspaceId, tokenHash } : null;
 }
