@@ -1,6 +1,6 @@
 /**
  * SUPA-361 (projects/backlog/bot-harness-shared-logins): a bot that runs on its environment's shared logins can test
- * and change its main provider in Harness, behind `bots.shared-harness`. Synthetic logins only; never a token in an
+ * and change its main provider in Harness. Synthetic logins only; never a token in an
  * answer, log or card.
  */
 import { test } from "node:test";
@@ -29,7 +29,6 @@ const PATH = "bots/nora/ledger/about.md";
 const ENV_PATH = "bots/nora/environments/web.md";
 const ENV_NOTE = "---\nname: web\nnetwork: full\n---\n";
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
-const FLAG = "bots.shared-harness";
 const claudeToken = (label) => `sk-ant-oat01-${label}-` + "c".repeat(40);
 const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const chat = (label) => ({
@@ -69,7 +68,7 @@ function runnerAnswer(url, init, calls, probe) {
 
 const ADE_ENV_PATH = "bots/ade/environments/web.md";
 
-async function world({ card = cardOf("fallbacks: [codex, google]"), flags = [FLAG], own = false, shared = true, name = "@nora", sharedGoogle = true, colleague = null, duringRun = null } = {}) {
+async function world({ card = cardOf("fallbacks: [codex, google]"), own = false, shared = true, name = "@nora", sharedGoogle = true, colleague = null, duringRun = null } = {}) {
   const base = createMemoryStore();
   await base.put(PATH, card);
   await base.put(ENV_PATH, ENV_NOTE);
@@ -109,7 +108,7 @@ async function world({ card = cardOf("fallbacks: [codex, google]"), flags = [FLA
     },
     ...(colleague === null ? {} : { WORKSPACE_STORE: { idFromName: (id) => id, get: () => ({ fetch: async () => Response.json({ ok: true, userId: "user_ade" }) }) } }),
   };
-  const session = { workspaceId: WS, workspaceSlug: "team", scope: "team", scopes: ["context:read", "context:write"], flags, actorClientId: ids.clientId, actorUserId: ids.userId, grantId: ids.grantId };
+  const session = { workspaceId: WS, workspaceSlug: "team", scope: "team", scopes: ["context:read", "context:write"], actorClientId: ids.clientId, actorUserId: ids.userId, grantId: ids.grantId };
   if (own) {
     await saveCredential(store, { bot: "ledger", name: "Ledger", billing: "subscription", secret: claudeToken("own") });
     if (own !== "claude") await connect(store, "ledger", chat("own"));
@@ -158,7 +157,7 @@ async function nextRun(store, props) {
       },
       {
         controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_" + "a".repeat(64) } }), botRunEnd: async () => ({ status: "ended" }) },
-        resolve: async () => ({ workspaceId: WS, workspaceSlug: "team", actorUserId: "user_nora", flags: [FLAG], scope: "private" }),
+        resolve: async () => ({ workspaceId: WS, workspaceSlug: "team", actorUserId: "user_nora", scope: "private" }),
         openStore: async () => Object.assign(Object.create(store), { actor: { ...store.actor } }),
         attach: () => {},
         findCard: async () => ({ path: PATH, props, name: "Ledger", owner: "@nora", mine: true }),
@@ -468,24 +467,9 @@ test("another person's logins never open, and a bot's own connection is not swit
   const before = await text();
   // A connection bound as one of the owner's bots cannot switch, even with the flag on.
   store.objectReading = { home: "object", scope: "private", workspaceId: WS, names: [], client: { mail: { bound: async () => ({ served: true, bots: [{ bot: "ledger" }] }) } } };
-  const result = await callTool("set_area", { bot_run: { bot: "ledger", op: "switch", testId: "00000000-0000-0000-0000-000000000000", revision: "r" } }, store, "team", { session: { ...store.actor, workspaceId: WS, workspaceSlug: "team", scopes: ["context:read", "context:write"], flags: [FLAG] } });
+  const result = await callTool("set_area", { bot_run: { bot: "ledger", op: "switch", testId: "00000000-0000-0000-0000-000000000000", revision: "r" } }, store, "team", { session: { ...store.actor, workspaceId: WS, workspaceSlug: "team", scopes: ["context:read", "context:write"] } });
   assert.equal(result.isError, true);
   assert.equal(await text(), before);
-});
-
-test("with the flag off, status and refusals match today's", async () => {
-  const { app } = await world({ flags: [] });
-  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
-  assert.equal(Object.hasOwn(status, "shared"), false);
-  assert.equal(Object.hasOwn(status, "own"), false);
-  assert.equal(Object.hasOwn(status, "canChange"), false);
-  assert.equal(Object.hasOwn(status, "environment"), false);
-  const models = await app({ op: "models", bot: "ledger", harness: "codex" });
-  assert.deepEqual([models.status, models.body.message], [409, "Connect ChatGPT in the bot’s Setup and try again."]);
-  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
-  assert.deepEqual([tested.status, tested.body.message], [409, "Connect ChatGPT in the bot’s Setup and try again."]);
-  const switched = await app({ op: "switch", bot: "ledger", testId: "00000000-0000-0000-0000-000000000000", revision: status.revision });
-  assert.deepEqual([switched.status, switched.body.message], [409, "Setup changed. Open the bot again and retest."]);
 });
 
 test("a card naming an absent, invalid or unreadable colleague environment reports no shared logins and refuses", async () => {
@@ -678,8 +662,3 @@ test("shared Google test omits a colleague environment's quota snapshot", async 
   assert.ok(Array.isArray(ownTest.body.quota));
 });
 
-test("with the flag off, a Codex card without claude_model still has no previous Claude model", async () => {
-  const { app } = await world({ card: cardOf("harness: codex", "model: gpt-5.4"), flags: [] });
-  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
-  assert.equal(status.previous, undefined);
-});

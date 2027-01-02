@@ -3,8 +3,8 @@
  */
 
 /**
- * SUPA-361 (projects/backlog/bot-harness-shared-logins): the Harness screen's shared-login states, behind
- * `bots.shared-harness` — own sign-in keeps today's path, a missing shared login says so, a shared-login limit says
+ * SUPA-361 (projects/backlog/bot-harness-shared-logins): the Harness screen's shared-login states —
+ * own sign-in keeps today's path, a missing shared login says so, a shared-login limit says
  * when to try again, and a refused save keeps the chosen provider and model while reloading the Current line.
  */
 

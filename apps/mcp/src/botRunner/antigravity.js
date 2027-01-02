@@ -13,7 +13,7 @@ import { accounts, profile, saveAccount, updateAccount } from "./agyVault.js";
 import { environmentLoginState } from "./environmentSignIns.js";
 import {
   chooseFor, clearSharedProbe, environmentOfCard, fallbackListAfter, loginsOf, movesOldMainToBackup, previewTest,
-  previousClaudeFor, probeLoginState, readSharedProbe, sameLoginState, saveSharedProbe, sharedHarnessOn, sharedProbeOf, sharedRefusalWords, sharedStatusOf, switchedCardFor,
+  previousClaudeFor, probeLoginState, readSharedProbe, sameLoginState, saveSharedProbe, sharedProbeOf, sharedRefusalWords, sharedStatusOf, switchedCardFor,
 } from "./sharedHarness.js";
 
 async function hookState(store, bot) {
@@ -154,7 +154,6 @@ export async function createGoogleBot(ask, store, session) {
 
 export async function googleAct(ask, store, session, env, card, person) {
   const { op, bot, model, accountRef } = ask;
-  const flagOn = sharedHarnessOn(session);
   const { workspaceId, userId: owner } = store.actor;
   if (!owner || !card?.mine || (ask.code && !person))
     return refuse("Use the private sign-in window.");
@@ -218,7 +217,7 @@ export async function googleAct(ask, store, session, env, card, person) {
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
     let extra = {};
-    if (flagOn && current.billing === shared.CLAUDE_SIGN_IN) {
+    if (current.billing === shared.CLAUDE_SIGN_IN) {
       const facts = await sharedFacts();
       if (facts === null) return refuse("Couldn’t check logins. Try again.");
       extra = sharedStatusOf({ props: p, environment: facts.environment, logins: facts.logins });
@@ -247,7 +246,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       accountRef: account?.ref,
       models: account?.models,
       quota: account?.quota,
-      previous: flagOn ? previousClaudeFor(p) : p.claude_model,
+      previous: previousClaudeFor(p),
       ...extra,
     });
   }
@@ -356,7 +355,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       return refuse("Check and remove the old webhook before resuming.");
     return write({ paused: String(op === "pause") });
   }
-  if (flagOn && managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && op === "switch" && typeof ask.testId === "string" && ask.testId.startsWith("agy-")) {
+  if (managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && op === "switch" && typeof ask.testId === "string" && ask.testId.startsWith("agy-")) {
     const sharedProbe = await readSharedProbe(store, bot).catch(() => null);
     if (sharedProbe === null || sharedProbe.testId !== ask.testId)
       return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
@@ -402,7 +401,7 @@ export async function googleAct(ask, store, session, env, card, person) {
         ...(handoff?.ok ? {} : { warning: "Saved. The runner couldn’t confirm the handoff. Check its activity." }) });
     }
   }
-  if (flagOn && managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && ["models", "test"].includes(op)) {
+  if (managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && ["models", "test"].includes(op)) {
     const facts = await sharedFacts();
     if (facts === null) return refuse("Couldn’t check logins. Try again.");
     if ((facts.logins.shared?.antigravity ?? []).length > 0) {
@@ -503,7 +502,7 @@ export async function googleAct(ask, store, session, env, card, person) {
         previous_antigravity_account: p.antigravity_account,
         previous_antigravity_model: current.model,
       });
-    if (flagOn && managed && movesOldMainToBackup(p, false)) {
+    if (managed && movesOldMainToBackup(p, false)) {
       const nextFallbacks = fallbackListAfter(p, "antigravity");
       if (nextFallbacks !== null) changes.fallbacks = nextFallbacks;
     }

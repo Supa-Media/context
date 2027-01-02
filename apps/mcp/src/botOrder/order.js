@@ -29,8 +29,7 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { openNote } from "../tools/notes/noteChange.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { PROVIDERS, providerSteps, savedLogins } from "./chain.js";
-import { canChangeOf, environmentOfCard, sharedHarnessOn } from "../botRunner/sharedHarness.js";
-import { withPayer } from "../botRunner/workspaceEnvironments.js";
+import { canChangeOf, environmentOfCard } from "../botRunner/sharedHarness.js";
 
 const { cardEnvironment, environmentRef } = botEnvironment;
 const { fallbacksOf, runSettings, runsOnCloudflare, sharesAccounts } = botRunner;
@@ -100,25 +99,15 @@ function notOrdered(props) {
 
 /** The whole answer to `order`, for the card at `path` with `props`, on `environment`. */
 async function orderOf({ props, path, bot, store, env, session, environment }) {
-  const { name = null } = environmentRef(environment) ?? {};
-  const flagOn = sharedHarnessOn(session);
   const cardRaw = cardEnvironment(props);
-  let logins;
-  let harnessLogins;
-  if (flagOn) {
-    // Under the shared-login Harness flag the environment note must be readable as the session, as status and switch read it.
-    const preview = environment === null
-      ? null
-      : await environmentOfCard({ props: environment === cardRaw ? props : { ...props, environment }, path, store, session, env });
-    logins = await savedLogins(store, bot, preview === null ? null : preview.name, preview?.payer);
-    const own = cardRaw === null ? null : environment === cardRaw ? preview : await environmentOfCard({ props, path, store, session, env });
-    harnessLogins = own === preview ? logins : await savedLogins(store, bot, own === null ? null : own.name, own?.payer);
-  } else {
-    // Another member's (`workspaceEnvironments.js`): theirs are the logins it counts, and none once they have left.
-    const whose = name === null ? null : await withPayer({ name }, path, environment, { env, store });
-    logins = await savedLogins(store, bot, whose === null ? null : name, whose?.payer);
-    harnessLogins = logins;
-  }
+  // The environment note must be readable as the session, as status and switch read it.
+  const readable = (raw) => raw === null
+    ? null
+    : environmentOfCard({ props: raw === cardRaw ? props : { ...props, environment: raw }, path, store, session, env });
+  const preview = await readable(environment);
+  const logins = await savedLogins(store, bot, preview?.name ?? null, preview?.payer);
+  const own = environment === cardRaw ? preview : await readable(cardRaw);
+  const harnessLogins = own === preview ? logins : await savedLogins(store, bot, own?.name ?? null, own?.payer);
   const main = byHarness(runSettings(props).harness);
   const read = (each) => providerSteps({ props: each, bot, logins, environment, env, session });
   const now = await read(props);
@@ -145,9 +134,8 @@ async function orderOf({ props, path, bot, store, env, session, environment }) {
     sharing: sharesAccounts(props),
     environment,
     sharedLogins: shared,
-    // A bot whose bot's own sign-in is what Setup tests can change its main provider; with the shared-login Harness
-    // flag on, any bot with a login (own or shared) can (SUPA-361).
-    harnessChanges: flagOn ? canChangeOf(props, harnessLogins) : logins.own[main.harness] === true,
+    // Any bot with a login, its own or shared, can change its main provider (SUPA-361).
+    harnessChanges: canChangeOf(props, harnessLogins),
   };
 }
 

@@ -61,7 +61,7 @@ export interface SetupAnswer {
   account?: string;
   /** A shared-login limit's next free time, in milliseconds. */
   retryAt?: number;
-  /** SUPA-361, behind bots.shared-harness: shared login counts per provider, own sign-ins, environment, changeability. */
+  /** SUPA-361: shared login counts per provider, own sign-ins, environment, changeability. */
   shared?: { readonly claude: SharedLoginCount; readonly codex: SharedLoginCount; readonly google: SharedLoginCount };
   own?: { readonly claude: boolean; readonly codex: boolean; readonly google: boolean };
   environment?: string | null;
