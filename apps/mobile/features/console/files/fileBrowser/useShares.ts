@@ -13,11 +13,8 @@
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useAction, useMutation } from "convex/react";
-import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { toFileError } from "../browser";
-import { type NoteShare, shareUrl } from "../shares";
+import { shareUrlFor } from "../shares";
 import { copyDeferred } from "../../../design/clipboard";
 import { consoleOrigin } from "../shareOrigin";
 import { noteHref } from "../../nav";
@@ -30,7 +27,7 @@ import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
-import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
+import { useWorkspaceLinks } from "../../shares/useWorkspaceLinks";
 
 type SharesDeps =
   & { options: FileBrowserOptions }
@@ -55,18 +52,9 @@ export function useShares(deps: SharesDeps) {
    */
   const mayLink = mayShare && options.device === undefined;
 
-  /**
-   * `"skip"` unless this console may share, and that is not an optimisation.
-   *
-   * `listShares` is `minimum: "owner"`, so subscribing as an editor throws — and
-   * a Convex query that throws does so *during render*, which takes down the
-   * whole console rather than hiding one dialog. The capability decides whether
-   * to ask, exactly as it decides whether to draw the control.
-   */
-  const shares = useQueryWhileSignedIn(
-    api.functions.shares.listShares,
-    mayLink && workspaceId !== null ? { workspaceId } : "skip",
-  ) as readonly NoteShare[] | undefined;
+  /** An owner's own list, asked for by nobody else; `undefined` while it is not known, which is never "none". */
+  const links = useWorkspaceLinks(mayLink ? workspaceId : null);
+  const shares = links.links;
   /*
     The live rows, where a sequence that is already running can reach them.
 
@@ -78,11 +66,8 @@ export function useShares(deps: SharesDeps) {
   const sharesRef = useRef(shares);
   sharesRef.current = shares;
 
-  const createShare = useMutation(api.functions.shares.createShare);
-  const revokeShareMutation = useMutation(api.functions.shares.revokeShare);
-
   /**
-   * Run a share mutation and put whatever it says in the notice line.
+   * Run a change to a link and put whatever it says in the notice line.
    *
    * The refusals here are ones the person can act on — a malformed `@name`, a
    * path that is not a note, too many shares outstanding — so the server's own
@@ -108,30 +93,19 @@ export function useShares(deps: SharesDeps) {
     [mayLink, workspaceId],
   );
 
+  /**
+   * Somebody is given a note by going on its own list of people (`useShareGrants`), never by a link made for them. The
+   * dialog asks this only while it has no list to write to.
+   */
   const share = useCallback(
-    (path: string, recipient: string, titleInPreview?: boolean) => {
-      if (workspaceId === null) return;
-      void runShare(
-        () =>
-          createShare({
-            workspaceId,
-            path,
-            recipient,
-            ...(titleInPreview === undefined ? {} : { titleInPreview }),
-          }),
-        `Shared with ${recipient}.`,
-      );
-    },
-    [createShare, runShare, workspaceId],
+    (_path: string, _recipient: string) => setNotice("Nobody was added: the note's list of people couldn't be read. Try again."),
+    [setNotice],
   );
-
-  const createTeamShareMutation = useMutation(api.functions.shares.createTeamShare);
-  const createLinkShareAction = useAction(api.functions.shares.createLinkShare);
 
   /**
    * The notes that currently have a link anybody can open.
    *
-   * Derived from the same `listShares` subscription the dialog reads, so the
+   * Derived from the same list the dialog reads, so the
    * lock and the share list cannot disagree about what is published — a second
    * source for that would be a second place to be wrong, and the direction it
    * would fail is a control saying less is out there than is.
@@ -211,8 +185,7 @@ export function useShares(deps: SharesDeps) {
         /**
          * The unlisted link, minted inside the copy like every other one.
          *
-         * `createLinkShare` supersedes an active row **in place and keeps its
-         * token**, so pressing this twice is one link rather than two — and
+         * Making one over a note that has one answers with **that link**, so pressing this twice is one link rather than two — and
          * pressing it on a note that already has one copies the link that is
          * already out there rather than replacing it, which is the difference
          * between Copy link and Revoke.
@@ -223,22 +196,15 @@ export function useShares(deps: SharesDeps) {
          */
         if (kind === "link") {
           try {
-            const { token, title } = await createLinkShareAction({
-              workspaceId,
-              path: target.path,
-            });
-            // The title comes back from the mint rather than being derived
-            // here: the slug in this URL and the name on the card have to be
-            // the same string, and a second copy of `titleFromPath` on this
-            // side is a second thing to drift.
-            return shareUrl(token, consoleOrigin(), title);
+            // Its words come from the link itself: the slug in this URL and the name on the card have to be one string.
+            return shareUrlFor(await links.make({ path: target.path, audience: "anyone" }), consoleOrigin());
           } catch (error) {
             return refuse(toFileError(error).message);
           }
         }
 
         try {
-          await createTeamShareMutation({ workspaceId, path: target.path });
+          await links.make({ path: target.path, audience: "members" });
         } catch (error) {
           return refuse(toFileError(error).message);
         }
@@ -280,10 +246,8 @@ export function useShares(deps: SharesDeps) {
       const message = ok ? null : `Couldn't reach the clipboard. The link is ${text}`;
       return { ok, message };
     },
-    [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayLink, publications, slug, workspaceId],
+    [cleanUrls, linkPaths, links.make, listings, mayLink, publications, slug, workspaceId],
   );
-
-  const setShareSlugMutation = useMutation(api.functions.shares.setShareSlug);
 
   /**
    * Claim or release the name in `context.lc/@seyi/intake`.
@@ -293,34 +257,23 @@ export function useShares(deps: SharesDeps) {
    * sets is behind the modal, so a refusal it could not see would leave
    * somebody pressing Claim on a button that appears to do nothing.
    *
-   * The name is lowercased here and nowhere else in the client: the server
-   * lowercases it again, which is what actually decides, and a second place
-   * that *did not* would make `Intake` a refusal on one path and a claim on
-   * the other.
+   * The name is lowercased here and nowhere else in the client.
    */
   const setShareSlug = useCallback(
     (shareId: string, slug: string | null): Promise<boolean> =>
       runShare(
-        () =>
-          setShareSlugMutation({
-            shareId: shareId as Id<"noteShares">,
-            slug: slug === null ? null : slug.trim().toLowerCase(),
-          }),
+        () => links.name(shareId, slug === null ? null : slug.trim().toLowerCase()),
         slug === null
           ? "Short link released. That name is free again."
           : "Short link claimed. Anyone who types it gets what this link gives.",
       ),
-    [runShare, setShareSlugMutation],
+    [links.name, runShare],
   );
-
-  const setShareCollectingMutation = useMutation(api.functions.shares.setShareCollecting);
 
   /**
    * Turn a link's answer-taking on or off.
    *
-   * A toggle, not a re-mint: `createLinkShare` supersedes, and routing this
-   * through a creation path is how a press of "off" hands somebody a new token
-   * for a link they had already sent. The server refuses a members link and a
+   * A change to the link, never a new one. The object refuses a members link and a
    * folder link with its own sentence, which is what this reports — nothing
    * here decides who may collect.
    *
@@ -331,31 +284,26 @@ export function useShares(deps: SharesDeps) {
   const setShareCollecting = useCallback(
     (shareId: string, collecting: boolean): Promise<boolean> =>
       runShare(
-        () =>
-          setShareCollectingMutation({
-            shareId: shareId as Id<"noteShares">,
-            collecting,
-          }),
+        () => links.collect(shareId, collecting),
         collecting
           ? "This link now takes answers. Anyone holding it can fill in the form without an account."
           : "This link no longer takes answers. It still opens the note.",
       ),
-    [runShare, setShareCollectingMutation],
+    [links.collect, runShare],
   );
 
   const revokeShare = useCallback(
     (shareId: string) => {
       void runShare(
-        () => revokeShareMutation({ shareId: shareId as Id<"noteShares"> }),
+        () => links.end(shareId),
         "Access revoked. That link no longer works.",
       );
     },
-    [revokeShareMutation, runShare],
+    [links.end, runShare],
   );
 
   return {
-    mayShare, shares, sharesRef, createShare, revokeShareMutation, runShare, share,
-    createTeamShareMutation, createLinkShareAction, openLinkPaths, linkPaths, copyShareLink, publications,
+    mayShare, shares, sharesRef, links, runShare, share, openLinkPaths, linkPaths, copyShareLink, publications,
     notePathsIndexed: indexedPaths !== null,
     setShareSlug, setShareCollecting, revokeShare,
   };

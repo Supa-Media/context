@@ -2,7 +2,7 @@
  * The pictures in a shared note, asked for through the link.
  *
  * A member's console asks `readNoteImage` with the note on screen; a link's
- * reader asks `readSharedImage` with the link and the note on screen instead,
+ * reader asks `openLinkPicture` with the link and the note on screen instead,
  * and the server reads that note through the link before handing back any
  * picture it embeds. Nothing here decides what may be shown: a picture the note
  * does not embed, a link that stopped working and a store that is down all come
@@ -12,18 +12,16 @@
  * editor asks again every time it redraws a row.
  */
 
-import type { ShortLinkAddress } from "./share";
+import type { LinkAddress } from "./openLink";
 import { dataUrlFor } from "../console/files/imageBytes";
 
-export type SharedImageAddress = { token: string } | ShortLinkAddress;
-
 export type ReadSharedImage = (
-  args: SharedImageAddress & { path?: string; leaf: string },
+  args: LinkAddress & { path?: string; leaf: string },
 ) => Promise<{ bytes: ArrayBuffer; contentType: string }>;
 
 export function sharedImageLoader(
   read: ReadSharedImage,
-  address: SharedImageAddress,
+  address: LinkAddress,
   path: string,
   entryPath: string,
   cache: Map<string, string>,

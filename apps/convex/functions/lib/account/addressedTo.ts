@@ -107,13 +107,16 @@ export async function revokeSharesAddressedTo(
   value: string,
 ): Promise<void> {
   const now = Date.now();
-  const standing = await ctx.db
-    .query("noteShares")
-    .withIndex("by_recipient", (q) =>
-      q.eq("recipientKind", kind).eq("recipient", value).eq("status", "active"),
-    )
-    .collect();
-  for (const share of standing) {
-    await ctx.db.patch(share._id, { status: "revoked", revokedAt: now });
+  // `moved` is a link its workspace object holds, by the account it was for: here it is only a row of their @shared list.
+  for (const status of ["active", "moved"] as const) {
+    const standing = await ctx.db
+      .query("noteShares")
+      .withIndex("by_recipient", (q) =>
+        q.eq("recipientKind", kind).eq("recipient", value).eq("status", status),
+      )
+      .collect();
+    for (const share of standing) {
+      await ctx.db.patch(share._id, { status: "revoked", revokedAt: now });
+    }
   }
 }

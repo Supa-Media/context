@@ -18,7 +18,7 @@ import { recordRouteChangeAtHandler, routeChangeValidator } from "./lib/websites
 import {
   resolveWebsiteAddressHandler,
   websiteAddressPlanHandler,
-  websiteAddressPreviewHandler,
+  addressHomeHandler,
 } from "./lib/websites/addresses";
 import {
   resolveWebsitePageHandler,
@@ -132,6 +132,9 @@ const addressPlanValidator = v.union(
   v.object({ kind: v.literal("unavailable") }),
 );
 const addressPreviewValidator = v.object({
+  workspaceId: v.union(v.id("workspaces"), v.null()),
+  /** The short name as links keep it, or null where the words could never be one. */
+  slug: v.union(v.string(), v.null()),
   owned: v.boolean(),
   title: v.union(v.string(), v.null()),
 });
@@ -301,14 +304,16 @@ export const websiteAddressPlan = internalQuery({
   handler: websiteAddressPlanHandler,
 });
 
+/** Whose an address is, by a handle or an older link's token, and what its page is called where the website owns it. */
 export const previewAddress = internalQuery({
   args: {
-    handle: v.string(),
-    slug: v.string(),
+    handle: v.optional(v.string()),
+    slug: v.optional(v.string()),
     routePath: v.optional(v.string()),
+    token: v.optional(v.string()),
   },
   returns: addressPreviewValidator,
-  handler: websiteAddressPreviewHandler,
+  handler: addressHomeHandler,
 });
 
 export const websiteResolutionPlan = internalQuery({
@@ -323,7 +328,7 @@ export const websiteResolutionPlan = internalQuery({
 
 export const websiteLinkCatalog = internalQuery({
   args: { workspaceId: v.id("workspaces") },
-  returns: linkCatalogValidator,
+  returns: v.union(linkCatalogValidator, v.null()),
   handler: websiteLinkCatalogHandler,
 });
 

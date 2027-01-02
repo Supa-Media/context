@@ -32,6 +32,7 @@ import { invalidateInvitationSignInCode } from "./invitationEmail";
 import { TOKEN_HASH_PATTERN } from "./lib/crypto";
 import { noteAgentUse } from "./lib/agentUse";
 import { clampAccessTokenExpiry } from "./lib/consentScopes";
+import { linkChangeValidator, recordLinkChange } from "./lib/shares/linkHistory";
 
 export const accessChangeValidator = v.union(
   v.object({ op: v.literal("remove_member"), userId: v.string(), at: v.number(), by: v.string() }),
@@ -49,6 +50,7 @@ export const accessChangeValidator = v.union(
     scopes: v.array(v.string()),
     at: v.number(),
   }),
+  linkChangeValidator,
 );
 
 export type MirrorAnswer = { applied: boolean; refused?: "NOT_FOUND" | "OWNER" | "WRONG_WORKSPACE" };
@@ -59,6 +61,7 @@ export const apply = internalMutationWriteBehind({
   handler: async (ctx, { workspaceId, change, failedMintHash, missed }): Promise<MirrorAnswer> => {
     const actor = "by" in change && change.by !== undefined ? ctx.db.normalizeId("users", change.by) : null;
     const now = Date.now();
+    if (change.op === "share_link") return { applied: await recordLinkChange(ctx, workspaceId, change, actor) };
 
     if (change.op === "remove_member" || change.op === "set_role") {
       const userId = ctx.db.normalizeId("users", change.userId);

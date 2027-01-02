@@ -15,6 +15,8 @@ import { parseBinding } from "./siteWorker";
 const ENV = {
   EXPO_ORIGIN: "https://context.expo.app",
   CONVEX_ORIGIN: "https://example-deployment.convex.site",
+  // The gateway, answered by the same stub as everything else this file asks.
+  GATEWAY: { fetch: (url: string, init?: RequestInit) => fetch(url, init) } as unknown as Fetcher,
 };
 const CTX = {
   waitUntil: () => {},
@@ -91,7 +93,7 @@ beforeEach(() => {
           SITES[hostname] ?? { handle: null, homeSlug: null },
         );
       }
-      if (request.url === `${ENV.CONVEX_ORIGIN}/share/short`) {
+      if (request.url === "https://gateway.invalid/share/short") {
         const { handle, slug } = JSON.parse(body ?? "{}") as {
           handle: string;
           slug: string;

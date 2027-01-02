@@ -90,6 +90,7 @@ import {
   pathRejection,
 } from "./paths";
 import { scheduleStamp } from "./entryNote";
+import { refuseOnceMoved } from "./handOver";
 
 export const createShareArgs = {
   workspaceId: v.id("workspaces"),
@@ -126,6 +127,7 @@ export async function createShareHandler(
 ) {
   const userId = (await requireAuthId(ctx)) as Id<"users">;
   await requireWorkspaceRole(ctx, args.workspaceId, userId, "owner");
+  await refuseOnceMoved(ctx, args.workspaceId);
 
   const pathCheck = checkSharePath(args.path);
   if (!pathCheck.ok) throw pathRejection(pathCheck);
@@ -309,6 +311,7 @@ export async function mintTeamShare(
 ): Promise<{ token: string }> {
   {
     const userId = args.actorUserId;
+    await refuseOnceMoved(ctx, args.workspaceId);
     const pathCheck = checkTeamSharePath(args.path);
     if (!pathCheck.ok) throw pathRejection(pathCheck);
 

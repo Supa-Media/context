@@ -74,22 +74,20 @@ export async function shareWrittenNote(store, path, args) {
  * happened, and a guessed URL is worse than no URL: it looks right, it gets
  * pasted, and it opens nothing.
  *
- * ## The gateway builds nothing
+ * ## Nothing here builds an address
  *
- * Every one of these hands back what the control plane returned. The URL is
- * built there, from the same `@context/shared` function the console's Copy
- * link uses, because the only thing worse than one guessed URL is two
- * builders disagreeing about the real one. Where a deployment has not set
- * `APP_ORIGIN` the control plane says so with a path and no URL, and the
- * refusal below says that rather than inventing an origin.
+ * Every one of these hands back what `http/linkCalls.js` built, from the same
+ * `@context/shared` function the console's Copy link uses, because the only
+ * thing worse than one guessed URL is two builders disagreeing about the real
+ * one. Where a deployment has not set `APP_ORIGIN` it answers a path and no
+ * URL, and the line below says that rather than inventing an origin.
  *
  * ## One refusal
  *
- * The control plane answers `null` for a caller who is not an owner, a path
- * that is not a note, a note that is not team-visible, and an encrypted one.
- * Nothing here unpicks that: an agent that could tell "not yours" from "not
- * there" would be an oracle over somebody else's context, and the console's
- * own dialog is where an owner gets the specific reason.
+ * A caller who is not an owner is answered `null`, whatever they asked about:
+ * an agent that could tell "not yours" from "not there" would be an oracle
+ * over somebody else's context. An owner is told why their own link was not
+ * made.
  */
 export async function toolCreateLink(store, scope, args) {
   const calls = store?.links;

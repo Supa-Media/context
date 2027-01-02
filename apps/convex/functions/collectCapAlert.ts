@@ -6,9 +6,8 @@
  * A public form's link takes at most its cap of answers (500 by default), and
  * Turnstile is the only other bound on a stranger posting. A flood fills the
  * cap and then the form stops taking answers, which is the safe failure, but
- * until now nobody was told. `spendCollectSlot` marks the row and schedules
- * `deliver` when an answer takes the link to 80% of its cap; that marking is
- * what makes this once per link.
+ * until now nobody was told. The link's object says so once, when an
+ * answer takes it to 80% of its cap, and `collect.ts` schedules `deliver`.
  *
  * The mail goes to the link's creator, who chose to publish it, while they are
  * still a member of the workspace and have a verified address. It carries
@@ -19,13 +18,15 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalQuery } from "../_generated/server";
-import { DEFAULT_COLLECT_CAP } from "./lib/collectLimits";
 import { renderCollectNearCap } from "./lib/formNotifyEmail";
 import { send } from "./formNotify";
 
+/** The link, as its object counted it when this answer came (`functions/collect.ts`). */
+const nearCapArgs = { workspaceId: v.id("workspaces"), sharedBy: v.string(), path: v.string(), taken: v.number(), cap: v.number() };
+
 /** Who to tell and what, or `null` when nobody can be. INTERNAL. */
 export const recipientFor = internalQuery({
-  args: { shareId: v.id("noteShares") },
+  args: nearCapArgs,
   returns: v.union(
     v.null(),
     v.object({
@@ -40,37 +41,36 @@ export const recipientFor = internalQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const row = await ctx.db.get(args.shareId);
-    if (row === null || row.status !== "active" || row.mode !== "collect") return null;
-    const workspace = await ctx.db.get(row.workspaceId);
-    if (workspace === null || workspace.slug === undefined) return null;
+    const workspace = await ctx.db.get(args.workspaceId);
+    const maker = ctx.db.normalizeId("users", args.sharedBy);
+    if (workspace === null || workspace.slug === undefined || maker === null) return null;
     // A creator who has since left the workspace is not mailed about it.
     const membership = await ctx.db
       .query("workspaceMembers")
-      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", row.workspaceId).eq("userId", row.createdBy))
+      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", maker))
       .unique();
     if (membership === null) return null;
-    const user = await ctx.db.get(row.createdBy);
+    const user = await ctx.db.get(maker);
     if (user === null || user.email === undefined || user.emailVerificationTime === undefined) return null;
     return {
-      workspaceId: row.workspaceId,
-      recipientUserId: row.createdBy,
+      workspaceId: args.workspaceId,
+      recipientUserId: maker,
       email: user.email,
       workspaceName: workspace.displayName ?? workspace.slug,
       workspaceSlug: workspace.slug,
-      notePath: row.entryPath,
-      taken: row.collectCount ?? 0,
-      cap: row.collectCap ?? DEFAULT_COLLECT_CAP,
+      notePath: args.path,
+      taken: args.taken,
+      cap: args.cap,
     };
   },
 });
 
-/** Mail the link's creator that it is nearly full. INTERNAL; scheduled by `spendCollectSlot`. */
+/** Mail the link's creator that it is nearly full. INTERNAL; scheduled by `submitThroughLink`. */
 export const deliver = internalAction({
-  args: { shareId: v.id("noteShares") },
+  args: nearCapArgs,
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const facts = await ctx.runQuery(internal.functions.collectCapAlert.recipientFor, { shareId: args.shareId });
+    const facts = await ctx.runQuery(internal.functions.collectCapAlert.recipientFor, args);
     if (facts === null) return null;
     await send(ctx, {
       workspaceId: facts.workspaceId,

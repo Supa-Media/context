@@ -1,9 +1,10 @@
 /**
  * The gateway's link routes that spend an access token: mint a link for an
- * agent, list the live ones, and take one back.
+ * agent, and take one back. Nothing asks them once a workspace's object has its
+ * links (`./handOver.ts`); they go with the other halves Convex no longer needs.
  *
- * Split out of `functions/shares.ts`, which keeps `gatewayCreateLink`,
- * `gatewayListLinks` and `gatewayRevokeLink` registered under the same names,
+ * Split out of `functions/shares.ts`, which keeps `gatewayCreateLink` and
+ * `gatewayRevokeLink` registered under the same names,
  * kinds and validators and wires these handlers to them; this module
  * registers none. Each one spends the token on `ownerClearanceForGateway`
  * before it reads or writes anything, exactly as it did in the registration.
@@ -15,29 +16,11 @@ import { internal } from "../../../_generated/api";
 import type {
   ActionCtx,
   MutationCtx,
-  QueryCtx,
 } from "../../../_generated/server";
 import { recordAudit } from "../audit";
-import { DEFAULT_COLLECT_CAP } from "../collectLimits";
-import { MAX_SHARES_RETURNED, isLive } from "./standing";
 import { describeAudience } from "./manage";
-import {
-  gatewayLinkSummary,
-  shareUrlsFor,
-  workspaceHandle,
-  type GatewayLink,
-} from "./gatewayLinks";
+import type { GatewayLink } from "./gatewayLinks";
 import type { gatewayCreateLinkArgs } from "./validators";
-
-export const gatewayListLinksArgs = {
-  hashedAccessToken: v.string(),
-  expectedWorkspaceId: v.string(),
-};
-
-export const gatewayListLinksReturns = v.union(
-  v.null(),
-  v.array(gatewayLinkSummary),
-);
 
 export const gatewayRevokeLinkArgs = {
   hashedAccessToken: v.string(),
@@ -149,54 +132,10 @@ function refusalSentence(error: unknown): string | null {
   return typeof message === "string" && message !== "" ? message : null;
 }
 
-/** Every live link in this context, for an agent that asked. INTERNAL. */
-export async function gatewayListLinksHandler(
-  ctx: QueryCtx,
-  args: ObjectType<typeof gatewayListLinksArgs>,
-): Promise<GatewayLink[] | null> {
-  const cleared = await ctx.runQuery(
-    internal.functions.controlPlane.ownerClearanceForGateway,
-    {
-      hashedAccessToken: args.hashedAccessToken,
-      expectedWorkspaceId: args.expectedWorkspaceId,
-    },
-  );
-  if (cleared === null) return null;
-
-  const now = Date.now();
-  const rows = await ctx.db
-    .query("noteShares")
-    .withIndex("by_workspace_status", (q) =>
-      q.eq("workspaceId", cleared.workspaceId).eq("status", "active"),
-    )
-    .take(MAX_SHARES_RETURNED);
-  const handle = await workspaceHandle(ctx, cleared.workspaceId);
-
-  return rows
-    .filter((row) => isLive(row, now))
-    .map((row) => {
-      const urls = shareUrlsFor(row, handle);
-      return {
-        shareId: row._id,
-        url: urls.url,
-        shortUrl: urls.shortUrl,
-        path: urls.path,
-        audience: row.recipientKind,
-        entryPath: row.entryPath,
-        slug: row.slug ?? null,
-        collecting: row.mode === "collect",
-        collected: row.mode === "collect" ? (row.collectCount ?? 0) : null,
-        collectCap:
-          row.mode === "collect" ? (row.collectCap ?? DEFAULT_COLLECT_CAP) : null,
-        createdAt: row.createdAt,
-      };
-    });
-}
-
 /**
  * Take a link back on an agent's say-so. INTERNAL.
  *
- * Addressed by `shareId`, which is what `gatewayListLinks` hands out — never
+ * Addressed by `shareId` — never
  * by token, because an agent holding a token it was given by a person is not
  * the same as an agent whose own grant covers the context, and only the second
  * gets to revoke. The row's workspace is compared against the cleared one, so

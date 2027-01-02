@@ -9,9 +9,9 @@
  *
  * What is proved here is the boundary rather than the happy path:
  *
- *  1. **The gateway builds nothing.** What comes back is what the control
- *     plane returned, and the *token never appears in it*. An agent that could
- *     see a token could assemble an address, which is the thing being removed.
+ *  1. **The agent builds nothing.** What comes back is a whole address, and
+ *     the *token never appears beside it*. An agent that could see a token
+ *     could assemble an address, which is the thing being removed.
  *  2. **Minting is the owner's**, at the listing and at the call, and the
  *     refusal is one sentence for every cause.
  *  3. **A short name that cannot be claimed does not lose the link.** The row
@@ -43,9 +43,8 @@ const MANIFEST =
   "<!-- END BRAIN PRIVACY RULES -->\n";
 
 const NOTE = "1-projects/plan.md";
-/** What the real control plane tells an owner it cleared and could not link. */
+/** What an owner is told of a note of theirs that cannot be linked (`src/http/linkCalls.js`). */
 const NOTE_REFUSED_SENTENCE = "Your team cannot read that note, so a link cannot either.";
-const NOT_TEAM_VISIBLE = NOTE_REFUSED_SENTENCE;
 
 function createBucket() {
   const objects = new Map();
@@ -133,21 +132,7 @@ function idIn(text) {
 export async function runLinkToolChecks(check) {
   const bucket = createBucket();
   const otherBucket = createBucket();
-  /*
-    The real mint refuses a note the workspace cannot read, with the sentence
-    below. Judged from the bucket's own live manifest, as the real one is —
-    a stub that minted over anything is how this suite stayed green while
-    every owner's `write_note(share)` failed in production.
-  */
-  const controlPlane = createControlPlaneStub({
-    linkRefusal: async (workspaceId, path) => {
-      const held = (workspaceId === "ws_links" ? bucket : otherBucket).objects;
-      const manifest = held.get("privacy.md")?.body;
-      if (!manifest || !held.has(path)) return NOT_TEAM_VISIBLE;
-      const { rules, overrides } = rowsFor(controlPlane, workspaceId, manifest);
-      return effectiveVisibility(path, rules, overrides) === "team" ? null : NOT_TEAM_VISIBLE;
-    },
-  });
+  const controlPlane = createControlPlaneStub();
   const restore = controlPlane.install();
   try {
 
@@ -241,12 +226,17 @@ export async function runLinkToolChecks(check) {
     const env = {
       CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace,
       GATEWAY_SECRET,
+      APP_ORIGIN: "https://context.test",
       NATIVE_BINDINGS: "LINKS_BUCKET,OTHER_BUCKET",
       LINKS_BUCKET: bucket,
       OTHER_BUCKET: otherBucket,
     };
     controlPlane.serveTreesFrom(env);
-    notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
+    const objects = notesOnObjects(controlPlane, env); // write_note asks the tree whether the note exists
+    // Who owns each workspace, which its object judges a link by.
+    const member = (userId, role) => ({ userId, personalWorkspaceId: `p_${userId}`, role, groups: [], at: 1 });
+    objects.open("ws_links").store.members.put("members", [member("user_nora", "owner"), member("user_dan", "member"), member("user_ada", "editor")]);
+    objects.open("ws_other").store.members.put("members", [member("user_out", "owner")]);
     bucket.seed("privacy.md", MANIFEST);
     bucket.seed("index.md", "# Context\n");
     bucket.seed(NOTE, "# Plan\n");
@@ -309,7 +299,7 @@ export async function runLinkToolChecks(check) {
       path: "1-projects/reserved.md",
       short: "1-projects",
     });
-    check("a name Context writes into every workspace is refused", /reserved for Context/.test(reserved.text));
+    check("a name Context writes into every workspace is refused", /one Context writes into every workspace/.test(reserved.text));
 
     /* ------------------------------ collect mode --------------------------- */
 
@@ -326,12 +316,6 @@ export async function runLinkToolChecks(check) {
       mode: "collect",
     });
     check("an owner can mint a link that takes answers", !collecting.isError);
-    check(
-      "...and the mode reached the control plane rather than being dropped",
-      controlPlane.calls.some(
-        (entry) => entry.path === "/gateway/links/create" && entry.body?.mode === "collect",
-      ),
-    );
     check("...and the link says it is taking answers", /taking answers: yes/.test(collecting.text));
     check(
       "...and the agent is told strangers need no account and are not named",
@@ -585,7 +569,7 @@ export async function runLinkToolChecks(check) {
     });
     check(
       "a write that did not ask to share mints nothing",
-      !plainWrite.isError && !/link: https/.test(plainWrite.text),
+      !plainWrite.isError && !/\/s\//.test(plainWrite.text),
     );
 
     /*
@@ -629,7 +613,7 @@ export async function runLinkToolChecks(check) {
       "...and the refused link is reported beside it, not swallowed",
       /the note was written, but/.test(writerNotOwner.text),
     );
-    check("...and no URL is invented for it", !/link: https/.test(writerNotOwner.text));
+    check("...and no URL is invented for it", !/\/s\//.test(writerNotOwner.text));
 
     /* ----------------------------- who may mint ---------------------------- */
 

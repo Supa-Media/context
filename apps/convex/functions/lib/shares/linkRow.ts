@@ -19,6 +19,7 @@ import { scheduleCardRender } from "../../shareCard";
 import { isLive } from "./standing";
 import { assertShareCapacity } from "./mint";
 import { scheduleStamp } from "./entryNote";
+import { refuseOnceMoved } from "./handOver";
 
 export const linkShareKindArgs = { workspaceId: v.id("workspaces"), path: v.string() };
 
@@ -107,6 +108,7 @@ export async function mintLinkShareHandler(
   ctx: MutationCtx,
   args: ObjectType<typeof mintLinkShareArgs>,
 ) {
+  await refuseOnceMoved(ctx, args.workspaceId);
   const now = Date.now();
   const chosenTitle = titleFromPath(args.path);
 

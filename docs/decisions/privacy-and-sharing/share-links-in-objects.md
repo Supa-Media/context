@@ -4,8 +4,11 @@
 
 *2027-01-02, for SUPA-93: nothing but sign-in stays in Convex, and each fact has
 one owner.* What a link may open does not change; where it is kept does. The
-object and the gateway's routes are built first and nothing asks them: the
-edge, the app's screens and Convex's hand-over come after.
+app's screens, the edge, an agent's link tools, a form's answers, websites and
+a page's cover all ask the object. Convex hands a workspace's links over the
+first time its object is asked about one (`functions/lib/shares/handOver.ts`),
+and after that makes none there. Its older functions stay a few days, for an app
+tab opened before the move, and then go.
 
 **What the object holds** (`apps/mcp/src/workspaceStore/shareLinks.js`): one row
 a live link, with who it is for, the note's id, its title and card, its short
@@ -69,8 +72,25 @@ when nothing could say, so an outage never reads as a link that is gone. A card
 asked for by an address anybody could guess gets no 503 once its workspace was
 found, which would say the handle is somebody's; an open by a short name does,
 so that its reader can try again. A token naming a workspace that never held a link is no link: none was ever made
-there. Taking a form's answer has no route yet; it comes with the switch. A
-picture is read only after the link opened a note that shows it.
+there. A picture is read only after the link opened a note that shows it.
+
+**What the app shows.** An owner's list comes over the live socket
+(`useWorkspaceLinks.ts`), and there is no other copy of it, so when it cannot be
+read the screen says so. It is never drawn as "no links": closing a note whose
+public link is not listed would say the link had ended. A reader's page asks the
+gateway (`openLink.ts`). An answer of nothing is a sign-in for somebody signed
+out, as the link may be their team's, and "not available" for somebody signed
+in; when nothing could say, the page offers another try.
+
+**A form's answer** is still taken by Convex (`functions/collect.ts`), which
+checks the visitor is a person and then has the object take one place on the
+link (`ws.sharelinks.take`) before anything is written, so the ceiling is counted
+in one place. A link that takes none and a workspace that cannot be written to
+answer alike.
+
+**@shared** lists the links once made for somebody from Convex's ended rows,
+as it lists what else was shared with them; the object tells Convex when one
+ends, and each open is the object's to judge.
 
 **Who a person's link is for is an account.** Convex kept the handle or address
 the owner typed, and ended the link when an account let go of it. An account id
@@ -106,5 +126,8 @@ makes a copy of the object a copy of every open link. Following the path
 instead of the id hands a link to whatever note is put at the old place. Reading
 a note out through a team link makes a second set of rules for one note.
 
-**The checks.** `apps/mcp/test/shareTokensInObjects.test.mjs` for the object and
-`apps/mcp/test/shareLinksDoor.test.mjs` for the gateway's routes.
+**The checks.** `apps/mcp/test/shareTokensInObjects.test.mjs` for the object,
+`shareLinksDoor.test.mjs` and `linkCalls.test.mjs` beside it for the gateway,
+`apps/convex/__tests__/shareLinksHandedOver.test.ts` for the hand-over, and
+`apps/mobile/__tests__/openLink.test.ts` and `workspaceLinks.test.ts` for the
+app.

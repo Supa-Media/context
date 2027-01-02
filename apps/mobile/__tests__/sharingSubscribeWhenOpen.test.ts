@@ -16,6 +16,14 @@ jest.mock("convex/react", () => ({
   },
 }));
 
+const mockTopics: unknown[] = [];
+jest.mock("../features/access/useObjectAccess", () => ({
+  useObjectAccess: (_side: string, workspaceId: string | null, topic: string) => {
+    if (workspaceId !== null) mockTopics.push([topic, workspaceId]);
+    return { served: false, pending: true, rows: undefined, run: async () => null };
+  },
+}));
+
 test("only an owner viewing sharing settings subscribes to links and legacy groups", () => {
   const root = createRoot(document.createElement("div"));
   let actions: string[] = [];
@@ -25,16 +33,16 @@ test("only an owner viewing sharing settings subscribes to links and legacy grou
     return null;
   }
   function show(open: boolean, role = "owner", id: string | null = "alpha") {
-    mockQueries.length = 0;
+    mockQueries.length = mockTopics.length = 0;
     act(() => root.render(createElement(Probe, { open, role, id })));
-    return Object.values(Object.assign({}, ...mockQueries) as RequestForQueries)
-      .map(({ query, args }) => [getFunctionName(query), args.workspaceId]).sort();
+    const queries = Object.values(Object.assign({}, ...mockQueries) as RequestForQueries).map(({ query, args }) => [getFunctionName(query), args.workspaceId]);
+    return [...queries, ...new Map(mockTopics.map((topic) => [String(topic), topic])).values()];
   }
   try {
     expect(show(false)).toEqual([]);
-    expect(show(true)).toEqual([["functions/groups:listGroups", "alpha"], ["functions/shares:listShares", "alpha"]]);
+    expect(show(true)).toEqual([["functions/groups:listGroups", "alpha"], ["share_links", "alpha"]]);
     expect(actions).toEqual(["remove", "removeMember"]);
-    expect(show(true, "owner", "beta")).toEqual([["functions/groups:listGroups", "beta"], ["functions/shares:listShares", "beta"]]);
+    expect(show(true, "owner", "beta")).toEqual([["functions/groups:listGroups", "beta"], ["share_links", "beta"]]);
     expect(show(true, "member")).toEqual([]);
     expect(actions).toEqual([]);
     expect(show(true, "owner", null)).toEqual([]);

@@ -14,11 +14,12 @@ import { workspaceMembers } from "../../mcp/src/workspaceStore/members.js";
 import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
 import { workspaceLooks } from "../../mcp/src/workspaceStore/looksRows.js";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
+import { workspaceShareLinks } from "../../mcp/src/workspaceStore/shareLinks.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { phoneIndexClient } from "../../mcp/src/workspaceStore/phoneIndex.js";
 import { personRows } from "../../mcp/src/workspaceStore/personRows.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 import { fillObject } from "./standIn/fillObject.helpers";
 import { openTexStoreTicket } from "./objectTicket.helpers";
 
@@ -54,6 +55,11 @@ export function durableSql() {
 }
 
 type ObjectStore = {
+  shareLinks: ReturnType<typeof workspaceShareLinks>;
+  shareKey: string;
+  indexShare: (hash: string, workspaceId: string) => Promise<unknown>;
+  takeShareLinks: (workspaceId: string) => Promise<unknown[]>;
+  log: () => void;
   rows: ReturnType<typeof workspaceRows>;
   objects: ReturnType<typeof texObjects>;
   looks: ReturnType<typeof workspaceLooks>;
@@ -84,7 +90,17 @@ export async function world() {
       get: (name: string) => {
         if (!stores.has(name)) {
           const sql = durableSql();
-          stores.set(name, { rows: workspaceRows(sql), objects: texObjects(sql), looks: workspaceLooks(sql), person: personRows(sql), phoneIndex: phoneIndexClient(env), sql, transact: (work) => sql.transact(work) });
+          const rows = workspaceRows(sql);
+          stores.set(name, {
+            shareLinks: workspaceShareLinks(sql),
+            shareKey: TEST_GATEWAY_SECRET,
+            indexShare: async () => undefined,
+            // Asked as the gateway asks, over the control plane's own route.
+            takeShareLinks: async (id: string) => ((await (await gatewayPost(t, "/gateway/links/list", { workspaceId: id })).json()) as { links: unknown[] }).links,
+            log: () => {},
+            rows,
+            objects: texObjects(sql),
+            looks: workspaceLooks(sql), person: personRows(sql), phoneIndex: phoneIndexClient(env), sql, transact: (work) => sql.transact(work) });
         }
         const held = stores.get(name)!;
         return { fetch: (request: Request) => serveWorkspaceStore(held, request) };

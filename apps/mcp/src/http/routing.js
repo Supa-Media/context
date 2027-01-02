@@ -9,6 +9,7 @@ import { MACHINE_DOOR, machineDoorFor } from "../machines/texTools.js";
 import { renderAppFor } from "./renderApp.js";
 import { objectFirstChildren, objectFirstManifest } from "../store/objectManifest.js";
 import { attachHomeRoutineReports } from "../notes/chatHomeSeal.js";
+import { linkCalls } from "./linkCalls.js";
 import { mailboxesFor } from "../mail/joins.js";
 import { deliverMail } from "../mail/deliver.js";
 import { runLabModel } from "../tools/runModel.js";
@@ -18,7 +19,7 @@ import { editsPinnedContext } from "../context/identity.js";
 /**
  * The three link calls, attached to the store for each request.
  *
- * They need the session's access token and the workspace it resolved to, and a
+ * They need the session's person and the workspace it resolved to, and a
  * tool handler is given a store rather than a session: what a handler may do
  * is decided where the session is, not by a handler reaching for one.
  *
@@ -30,13 +31,7 @@ const CONTROL_PLANE_FACTS = new Set(["chaos", "forwarding"]);
 
 export function attachLinkCalls(store, session, controlPlane, env) {
   Object.defineProperty(store, "links", {
-    value: {
-      create: (request) =>
-        controlPlane.createLink(session.accessToken, session.workspaceId, request),
-      list: () => controlPlane.listLinks(session.accessToken, session.workspaceId),
-      revoke: (shareId) =>
-        controlPlane.revokeLink(session.accessToken, session.workspaceId, shareId),
-    },
+    value: linkCalls(session, env),
     enumerable: false,
     writable: false,
     configurable: true,

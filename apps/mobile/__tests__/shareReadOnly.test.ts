@@ -44,7 +44,7 @@ const SHARE_DIR = join(__dirname, "..", "features", "share");
  * Ways a React screen reaches a write, as this codebase spells them.
  *
  * `useMutation` is Convex's write hook. `useAction` is not on the list because
- * `readSharedNote` is an action; what bounds that is the allow-list below,
+ * sending a form is an action; what bounds that is the allow-list below,
  * which names the one action this feature may call.
  */
 const WRITE_MARKERS = [
@@ -60,24 +60,14 @@ const WRITE_MARKERS = [
 ];
 
 /**
- * The actions the feature may call, and nothing else.
- *
- * **Two now, because the page has two addresses.** `/s/<token>` carries the
- * capability and `/@nora/intake` carries a name the server resolves to the
- * same share row — so `readShortLink` is `readSharedNote` reached by a
- * different address, and it is that action underneath: it resolves the name
- * and delegates, rather than reimplementing anything about what a share
- * reaches.
- *
- * `readSharedImage` is a third read: the pictures the note on screen embeds,
- * which the server answers only after reading that note through the link.
- *
- * The list stays a list of *reads*. What this file defends is that a page
- * somebody arrived at on a link cannot write, and a second read at a second
- * address does not weaken it — but a third entry that is not a read would,
- * which is why the names are enumerated rather than matched by a prefix.
+ * What the feature may ask Convex for, and nothing else: the reader's own workspaces, to sign in to the gateway as
+ * them, and the one write. What a link opens, and the pictures on it, are read from the gateway (`GATEWAY_ASKS`).
+ * The names are enumerated rather than matched by a prefix.
  */
-const ALLOWED_ACTIONS = ["readSharedNote", "readShortLink", "readSharedImage", "submitThroughLink"];
+const ALLOWED_ACTIONS = ["listMyWorkspaces", "submitThroughLink"];
+
+/** The gateway's asks the feature may make (`@context/sdk`): both read, and neither changes anything. */
+const GATEWAY_ASKS = ["openShareLink", "shareLinkPicture"];
 
 /**
  * The one write, and what makes it the only one that could be here.
@@ -141,8 +131,16 @@ describe("nothing on a share page can write", () => {
 
   test("the feature writes exactly once, and it is the form submission", () => {
     const called = new Set(files.flatMap((file) => actionsIn(file.text)));
-    const writes = [...called].filter((name) => !name.startsWith("read"));
+    const writes = [...called].filter((name) => name !== "listMyWorkspaces");
     expect(writes).toEqual([ALLOWED_WRITE_ACTION]);
+  });
+
+  test("the gateway is asked only to open a link and for its pictures, from one file", () => {
+    const askers = files.filter(({ text }) => /\bfetch(Impl)?\(|@context\/sdk/.test(code(text))).map(({ name }) => name);
+    expect(askers).toEqual(["openLink.ts"]);
+    const body = code(files.find(({ name }) => name === "openLink.ts")!.text);
+    expect(body.match(/\bfetchImpl\(/g)).toHaveLength(1);
+    expect([...body.matchAll(/(\w+)\.call\(through\(/g)].map((match) => match[1])).toEqual(GATEWAY_ASKS);
   });
 
   test("...and it lives in one file, so there is one place to read the rules", () => {

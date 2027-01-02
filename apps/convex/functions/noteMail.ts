@@ -516,7 +516,7 @@ async function seatAsk(
   if (workspace === null || workspace.kind !== "shared") return null;
   if ((await getMembership(ctx, workspaceId, userId)) === null) return null;
   // No seat run when the asking note is shared outside the workspace.
-  if (await linkedOutside(ctx, workspaceId, args.path, args.ids)) return null;
+  if (await linkedOutside(ctx, workspaceId, args.path)) return null;
   const asks = await liveSeatAsks(ctx, workspaceId, args.asks);
   if (asks.length === 0) return null;
   const personal = await personalWorkspaceOf(ctx, userId);
@@ -760,7 +760,7 @@ export const askChatMail = internalMutation({
     if (args.seatShareCheck !== undefined) {
       const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
       if (workspaceId === null || !args.path || args.path.length > MAX_PATH) return false;
-      return !(await linkedOutside(ctx, workspaceId, args.path, args.seatShareCheck));
+      return !(await linkedOutside(ctx, workspaceId, args.path));
     }
     const mailboxId = args.mailboxId;
     if (args.hashedAccessToken === undefined || mailboxId === undefined) return false;

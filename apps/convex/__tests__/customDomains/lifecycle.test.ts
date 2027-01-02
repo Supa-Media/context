@@ -252,25 +252,22 @@ describe("isolation between customers", () => {
       asUser(t, a.owner).mutation(api.functions.customDomains.remove, { domainId: domainB }),
     );
     expect(errorCode(crossed)).toBe("WORKSPACE_NOT_FOUND");
-    // Nor point their homepage at the other's link by name.
+    // A name of the other's link is asked of this workspace alone, where it is nobody's.
     await shortLink(t, b.workspaceId, b.owner, "pricing", "anyone");
-    const foreign = await captureError(() =>
-      asUser(t, a.owner).mutation(api.functions.customDomains.setHomepage, { domainId: domainA, slug: "pricing" }),
-    );
-    expect(errorCode(foreign)).toBe("LINK_NOT_FOUND");
+    await asUser(t, a.owner).mutation(api.functions.customDomains.setHomepage, { domainId: domainA, slug: "pricing" });
+    expect(await t.query(api.functions.customDomains.resolveHost, { hostname: "docs.acme-test.com" })).toEqual({ handle: "acme", homeSlug: "pricing" });
   });
 
-  test("a members-only link cannot be the homepage", async () => {
+  test("a homepage is a short link's name, and nothing else", async () => {
     const t = setupTest();
     const world = stubWorld();
     await configureDomains(t);
     const a = await payingWorkspace(t, "acme");
-    await shortLink(t, a.workspaceId, a.owner, "handbook", "members");
     const domainId = await connectLive(t, world, a.owner, a.workspaceId, "docs.acme-test.com");
-    const error = await captureError(() =>
-      asUser(t, a.owner).mutation(api.functions.customDomains.setHomepage, { domainId, slug: "handbook" }),
-    );
-    expect(errorCode(error)).toBe("LINK_NOT_FOUND");
+    for (const slug of ["Not a name", "../up", "x".repeat(80)]) {
+      const error = await captureError(() => asUser(t, a.owner).mutation(api.functions.customDomains.setHomepage, { domainId, slug }));
+      expect(errorCode(error)).toBe("LINK_NOT_FOUND");
+    }
   });
 
   test("the HTTP route answers the router with one shape for every absence", async () => {

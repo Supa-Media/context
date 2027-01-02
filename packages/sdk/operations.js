@@ -139,3 +139,20 @@ export const hostOnServer = {
   },
   call: (send, input) => send(hostOnServer.path, hostOnServer.request(input)),
 };
+
+/**
+ * Opening a share link, which anybody holding one may do and needs no workspace: the host's `send` carries the reader's
+ * sign-in where there is one. It has no agent's side: an agent reads its person's notes, and a link is a page.
+ */
+function shareLinkAsk(path, more = () => ({})) {
+  const request = ({ token, handle, slug, path: at, ...rest }) => {
+    if (token === undefined ? !named(handle) || !named(slug) : !named(token) || handle !== undefined || slug !== undefined) throw new TypeError("Expected a link's token, or its handle and name");
+    return { ...(token === undefined ? { handle, slug } : { token }), ...(at === undefined ? {} : { path: at }), ...more(rest) };
+  };
+  return Object.freeze({ path, request, call: (send, input) => send(path, request(input)) });
+}
+export const openShareLink = shareLinkAsk("/share/open");
+export const shareLinkPicture = shareLinkAsk("/share/picture", ({ leaf }) => {
+  if (!named(leaf)) throw new TypeError("Expected a picture");
+  return { leaf };
+});

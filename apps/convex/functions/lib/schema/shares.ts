@@ -198,7 +198,8 @@ export const shareTables = {
      * not read as if it holds a locator.
      */
     token: v.string(),
-    status: v.union(v.literal("active"), v.literal("revoked")),
+    /** `moved`: its workspace's object owns it now (`lib/shares/handOver.ts`). Every reader asks for `active`, so here it opens nothing. */
+    status: v.union(v.literal("active"), v.literal("revoked"), v.literal("moved")),
     /**
      * Whether this share's link may unfurl with the note's title.
      *

@@ -59,6 +59,8 @@ export const workspaceTables = {
    * CLAUDE.md, "The workspace model".
    */
   workspaces: defineTable({
+    /** When its object took its share links, which are no longer made or kept here (`lib/shares/handOver.ts`). */
+    linksMovedAt: v.optional(v.number()),
     /** Owner consent expires after five minutes. Only the server digest survives pairing. */
     localApproval: v.optional(v.object({
       userId: v.id("users"), digest: v.string(), expiresAt: v.number(),

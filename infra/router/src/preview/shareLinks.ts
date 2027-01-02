@@ -6,6 +6,7 @@
  * ever fetches a workspace.
  */
 
+import { isShareToken, shareTokenFromSegment } from "@context/shared/src/shareLink";
 import { coverPreview, GENERIC_PREVIEW, ORIGIN, normalisePath, type PreviewMeta } from "./meta";
 import { shareCardUrl, type ShareCard } from "./shareCards";
 import { boundTitle } from "./textBounds";
@@ -27,8 +28,7 @@ export const SHARE_PREFIX = "/s/";
  * The share token in a path, or `null`.
  *
  * Shape-checked here, before anything is fetched, and the token half of the
- * shape is exact: 64 lowercase hex characters, which is what
- * `randomOpaqueToken()` produces in the control plane. Three things follow from
+ * shape is exact (`isShareToken`). Three things follow from
  * checking rather than forwarding:
  *
  *  - Nothing an attacker types reaches an upstream. A path is either a
@@ -41,30 +41,24 @@ export const SHARE_PREFIX = "/s/";
  * ## The readable half, and why it does not weaken any of that
  *
  * A link may carry the note's name in front of its token —
- * `/s/Chapter-transition-<64 hex>`, Notion's shape — because a URL that says
+ * `/s/Chapter-transition-<token>`, Notion's shape — because a URL that says
  * nothing is one people paste without knowing what they are sending. **The slug
  * is decoration and the token is the capability.** Nothing here or upstream
  * looks the slug up, so a renamed note does not break a link already sent, and
  * two links with different slugs are the same link if their tokens match.
  *
- * The entropy is untouched: the token is still the whole 64 hex and is still
- * matched exactly. It is read off the **end**, with a single hyphen in front of
+ * The entropy is untouched: the token is still whole and is still matched
+ * exactly. It is read off the **end**, with a single hyphen in front of
  * it, so a slug that happens to contain hex is still only ever a slug —
- * anchoring rather than searching is what keeps the parse unambiguous.
+ * anchoring rather than searching is what keeps the parse unambiguous. A dot is
+ * in no slug, so a newer token starts at the only `cst1.` there can be.
  *
- * A bare 64-hex path stays valid, because every link minted before this existed
- * is that shape and they are live in other people's messages.
- *
- * `apps/mobile/features/share/share.ts` holds the same rule for the app, and
- * the two are held the way two copies are always held here — by running both
- * over the same shapes, in `preview.test.ts`.
+ * The app reads a link by the same function (`packages/shared/src/shareLink.cjs`).
  */
 export function shareTokenFrom(pathname: string): string | null {
   if (!pathname.startsWith(SHARE_PREFIX)) return null;
   const rest = normalisePath(pathname).slice(SHARE_PREFIX.length);
-  if (/^[0-9a-f]{64}$/.test(rest)) return rest;
-  const match = /^([A-Za-z0-9][A-Za-z0-9-]*)-([0-9a-f]{64})$/.exec(rest);
-  return match === null ? null : (match[2] ?? null);
+  return shareTokenFromSegment(rest);
 }
 
 /**
@@ -77,8 +71,7 @@ export function shareTokenFrom(pathname: string): string | null {
  * existence oracle for usernames, which is exactly what the control plane's
  * byte-identical errors are built to deny.
  *
- * A share token is not guessable. It is 32 bytes from `crypto.getRandomValues`
- * that the owner deliberately handed to one person, and `shareTokenFrom` above
+ * A share token is not guessable. It holds 32 secret bytes that the owner deliberately handed to one person, and `shareTokenFrom` above
  * refuses to forward anything that is not shaped like one. So the premise the
  * frozen card protects — "the requester may not have been meant to have this
  * URL" — does not hold here, and the product need it blocks is real: a link
@@ -167,5 +160,5 @@ export function shareCardTokenFrom(pathname: string): string | null {
   const rest = pathname.slice(SHARE_CARD_PREFIX.length);
   if (!rest.endsWith(".png")) return null;
   const token = rest.slice(0, -".png".length);
-  return /^[0-9a-f]{64}$/.test(token) ? token : null;
+  return isShareToken(token) ? token : null;
 }

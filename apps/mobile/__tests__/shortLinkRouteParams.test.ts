@@ -31,7 +31,7 @@ jest.mock("expo-router", () => ({
   Link: () => null,
 }));
 
-/** The arguments of every action the screen called. */
+/** What the screen asked the gateway to open. */
 const mockCalls: unknown[] = [];
 jest.mock("@context/convex/_generated/api", () => {
   const anyRef: unknown = new Proxy({}, { get: () => anyRef });
@@ -41,12 +41,15 @@ jest.mock("convex/react", () => ({
   useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: false }),
   useQuery: () => undefined,
+  useQueries: () => ({}),
   useMutation: () => async () => null,
-  useAction: () => async (args: unknown) => {
-    mockCalls.push(args);
-    return new Promise(() => {});
-  },
+  useAction: () => async () => null,
 }));
+jest.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => null }));
+globalThis.fetch = (async (_url: string, init: { body: string }) => {
+  mockCalls.push(JSON.parse(init.body));
+  return new Promise(() => {});
+}) as never;
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

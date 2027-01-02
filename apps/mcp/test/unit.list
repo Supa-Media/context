@@ -384,6 +384,7 @@ test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/searchSplitRouting.test.mjs
 test/checkInChatgpt.test.mjs
+test/linkCalls.test.mjs
 test/linkedCreate.test.mjs
 test/serverForAllTurns.test.mjs
 test/workspaceEnvironments.test.mjs

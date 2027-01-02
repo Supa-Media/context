@@ -71,45 +71,17 @@ import { loginHref } from "../auth/redirect";
   The URL builders live in `@context/shared` now, and are re-exported here so
   every existing importer is unchanged.
 
-  Moved rather than copied. The control plane has to build the same URL — an
-  agent asking for a link gets one back, and a URL it assembled itself would be
-  a second builder free to disagree with this one about what a share link looks
-  like. `packages/shared` is the sanctioned way anything reaches both the app's
-  bundle and Convex, which is exactly the arrangement `links.ts` already uses
-  for the same reason. The edge router still has its own *parser*, because it
-  cannot import this package; that pair is held by
-  `shareSegment.fixtures.json`.
+  Moved rather than copied: the gateway builds the same URL for an agent that
+  asks for a link, and the edge reads it back for the link's preview. One
+  function does each, so none of them can disagree.
 */
 export {
   MAX_SHARE_SLUG,
   SHARE_ROUTE,
   shareSegment,
   shareSlug,
+  shareTokenFromSegment,
 } from "@context/shared";
-
-/**
- * The token inside a segment, or `null`.
- *
- * Deliberately strict, and the strictness is the same one `shareTokenFrom` in
- * `infra/router/src/preview.ts` applies for the same reason: a segment is
- * either a well-formed link or it is not one, so nothing a stranger types
- * becomes a lookup.
- *
- * The token is the **last 64 characters**, they must be lowercase hex, and what
- * precedes them must be a slug followed by a single hyphen. Anchoring at the
- * end rather than searching is what makes it unambiguous — a title that happens
- * to contain hex is still just slug, because only the tail is ever read as a
- * token. Sabotaging that anchor to a search fails the corpus both copies run.
- *
- * A bare 64-hex segment is accepted unchanged. Every link minted before this
- * existed is that shape, and they are live in other people's messages.
- */
-export function shareTokenFromSegment(segment: string): string | null {
-  if (/^[0-9a-f]{64}$/.test(segment)) return segment;
-  const match = /^([A-Za-z0-9][A-Za-z0-9-]*)-([0-9a-f]{64})$/.exec(segment);
-  if (match === null) return null;
-  return match[2] ?? null;
-}
 
 /**
  * `/s/<segment>`, and `/s/<segment>?path=…` for a note reached from it.
@@ -297,6 +269,9 @@ export function isNotAuthenticated(error: unknown): boolean {
   return data?.code === "NOT_AUTHENTICATED";
 }
 
+/** Nothing could say what the link opens, which is not a link that is gone: the reader is offered another try. */
+const isUnreached = (error: unknown) => error instanceof ConvexError && (error.data as { code?: unknown } | undefined)?.code === "UNREACHED";
+
 export type ShareView =
   /** Auth has not resolved. Paint the ground, decide nothing. */
   | { kind: "wait" }
@@ -307,6 +282,7 @@ export type ShareView =
    * deliberately cannot tell these apart and neither may this.
    */
   | { kind: "unavailable" }
+  | { kind: "unreached" }
   | {
       kind: "ready";
       note: SharedNote;
@@ -351,7 +327,7 @@ export function resolveShareView(inputs: ShareInputs): ShareView {
         href: signInBackTo(inputs),
       };
     }
-    return { kind: "unavailable" };
+    return { kind: isUnreached(inputs.note) ? "unreached" : "unavailable" };
   }
   if (inputs.note === undefined) return { kind: "loading" };
 

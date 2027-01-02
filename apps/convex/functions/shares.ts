@@ -48,6 +48,7 @@ import * as readPath from "./lib/shares/readPath";
 import * as gatewayOwner from "./lib/shares/gatewayOwner";
 import * as grantedRead from "./lib/shares/grantedRead";
 import * as entryNote from "./lib/shares/entryNote";
+import * as moving from "./lib/shares/handOver";
 import * as validators from "./lib/shares/validators";
 
 export { MAX_ACTIVE_SHARES } from "./lib/shares/standing";
@@ -378,11 +379,11 @@ export const gatewayNameAndDescribe = internalMutation({
   handler: gatewayLinks.gatewayNameAndDescribeHandler,
 });
 
-/** Every live link in this context, for an agent that asked. INTERNAL. */
-export const gatewayListLinks = internalQuery({
-  args: gatewayOwner.gatewayListLinksArgs,
-  returns: gatewayOwner.gatewayListLinksReturns,
-  handler: gatewayOwner.gatewayListLinksHandler,
+/** Every live link of a workspace, given to its object and ended here. INTERNAL. See `lib/shares/handOver.ts`. */
+export const gatewayListLinks = internalMutation({
+  args: moving.handOverArgs,
+  returns: moving.handOverReturns,
+  handler: moving.handOverHandler,
 });
 
 /** Take a link back on an agent's say-so. INTERNAL. */

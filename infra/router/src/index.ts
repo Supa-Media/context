@@ -59,7 +59,7 @@ import { assetsWithStyleNonce } from "./styleNonce";
 import { withNoteReaderShell } from "./noteReader";
 import { cspReportResponse, isCspReportPath } from "./cspReport";
 import { isPluginSandboxPath, pluginSandboxResponse } from "./pluginSandbox";
-import { coverOf, noteTitle, SHARE_TITLE_TIMEOUT_MS } from "./previewTitles";
+import { askShare, coverOf, noteTitle, SHARE_TITLE_TIMEOUT_MS } from "./previewTitles";
 import { COVER_VERSION } from "./preview/meta";
 
 export type { Env } from "./env";
@@ -153,7 +153,7 @@ async function respond(
         // rather than an error or a partial one.
         const [title, openToAnyone, cover, card] = await shareTitle(
           decision.token,
-          readOrigin(env.CONVEX_ORIGIN),
+          env.GATEWAY,
         );
         const meta = previewForShare(title, decision.token, openToAnyone, cover, card);
         return new Response(renderPreviewHtml(meta), {
@@ -186,7 +186,7 @@ async function respond(
 
       case "note-preview": {
         const titled = previewForNote(
-          ...(await noteTitle(decision.slug, decision.path, readOrigin(env.CONVEX_ORIGIN))),
+          ...(await noteTitle(decision.slug, decision.path, env.GATEWAY)),
         );
         const untitled = decision.link === true ? NOTE_LINK_PREVIEW : decision.clean === true ? previewFor("/console") : GENERIC_PREVIEW;
         const meta = titled === GENERIC_PREVIEW ? untitled : titled;
@@ -207,7 +207,7 @@ async function respond(
         const [shortTitle, cardVersion, cover, card] = await shortLinkPreview(
           decision.handle,
           decision.slug,
-          readOrigin(env.CONVEX_ORIGIN),
+          env.GATEWAY,
           decision.routePath,
         );
         const meta = previewForShortLink(
@@ -407,7 +407,7 @@ async function respond(
  * The title for a share token, or `null`.
  *
  * `null` on every failure, and the list of failures is deliberately everything:
- * no CONVEX_ORIGIN, a non-200, a body that is not JSON, a `title` that is not a
+ * no gateway, a non-200, a body that is not JSON, a `title` that is not a
  * string, a timeout, a thrown fetch. `previewForShare(null)` is GENERIC_PREVIEW
  * byte for byte, so all of them land on the frozen card — which is the same
  * answer a revoked share gets, and that is what keeps revocation invisible to
@@ -416,14 +416,10 @@ async function respond(
  * The obligation `preview.ts` wrote down for whoever wired an upstream in here
  * was "a negative response byte-identical to a positive one's absence". This is
  * that: there is one `null` and one card, and no branch that reports *why*.
- *
- * POST, because a GET would put the share token in this Worker's outbound URL
- * and from there into logs — the control plane's routes are POST for the same
- * reason.
  */
 async function shareTitle(
   token: string,
-  convexOrigin: string | null,
+  gateway: Fetcher | undefined,
 ): Promise<[string | null, boolean, string | null, ShareCard | null]> {
   // Every failure below answers the same pair, and it has to be the *pair*
   // rather than the title alone: an absence that came back "sign-in required"
@@ -432,21 +428,9 @@ async function shareTitle(
   // GENERIC_PREVIEW whatever the second value is, so the pair is belt and
   // braces rather than the only guard — which is how two copies of a rule are
   // held here.
-  if (!convexOrigin) return [null, false, null, null];
-
-  const timeout =
-    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-      ? AbortSignal.timeout(SHARE_TITLE_TIMEOUT_MS)
-      : undefined;
-
   try {
-    const response = await fetch(`${convexOrigin}/share/preview`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-      ...(timeout ? { signal: timeout } : {}),
-    });
-    if (!response.ok) return [null, false, null, null];
+    const response = await askShare(gateway, "/share/preview", { token }, SHARE_TITLE_TIMEOUT_MS);
+    if (!response?.ok) return [null, false, null, null];
     const body: unknown = await response.json();
     const payload = body as { title?: unknown; openToAnyone?: unknown } | null;
     const title = payload?.title;
@@ -474,7 +458,7 @@ async function shareTitle(
 const CARD_CACHE_SECONDS = 3600;
 
 /**
- * How long the control plane gets to hand back a card.
+ * How long the gateway gets to hand back a card.
  *
  * Longer than the 1.5s the title fetch allows, because this reads a *bucket* —
  * a round trip to somebody's R2 or S3 rather than a row lookup. Still short:
@@ -627,27 +611,14 @@ async function renderedShortLinkCard(
   slug: string,
   env: Env,
 ): Promise<Response> {
-  const origin = readOrigin(env.CONVEX_ORIGIN);
-  if (origin === null) return staticCard();
-
   try {
-    const timeout =
-      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(CARD_FETCH_TIMEOUT_MS)
-        : undefined;
-
-    const response = await fetch(`${origin}/share/short/card`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ handle, slug }),
-      ...(timeout ? { signal: timeout } : {}),
-    });
+    const response = await askShare(env.GATEWAY, "/share/short/card", { handle, slug }, CARD_FETCH_TIMEOUT_MS);
 
     // 404 is every absence: no such name, no such slug, revoked, expired, a
     // link shared with named people, never rendered, bucket unreachable. All
     // of them mean the static product card, which is what keeps a revoked
     // link indistinguishable from one that never existed.
-    if (!response.ok) return staticCard();
+    if (!response?.ok) return staticCard();
 
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength === 0) return staticCard();
@@ -659,26 +630,13 @@ async function renderedShortLinkCard(
 }
 
 async function renderedCard(token: string, env: Env): Promise<Response> {
-  const origin = readOrigin(env.CONVEX_ORIGIN);
-  if (origin === null) return staticCard();
-
   try {
-    const timeout =
-      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(CARD_FETCH_TIMEOUT_MS)
-        : undefined;
-
-    const response = await fetch(`${origin}/share/card`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-      ...(timeout ? { signal: timeout } : {}),
-    });
+    const response = await askShare(env.GATEWAY, "/share/card", { token }, CARD_FETCH_TIMEOUT_MS);
 
     // 404 is every absence: unknown token, revoked, expired, title off, never
     // rendered, bucket unreachable. All of them mean the static product card,
     // which is what keeps revocation invisible to a crawler.
-    if (!response.ok) return staticCard();
+    if (!response?.ok) return staticCard();
 
     const bytes = await response.arrayBuffer();
     // A zero-length body is not a card. Guarded because an empty 200 would
@@ -687,7 +645,7 @@ async function renderedCard(token: string, env: Env): Promise<Response> {
 
     return withCardHeaders(new Response(bytes));
   } catch {
-    // A timeout, a dead socket, a control plane mid-deploy. A crawler that gets
+    // A timeout, a dead socket, a gateway mid-deploy. A crawler that gets
     // an error shows no card at all, which is worse than a generic one.
     return staticCard();
   }
@@ -720,28 +678,12 @@ function withCardHeaders(response: Response): Response {
 async function shortLinkPreview(
   handle: string,
   slug: string,
-  convexOrigin: string | null,
+  gateway: Fetcher | undefined,
   routePath?: string,
 ): Promise<[string | null, string | null, boolean, ShareCard | null]> {
-  if (!convexOrigin) return [null, null, false, null];
-
-  const timeout =
-    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-      ? AbortSignal.timeout(SHARE_TITLE_TIMEOUT_MS)
-      : undefined;
-
   try {
-    const response = await fetch(`${convexOrigin}/share/short`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        handle,
-        slug,
-        ...(routePath === undefined ? {} : { routePath }),
-      }),
-      ...(timeout ? { signal: timeout } : {}),
-    });
-    if (!response.ok) return [null, null, false, null];
+    const response = await askShare(gateway, "/share/short", { handle, slug, ...(routePath === undefined ? {} : { routePath }) }, SHARE_TITLE_TIMEOUT_MS);
+    if (!response?.ok) return [null, null, false, null];
     const body: unknown = await response.json();
     const payload = body as { title?: unknown; cardVersion?: unknown; cover?: unknown } | null;
     const title = payload?.title;

@@ -1,6 +1,31 @@
 {
-  "_comment": "One corpus, two implementations. `shareTokenFromSegment` in apps/mobile/features/share/share.ts and `shareTokenFrom` in infra/router/src/preview.ts read the same URL shape in two deployments that cannot import each other, so they are held the way two copies of a rule are always held here: by running both over these shapes rather than by trusting the comment between them. Add a case here and both suites pick it up. ONE ASYMMETRY IS KNOWN AND NOT FIXED HERE: the router reads a raw `URL.pathname` while the app receives a segment expo-router has already percent-decoded, so the `%` cases below are refused by the router because `%` is outside its charset and by the app because the raw fixture string still contains one — production would hand the app `a-b-<64hex>`, which it would resolve. The direction is fail-closed for disclosure (the note opens, the card stays generic), so it is a broken unfurl rather than a leak; it is stated here because a case that passes for two different reasons reads as coverage and is not. AND CI ONLY RUNS ONE SIDE ON A CHANGE TO THIS FILE: it lives under `infra/router/**`, which triggers the router suite, while the mobile job is gated on `apps/mobile/**` and is skipped. Run `npx jest __tests__/shareViewer.test.ts` in `apps/mobile` by hand when you edit this — see the note in `preview.test.ts` for why importing the app's parser here does not work.",
+  "_comment": "One reader of a share link's URL, `shareTokenFromSegment` in packages/shared/src/shareLink.cjs, and two places that run it: the app's page (`apps/mobile/__tests__/shareViewer.test.ts`) and the edge. Both run it over these shapes. The edge reads a raw `URL.pathname` and the app a segment expo-router has already percent-decoded, so a `%` case refused here may open in the app: the note opens and its card stays generic.",
   "cases": [
+    {
+      "why": "a newer token, which names its workspace",
+      "segment": "cst1.k57a_b-c9.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_",
+      "token": "cst1.k57a_b-c9.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_"
+    },
+    {
+      "why": "a readable slug in front of a newer token",
+      "segment": "Q3-plan-cst1.k57a_b-c9.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_",
+      "token": "cst1.k57a_b-c9.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_"
+    },
+    {
+      "why": "a slug that says cst1 is still a slug",
+      "segment": "cst1-cst1.k57.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_",
+      "token": "cst1.k57.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_"
+    },
+    {
+      "why": "a newer token one character short",
+      "segment": "cst1.k57.AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA",
+      "token": null
+    },
+    {
+      "why": "a newer token that names no workspace",
+      "segment": "cst1..AAAAAAAAAAAAAAAAAAAAA-AAAAAAAAAAAAAAAAAAAA_",
+      "token": null
+    },
     {
       "why": "a bare token, the shape every link minted before slugs was",
       "segment": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",

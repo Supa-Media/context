@@ -45,6 +45,13 @@ function newCode(): string {
   return String(bytes[0] % 10 ** CODE_LENGTH).padStart(CODE_LENGTH, "0");
 }
 
+/** Every address a person has confirmed, for the gateway to match a link made for an address. INTERNAL. */
+export const confirmedEmails = internalQuery({
+  args: { userId: v.id("users") },
+  returns: v.array(v.string()),
+  handler: async (ctx, { userId }) => await confirmedEmailsOf(ctx, userId),
+});
+
 /** Whether this session may make big changes now, and where a code can go. */
 export const myEmailProof = query({
   args: {},

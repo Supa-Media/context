@@ -173,6 +173,15 @@ export const readApp: {
   call<T>(send: (path: "/files/app-action", body: Required<AppReadInput>) => T, input: AppReadInput): T;
 };
 
+export type ShareLinkAsk = ({ token: string } | { handle: string; slug: string }) & { path?: string };
+interface ShareLinkOp<Path extends string, Input> {
+  readonly path: Path;
+  request(input: Input): Input;
+  call<T>(send: (path: Path, body: Input) => T, input: Input): T;
+}
+export const openShareLink: ShareLinkOp<"/share/open", ShareLinkAsk>;
+export const shareLinkPicture: ShareLinkOp<"/share/picture", ShareLinkAsk & { leaf: string }>;
+
 type Hosted = { machineId: string; hosted: string } & (
   | { op: "begin" }
   | { op: "finish"; answer: string }

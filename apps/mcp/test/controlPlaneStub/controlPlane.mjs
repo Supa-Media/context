@@ -136,31 +136,9 @@ export function createControlPlaneStub(options = {}) {
   const pendingAuthorizations = new Map();
   /** opaque gateway job ticket → job */
   const gatewayJobs = new Map();
-  /** Share rows this stub has minted, by share id. */
-  const links = new Map();
   /** workspaceId → when the gateway last said that context changed */
 
   const { clearedOwner, clearedEditor, clearedOwnAccount, clearedRead } = createClearances(grantForAccessToken, coveredContexts);
-
-  /** One row as the real route reports it: URLs, and never the token. */
-  function describeStubLink(row) {
-    const origin = "https://context.test";
-    const handle = workspaces.get(row.workspaceId)?.slug ?? null;
-    const path = `/s/${row.token}`;
-    return {
-      shareId: row.shareId,
-      url: `${origin}${path}`,
-      shortUrl: row.slug === null || handle === null ? null : `${origin}/@${handle}/${row.slug}`,
-      path,
-      audience: row.audience,
-      entryPath: row.entryPath,
-      slug: row.slug,
-      collecting: row.mode === "collect",
-      collected: row.mode === "collect" ? (row.collected ?? 0) : null,
-      collectCap: row.mode === "collect" ? (row.collectCap ?? 500) : null,
-      createdAt: row.createdAt,
-    };
-  }
 
   /** Whether every workspace here keeps its notes in its own object (`objectHomes.mjs`). */
   let onObjects = false;
@@ -716,104 +694,9 @@ export function createControlPlaneStub(options = {}) {
         return ok({ url: `https://app.context.test/vault/stub-${vaultCalls.length}` });
       }
 
-      case "/gateway/links/create": {
-        const cleared = await clearedOwner(body);
-        if (!cleared) return ok({ link: null, shortRefused: null });
-        if (typeof body.path !== "string" || body.path === "") {
-          return ok({ link: null, shortRefused: null });
-        }
-        /*
-          The real mint refuses a note the workspace cannot read, and says so
-          to the owner it cleared. This stub has no bucket, so a test that
-          publishes hands it the question: `options.linkRefusal(workspaceId,
-          path)` answers the refusal sentence, or null to mint. Without it the
-          stub minted over private notes the real control plane refuses —
-          which is how every owner's `write_note(share)` 500'd in production
-          while this suite stayed green (2026-09-24).
-        */
-        if (typeof options.linkRefusal === "function") {
-          const refused = await options.linkRefusal(cleared.workspaceId, body.path);
-          if (refused) return ok({ link: null, shortRefused: null, refused });
-        }
-        const audience = body.audience === "members" ? "members" : "anyone";
-        const key = `${cleared.workspaceId}:${body.path}:${audience}`;
-        const existing = [...links.values()].find(
-          (row) => row.key === key && row.status === "active",
-        );
-        const row = existing ?? {
-          shareId: `share_${links.size + 1}`,
-          key,
-          workspaceId: cleared.workspaceId,
-          token: `${"f".repeat(63)}${links.size + 1}`,
-          audience,
-          entryPath: body.path,
-          slug: null,
-          status: "active",
-          createdAt: 1,
-        };
-        // Applied on a re-mint too, and preserved when unstated — the real
-        // `mintLinkShare` does both, and a stub that only set it on creation
-        // would hide the bug that branch already had once.
-        if (body.mode !== undefined) row.mode = body.mode;
-        // The real `mintLinkShare` normalizes and keeps `null` meaning "the
-        // default stands", never "unlimited". The stub agrees so that a
-        // gateway test cannot pass against a laxer rule than production's.
-        if (
-          typeof body.collectCap === "number" &&
-          Number.isInteger(body.collectCap) &&
-          body.collectCap >= 1 &&
-          body.collectCap <= 10000
-        ) {
-          row.collectCap = body.collectCap;
-        }
-        links.set(row.shareId, row);
-
-        let shortRefused = null;
-        if (typeof body.short === "string") {
-          const slug = body.short.trim().toLowerCase();
-          const taken = [...links.values()].find(
-            (other) =>
-              other.workspaceId === cleared.workspaceId &&
-              other.slug === slug &&
-              other.status === "active" &&
-              other.shareId !== row.shareId,
-          );
-          if (!/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(slug)) {
-            shortRefused =
-              "A short link's name is lowercase letters, digits and hyphens, and cannot start or end with a hyphen.";
-          } else if (["settings", "index", "privacy", "todo", "1-projects"].includes(slug)) {
-            shortRefused = "That name is reserved for Context itself.";
-          } else if (taken) {
-            shortRefused = "That name already points at another link in this context.";
-          } else {
-            row.slug = slug;
-          }
-        }
-        return ok({ link: describeStubLink(row), shortRefused });
-      }
-
-      case "/gateway/links/list": {
-        const cleared = await clearedOwner(body);
-        if (!cleared) return ok({ links: null });
-        return ok({
-          links: [...links.values()]
-            .filter((row) => row.workspaceId === cleared.workspaceId && row.status === "active")
-            .map((row) => describeStubLink(row)),
-        });
-      }
-
-      case "/gateway/links/revoke": {
-        const cleared = await clearedOwner(body);
-        if (!cleared) return ok({ revoked: false });
-        const row = links.get(body.shareId);
-        // The cleared workspace, never the row's: an id from another context
-        // answers exactly as an invented one does.
-        if (!row || row.status !== "active" || row.workspaceId !== cleared.workspaceId) {
-          return ok({ revoked: false });
-        }
-        row.status = "revoked";
-        return ok({ revoked: true });
-      }
+      case "/gateway/links/list":
+        // No link was made before the objects held them; `shareLinksDoor.test.mjs` has one that was.
+        return ok({ links: [] });
 
       case "/gateway/moves": {
         // Answered `{ok: true}` on every path, like the real route; `calls`
