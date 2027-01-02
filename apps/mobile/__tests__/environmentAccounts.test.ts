@@ -3,8 +3,8 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { EnvironmentAccounts } from "../features/console/files/folderPage/bots/EnvironmentAccounts";
-import type { BotRunIO } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { EnvironmentAccounts } from "../../../packages/bots/screens/page/EnvironmentAccounts";
+import type { BotRunIO } from "../features/console/botServer/useBotRunIO";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

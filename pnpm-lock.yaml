@@ -200,6 +200,9 @@ importers:
       '@context/areas':
         specifier: workspace:*
         version: link:../../packages/areas
+      '@context/bots':
+        specifier: workspace:*
+        version: link:../../packages/bots
       '@context/collaboration':
         specifier: workspace:*
         version: link:../../packages/collaboration
@@ -707,6 +710,21 @@ importers:
       hyparquet:
         specifier: 1.32.0
         version: 1.32.0
+
+  packages/bots:
+    dependencies:
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+      react-native:
+        specifier: 0.81.5
+        version: 0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0)
 
   packages/collaboration:
     dependencies:
@@ -17094,7 +17112,7 @@ snapshots:
   metro-minify-terser@0.83.8:
     dependencies:
       flow-enums-runtime: 0.0.6
-      terser: 5.50.0
+      terser: 5.51.2
 
   metro-minify-terser@0.87.0:
     dependencies:
@@ -18946,7 +18964,6 @@ snapshots:
       acorn: 8.18.0
       commander: 2.20.3
       source-map-support: 0.5.21
-    optional: true
 
   terser@5.51.2:
     dependencies:

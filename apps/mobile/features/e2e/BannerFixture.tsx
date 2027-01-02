@@ -6,7 +6,7 @@ import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { SyncedBanner } from "../console/files/sheet/SyncedBanner";
 import { FolderHead } from "../console/files/folderPage/Head";
-import { SetupDone } from "../console/files/folderPage/bots/SetupStepsCard";
+import { SetupDone } from "../../../../packages/bots/screens/page/SetupStepsCard";
 
 /**
  * The shared Banner in one dense page, for before/after review of the banner

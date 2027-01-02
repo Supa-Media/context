@@ -17,8 +17,8 @@
 import { describe, expect, test } from "@jest/globals";
 import { act, createElement, useState, type ReactNode } from "react";
 import { parseMail } from "@context/shared/src/mail.cjs";
-import { BotsPage, type BotsPageProps } from "../features/console/files/folderPage/bots/BotsPage";
-import { botStatusNow } from "../features/console/files/folderPage/bots/botHealth";
+import { BotsPage, type BotsPageProps } from "../../../packages/bots/screens/page/BotsPage";
+import { botStatusNow } from "../../../packages/bots/screens/page/botHealth";
 import { CARD, fakeIO, notesWith, page, render, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 

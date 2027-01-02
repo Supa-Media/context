@@ -28,12 +28,12 @@ jest.mock("convex/react", () => ({
   useMutation: () => async () => null,
 }));
 
-import { BotSetup } from "../features/console/files/folderPage/bots/BotSetup";
-import { BotLookupsScope, botLookups } from "../features/console/files/folderPage/bots/botHealth";
-import { botsOf } from "../features/console/files/folderPage/bots/bots";
-import { backWords, setupSteps } from "../features/console/files/folderPage/bots/setupSteps";
-import type { BotHealth } from "../features/console/files/folderPage/bots/botHealth";
-import type { HookRow } from "../features/console/files/folderPage/bots/PanelBotHook";
+import { BotSetup } from "../../../packages/bots/screens/page/BotSetup";
+import { BotLookupsScope, botLookups } from "../../../packages/bots/screens/page/botHealth";
+import { botsOf } from "../../../packages/bots/screens/page/bots";
+import { backWords, setupSteps } from "../../../packages/bots/screens/page/setupSteps";
+import type { BotHealth } from "../../../packages/bots/screens/page/botHealth";
+import type { HookRow } from "../../../packages/bots/screens/page/PanelBotHook";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { all, one, strip } from "./projectPage/fixtures";
 

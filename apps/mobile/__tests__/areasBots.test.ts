@@ -1,5 +1,5 @@
 /**
- * THE BOTS AND MAIL VIEWS READ BOTS AND THEIR CONVERSATIONS FROM THE NOTES (`bots/bots.ts`).
+ * THE BOTS AND MAIL VIEWS READ BOTS AND THEIR CONVERSATIONS FROM THE NOTES (`page/bots.ts`).
  *
  * The owner, 2026-11-25: "how can I view all the bots we have, view the conversations happening across bots, and maybe
  * even talk to a bot directly inside of context". A bot is a card in `bots/<bot>/about.md` (or an older `people/`
@@ -7,9 +7,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../features/console/files/folderPage/bots/bots";
+import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../../../packages/bots/screens/page/bots";
 import { actingLabel } from "../features/console/files/folderPage/cards";
-import { threadPathsFor } from "../features/console/files/folderPage/bots/BotsPage";
+import { threadPathsFor } from "../../../packages/bots/screens/page/BotsPage";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 

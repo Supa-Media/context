@@ -24,8 +24,8 @@
  */
 
 import type { SeatIO } from "../../appDoors/organization/folder";
-import type { BotsOnTex } from "./bots/TexFirst";
-import type { BotRunIO } from "./bots/useBotRunIO";
+import type { BotsOnTex } from "../../appDoors/bots/folder";
+import type { BotRunIO } from "../../botServer/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder, rowsAreProjects } from "./model";
@@ -43,7 +43,7 @@ export interface FolderPageHost {
   readonly source: FolderListSource;
   /** The reader's delegate seat, for the bots page's bar (`packages/organization/screens/folder/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
-  /** The bot runner's IO (`bots/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
+  /** The bot runner's IO (`botServer/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
   /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;

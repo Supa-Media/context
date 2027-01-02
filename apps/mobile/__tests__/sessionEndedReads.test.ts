@@ -19,8 +19,9 @@ import { ConvexError } from "convex/values";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
+import { appScreens } from "./appScreens";
 import { PushKeys } from "../features/console/files/data/PushKeys";
-import { BotHookFields } from "../features/console/files/folderPage/bots/PanelBotHook";
+import { BotHookFields } from "../../../packages/bots/screens/page/PanelBotHook";
 import { useContextMoves } from "../features/console/files/fileBrowser/useContextMoves";
 import { useShares } from "../features/console/files/fileBrowser/useShares";
 import { useMeaningSearch } from "../features/console/search/useMeaningSearch";
@@ -212,7 +213,7 @@ describe("the console behind it", () => {
 
   test("no console screen reads one of them with useQuery", () => {
     const console = join(__dirname, "../features/console");
-    const sources = execFileSync("grep", ["-rhzoE", "useQuery\\(\\s*api\\.functions\\.[a-zA-Z.]+", console], { encoding: "utf8" });
+    const sources = execFileSync("grep", ["-rhzoE", "useQuery\\(\\s*api\\.functions\\.[a-zA-Z.]+", console, ...appScreens], { encoding: "utf8" });
     const read = [...sources.matchAll(/functions\.(\w+)\.(\w+)/g)].map(([, file, name]) => `${file}:${name}`);
     expect(read.length).toBeGreaterThan(0);
     // The Shopify callback is a page of its own, never behind Settings.

@@ -34,7 +34,7 @@ const POSITIONS = [{ id: "pos-1", title: "Money", kind: "human", actor: "acct-1"
 afterEach(() => document.body.replaceChildren());
 
 test("a bot is still listed, holding nothing, and its own mail is still read", () => {
-  const { botsOf, conversationsOf } = jest.requireActual<typeof import("../features/console/files/folderPage/bots/bots")>("../features/console/files/folderPage/bots/bots");
+  const { botsOf, conversationsOf } = jest.requireActual<typeof import("../../../packages/bots/screens/page/bots")>("../../../packages/bots/screens/page/bots");
   const bots = botsOf("areas", NOTES, "@nora");
   expect(bots.map((bot) => [bot.name, bot.areas])).toEqual([["Muse", []]]);
   expect(conversationsOf("areas", NOTES, bots, "@nora").map((each) => each.path)).toEqual(["bots/nora/muse/mail/nora.md"]);

@@ -8,7 +8,7 @@ Organization is to follow. Their screens and the bots' shared one folder,
 |---|---|
 | `areas/` | Goals, metrics, routines, an area's projects and mail, the list and the chart |
 | `packages/organization/screens/` | Who holds an area, who acts for them, how to reach them, what they may decide. What it takes from the console is in `console/appHosts/organization/` |
-| `bots/` | Bots' cards, health, runs, logins and spend, the bots page. `packages/mail/screens/` and `botChat` are Bots' too |
+| `packages/bots/screens/` | Bots' cards, health, runs, logins and spend, the bots page and a chat with a bot. `packages/mail/screens/` is Bots' too |
 
 - **Bots stay in Context.** So Areas and Organization may use them, and Bots
   may need neither. Areas and Organization may not need each other. With
@@ -29,7 +29,7 @@ Organization is to follow. Their screens and the bots' shared one folder,
   (`areaMail.ts`, `useAreaCards.ts`). A bot's mail is a `mail/` folder of its
   own, read the same way as an area's.
 - **The bots page is not the Areas page.** `areas/AreasView.tsx` drew both.
-  `bots/BotsFolder.tsx` draws the bots folder now, `useHolders.ts` reads the
+  `packages/bots/screens/page/BotsFolder.tsx` draws the bots folder now, `useHolders.ts` reads the
   cards and faces both need, and `AreasPage.tsx` gives the folder page the one
   it asks for and hands Bots Organization's delegate bar.
 - **An area is given its owner's part.** `areas/areaParts.ts` says what the

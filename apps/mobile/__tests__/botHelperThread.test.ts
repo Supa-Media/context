@@ -20,8 +20,8 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act } from "react";
 import { parseMail } from "@context/shared/src/mail.cjs";
-import { endedWords, helpersOf, progressOf, progressWords } from "../features/console/files/folderPage/bots/botHelpers";
-import { helperDelivery } from "../features/botChat/BotChatView";
+import { endedWords, helpersOf, progressOf, progressWords } from "../../../packages/bots/screens/page/botHelpers";
+import { helperDelivery } from "../../../packages/bots/screens/chat/BotChatView";
 import { fakeIO, page, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 

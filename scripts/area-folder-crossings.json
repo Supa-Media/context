@@ -1,7 +1,6 @@
 {
   "areas to bots": [
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/HookRows.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/appDoors/bots/areas.ts",
     "console/files/folderPage/areas/PanelMail.tsx takes console/appDoors/mail/names.ts"
   ],
   "bots to organization": [
@@ -10,9 +9,7 @@
     "console/appHosts/mail/start.ts takes console/appDoors/organization/names.ts"
   ],
   "organization to bots": [
-    "console/appHosts/organization/bots.ts takes console/files/folderPage/bots/PanelBotFields.tsx",
-    "console/appHosts/organization/bots.ts takes console/files/folderPage/bots/botHealth.tsx",
-    "console/appHosts/organization/bots.ts takes console/files/folderPage/bots/botPanelOrg.tsx",
+    "console/appHosts/organization/bots.ts takes console/appDoors/bots/organization.ts",
     "console/appHosts/organization/places.ts takes console/appDoors/mail/route.ts",
     "console/appHosts/organization/shell.ts takes console/appDoors/mail/escape.ts",
     "console/appHosts/organization/start.ts takes console/appDoors/mail/address.ts",

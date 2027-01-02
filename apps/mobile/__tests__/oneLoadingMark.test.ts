@@ -13,13 +13,13 @@ import { Loading } from "../features/design/components/Loading";
 import { LoadingGroup, useDrawsMark } from "../features/design/components/LoadingGroup";
 import { Shelf } from "../../../packages/mail/screens/app/parts/Shelf";
 import type { Upload } from "../../../packages/mail/screens/app/data/attachments";
-import { AnyBotPanel, type AnyBotPanelProps } from "../features/console/files/folderPage/bots/LiveBotPanel";
+import { AnyBotPanel, type AnyBotPanelProps } from "../../../packages/bots/screens/page/LiveBotPanel";
 import { motion } from "../features/design/tokens/motion";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // What a bot's panel holds, down to its waits: the group round them is the panel's own.
-jest.mock("../features/console/files/folderPage/bots/BotPanel", () => {
+jest.mock("../../../packages/bots/screens/page/BotPanel", () => {
   const react = jest.requireActual<typeof import("react")>("react");
   const { Loading: Wait } = jest.requireActual<typeof import("../features/design/components/Loading")>("../features/design/components/Loading");
   return { BotPanel: () => ["a", "b"].map((id) => react.createElement(Wait, { key: id, words: `Loading ${id}`, testID: id })) };

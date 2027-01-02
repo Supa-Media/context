@@ -1,7 +1,7 @@
 /** The model list of a bot on an OpenRouter key: what the gateway's answer reads as, and what a search finds. */
 import { expect, test } from "@jest/globals";
-import { findModels, openRouterModelsOf, openRouterPrice } from "../features/console/files/folderPage/bots/openRouterModels";
-import { botRunIOOver } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { findModels, openRouterModelsOf, openRouterPrice } from "../../../packages/bots/screens/page/openRouterModels";
+import { botRunIOOver } from "../features/console/botServer/useBotRunIO";
 
 const price = (inPerM: number, outPerM: number) => ({ inPerM, outPerM });
 const ANSWER = {

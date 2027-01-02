@@ -62,7 +62,7 @@
   "apps/mobile/features/console/files/folderPage/areas/ObjectiveBar.tsx": {"radius":2},
   "apps/mobile/features/console/files/folderPage/areas/seatMenuParts.tsx": {"colour":1,"radius":1,"icon":2},
   "apps/mobile/features/console/files/folderPage/BoardCard.tsx": {"radius":1},
-  "apps/mobile/features/console/files/folderPage/bots/SetupStepsCard.tsx": {"icon":1},
+  "packages/bots/screens/page/SetupStepsCard.tsx": {"icon":1},
   "apps/mobile/features/console/files/folderPage/EstimateCell.tsx": {"icon":1},
   "apps/mobile/features/console/files/folderPage/Glyphs.tsx": {"radius":3},
   "packages/organization/screens/folder/PanelSeatFields.tsx": {"icon":2},

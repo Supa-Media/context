@@ -8,7 +8,7 @@ import { withPower } from "../../../../packages/organization/screens/settings/se
 import type { SeatSettingsIO } from "../../../../packages/organization/screens/settings/useSeatSettings";
 import { useColors } from "../design/theme";
 import { space } from "../design/tokens";
-import { BotLookupsScope } from "../console/files/folderPage/bots/botHealth";
+import { BotLookupsScope } from "../../../../packages/bots/screens/page/botHealth";
 import { useBotsFixtureHost, type FixtureCard } from "./BotsPageFixture";
 import { OFFICE_FIXTURE, OFFICE_NOW, OFFICE_PEOPLE, OFFICE_PLACE } from "./OfficeFixture";
 

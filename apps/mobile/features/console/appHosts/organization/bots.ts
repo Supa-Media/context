@@ -1,8 +1,5 @@
-export { AddBotForm, UploadLogo, botDetail, usePeopleList } from "../../files/folderPage/bots/PanelBotFields";
-export { cardPresence, healthWordsTone, unreachable, useBotHealth } from "../../files/folderPage/bots/botHealth";
-export type { CardPresence } from "../../files/folderPage/bots/botHealth";
-export { BotPanelOrgProvider } from "../../files/folderPage/bots/botPanelOrg";
-export type { SeatMailSent } from "../../files/folderPage/bots/botPanelOrg";
+export { AddBotForm, botDetail, BotPanelOrgProvider, cardPresence, healthWordsTone, unreachable, UploadLogo, useBotHealth, usePeopleList } from "../../appDoors/bots/organization";
+export type { CardPresence, SeatMailSent } from "../../appDoors/bots/organization";
 export { NO_OTHER_BOT, actingLabel, assistantOf, botsFolder } from "../../files/folderPage/cards";
 export type { Card } from "../../files/folderPage/cards";
 export type { PanelSeatTools } from "../../files/folderPage/holderTools";

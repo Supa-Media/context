@@ -1,5 +1,5 @@
 /**
- * The rest of a bot's settings in Agent Mail: the Bots page's own rows (`bots/BotMore.tsx`). It is mounted only once
+ * The rest of a bot's settings in Agent Mail: the Bots page's own rows (`packages/bots/screens/page/BotMore.tsx`). It is mounted only once
  * More settings is open, and reads then what the chat never needs: the areas, their routines and how those ran.
  */
 

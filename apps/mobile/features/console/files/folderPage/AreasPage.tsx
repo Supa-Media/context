@@ -4,7 +4,7 @@
  */
 
 import { AreasView, type AreasViewProps } from "./areas/AreasView";
-import { BotsFolder, type BotsFolderProps } from "./bots/BotsFolder";
+import { BotsFolder, type BotsFolderProps } from "../../appDoors/bots/page";
 import type { AreaParts } from "./areas/areaParts";
 import { DelegateBar } from "../../appDoors/organization/folder";
 import { PanelOwnerRows, PanelRules } from "../../appDoors/organization/seatFields";
