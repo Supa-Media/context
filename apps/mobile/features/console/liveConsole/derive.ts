@@ -372,8 +372,6 @@ export function consoleStats(
   notes: ReturnType<typeof totalNotes>,
   contexts: ConsoleContext[],
   activeGrants: GrantSummary[],
-  /** Every workspace's connections have answered; until then their count is absent, by the rule above. */
-  grantsListed: boolean,
 ): ConsoleStat[] {
   return workspaces === undefined
     ? []
@@ -397,11 +395,11 @@ export function consoleStats(
             ]),
         { value: formatCount(contexts.length), label: "in your context" },
         // Apps, as `groupClients` draws them: one per name, not one per grant.
-        ...(!grantsListed ? [] : [{
+        {
           value: formatCount(
             new Set(activeGrants.filter((grant) => !isOwnClient(grant.clientId)).map((grant) => grant.clientName ?? grant.clientId)).size,
           ),
           label: "AI clients connected",
-        }]),
+        },
       ];
 }

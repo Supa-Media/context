@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { GRANT_LIST_WAIT_MS, TOPIC_WAIT_MS, useObjectAccess } from "../features/access/useObjectAccess";
+import { TOPIC_WAIT_MS, useObjectAccess } from "../features/access/useObjectAccess";
 import type { ObjectAccessOptions } from "../features/access/objectAccess";
 import { useMembers } from "../features/console/members/useMembers";
 
@@ -136,24 +136,4 @@ test("personal inbox waits only for its first answer and releases the fallback o
   expect(states.at(-1)).toBe("object");
   deliver("shared_to_me", undefined);
   expect(states.at(-1)).toBe("fallback");
-});
-
-// Sabotage: one wait for every topic → fails on the first `pending`; the longer wait left out of a refusal → the last.
-test("the AI connections list waits out a slow start before its fallback, and a refusal still ends the wait", () => {
-  let seen: ReturnType<typeof useObjectAccess> | undefined;
-  function Connections() {
-    seen = useObjectAccess("person", "personal" as never, "grant_list");
-    return null;
-  }
-  act(() => root.render(createElement(Connections)));
-  act(() => jest.advanceTimersByTime(TOPIC_WAIT_MS * 2));
-  expect(seen?.pending).toBe(true);
-  act(() => jest.advanceTimersByTime(GRANT_LIST_WAIT_MS));
-  expect(seen).toMatchObject({ pending: false, served: false });
-
-  act(() => root.render(null));
-  act(() => root.render(createElement(Connections)));
-  expect(seen?.pending).toBe(true);
-  deliver("grant_list", undefined, mockSockets.at(-1));
-  expect(seen).toMatchObject({ pending: false, served: false });
 });

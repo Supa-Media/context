@@ -442,8 +442,6 @@ export function useLiveConsoleData(
     setObservabilityUser(viewerUserId);
   }, [viewerUserId]);
 
-  const clientsKnown = grantsKnown(liveWorkspaces && memberOf(liveWorkspaces).map(w => w.workspaceId), lists, results);
-
   return {
     demo: false,
     viewer,
@@ -456,9 +454,9 @@ export function useLiveConsoleData(
     chaos,
     graph,
     ...accountActionsFor({ leaveWorkspace, deleteAccountMutation, authActions }),
-    stats: consoleStats(workspaces, notes, contexts, activeGrants, clientsKnown),
+    stats: consoleStats(workspaces, notes, contexts, activeGrants),
     clients,
-    clientsKnown,
+    clientsKnown: grantsKnown(liveWorkspaces && memberOf(liveWorkspaces).map(w => w.workspaceId), lists, results),
     watchWelcomeConnections,
     storage,
     storageActions,

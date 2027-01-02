@@ -149,7 +149,7 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
         </Row>
 
         {data.clients.length === 0 ? (
-          data.loading || data.clientsKnown === false ? null : (
+          data.loading ? null : (
             <Row divided>
               <Grow>
                 <Text variant="rowSub">

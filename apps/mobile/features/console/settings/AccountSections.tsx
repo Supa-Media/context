@@ -195,7 +195,7 @@ export function ConnectedAppsCard({
 
   return (
     <SettingsGroup title="AI apps">
-      {(data.loading || data.clientsKnown === false) && groups.length === 0 ? <SettingsRow icon="grid" title="Loading" /> : null}
+      {data.loading && groups.length === 0 ? <SettingsRow icon="grid" title="Loading" /> : null}
       {/* One row per app, not per grant: see `grouped.ts`. */}
       {groups.map((group) => (
         <ClientGroupRow key={group.name} group={group} />
