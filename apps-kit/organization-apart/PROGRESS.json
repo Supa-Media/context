@@ -20,11 +20,11 @@
     "at": "2027-01-02T05:41:19.818Z"
   },
   "taken-out": {
-    "state": "parked",
-    "tries": 3,
-    "failed": "node --test scripts/sdkAppRemoval.test.mjs",
-    "at": "2027-01-02T05:58:09.602Z",
-    "why": "Eleven Organization host declarations still import console files until the screens branch is joined."
+    "state": "open",
+    "tries": 0,
+    "again": "The screens contracts are now on this branch and their combined proof passed.",
+    "parkedFor": "Eleven Organization host declarations still import console files until the screens branch is joined.",
+    "at": "2027-01-02T06:47:06.641Z"
   },
   "join-screens": {
     "state": "done",
