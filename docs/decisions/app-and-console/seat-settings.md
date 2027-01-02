@@ -27,6 +27,6 @@ end is dropped and named, because the gateway refuses grants that keep one. Anyo
 **Held seats.** A seat that is, or sits under, one in `CONTEXT_ORG_CORE_HOLD` (Sayo's Product & Growth until his
 own yes) is shown and never changed from the panel.
 
-Reversing it costs the page the office and org chart open; `apps/mobile/__tests__/seatSettings.test.ts` and
+Reversing it costs the page the office and org chart open; `apps/mobile/__tests__/apps/organization/seatSettings.test.ts` and
 `apps/mcp/test/positionCards.test.mjs` fail if the grants are taken from the stale view, if held seats become
 editable, or if `chart` stops naming cards and held seats.

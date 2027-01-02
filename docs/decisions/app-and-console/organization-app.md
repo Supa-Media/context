@@ -82,7 +82,7 @@ organization folder's own page (`files/OrganizationBrowserPage.tsx`) is unchange
 **What a simplification would cost:** saving each drag as it happens would move people between teams, in notes every bot
 reads, by accident. Trashing a deleted area's folder would delete the work inside it.
 
-**The tests that fail:** `apps/mobile/__tests__/orgAppModel.test.ts` (what each change does, and exactly what Publish
+**The tests that fail:** `apps/mobile/__tests__/apps/organization/orgAppModel.test.ts` (what each change does, and exactly what Publish
 writes), `orgAppPublish.test.ts` (the same writes run over notes in
 memory, with other people's changes and lost answers), `orgAppChartPlan.test.ts` (nothing overlaps, nobody is missing), `orgAppPanel.test.ts`, `orgAppSide.test.ts`,
 `orgAppOfficePlan.test.ts`, `orgAppOfficeView.test.ts`, `orgAppAreasRoot.test.ts` (Areas inside another folder),

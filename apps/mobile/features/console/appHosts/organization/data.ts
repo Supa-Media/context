@@ -9,6 +9,9 @@ export { leadingNumber, splitTarget } from "../../files/data/targets";
 export { hitStrips } from "../../files/data/trendPoints";
 export { alongOf, progressOf } from "../../files/data/verdict";
 
+/** What Organization reads that is optional, so `Fits` alone would let the console rename it. */
+export type ReadByOrganization = Pick<import("../../files/data/metrics").MetricNote, "short">;
+
 type Fits<Host extends Contract, Contract> = Host;
 /** Everything Organization's contract declares, supplied and of a type that fits. */
 export type HostData = Fits<typeof import("./data"), typeof import("@context/organization/host/data")>;

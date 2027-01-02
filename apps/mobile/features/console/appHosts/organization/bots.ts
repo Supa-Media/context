@@ -5,6 +5,10 @@ export { NO_OTHER_BOT, actingLabel, assistantOf, botsFolder } from "../../files/
 export type { Card } from "../../files/folderPage/cards";
 export type { PanelSeatTools } from "../../files/folderPage/holderTools";
 
+/** What Organization reads that is optional, so `Fits` alone would let the console rename it. */
+type Tools = Pick<import("../../files/folderPage/holderTools").PanelSeatTools, "addAgent" | "openBot" | "ownedAreas" | "storePicture">;
+export type ReadByOrganization = Tools & Pick<import("../../files/folderPage/cards").Card, "checksEvery" | "managedBatch" | "paused">;
+
 type Fits<Host extends Contract, Contract> = Host;
 /** Everything Organization's contract declares, supplied and of a type that fits. */
 export type HostBots = Fits<typeof import("./bots"), typeof import("@context/organization/host/bots")>;
