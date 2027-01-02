@@ -168,6 +168,13 @@ export function layeredStore(next: RawMirrorStore, old: RawMirrorStore): RawMirr
     ...(next.readFolders ? { readFolders: next.readFolders.bind(next) } : {}),
     ...(next.readNames ? { readNames: next.readNames.bind(next) } : {}),
     ...(next.readNotes && next.writeFacts ? { readNotes: next.readNotes.bind(next), writeFacts: next.writeFacts.bind(next) } : {}),
+    ...(next.searchNotes ? {
+      async searchNotes(...args) {
+        // Words still in the files are not in the database to be found.
+        if (pending?.length !== 0) throw new Error("Search the file copy too");
+        return next.searchNotes!(...args);
+      },
+    } : {}),
     writeIndex: (...args) => next.writeIndex(...args),
     ...(next.applyIndex ? { applyIndex } : {}),
     ...(next.tidy ? { tidy: next.tidy.bind(next) } : {}),

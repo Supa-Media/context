@@ -115,7 +115,7 @@ describe("offline, the device answers", () => {
     await type(probe, "juno");
     // One debounce and no more: not the ten-second deadline, not any of it.
     expect(server).not.toHaveBeenCalled();
-    expect(local.search).toHaveBeenCalledWith("juno");
+    expect(local.search).toHaveBeenCalledWith("juno", expect.any(Function));
     expect(probe.value.state).toBe("ready");
     expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/juno.md"]);
     expect(probe.value.source).toBe("device");

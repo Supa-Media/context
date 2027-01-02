@@ -147,7 +147,8 @@ export interface DeviceSearch {
   reachability: Reachability;
   /** The mirror's own account of this context, for "only 340 of 1,204". */
   status: MirrorStatus | undefined;
-  search: (query: string) => Promise<DeviceSearchAnswer | null>;
+  /** `stale`: asked while it looks, since a large copy takes a while and the person may have typed on. */
+  search: (query: string, stale?: () => boolean) => Promise<DeviceSearchAnswer | null>;
 }
 
 type SearchHit = SearchAnswer["hits"][number];
@@ -328,7 +329,7 @@ export function useContextSearch(
     const fromDevice = async (local: DeviceSearch, reason: DeviceSearchReason) => {
       let answer: DeviceSearchAnswer | null;
       try {
-        answer = await local.search(trimmed);
+        answer = await local.search(trimmed, () => latest.current !== trimmed);
       } catch {
         answer = null;
       }

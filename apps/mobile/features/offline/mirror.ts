@@ -443,6 +443,10 @@ export async function mirroredNote(
   return null;
 }
 
+/** As `mirroredBodyAt`, for a version the database named. */
+export const readNoteBodyAt = (store: MirrorStore, at: CacheScope, workspaceId: string, path: string, etag: string) =>
+  readBody(store, at, workspaceId, "current", path, etag);
+
 /**
  * One entry's current body, read at exactly the clearance `at` and nowhere
  * else — unlike `mirroredNote`, which walks `readableAt`.
