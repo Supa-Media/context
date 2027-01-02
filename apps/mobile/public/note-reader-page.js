@@ -316,7 +316,8 @@
     var rows = all.filter(function (row) { return row.key !== "visibility" && row.key !== "starter"; });
     var stated = all.filter(function (row) { return /^(title|subject|name)$/.test(row.key) && row.value !== ""; })[0];
     var heading = text.firstHeading(parts.body);
-    var name = stated && stated.value !== heading ? stated.value : heading === null ? nameOf(read.path, options.kind) : "";
+    // One header on a page: a heading the text opens with is it, whatever the title says (`noteHeadingSource`).
+    var name = stated && !(heading && (heading.opens || heading.text === stated.value)) ? stated.value : heading === null ? nameOf(read.path, options.kind) : "";
     return (name === "" ? "" : '<div class="nr-title" role="heading" aria-level="1">' + text.escapeHtml(name) + "</div>") +
       '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: detailsHtml(read.path, parts.front, rows, text) }) + "</div>";
   }

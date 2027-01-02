@@ -74,7 +74,8 @@ matched exactly. Now a note that opens with a `# heading` shows that heading
 and nothing over it, whatever the title says. Nothing is removed from the file:
 the title stays in the properties and still names the tab. A note that opens
 with other words still shows its title, and a different `# heading` further down
-is a section.
+is a section. The page drawn before the app starts (`public/note-reader-page.js`)
+follows the same rule, so nothing moves when the app takes over.
 
 Going back to "only when they match" brings the second header back;
 `frontmatter.test.ts` ("has its header, whatever the stated title says") and

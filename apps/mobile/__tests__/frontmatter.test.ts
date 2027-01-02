@@ -402,7 +402,7 @@ group("noteHeading — comment anchors and emoji", () => {
   });
 
   test("a frontmatter title carrying an anchor is cleaned the same way", () => {
-    const note = "---\ntitle: <!--c:aaaa-->Plan<!--/c:aaaa-->\n---\n\n# Other\n";
+    const note = "---\ntitle: <!--c:aaaa-->Plan<!--/c:aaaa-->\n---\n\nWords.\n\n# Other\n";
     expect(noteHeading(note, "n.md")).toBe("Plan");
     expect(noteHeadingSource(note, "n.md")).toBe("frontmatter");
   });

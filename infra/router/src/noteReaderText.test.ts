@@ -14,7 +14,7 @@ interface TextApi {
   split(markdown: string): { front: string[]; body: string };
   properties(front: string[]): { key: string; value: string }[];
   textHtml(body: string, options?: { writable?: boolean; under?: string }): string;
-  firstHeading(body: string): string | null;
+  firstHeading(body: string): { text: string; opens: boolean } | null;
 }
 
 const text = ((): TextApi => {
@@ -107,7 +107,8 @@ describe("the front matter", () => {
   });
 
   it("finds the first heading outside a fence", () => {
-    expect(text.firstHeading("```\n# no\n```\nx\n# Yes #")).toBe("Yes");
+    expect(text.firstHeading("```\n# no\n```\nx\n# Yes #")).toEqual({ text: "Yes", opens: false });
+    expect(text.firstHeading("\n# Yes\nx")).toEqual({ text: "Yes", opens: true });
     expect(text.firstHeading("## Two only")).toBeNull();
   });
 });
