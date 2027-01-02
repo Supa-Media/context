@@ -5,12 +5,11 @@ import { askToAddBot, BOTS_FOLDER } from "@context/mail/host/bots";
 import type { FolderListSource } from "@context/mail/host/notes";
 import { useReachability } from "@context/mail/host/offline";
 import { type Presence, texChatTarget } from "@context/mail/host/people";
-import { consoleOrigin, settingsHref, useOptionalConsoleData } from "@context/mail/host/places";
+import { consoleOrigin, settingsHref, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
 import { type Id, MCP_ENDPOINT, pageReturnFor, useConsoleGrant, visibilityTierForRole } from "@context/mail/host/start";
 import { TexChatTab } from "@context/mail/host/texChat";
 import { useLiveSpeech } from "@context/mail/host/voice";
 import { useMemo, useRef } from "react";
-import { useRouter, type Href } from "expo-router";
 import type { MailRoute } from "../../page/MailRouteContext";
 import { mailAhead } from "../../page/mailAhead";
 import { askMailGatewayFor, mailNotesUrl } from "../../page/useMailNotes";
@@ -101,7 +100,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const paths = data?.files.linkPaths;
   const links = useMemo(() => (slug === undefined ? undefined : noteLinks({ slug, paths: paths ?? [], origins: [consoleOrigin()] })), [slug, paths]);
   const canEdit = data?.files.canEdit === true;
-  const router = useRouter();
+  const openAddress = useOpenAddress();
   const here = data?.contexts.find((each) => each.id === workspaceId);
 
   return {
@@ -121,7 +120,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     openFull: ({ path }) => onOpen(path),
     // A personal workspace has no bots page (`FolderPage.tsx`).
     ...(!canEdit || here === undefined || here.kind === "personal" ? {} : { addBot: () => (askToAddBot(workspaceId), onOpen(BOTS_FOLDER)) }),
-    ...(here?.role !== "owner" ? {} : { invite: () => router.push(settingsHref(here.slug, "sharing") as Href) }),
+    ...(here?.role !== "owner" ? {} : { invite: () => openAddress(settingsHref(here.slug, "sharing")) }),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, workspace: slug, me: route.me, source: folderLists, canEdit, onOpen }),

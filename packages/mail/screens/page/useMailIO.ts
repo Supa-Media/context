@@ -1,9 +1,7 @@
 /** The Mail page's note reads and saves: the same read the editor opens a note with, and the app's own save. */
 
-import { useAction } from "convex/react";
 import { useMemo, useRef } from "react";
-import { useReadNote, useReadNoteImage, useWriteNote } from "@context/mail/host/notes";
-import { api } from "@context/mail/host/places";
+import { useReadNote, useReadPicture, useWriteNote } from "@context/mail/host/notes";
 import { type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/mail/host/start";
 import type { MailNoteIO } from "./MailThread";
 import { askMailGateway, mailHitsAnswer, mailNotesUrl, mailReadsAnswer } from "./useMailNotes";
@@ -11,7 +9,7 @@ import { askMailGateway, mailHitsAnswer, mailNotesUrl, mailReadsAnswer } from ".
 export function useMailIO(workspaceId: string): MailNoteIO {
   // Not a peek: a mail thread read counts as read, as the note browser's open does.
   const readNote = useReadNote();
-  const readNoteImage = useReadNoteImage(useAction(api.functions.files.readNoteImage));
+  const readNoteImage = useReadPicture();
   const writeNote = useWriteNote();
   // Held in a ref, as the notes list holds it: a new grant function must not make a new IO and read every face again.
   const latest = useConsoleGrant();

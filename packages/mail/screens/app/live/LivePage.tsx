@@ -4,7 +4,6 @@
  * page's own address, so there is never a second writer. Closing gives it back.
  */
 
-import { useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
@@ -13,7 +12,7 @@ import { ConflictResolver } from "@context/mail/host/editor";
 import { LinkTakerProvider } from "@context/mail/host/notes";
 import { useFolderLists } from "@context/mail/host/offline";
 import type { Presence } from "@context/mail/host/people";
-import { capabilitiesForRole, cloudIdOf, consoleOrigin, useOptionalConsoleData } from "@context/mail/host/places";
+import { capabilitiesForRole, cloudIdOf, consoleOrigin, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
 import { type Colors, Loading, space, Text, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { useNoteLinks } from "../data/noteLinks";
 import { useMailLook } from "../parts/look";
@@ -35,7 +34,7 @@ function NotHere({ onHead }: { onHead: (head: PageHead) => void }) {
 /** A page this mailbox can't show, said plainly, with the way to where it is. */
 function Elsewhere({ page, there, onHead }: { page: PageLink; there: string; onHead: (head: PageHead) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const router = useRouter();
+  const openAddress = useOpenAddress();
   // No "Full page" over it: that opens this workspace's pages.
   useEffect(() => {
     onHead({ missing: true });
@@ -44,7 +43,7 @@ function Elsewhere({ page, there, onHead }: { page: PageLink; there: string; onH
   return (
     <View style={styles.say} testID="agent-mail-page-elsewhere">
       <Text style={styles.muted}>{`This page is in @${there}. Mail shows one workspace’s pages at a time.`}</Text>
-      <TextLink label={`Open it in @${there}`} onPress={() => router.push(page.href.replace(/^https?:\/\/[^/]+/, "") as Href)} />
+      <TextLink label={`Open it in @${there}`} onPress={() => openAddress(page.href.replace(/^https?:\/\/[^/]+/, ""))} />
     </View>
   );
 }
