@@ -380,10 +380,11 @@ export function analyzeSite(input: SiteCheckInput): Omit<SiteCheck, "enabled" | 
       const label = (match[2] ?? match[3] ?? "").trim();
       if (label !== "" && leaves.includes(match[1]!)) labelPicture(match[1]!, label);
     }
-    if (leaves.length > MAX_PAGE_IMAGES) {
+    const shown = new Set(icon === undefined ? leaves : [icon, ...leaves]).size;
+    if (shown > MAX_PAGE_IMAGES) {
       warnings.push({
         path: page.objectKey,
-        why: `this page shows ${leaves.length} pictures and a page draws at most ${MAX_PAGE_IMAGES}; the rest are left out`,
+        why: `this page shows ${shown} pictures and a page draws at most ${MAX_PAGE_IMAGES}; the rest are left out`,
       });
     }
     for (const match of markdown.matchAll(/!\[[^\]\n]*\]\(\s*<?(https?:\/\/[^)\s>]+)>?/gi)) {
