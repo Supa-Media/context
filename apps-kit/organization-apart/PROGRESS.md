@@ -1,36 +1,30 @@
 # Organization server and removal
 
-Four steps passed on `codex/apps-organization-apart`. The runner parked
-`taken-out`. The workflow, browser spec and decision notes still wait on it.
+All eight steps passed on `codex/apps-organization-apart`. Nothing is parked.
+The branch includes the screen contracts. The saved removal patch is already
+applied.
 
 ## What works
 
-Context keeps the position record access check in `seats/` and reads charts
-in `features/approvals/chart/`. Unreadable answers still throw or return null.
-The runner verified that the access and authority code moved unchanged.
-Organization fixtures and tests are separate. The plain console keeps the
-folder's files and hides Organization pages, routes and seat controls.
+Context keeps the position record rules in `seats/positionMemory.js` and
+reads chart answers in `features/approvals/chart/`. The access and authority
+checks moved unchanged. An unreadable chart still blocks approvals.
 
-## What blocks removal
+A builder can leave Organization out. The folder shows ordinary files, the
+rail has no Organization button and the console offers no seat controls.
+There is no workspace switch.
 
-The starting branch has 11 host declarations that import the console.
-All three attempts failed the empty dependency check. The removal script
-and checks are saved in [the patch](parked/taken-out.patch), which applies
-cleanly. They are inactive on this branch.
+## Review and checks
 
-In a disposable checkout with the screens contracts at `de3117ad6`, all
-12 SDK removal checks passed with the patch. After integration, reopen
-`taken-out` with the runner and reapply the patch before proving it.
-
-## Evidence and review
-
-- All 19,340 original test names remain. The repeated proofs passed 1,200
-  mobile tests and four fallback tests, plus gateway and architecture checks.
-- Extra testing found a missing people mock in the split Areas tests. Restoring
-  it made all 68 additional tests pass.
-- Review flagged a test shared with Areas. It uses Areas metric mocks and
-  leaves with either app, as it already did for Areas. The stripped build
-  does not run the full mobile suite.
-- With the removal patch applied, a separate full removal run passed mobile
-  typechecking, gateway bundling, 147 gateway tests and web export. Chromium
-  was unavailable. Browser behavior remains unverified.
+- The combined contracts passed with no Organization exceptions. Review
+  found an unused member list after the move. It is gone.
+- Splitting the tests exposed a missing people mock in Areas. Restoring it
+  fixed both failures. The shared chart test keeps its Areas metric mocks
+  with Areas. All 19,340 original test names remain.
+- The joined branch passed 327 mobile tests. All four fallback tests and
+  24 SDK checks passed. Both builds typechecked.
+- With Organization removed, the gateway bundled, 147 gateway tests passed
+  and the web export succeeded. All five Chromium tests passed for the
+  folder and rail, Bots, a project, Mail and the sidebar.
+- Architecture reported zero errors and 174 warnings. Both workflow
+  matrices include Organization. The workflow itself has not run here.
