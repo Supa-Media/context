@@ -81,9 +81,6 @@ export interface FolderListInputs {
   deviceFirst?: boolean;
 }
 
-/** Sheets read by the name they would have, whether or not there is one: a project's steps, an area's readings. */
-const GUESSED_SHEET = /(?:^|[/.])lifecycle\.csv$|(?:^|\/)metrics\.csv$/;
-
 /** How long a server answer stands before a reload asks again behind it. */
 export const LIST_REFRESH_MS = 15_000;
 
@@ -111,8 +108,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     changeCount += 1;
     for (const listener of [...listeners]) listener();
   };
-  /** Written here, perhaps before the copy's list heard of it. */
-  const wrote = new Set<string>();
+  /** Written here or named by the server, perhaps before the copy's list heard of it. */
+  const named = new Set<string>();
   const signalFor = (options?: FolderReadOptions) => options?.signal ?? new AbortController().signal;
   type Listed = Awaited<ReturnType<typeof tableListNotes>>;
   /*
@@ -178,6 +175,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         if (latestEpoch.get(key) !== entry.epoch) {
           return interrupted(answer) && keepsCompleteTree() ? (lastComplete.get(key) ?? answer) : answer;
         }
+        for (const sheet of answer.sheets ?? []) named.add(sheet.path);
         const list = keepComplete(key, answer);
         const before = answered.get(key);
         // Never cache an unavailable empty answer for LIST_REFRESH_MS: the next open should ask again.
@@ -355,8 +353,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
       };
       if (online()) {
-        // Every project and area is asked for a sheet by name, and most have none: the list on this device says so.
-        if (GUESSED_SHEET.test(path) && !wrote.has(path)) {
+        // Every project is asked for its steps by name, and most have none: the list on this device says so.
+        if (options?.guessed === true && !named.has(path)) {
           const store = await openMirror().catch(() => null);
           const absent = store !== null && (await knownAbsent(store, scope, workspaceId, path).catch(() => false));
           if (options?.signal?.aborted === true) throw new ReadCancelled();
@@ -418,7 +416,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       const stopNotes = onMirrorNotesChanged(signalled);
       const stopWrites = onBucketWrite((write) => {
         if (write.workspaceId !== workspaceId) return;
-        wrote.add(write.path);
+        named.add(write.path);
         stale();
         tell();
       });
@@ -444,7 +442,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           setLede: (path: string, text: string, options?: { create?: boolean }) =>
             rewrite(path, (current) => setNoteLede(current, text), options),
           remember: async (written: readonly string[], gone: readonly string[]) => {
-            for (const path of written) wrote.add(path);
+            for (const path of written) named.add(path);
             for (const path of written) await remember(path).catch(() => {});
             if (gone.length > 0) await forget(gone).catch(() => {});
             if (epoch !== currentEpoch()) return;
@@ -495,7 +493,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         written = (await io.writeNote(at, text, expectedEtag, onlyCurrent, expectedNoteId)).path;
       },
     });
-    if (answer === null) wrote.add(written);
+    if (answer === null) named.add(written);
     if (answer === null && epoch === currentEpoch()) {
       await remember(written).catch(() => {});
       if (epoch !== currentEpoch()) return answer;

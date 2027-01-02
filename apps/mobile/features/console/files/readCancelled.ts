@@ -2,6 +2,8 @@ export interface FolderReadOptions {
   /** The source's change epoch the read observes; a newer epoch supersedes an older read. */
   readonly epoch?: number;
   readonly signal?: AbortSignal;
+  /** The path is a name a file would have, not one anything has named: a device whose whole list lacks it may say so. */
+  readonly guessed?: boolean;
 }
 
 /** A read that was cancelled before it could answer. Nothing was dropped from a drawn page for it. */

@@ -56,12 +56,10 @@ export async function listedWhole(store: MirrorStore, scope: CacheScope, workspa
   return (found === undefined ? (await readIndex(store, scope, workspaceId))?.listedComplete : found.listed) === true;
 }
 
-/** Whether the copy's list is whole and names nothing at `path`. */
+/** Whether the copy's list is whole and names nothing at `path`; a copy that would have to read its list whole says nothing. */
 export async function knownAbsent(store: MirrorStore, scope: CacheScope, workspaceId: string, path: string): Promise<boolean> {
   const found = await notesAsked(store, scope, workspaceId, { at: [path] });
-  if (found !== undefined) return found.listed === true && found.rows.length === 0;
-  const index = await readIndex(store, scope, workspaceId);
-  return index?.listedComplete === true && !index.entries.has(path);
+  return found?.listed === true && found.rows.length === 0;
 }
 
 /** One note's row in the copy. */

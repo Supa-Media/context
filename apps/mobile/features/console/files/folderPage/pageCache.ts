@@ -621,7 +621,7 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
   const kept = cachedBody(source, path);
   if (kept !== undefined && !fresh) return Promise.resolve(kept);
   return once(source, `body\u0000${path}\u0000${stamp ?? 0}`, async (current, signal) => {
-    const pass: FolderReadOptions = { ...options, signal };
+    const pass: FolderReadOptions = { ...options, signal, ...(path.endsWith(LIFECYCLE_SHEET) ? { guessed: true } : {}) };
     const body = await readBody(path, pass)
       .then((found): PanelBody => {
         if (signal.aborted) throw new ReadCancelled();

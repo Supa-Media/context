@@ -148,3 +148,29 @@ test("a page that closed first gets no answer", async () => {
   gone.abort();
   await expect(read).rejects.toThrow();
 });
+
+test("a title or first words that changed redraw, where the server sent no text", async () => {
+  await keep([entry(ABOUT)], { [ABOUT]: text("open") });
+  server = async () => [{ ...served(text("open")), text: undefined, heading: "Renamed" } as ListNote];
+  const { list, told } = source();
+  await list.loadFront!(["work/one"]);
+  await settle();
+  expect(told()).toBe(1);
+});
+
+test("the server is asked after the phone is read, so it never stands older than what it replaces", async () => {
+  await keep([entry(ABOUT)], { [ABOUT]: text("open") });
+  const order: string[] = [];
+  const read = store.readNotes!.bind(store);
+  store.readNotes = async (...args) => {
+    const found = await read(...args);
+    order.push("phone");
+    return found;
+  };
+  server = async () => {
+    order.push("server");
+    return [served(text("open"))];
+  };
+  await source().list.loadFront!(["work/one"]);
+  expect(order).toEqual(["phone", "server"]);
+});

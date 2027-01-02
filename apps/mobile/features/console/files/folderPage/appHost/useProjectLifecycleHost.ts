@@ -11,6 +11,7 @@ import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { selectedContext } from "../../../types";
+import { announceBucketWrite } from "../../bucketWrites";
 import { useReadNote } from "../../useReadNote";
 import { useWriteNote } from "../../useWriteNote";
 import { appReadOrigin, appReadSend } from "./appReadSend";
@@ -38,7 +39,11 @@ export function useProjectLifecycleHost(
       io: {
         read: (path) => readNote({ workspaceId: id, path }),
         // No etag is a new file: Start lifecycle writes the project's own copy where none was read.
-        write: (path, text, expectedEtag) => writeNote({ workspaceId: id, path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
+        write: async (path, text, expectedEtag) => {
+          const written = await writeNote({ workspaceId: id, path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) });
+          announceBucketWrite({ workspaceId, path: written.path });
+          return written;
+        },
       },
       me,
       ...(origin === null

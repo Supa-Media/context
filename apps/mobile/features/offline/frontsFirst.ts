@@ -13,7 +13,7 @@ interface Inputs {
 
 /** What a page draws of them: a version alone redraws nothing. */
 const drawn = (notes: readonly ListNote[], texts: ReadonlySet<string>) =>
-  JSON.stringify([...notes].sort((a, b) => (a.path < b.path ? -1 : 1)).map((note) => [note.path, note.properties, texts.has(note.path) ? note.text : null]));
+  JSON.stringify([...notes].sort((a, b) => (a.path < b.path ? -1 : 1)).map((note) => [note.path, note.properties, note.heading ?? "", note.lede ?? "", texts.has(note.path) ? note.text : null]));
 const withText = (notes: readonly ListNote[]) => notes.filter((note) => note.text !== undefined).map((note) => note.path);
 
 /**
@@ -32,25 +32,18 @@ export function frontsFirst({ held, ask, changed, refreshMs }: Inputs) {
     },
     load: async (folders: readonly string[], options?: FolderReadOptions): Promise<readonly ListNote[]> => {
       const key = JSON.stringify(folders);
-      const before = answered.get(key);
-      const start = () => {
-        const mine = ++asks;
-        latest.set(key, mine);
-        const answer = ask(folders, options);
-        // Waited for below only where the device can't say, so a failure is never unhandled.
-        answer.catch(() => {});
-        return { mine, answer };
-      };
-      let request = before === undefined || Date.now() - before.at >= refreshMs ? start() : null;
+      // The server is asked after this is read, so its answer is never older than what it stands in for.
       const here = await held(folders).catch(() => null);
       if (options?.signal?.aborted === true) throw new ReadCancelled();
-      if (here === null) return (request ?? start()).answer;
+      if (here === null) return ask(folders, options);
+      const before = answered.get(key);
       const device = JSON.stringify(here);
-      const shown = before !== undefined && before.device === device ? before.front : here;
-      if (shown === here) request ??= start();
-      if (request !== null) {
-        const { mine, answer } = request;
-        void answer.then(
+      const stands = before !== undefined && before.device === device;
+      const shown = stands ? before.front : here;
+      if (!stands || Date.now() - before.at >= refreshMs) {
+        const mine = ++asks;
+        latest.set(key, mine);
+        void ask(folders, options).then(
           (front) => {
             if (latest.get(key) !== mine) return;
             answered.set(key, { front, at: Date.now(), device });
