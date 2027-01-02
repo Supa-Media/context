@@ -1,0 +1,176 @@
+/**
+ * @jest-environment jsdom
+ *
+ * A PICTURE'S CONTROLS, AFTER THE NOTE AROUND IT HAS CHANGED.
+ *
+ * A row's widget is equal to the last one while its text is, so typing above a
+ * picture moves it and keeps its DOM, listeners included. These press controls
+ * drawn before the edit and read the note after it, and hold the `<img>` to
+ * being one element for as long as the picture is the same picture.
+ */
+
+import { describe, expect, test } from "@jest/globals";
+import { Compartment, EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+
+import { editorExtensions } from "../features/console/files/editorSetup";
+import { imageSelection } from "../features/console/files/imageBlock";
+
+const DOC = "words\n\n![[paste-abc.png]]\n\nmore words\n";
+
+function mount(doc = DOC, upload: () => Promise<{ target: string }> = async () => ({ target: "new.png" })) {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let loads = 0;
+  let edits = 0;
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc,
+      extensions: [
+        editorExtensions({
+          editable: true,
+          editableCompartment: new Compartment(),
+          handlers: { current: { onChange: () => { edits += 1; }, onSave: () => {} } },
+          images: {
+            current: {
+              load: async () => {
+                loads += 1;
+                return "data:image/png;base64,iVBORw0KGgo=";
+              },
+              upload,
+            },
+          },
+        }),
+      ],
+    }),
+  });
+  return { view, loads: () => loads, edits: () => edits };
+}
+
+const at = (target: EventTarget, type: string, x = 40): void => {
+  target.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 40 }));
+};
+const one = (view: EditorView, selector: string): HTMLElement => view.dom.querySelector<HTMLElement>(selector)!;
+function pick(view: EditorView): void {
+  at(one(view, ".cm-lp-image"), "pointerdown");
+  at(window, "pointerup");
+}
+const button = (view: EditorView, label: string): HTMLElement =>
+  [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-image-bar button")].find((each) => each.textContent === label)!;
+const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+describe("with lines typed above the picture", () => {
+  test("a press still selects it and draws its bar", () => {
+    const { view } = mount();
+    view.dispatch({ changes: { from: 5, insert: "\n\n\n" } });
+    pick(view);
+    expect(view.state.field(imageSelection)).toEqual({ from: 10, index: 0 });
+    expect(one(view, ".cm-lp-image-bar")).not.toBeNull();
+    view.destroy();
+  });
+
+  test("Remove takes the picture and never the line now standing where it was", () => {
+    const { view } = mount();
+    pick(view);
+    // Somebody else in the note: no selection of this editor's moves, so the bar stays up.
+    view.dispatch({ changes: { from: 0, insert: "first\nsecond\nthird\n" } });
+    at(button(view, "Remove"), "pointerdown");
+    expect(view.state.doc.toString()).toBe("first\nsecond\nthird\nwords\n\nmore words\n");
+    view.destroy();
+  });
+
+  test("a resize is written to the picture's own line", () => {
+    const { view } = mount();
+    view.dispatch({ changes: { from: 5, insert: "\n\n\n" } });
+    at(one(view, ".cm-lp-image-handle-e"), "pointerdown", 400);
+    at(window, "pointermove", 300);
+    at(window, "pointerup", 300);
+    expect(view.state.doc.toString()).toBe("words\n\n\n\n\n![[paste-abc.png|540]]\n\nmore words\n");
+    view.destroy();
+  });
+});
+
+describe("the picture stays on screen", () => {
+  test("selecting, resizing and aligning keep its element and never fetch it again", async () => {
+    const { view, loads } = mount();
+    await settle();
+    const img = one(view, ".cm-lp-image-img");
+    pick(view);
+    at(button(view, "M"), "pointerdown");
+    at(one(view, '[aria-label="Centre"]'), "pointerdown");
+    expect(view.state.doc.toString()).toContain("![[paste-abc.png|320]] <!-- context: align=center -->");
+    expect(one(view, ".cm-lp-image-img")).toBe(img);
+    expect(loads()).toBe(1);
+    view.destroy();
+  });
+
+  test("a drag is drawn as it goes and written once", () => {
+    const { view, edits } = mount();
+    at(one(view, ".cm-lp-image-handle-e"), "pointerdown", 400);
+    for (const x of [390, 350, 300]) at(window, "pointermove", x);
+    expect(one(view, ".cm-lp-image").style.width).toBe("540px");
+    expect(edits()).toBe(0);
+    at(window, "pointerup", 300);
+    expect(edits()).toBe(1);
+    view.destroy();
+  });
+
+  test("a cancelled drag puts the size back and writes nothing", () => {
+    const { view, edits } = mount(DOC.replace("]]", "|200]]"));
+    at(one(view, ".cm-lp-image-handle-e"), "pointerdown", 400);
+    at(window, "pointermove", 500);
+    at(window, "pointercancel", 500);
+    expect(one(view, ".cm-lp-image").style.width).toBe("200px");
+    expect(edits()).toBe(0);
+    view.destroy();
+  });
+
+  test("arrow keys go on resizing from the same handle", () => {
+    const { view } = mount(DOC.replace("]]", "|200]]"));
+    one(view, ".cm-lp-image-handle-e").focus();
+    for (let press = 0; press < 2; press += 1) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    }
+    expect(view.state.doc.toString()).toContain("![[paste-abc.png|216]]");
+    view.destroy();
+  });
+});
+
+describe("alt text", () => {
+  const open = (view: EditorView): HTMLInputElement => {
+    pick(view);
+    at(button(view, "Alt"), "pointerdown");
+    return view.dom.querySelector<HTMLInputElement>(".cm-lp-image-alt-field")!;
+  };
+
+  test("Escape drops what was typed", () => {
+    const { view } = mount();
+    const field = open(view);
+    field.value = "a tree";
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(view.state.doc.toString()).toBe(DOC);
+    expect(view.dom.querySelector(".cm-lp-image-alt")).toBeNull();
+    view.destroy();
+  });
+
+  test("a press on the bar keeps the words and does what it says", () => {
+    const { view } = mount("![](a.png)\n\nmore\n");
+    const field = open(view);
+    field.value = "a tree";
+    at(button(view, "M"), "pointerdown");
+    const text = view.state.doc.toString();
+    expect(text).toContain("a tree");
+    expect(text).toContain("320");
+    view.destroy();
+  });
+
+  test("somebody else's edit to the line while it is open does not break the editor", () => {
+    const { view } = mount();
+    const field = open(view);
+    field.value = "a tree";
+    expect(() => view.dispatch({ changes: { from: 23, insert: "|300" } })).not.toThrow();
+    expect(view.state.doc.toString()).toContain("![[paste-abc.png|300]]");
+    view.destroy();
+  });
+});
