@@ -129,7 +129,7 @@ export function isLoopbackHost(hostname) {
  * put a cleartext carve-out for one specific name into a production code path
  * that no deployment could turn off; the test double is https and never needed it.
  */
-function controlPlaneBase(env) {
+export function controlPlaneBase(env) {
   const base = typeof env?.CONTROL_PLANE_URL === "string" ? env.CONTROL_PLANE_URL.trim() : "";
   if (!base) return "";
   let url;

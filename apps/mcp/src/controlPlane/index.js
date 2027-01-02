@@ -55,7 +55,7 @@ export function createControlPlane(env, options = {}) {
     ...createGrantMethods({ post, required }),
     ...createReportingMethods({ post, required }),
     ...createUsageExportMethods({ post }),
-    ...createJobMethods({ post, required }),
+    ...createJobMethods({ post, required, env, fetchImpl }),
     ...createLinkMethods({ post, required }),
     ...createFeedbackMethods({ post }),
     ...createFeatureFlagMethods({ post }),
