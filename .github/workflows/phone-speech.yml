@@ -45,7 +45,7 @@ jobs:
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')
           xcrun simctl boot "$phone" || true
           xcodebuild build -workspace "$app.xcworkspace" -scheme "$app" -configuration Release \
-            -destination "id=$phone" -derivedDataPath /tmp/build CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
+            -destination "id=$phone" -derivedDataPath /tmp/build CODE_SIGN_IDENTITY=- ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
             | tee /tmp/build.log | grep -E "error:|BUILD " | cut -c1-400 || { tail -80 /tmp/build.log | cut -c1-400; exit 1; }
           built=$(find /tmp/build/Build/Products -maxdepth 2 -name "$app.app")
           ls "$built/PlugIns"
