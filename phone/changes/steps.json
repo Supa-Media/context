@@ -238,6 +238,34 @@
         "node phone/types.mjs"
       ],
       "breaks": "Somebody undoes a change, sees it undone, and the list shows it again a minute later."
+    },
+    {
+      "id": "finish",
+      "title": "What the last look found",
+      "needs": [
+        "third"
+      ],
+      "read": [
+        "phone/changes/pictures/all-phone-light.png",
+        "docs/design/ui-guide/README.md",
+        "apps/mobile/features/offline/changes/waitingLists.ts",
+        "apps/mobile/features/offline/changes/WaitingRow.tsx",
+        "apps/mobile/features/offline/changes/WaitingSign.tsx",
+        "apps/mobile/features/offline/changes/ConflictDialog.tsx",
+        "apps/mobile/features/console/files/FolderRow.tsx",
+        "apps/mobile/features/console/files/folderPage/BoardCard.tsx",
+        "apps/mobile/features/console/files/SyncSheet.tsx",
+        "apps/mobile/features/design/components/Button.tsx",
+        "apps/mobile/features/design/components/Dialog.tsx"
+      ],
+      "do": "`third` holds: every case of the undo ends right, nothing waits for a folder and the page is built once. What is left is one narrow way to lose an undo and the finish of the screens, scored against the approved pictures. (1) save() works out which direct saves are in flight before it looks the note up, and never again. With a change to the same field waiting on any other note, two quick picks on one note can both be looking it up, neither sees the other, both go straight to the server, and the undo is lost. Register a pick before its lookup, or work it out again after the last wait, so the second always sees the first. And a save in flight for another note, told apart by its path or the id the list showed, must not make this one wait for a folder. (2) In FolderRow the sign is a sibling of the row's pressable area, under it in the same outer view and starting where the name starts, no longer inside it. So no button sits in a button, a near miss beside Choose doesn't open the note, and the status, owner and arrow are not built again when a sign comes or goes. The row with nothing waiting stays exactly as today. Choose and Dismiss are 44 tall to a finger in a phone's browser too, where hitSlop is dropped; use the app's own TouchSlop if it fits, and the sign still looks one line high. On the card the sign may stay inside, with the same touch area. (3) On a card the sign may take two lines, so \"You picked In progress\" is never cut. (4) Keyboard: after an answer or a Dismiss the focus goes to the row or the card it belonged to, or in the sheet to the next line, never to the top of the page. (5) In the question both values have the size of their labels, as in the pictures: the status words and the owner's name take the dialog's own type, on phone and desktop. (6) The refused sign names what was lost: \"Not saved: Done · Dismiss\", with the value cut first if it is long, and \"Not saved · Dismiss\" when the field was cleared. (7) The sync pill's words are ink and only its icon is red, for whole notes too. In the sheet, Choose and Dismiss are in the accent colour as in the list, and a line with one of those words leaves out the red icon at its end. Tests in the new file apps/mobile/__tests__/offlineChangesFinish.test.ts: (1) both shapes, the first save landing late and failing after the signal drops, and two notes at once; (2) the sign is outside the row's pressable, and a control in the row mounts once; (4) focus after Choose, after Dismiss and in the sheet; (6) the words. Where an older test of ours says otherwise about (6), (7) or the sign's place, change that line of it.",
+      "prove": [
+        "ls apps/mobile/__tests__/offlineChangesFinish.test.*",
+        "pnpm --dir apps/mobile exec jest __tests__/offlineChanges __tests__/phone/waitingLists.test.ts __tests__/phone/waitingWired.test.ts __tests__/phone/conflicts.test.ts",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Ff]older(Row|View|Page|Board)|[Ss]ync(Sheet|Pill)|[Pp]endingMarks|[Ss]yncMark|offlineCopy|[Ss]tatus)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "Somebody presses Choose with a thumb, misses by a hair, and the note opens instead."
     }
   ]
 }
