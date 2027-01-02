@@ -13,7 +13,7 @@ export interface DeviceNames {
   folders: readonly string[];
 }
 
-/** The names as the copy holds them. `listedAt` is when the complete walk behind them started, `0` for none. */
+/** The names as the copy holds them. `listedAt` is when they were last listed whole, `0` for never. */
 export interface HeldNames extends DeviceNames {
   listedAt: number;
 }
