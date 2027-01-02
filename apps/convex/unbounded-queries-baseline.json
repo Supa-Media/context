@@ -94,7 +94,6 @@
     "drop expired grant workspace lists",
     "empty the trash",
     "finish erasing deleted workspaces",
-    "fold past usage counter shards",
     "keep the Convex copy of each file tree current",
     "move workspaces onto their objects",
     "purge expired feedback receipts",

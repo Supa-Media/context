@@ -1,13 +1,17 @@
 /**
- * Combine one workspace's burst of MCP counters in Cloudflare before sending
- * totals to the existing dashboard. No durable rows, retries, or alarms.
- * The original deferred requests keep the object alive through its flush.
+ * The counts of one tool call. The product's own counters are Analytics Engine points (`observability/callCounts.js`
+ * `countUsage`). The Premium breakdown, by hour, person, agent and model, still goes to the control plane: one
+ * workspace's burst of it is combined in Cloudflare first. No durable rows, retries, or alarms; the original deferred
+ * requests keep the object alive through its flush.
  */
 import { createTransport, WORLD_CONTROL_PLANE } from "../controlPlane/client.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { objectByName } from "../objectPlace.js";
+import { countUsage } from "../observability/callCounts.js";
+import { clientFamily } from "../../../../packages/shared/src/usageMetrics.cjs";
 
-const DAILY = new Set(["mcp.tool_call", "mcp.session", "search.query", "note.write"]);
+/** Which of the breakdown's counts also make a workspace's total by client family. A failed call returned tokens too. */
+const FAMILY_TOTALS = new Map([["mcp.request_tokens", "mcp.request_tokens"], ["mcp.response_tokens", "mcp.response_tokens"], ["mcp.calls", "mcp.calls"], ["mcp.failed_calls", "mcp.calls"]]);
 const HOURLY = new Set(["mcp.request_tokens", "mcp.response_tokens", "mcp.calls", "mcp.failed_calls", "mcp.images", "note.write"]);
 const METHODS = new Set(["exact", "estimated", "count"]);
 const WINDOW = 8000;
@@ -15,16 +19,11 @@ const HOUR = 3600000;
 
 // Only the shapes built by mcp/usage.js. Other callers retain their own
 // validation and caps. Project the fields before crossing the object boundary.
-export function counters(events, hourly = []) {
-  if (!Array.isArray(events) || !Array.isArray(hourly) || events.length > 5 || hourly.length > 5) return null;
-  const workspaceId = (events[0] ?? hourly[0])?.workspaceId;
+export function counters(hourly) {
+  if (!Array.isArray(hourly) || hourly.length > 5) return null;
+  const workspaceId = hourly[0]?.workspaceId;
   if (typeof workspaceId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(workspaceId)) return null;
-  const daily = [];
   const breakdown = [];
-  for (const row of events) {
-    if (row?.workspaceId !== workspaceId || !DAILY.has(row.metric) || (row.count ?? 1) !== 1) return null;
-    daily.push({ workspaceId, metric: row.metric, count: 1 });
-  }
   for (const row of hourly) {
     if (row?.workspaceId !== workspaceId || !HOURLY.has(row.metric) || !METHODS.has(row.method)) return null;
     const { metric, userId, clientId, model, method, count } = row;
@@ -34,15 +33,23 @@ export function counters(events, hourly = []) {
     if (model !== undefined && (typeof model !== "string" || model.length > 128)) return null;
     breakdown.push({ workspaceId, metric, userId, clientId, model, method, count });
   }
-  return { workspaceId, events: daily, hourly: breakdown };
+  return { workspaceId, hourly: breakdown };
 }
 
-export async function sendCounters(env, plane, events, hourly = []) {
+/** `clientName` is the grant's own, for the family alone: it is never written. */
+export async function sendCounters(env, plane, events, hourly = [], clientName = null) {
   if (env?.DISABLE_GATEWAY_COUNTERS === "1") return;
-  if (!env?.USAGE_BATCH || env[WORLD_CONTROL_PLANE] || sandboxGateOf(env) !== null ||
-      Date.now() % HOUR >= HOUR - WINDOW - 2000) return plane.reportUsage(events, hourly);
-  const body = counters(events, hourly);
-  if (!body) return plane.reportUsage(events, hourly);
+  const sandboxed = Boolean(env?.[WORLD_CONTROL_PLANE]) || sandboxGateOf(env) !== null;
+  if (!sandboxed) {
+    for (const { workspaceId, metric, count = 1 } of events) countUsage(env, workspaceId, metric, count);
+    for (const { workspaceId, metric, count } of hourly) {
+      if (FAMILY_TOTALS.has(metric)) countUsage(env, workspaceId, `${FAMILY_TOTALS.get(metric)}.${clientFamily(clientName)}`, count);
+    }
+  }
+  if (hourly.length === 0) return;
+  if (!env?.USAGE_BATCH || sandboxed || Date.now() % HOUR >= HOUR - WINDOW - 2000) return plane.reportUsage(hourly);
+  const body = counters(hourly);
+  if (!body) return plane.reportUsage(hourly);
   const stub = objectByName(env.USAGE_BATCH, "usage:" + body.workspaceId);
   // Do not retry an ambiguous failure: the counters may already have landed.
   const response = await stub.fetch("https://usage.invalid/batch", { method: "POST", body: JSON.stringify(body) });
@@ -76,14 +83,14 @@ export class UsageBatch {
     if (this.env.DISABLE_GATEWAY_COUNTERS === "1") return new Response(null, { status: 204 });
     if (request.method !== "POST" || new URL(request.url).pathname !== "/batch") return new Response(null, { status: 404 });
     const body = await request.json();
-    const report = counters(body?.events, body?.hourly);
+    const report = counters(body?.hourly);
     if (!report || this.state.id.name !== "usage:" + report.workspaceId) return new Response(null, { status: 400 });
     return new Promise((resolve) => {
       this.pending.push({ report, resolve });
       if (this.pending.length === 1) {
         this.timer = setTimeout(() => this.flush(), Math.min(WINDOW, HOUR - Date.now() % HOUR));
       }
-      // At most 10 x 5 entries per array before combining, inside both server limits.
+      // At most 10 x 5 entries before combining, inside the server's limit.
       if (this.pending.length >= 10) void this.flush();
     });
   }
@@ -94,10 +101,9 @@ export class UsageBatch {
     if (!pending.length) return;
     let status = 204;
     try {
-      const events = combine(pending.flatMap(({ report }) => report.events), 1000);
       const hourly = combine(pending.flatMap(({ report }) => report.hourly), 16777216);
       const { post } = createTransport(this.env, (...args) => fetch(...args));
-      await post("/gateway/usage", { events, ...(hourly.length ? { hourly } : {}) });
+      await post("/gateway/usage", { hourly });
     } catch {
       status = 503;
     } finally {

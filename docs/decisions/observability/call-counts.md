@@ -30,6 +30,18 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
   touched, removed, pending, truncated, pages, objects]`. It never holds the query, a path, a title, a snippet or a
   searcher's id. This replaced the Worker's post of search timing and quality to Convex.
 
+- **The product's own counters are points here** (SUPA-93, 2027-01-02), read by the staff pages through
+  `apps/convex/functions/lib/adminFns/usageCounts.ts`. A `usage` point is a workspace's (its index): `blob2` a metric
+  from the closed list (`packages/shared/src/usageMetrics.cjs`; `mcp.calls`, `mcp.request_tokens` and
+  `mcp.response_tokens` end in the client's family, `mcp.calls.claude`), `double1` how many. A `person-day` point is a
+  person's, by the usage source's MAC and never an account: `blob2` `wrote` or `called`. They replaced three Convex
+  tables (`usageDaily`, `usageActiveDaily`, `usagePeopleDaily`) whose writes were the most frequent calls left on
+  Convex. Nothing writes those rows now. Every reader adds them to the points, and the longest window is 90 days, so
+  from 2027-04-02 nothing needs them. A sandbox and a pull request's preview write none of these points. The control
+  plane holds the analytics token already; a deployment without one shows its rows alone, and a refused read is an
+  error, never a run of zeroes. Tests: `apps/mcp/test/usageBatch.test.mjs`,
+  `apps/convex/__tests__/usageCounts.test.ts`, `apps/convex/__tests__/usage.test.ts`.
+
 - **The door writes one point for every control-plane call it lets through** (added 2026-11-06, after the first
   production minutes showed about 4,000 note reads a minute arriving from Convex through the door). Its fields are
   `blob1` `door`, `blob2` the op and `blob3` the caller's own label, sent as `x-door-caller`: `file:<operation>` for a

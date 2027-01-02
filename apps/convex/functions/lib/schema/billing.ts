@@ -34,14 +34,9 @@ export const billingTables = {
    * was a write every paying workspace conflicted on. A row with no workspace
    * is a platform-wide counter that is not attributed (a visit, a sign-in).
    *
-   * **Several rows per key.** A (day, metric, workspace) counter is split over
-   * up to `USAGE_SHARDS` rows (`functions/usage.ts`), each write adding to one
-   * picked at random, because one row every concurrent report patched was a
-   * write conflict (Sentry CONTEXT-LC-MOBILE-2D). Shard 0 is stored with no
-   * `shard`, so every row written before the split is shard 0. Every reader
-   * sums the rows it finds, never assumes one per key. A finished day is
-   * folded back to one row per key by an hourly job
-   * (`functions/usageFold.ts`), so only today stays split.
+   * **Written by nothing since 2027-01-02**: the counters are the gateway's Analytics Engine points, and every
+   * reader (`lib/adminFns/usageCounts.ts`) adds these rows to them, until 2027-04-02, when no window reaches back
+   * this far. A (day, metric, workspace) counter may be several rows; every reader sums what it finds.
    */
   usageDaily: defineTable({
     /** `YYYY-MM-DD`, UTC. The bucket, and half the identity of the row. */
@@ -50,19 +45,15 @@ export const billingTables = {
     metric: v.string(),
     /** Set only for per-context metrics; absent for platform-wide ones. */
     workspaceId: v.optional(v.id("workspaces")),
-    /** Which of the key's rows this is, 1 to `USAGE_SHARDS - 1`; absent for shard 0. */
+    /** Which of the key's rows this is; absent for the first. */
     shard: v.optional(v.number()),
     count: v.number(),
     updatedAt: v.number(),
   })
     .index("by_day_metric", ["day", "metric"])
     .index("by_day_metric_workspace", ["day", "metric", "workspaceId"])
-    // The writer's exact-key read: one shard's row, so a write to another
-    // shard is outside the range this mutation read and does not conflict.
     .index("by_day_metric_workspace_shard", ["day", "metric", "workspaceId", "shard"])
     .index("by_metric_day", ["metric", "day"])
-    // The fold's read: a past day's shard rows, which `functions/usageFold.ts`
-    // adds into shard 0 so a finished day is one row per key again.
     .index("by_shard_day", ["shard", "day"]),
 
   /**
@@ -112,12 +103,12 @@ export const billingTables = {
    * only to make the common query a cheap range read rather than a scan.
    *
    * Rows carry no activity detail. That a context was active on a day is the
-   * entire content.
+   * entire content. Written by nothing since 2027-01-02, like `usageDaily`.
    */
   usageActiveDaily: defineTable({
     day: v.string(),
     workspaceId: v.id("workspaces"),
-    /** Which surface saw it — `UsageSurface` from `lib/usage.ts`. */
+    /** Which surface saw it: `mcp`, `app` or `web`. */
     surface: v.string(),
     at: v.number(),
   })

@@ -19,9 +19,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 - **Nobody can tell who a row is.** A person is 16 hex of HMAC-SHA-256 over
   their account id, under a key derived from the root the gateway's
   `SEARCH_QUALITY_KEY` object keeps (`apps/mcp/src/usage/person.js`), never
-  `GATEWAY_SECRET`, which the control plane holds. The control plane keeps the
-  MAC, not the account (`usagePeopleDaily`, one row per person per day, 90
-  days); the account ids it hands the gateway for texts and sign-ups are
+  `GATEWAY_SECRET`, which the control plane holds. The gateway writes the MAC, not the account
+  (a `person-day` point, [call-counts](../observability/call-counts.md); until 2027-01-02 a `usagePeopleDaily` row); the account ids it hands the gateway for texts and sign-ups are
   MAC'd before anything is written. Deleting that object rotates every id.
 - **What each sheet holds.** `activity.csv` (one row per person-day: texted,
   wrote, called, `active` = texted or wrote, `returning` = active that day
@@ -91,8 +90,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `ai_day1 >= 0` leaves out the accounts still in their first day and the rows older than the export reaches.
 - **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
   into an account: it reads the same two facts by account id instead, a person's own texts (1:1 and in group chats,
-  `agentTurnMarks`) and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`
-  marks as `wrote`), drops test users and marks staff with the same `staffUserIds`
+  `agentTurnMarks`) and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves a `person-day` point
+  counts as `wrote`), drops test users and marks staff with the same `staffUserIds`
   (`apps/convex/functions/lib/adminFns/activePeople.ts`). Left out, its 7-day count is Active humans (non-staff).
   Its window reaches back 30 days, as far as turn marks are kept.
 - **Where each fact comes from, and nothing new where something exists.**

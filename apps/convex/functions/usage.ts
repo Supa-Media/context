@@ -10,37 +10,34 @@
  * which is the move CLAUDE.md's first non-negotiable forbids.
  *
  * So nothing here reads a bucket, and nothing here stores an event. A caller
- * says "one more of *this named thing* happened", and a counter for the day
- * goes up by one. What is structurally absent — not omitted, absent — is any
- * field a path, a query, a note title or a sub-day timestamp could occupy. The
- * metric name comes from a closed list (`lib/usage.ts`) and an unrecognized one
- * is dropped rather than stored, so a compromised or buggy caller cannot fill
- * the table with strings of its choosing.
+ * says "one more of *this named thing* happened", and a number goes up. What
+ * is structurally absent — not omitted, absent — is any field a path, a query
+ * or a note title could occupy. The name comes from a closed list and an
+ * unrecognized one is dropped rather than stored, so a compromised or buggy
+ * caller cannot fill the table with strings of its choosing.
  *
- * ## Counters, and one cardinality
+ * ## Where the counts are
  *
- * `usageDaily` sums. "How many distinct contexts were active" is not a sum, so
- * `usageActiveDaily` holds one row per context per day per surface, written
- * once and then left alone. That a context was active is the entire content of
- * the row.
+ * The product's own counters are the gateway's Analytics Engine points
+ * (`lib/adminFns/usageCounts.ts`) since 2027-01-02. What is written here is the
+ * Premium breakdown alone (`usageHourly`).
  *
  * ## Reporting is best-effort, and must never fail the thing it counts
  *
  * A search that works but cannot be counted is a good outcome; a search that
  * fails because the counter was down is not. Every path into here is called
- * behind the response (`ctx.waitUntil` in the gateway) or with its failure
- * swallowed, and none of them is on the critical path of anything a person is
- * waiting for.
+ * behind the response (`ctx.waitUntil` in the gateway), and none of them is on
+ * the critical path of anything a person is waiting for.
  */
 
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { type MutationCtx } from "../_generated/server";
+import { internalQuery, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
+import { usageOnRecord, type UsageOnRecord } from "./lib/adminFns/usage";
 import { premiumFeaturesOn } from "./lib/premium";
 import {
-  clientFamily,
   dayKey,
   HOURLY_RETENTION_DAYS,
   hourOf,
@@ -49,216 +46,31 @@ import {
   MAX_MODELS_PER_WORKSPACE_DAY,
   MAX_TOKEN_EVENT_COUNT,
   normalizeModel,
-  type ClientFamily,
-  isUsageMetric,
-  isUsageSurface,
-  PER_WORKSPACE_METRICS,
-  type UsageMetric,
-  type UsageSurface,
 } from "./lib/usage";
 
 /**
- * How much one report may add at once.
- *
- * A batch is one Worker invocation's worth of activity, which is a handful of
- * calls. The cap is here because the batch arrives over an HTTP route: without
- * it, a single request can ask this mutation to do unbounded work.
+ * What `admin.usageReport` needs from here: the counters from before 2027-01-02, which are rows nothing writes any
+ * more, and who to leave out of the ones Analytics Engine holds since (`lib/adminFns/usageCounts.ts`). Internal: only
+ * that report asks, after the staff check.
  */
-export const MAX_BATCH_EVENTS = 50;
-
-/** And how much one event may claim. A tool call is one thing happening. */
-export const MAX_EVENT_COUNT = 1_000;
-
-export interface UsageEvent {
-  metric: UsageMetric;
-  workspaceId?: Id<"workspaces">;
-  count: number;
-}
-
-/**
- * How many rows one (day, metric, workspace) counter is split over.
- *
- * One row per key was a write every concurrent report patched, and Convex
- * failed the losers after their retries (Sentry CONTEXT-LC-MOBILE-2D, 2.5k
- * events on `record` and `recordHourly`). Each write now lands on one of these
- * at random, so two concurrent reports collide one time in eight rather than
- * every time. Readers sum every row, so the totals are the same sums; the cost
- * is at most this many rows per key where there was one.
- */
-export const USAGE_SHARDS = 8;
-
-/**
- * Which shard this write adds to: 0 stored as absent, so the rows written
- * before the split are shard 0 and nothing is migrated.
- *
- * `crypto.getRandomValues`, which Convex seeds per mutation, so concurrent
- * mutations pick independently. 256 is a multiple of 8, so the pick is even.
- */
-function pickShard(): number | undefined {
-  const shard = crypto.getRandomValues(new Uint8Array(1))[0] % USAGE_SHARDS;
-  return shard === 0 ? undefined : shard;
-}
-
-/**
- * Add `count` to one day's counter, creating the row if it is the day's first.
- *
- * Read-modify-write inside a Convex mutation, which is transactional, so two
- * concurrent reports do not lose an increment the way they would against a
- * store without one. The read is the exact key of one shard's row, never a
- * range over the key's shards: a range would conflict with every shard's
- * writes, which is the contention the shards exist to remove.
- */
-async function bump(
-  ctx: MutationCtx,
-  day: string,
-  metric: UsageMetric,
-  workspaceId: Id<"workspaces"> | undefined,
-  count: number,
-): Promise<void> {
-  const shard = pickShard();
-  // `first`, not `unique`: two rows on one exact key cannot be written by this
-  // code, and a counter must not fail its batch if one ever appears.
-  const existing = await ctx.db
-    .query("usageDaily")
-    .withIndex("by_day_metric_workspace_shard", (q) =>
-      q.eq("day", day).eq("metric", metric).eq("workspaceId", workspaceId).eq("shard", shard),
-    )
-    .first();
-
-  if (existing === null) {
-    await ctx.db.insert("usageDaily", {
-      day,
-      metric,
-      workspaceId,
-      ...(shard === undefined ? {} : { shard }),
-      count,
-      updatedAt: Date.now(),
-    });
-    return;
-  }
-  await ctx.db.patch(existing._id, {
-    count: existing.count + count,
-    updatedAt: Date.now(),
-  });
-}
-
-/**
- * Note that a context was active today, at most once per surface per day.
- *
- * The existence check is what keeps this a cardinality table rather than an
- * event log: a context that makes ten thousand calls writes one row.
- */
-async function markActive(
-  ctx: MutationCtx,
-  day: string,
-  workspaceId: Id<"workspaces">,
-  surface: UsageSurface,
-): Promise<void> {
-  const existing = await ctx.db
-    .query("usageActiveDaily")
-    .withIndex("by_day_surface_workspace", (q) =>
-      q.eq("day", day).eq("surface", surface).eq("workspaceId", workspaceId),
-    )
-    .unique();
-  if (existing !== null) return;
-  await ctx.db.insert("usageActiveDaily", {
-    day,
-    workspaceId,
-    surface,
-    at: Date.now(),
-  });
-}
-
-/**
- * Apply a batch of counted events.
- *
- * Internal: the callers are the gateway's HTTP route and this control plane's
- * own mutations. It is never client-callable, because a client that can
- * increment arbitrary counters can make the dashboard say anything.
- *
- * **Unrecognized input is dropped, not rejected.** A caller reporting a metric
- * this deployment does not know is almost always a gateway running a newer or
- * older build than the control plane, and failing its request would turn a
- * cosmetic version skew into a broken tool call. What must not happen is the
- * name being *stored*; that is the part this enforces.
- */
-export const record = internalMutation({
-  args: {
-    events: v.array(
-      v.object({
-        metric: v.string(),
-        workspaceId: v.optional(v.id("workspaces")),
-        count: v.optional(v.number()),
-      }),
-    ),
-    surface: v.optional(v.string()),
-    /** Test seam. Absent means now; never supplied by a remote caller. */
-    at: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const now = args.at ?? Date.now();
-    const day = dayKey(now);
-    const surface = isUsageSurface(args.surface) ? args.surface : undefined;
-
-    let applied = 0;
-    for (const event of args.events.slice(0, MAX_BATCH_EVENTS)) {
-      if (!isUsageMetric(event.metric)) continue;
-
-      // A count that is not a positive whole number is one event. Clamping
-      // rather than refusing keeps a rounding bug upstream from stopping the
-      // request it is attached to, and the cap stops one report claiming a
-      // year's activity.
-      const raw = event.count ?? 1;
-      const count =
-        Number.isFinite(raw) && raw > 0
-          ? Math.min(Math.floor(raw), MAX_EVENT_COUNT)
-          : 1;
-
-      // A per-workspace metric without a workspace, or a platform-wide metric
-      // carrying one, is a caller confused about what it is reporting. The
-      // workspace is dropped rather than the event: the total stays true, and
-      // the breakdown does not gain a row that means something else.
-      const workspaceId = PER_WORKSPACE_METRICS.has(event.metric)
-        ? event.workspaceId
-        : undefined;
-
-      await bump(ctx, day, event.metric, workspaceId, count);
-      if (workspaceId !== undefined && surface !== undefined) {
-        await markActive(ctx, day, workspaceId, surface);
-      }
-      applied += 1;
-    }
-    return { applied };
-  },
+export const record = internalQuery({
+  args: { days: v.optional(v.number()), leaveOutStaff: v.optional(v.boolean()) },
+  handler: async (ctx, args): Promise<UsageOnRecord> => await usageOnRecord(ctx, args),
 });
 
-/** Which hourly metrics roll up into a platform-wide total per client family, and under which name. */
-const FAMILY_TOTALS = new Map<string, string>([
-  ["mcp.request_tokens", "mcp.request_tokens"],
-  ["mcp.response_tokens", "mcp.response_tokens"],
-  ["mcp.calls", "mcp.calls"],
-  ["mcp.failed_calls", "mcp.calls"],
-]);
-
-/** How much one hourly report may add at once, for the same reason as `MAX_BATCH_EVENTS`. */
+/** How much one hourly report may add at once, since the batch arrives over an HTTP route. */
 export const MAX_HOURLY_BATCH_EVENTS = 50;
 
 /**
  * Apply a batch of Premium usage analytics (`usageHourly`).
  *
- * Internal, like `record`, and with the same rule for bad input: dropped, not
+ * Internal: the caller is the gateway's HTTP route, never a client. Bad input is dropped, not
  * rejected, so version skew between gateway and control plane costs a figure,
  * never a tool call.
  *
  * **Premium only.** A workspace whose plan is not paying writes nothing here.
  * Checked once per workspace per batch, from `workspacePlans`, the same row
  * `lib/premium.ts` reads.
- *
- * Token events also bump a `usageDaily` total for the agent's client family,
- * on that workspace's own rows (split like every counter, `USAGE_SHARDS`).
- * The admin dashboard sums every row of the metric, so the platform total is
- * the same sum it was when one shared row held it. One shared row was what every paying workspace patched, and those
- * writes conflicted (5.9k OCC failures on `recordHourly`, Oct 18 to Nov 17).
  */
 export const recordHourly = internalMutation({
   args: {
@@ -281,13 +93,12 @@ export const recordHourly = internalMutation({
     const day = dayKey(now);
     const hour = hourOf(now);
     const premium = new Map<string, boolean>();
-    const families = new Map<string, ClientFamily>();
 
     let applied = 0;
     for (const event of args.events.slice(0, MAX_HOURLY_BATCH_EVENTS)) {
       if (!isHourlyMetric(event.metric) || !isTokenMethod(event.method)) continue;
       if (event.clientId.length === 0 || event.clientId.length > 128) continue;
-      // Zero is nothing to record, unlike `record`, where it means one.
+      // Zero is nothing to record.
       if (!Number.isFinite(event.count) || event.count < 1) continue;
       const count = Math.min(Math.floor(event.count), MAX_TOKEN_EVENT_COUNT);
 
@@ -307,19 +118,6 @@ export const recordHourly = internalMutation({
         metric: event.metric,
         method: event.method,
       }, count);
-
-      const familyTotal = FAMILY_TOTALS.get(event.metric);
-      if (familyTotal !== undefined) {
-        if (!families.has(event.clientId)) {
-          const client = await ctx.db
-            .query("oauthClients")
-            .withIndex("by_clientId", (q) => q.eq("clientId", event.clientId))
-            .first();
-          families.set(event.clientId, clientFamily(client?.clientName));
-        }
-        const total = `${familyTotal}.${families.get(event.clientId)}` as UsageMetric;
-        await bump(ctx, day, total, event.workspaceId, count);
-      }
       applied += 1;
     }
     return { applied };

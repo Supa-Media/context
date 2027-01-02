@@ -11,7 +11,9 @@ import { v } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import { clampReportDays, dayKey, dayRange, USAGE_METRICS } from "../usage";
 import { staffUserIds } from "../staffAccounts";
+import { premiumFeaturesOn } from "../premium";
 import { testUserIds, workspacesMadeBy } from "../testAccounts";
+import type { UsageCounts } from "./usageCounts";
 
 /**
  * How many rows a total may read before it becomes a floor.
@@ -62,40 +64,37 @@ export interface MetricSeries {
   total: number;
 }
 
-/**
- * Daily counters across the requested window.
- *
- * Zero-filled: a day with no rows reads `0` rather than being absent, because
- * a trend line with holes in it is read as missing data and a zero is a fact.
- *
- * The window is clamped (`clampReportDays`) so an argument cannot ask for a
- * full-table scan.
- */
-export async function usageReportHandler(
-  ctx: QueryCtx,
-  args: { days?: number; leaveOutStaff?: boolean },
-): Promise<{
+/** The report's own, from Convex: the counters kept as rows before 2027-01-02, and who the later ones leave out. */
+export interface UsageOnRecord {
   days: number;
   window: string[];
-  series: MetricSeries[];
-  activeContexts: { points: { day: string; count: number }[]; distinctInWindow: number };
+  counts: { metric: string; day: string; count: number }[];
+  active: { day: string; workspaces: string[] }[];
+  /** Test users' workspaces (and staff's, for Growth): in no figure. */
+  leftOut: string[];
+  /** Premium workspaces, the only ones in the totals by client family. */
+  paying: string[];
   totals: { workspaces: CountedTotal; users: CountedTotal };
-}> {
+}
+
+/** Plans one report reads to find the paying ones. */
+const PLAN_SCAN = 8_000;
+
+export async function usageOnRecord(ctx: QueryCtx, args: { days?: number; leaveOutStaff?: boolean }): Promise<UsageOnRecord> {
   const days = clampReportDays(args.days);
   const window = dayRange(dayKey(Date.now()), days);
-  const inWindow = new Set(window);
   // Test users (`lib/testAccounts.ts`) and the workspaces they made are left out of every figure here;
   // for the Growth page (`leaveOutStaff`), so are staff and synthetic accounts, which `staffUserIds` lists with them.
   // A workspace deleted since has nobody left to judge, so its days stay counted until they leave the window.
   const leftOut = args.leaveOutStaff === true ? await staffUserIds(ctx) : await testUserIds(ctx);
   const leftOutWorkspaces = await workspacesMadeBy(ctx, leftOut);
 
-  const series: MetricSeries[] = [];
+  const counts: UsageOnRecord["counts"] = [];
   for (const metric of USAGE_METRICS) {
-    const counts = new Map<string, number>(window.map((day) => [day, 0]));
+    const byDay = new Map<string, number>();
     // Ranged on `by_metric_day` so the read is bounded by the window rather
     // than by how long the platform has been running. Every row is added: one
-    // (day, workspace) counter is split over up to `USAGE_SHARDS` rows.
+    // (day, workspace) counter may be split over several rows.
     const rows = await ctx.db
       .query("usageDaily")
       .withIndex("by_metric_day", (q) =>
@@ -103,49 +102,30 @@ export async function usageReportHandler(
       )
       .collect();
     for (const row of rows) {
-      if (!inWindow.has(row.day)) continue;
       if (row.workspaceId !== undefined && leftOutWorkspaces.has(row.workspaceId)) continue;
-      counts.set(row.day, (counts.get(row.day) ?? 0) + row.count);
+      byDay.set(row.day, (byDay.get(row.day) ?? 0) + row.count);
     }
-    const points = window.map((day) => ({ day, count: counts.get(day) ?? 0 }));
-    series.push({
-      metric,
-      points,
-      total: points.reduce((sum, point) => sum + point.count, 0),
-    });
+    for (const [day, count] of byDay) counts.push({ metric, day, count });
   }
 
-  // Active contexts are a cardinality, not a sum — see the schema comment on
-  // `usageActiveDaily`. Counted per day over distinct workspaces, and again
-  // over the whole window, because "active today" and "active this month"
-  // are different questions and neither is derivable from the other.
-  const activeByDay = new Map<string, Set<string>>(
-    window.map((day) => [day, new Set<string>()]),
-  );
-  const activeInWindow = new Set<string>();
+  const active: UsageOnRecord["active"] = [];
   for (const day of window) {
     const rows = await ctx.db
       .query("usageActiveDaily")
       .withIndex("by_day", (q) => q.eq("day", day))
       .collect();
-    for (const row of rows) {
-      if (leftOutWorkspaces.has(row.workspaceId)) continue;
-      activeByDay.get(day)?.add(row.workspaceId);
-      activeInWindow.add(row.workspaceId);
-    }
+    const workspaces = [...new Set(rows.map((row) => row.workspaceId).filter((id) => !leftOutWorkspaces.has(id)))];
+    if (workspaces.length > 0) active.push({ day, workspaces });
   }
 
+  const plans = await ctx.db.query("workspacePlans").take(PLAN_SCAN);
   return {
     days,
     window,
-    series,
-    activeContexts: {
-      points: window.map((day) => ({
-        day,
-        count: activeByDay.get(day)?.size ?? 0,
-      })),
-      distinctInWindow: activeInWindow.size,
-    },
+    counts,
+    active,
+    leftOut: [...leftOutWorkspaces],
+    paying: plans.filter((plan) => premiumFeaturesOn(plan.status)).map((plan) => plan.workspaceId),
     // Totals that are facts about now rather than about the window.
     //
     // **Floors, not totals, and bounded reads.** `collect()` here was a full
@@ -159,6 +139,41 @@ export async function usageReportHandler(
       workspaces: without(await countUpTo(ctx, "workspaces"), leftOutWorkspaces.size),
       users: without(await countUpTo(ctx, "users"), leftOut.size),
     },
+  };
+}
+
+/**
+ * Daily counters across the requested window: the rows from before 2027-01-02 and the gateway's points since, added.
+ *
+ * Zero-filled: a day with nothing reads `0` rather than being absent, because
+ * a trend line with holes in it is read as missing data and a zero is a fact.
+ *
+ * Active contexts are a cardinality, not a sum: counted per day over distinct
+ * workspaces, and again over the whole window, because "active today" and
+ * "active this month" are different questions and neither is derivable from
+ * the other. The one day both sources hold takes the larger of the two.
+ */
+export function usageReportOf(held: UsageOnRecord, since: UsageCounts | null) {
+  const { days, window, totals } = held;
+  const counted = new Map<string, number>();
+  for (const { metric, day, count } of [...held.counts, ...(since?.counts ?? [])]) {
+    counted.set(`${metric} ${day}`, (counted.get(`${metric} ${day}`) ?? 0) + count);
+  }
+  const series: MetricSeries[] = USAGE_METRICS.map((metric) => {
+    const points = window.map((day) => ({ day, count: counted.get(`${metric} ${day}`) ?? 0 }));
+    return { metric, points, total: points.reduce((sum, point) => sum + point.count, 0) };
+  });
+  const before = new Map(held.active.map(({ day, workspaces }) => [day, workspaces.length]));
+  const after = new Map((since?.active ?? []).map(({ day, count }) => [day, count]));
+  return {
+    days,
+    window,
+    series,
+    activeContexts: {
+      points: window.map((day) => ({ day, count: Math.max(before.get(day) ?? 0, after.get(day) ?? 0) })),
+      distinctInWindow: new Set([...held.active.flatMap(({ workspaces }) => workspaces), ...(since?.workspaces ?? [])]).size,
+    },
+    totals,
   };
 }
 

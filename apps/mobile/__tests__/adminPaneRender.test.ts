@@ -88,6 +88,7 @@ jest.mock("../features/admin/useReportOnce", () => {
   >("convex/server");
   return {
     useReportOnce: (reference: never) => mockAnswers.get(getFunctionName(reference)),
+    useActionOnce: (reference: never) => mockAnswers.get(getFunctionName(reference)),
   };
 });
 

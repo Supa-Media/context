@@ -14,6 +14,7 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 
 const reads: unknown[] = [];
+const actions: unknown[] = [];
 let answer: unknown = { total: 1 };
 const listeners: ((state: string) => void)[] = [];
 
@@ -21,6 +22,10 @@ const mockConvex = {
   query: async (_reference: unknown, args: unknown) => {
     reads.push(args);
     return answer;
+  },
+  action: async (_reference: unknown, args: unknown) => {
+    actions.push(args);
+    return { total: 7 };
   },
 };
 
@@ -45,7 +50,7 @@ jest.mock("react-native", () => ({
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { makeFunctionReference } from "convex/server";
-import { useReportOnce } from "../features/admin/useReportOnce";
+import { useActionOnce, useReportOnce } from "../features/admin/useReportOnce";
 
 const seen: ({ total: number } | undefined)[] = [];
 let root: Root | null = null;
@@ -103,4 +108,18 @@ test("reads again when the app comes back to the front", async () => {
   });
   expect(reads).toHaveLength(2);
   expect(seen[seen.length - 1]).toEqual({ total: 3 });
+});
+
+test("a report only an action can read is read once the same way", async () => {
+  root = createRoot(document.createElement("div"));
+  let got: { total: number } | undefined;
+  function ActionProbe() {
+    got = useActionOnce(makeFunctionReference<"action", { days: number }, { total: number }>("functions/admin:usageReport"), { days: 7 });
+    return null;
+  }
+  await act(async () => root!.render(createElement(ActionProbe)));
+  await act(async () => root!.render(createElement(ActionProbe)));
+  expect(got).toEqual({ total: 7 });
+  expect(actions).toEqual([{ days: 7 }]);
+  expect(reads).toEqual([]);
 });

@@ -20,29 +20,16 @@ export function createReportingMethods({ post }) {
      * not counted is a good outcome, and a search that failed because the
      * counter was down is not.
      *
-     * **What crosses is a name and a number.** `events` carries a metric name
-     * from the control plane's closed vocabulary and an optional workspace id
-     * this gateway just resolved a grant to. There is no field here for a
-     * path, a query, a note title or a timestamp, and there must never be one:
-     * what a person searched for is theirs, and their own audit trail — in
-     * their own bucket — is where a record of it legitimately lives.
+     * **What crosses is ids and numbers.** The Premium breakdown (`reportBoundaryUsage`): a workspace this gateway
+     * just resolved a grant to, the grant's person and client, a model string, a method word and counts. There is no
+     * field here for a path, a query, a note title or a timestamp, and there must never be one. The product's own
+     * counters do not come this way: they are Analytics Engine points (`usage/batch.js`).
      *
-     * @param {{metric: string, workspaceId?: string, count?: number}[]} events
+     * @param {{metric: string, workspaceId: string, userId?: string, clientId: string, model?: string, method: string, count: number}[]} hourly
      */
-    async reportUsage(events, hourly = [], people = []) {
-      const counted = Array.isArray(events) ? events : [];
-      const breakdown = Array.isArray(hourly) ? hourly : [];
-      // `people` is the Context usage source's person-days: `{person, kind}`, a MAC the control plane can't reverse
-      // and `wrote` or `called` (`usage/person.js`, `apps/convex/functions/usagePeople.ts`).
-      const marks = Array.isArray(people) ? people : [];
-      if (counted.length === 0 && breakdown.length === 0 && marks.length === 0) return { applied: 0 };
-      // `hourly` is the Premium breakdown (`reportBoundaryUsage`): ids, a model
-      // string, a method word and counts, under the same rule as `events`.
-      return await post("/gateway/usage", {
-        events: counted,
-        ...(breakdown.length > 0 ? { hourly: breakdown } : {}),
-        ...(marks.length > 0 ? { people: marks } : {}),
-      });
+    async reportUsage(hourly) {
+      if (!Array.isArray(hourly) || hourly.length === 0) return { applied: 0 };
+      return await post("/gateway/usage", { hourly });
     },
 
     /**

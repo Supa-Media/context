@@ -1,12 +1,13 @@
 /**
- * PREMIUM USAGE ANALYTICS: `usageHourly`, `recordHourly`, and the token totals
- * the admin dashboard sees (`docs/decisions/observability/token-usage.md`).
+ * PREMIUM USAGE ANALYTICS: `usageHourly` and `recordHourly`
+ * (`docs/decisions/observability/token-usage.md`).
  *
  * Still counters, never content: the hour comes from the clock, the metric,
  * method and model shape from closed lists, and nothing is written for a
  * workspace that is not paying.
  */
 
+import { clientFamily } from "@context/shared/src/usageMetrics.cjs";
 import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -19,7 +20,6 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import {
-  clientFamily,
   HOURLY_RETENTION_DAYS,
   MAX_MODELS_PER_WORKSPACE_DAY,
   MAX_TOKEN_EVENT_COUNT,
@@ -61,22 +61,6 @@ async function client(t: TestConvex, clientId: string, clientName: string) {
 
 const hourly = (t: TestConvex) =>
   t.run(async (ctx) => await ctx.db.query("usageHourly").collect());
-/**
- * `usageDaily` with each key's shard rows summed into one, as every reader
- * sums them: `bump` splits a counter over rows picked at random.
- */
-const daily = async (t: TestConvex) => {
-  const rows = await t.run(async (ctx) => await ctx.db.query("usageDaily").collect());
-  const folded = new Map<string, Omit<(typeof rows)[number], "shard">>();
-  for (const { shard: _shard, ...row } of rows) {
-    const key = `${row.day}|${row.metric}|${row.workspaceId ?? ""}`;
-    const seen = folded.get(key);
-    if (seen === undefined) folded.set(key, row);
-    else seen.count += row.count;
-  }
-  return [...folded.values()];
-};
-
 function event(
   workspaceId: Id<"workspaces">,
   overrides: Partial<{ metric: string; clientId: string; model: string; method: string; count: number; userId: Id<"users"> }> = {},
@@ -114,7 +98,7 @@ describe("normalizers", () => {
 });
 
 describe("recordHourly", () => {
-  test("a paying workspace gets an hourly row and a family total", async () => {
+  test("a paying workspace gets an hourly row, and no daily one", async () => {
     const t = setupTest();
     const { owner, workspaceId } = await workspace(t, "paid", true);
     await client(t, "client-claude", "Claude Code");
@@ -142,10 +126,8 @@ describe("recordHourly", () => {
     expect(Object.keys(rows[0]).sort()).toEqual(
       ["_creationTime", "_id", "clientId", "count", "day", "hour", "method", "metric", "model", "userId", "workspaceId"].sort(),
     );
-
-    const totals = await daily(t);
-    expect(totals).toHaveLength(1);
-    expect(totals[0]).toMatchObject({ metric: "mcp.response_tokens.claude", count: 120, workspaceId });
+    // The totals by client family are the gateway's points: this writes the breakdown and nothing else.
+    expect(await t.run((ctx) => ctx.db.query("usageDaily").collect())).toEqual([]);
   });
 
   test("a free workspace writes nothing", async () => {
@@ -157,7 +139,6 @@ describe("recordHourly", () => {
     });
     expect(result).toEqual({ applied: 0 });
     expect(await hourly(t)).toHaveLength(0);
-    expect(await daily(t)).toHaveLength(0);
   });
 
   test("a lapsed plan writes nothing", async () => {
@@ -247,55 +228,6 @@ describe("recordHourly", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].workspaceId).toBe(paid.workspaceId);
   });
-
-  test("calls, failed or not, add up to one family call total", async () => {
-    const t = setupTest();
-    const { workspaceId } = await workspace(t, "fcalls", true);
-    await client(t, "client-gpt", "ChatGPT");
-    await t.mutation(internal.functions.usage.recordHourly, {
-      events: [
-        event(workspaceId, { clientId: "client-gpt", metric: "mcp.calls", method: "count", count: 1 }),
-        event(workspaceId, { clientId: "client-gpt", metric: "mcp.failed_calls", method: "count", count: 1 }),
-      ],
-      at: AT,
-    });
-    const totals = await daily(t);
-    expect(totals).toHaveLength(1);
-    expect(totals[0]).toMatchObject({ metric: "mcp.calls.chatgpt", count: 2, workspaceId });
-  });
-
-  test("two workspaces add their family totals on their own rows", async () => {
-    const t = setupTest();
-    const one = await workspace(t, "one", true);
-    const two = await workspace(t, "two", true);
-    await client(t, "client-gpt", "ChatGPT");
-    await t.mutation(internal.functions.usage.recordHourly, {
-      events: [event(one.workspaceId, { clientId: "client-gpt", metric: "mcp.calls", method: "count", count: 3 })],
-      at: AT,
-    });
-    await t.mutation(internal.functions.usage.recordHourly, {
-      events: [event(two.workspaceId, { clientId: "client-gpt", metric: "mcp.calls", method: "count", count: 4 })],
-      at: AT,
-    });
-    const totals = await daily(t);
-    expect(totals).toHaveLength(2);
-    expect(new Set(totals.map((row) => row.workspaceId))).toEqual(new Set([one.workspaceId, two.workspaceId]));
-    expect(totals.reduce((sum, row) => sum + row.count, 0)).toBe(7);
-  });
-
-  test("images and writes do not touch the family totals", async () => {
-    const t = setupTest();
-    const { workspaceId } = await workspace(t, "counts", true);
-    await t.mutation(internal.functions.usage.recordHourly, {
-      events: [
-        event(workspaceId, { metric: "mcp.images", method: "count", count: 1 }),
-        event(workspaceId, { metric: "note.write", method: "count", count: 1 }),
-      ],
-      at: AT,
-    });
-    expect(await hourly(t)).toHaveLength(2);
-    expect(await daily(t)).toHaveLength(0);
-  });
 });
 
 describe("retention and deletion", () => {
@@ -328,35 +260,30 @@ describe("retention and deletion", () => {
 });
 
 describe("the gateway route", () => {
-  test("a rejected daily mutation still records the hourly breakdown", async () => {
-    const t = setupTest();
-    process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;
-    const { workspaceId } = await workspace(t, "independent", true);
-    const response = await gatewayPost(t, "/gateway/usage", {
-      events: [{ metric: "mcp.tool_call", workspaceId: "not-an-id" }],
-      hourly: [event(workspaceId)],
-    });
-    expect(response.status).toBe(200);
-    expect(await hourly(t)).toHaveLength(1);
-  });
-
-  test("hourly events ride the existing route; old-shape bodies still work", async () => {
+  test("hourly events are kept; an older gateway's daily counters and people are let go", async () => {
     const t = setupTest();
     process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;
     const { workspaceId } = await workspace(t, "route", true);
 
     const legacy = await gatewayPost(t, "/gateway/usage", {
       events: [{ metric: "mcp.tool_call", workspaceId }],
+      people: [{ person: "0123456789abcdef", kind: "called" }],
     });
-    expect(await legacy.json()).toEqual({ applied: 1 });
+    expect(await legacy.json()).toEqual({ applied: 0 });
 
     const both = await gatewayPost(t, "/gateway/usage", {
       events: [{ metric: "mcp.tool_call", workspaceId }],
       hourly: [event(workspaceId), { metric: "mcp.calls" }, "junk", null],
     });
     expect(both.status).toBe(200);
-    expect(await both.json()).toEqual({ applied: 2 });
+    expect(await both.json()).toEqual({ applied: 1 });
     expect(await hourly(t)).toHaveLength(1);
+    const old = await t.run(async (ctx) => [
+      ...(await ctx.db.query("usageDaily").collect()),
+      ...(await ctx.db.query("usageActiveDaily").collect()),
+      ...(await ctx.db.query("usagePeopleDaily").collect()),
+    ]);
+    expect(old).toEqual([]);
   });
 
   test("a malformed workspace id in hourly is answered 200", async () => {

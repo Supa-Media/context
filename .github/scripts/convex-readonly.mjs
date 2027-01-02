@@ -222,8 +222,11 @@ function sumEgress(events) {
 /** The HTTP routes this repository declares, so a request's own address is never printed (it can hold anything). */
 function declaredRoutes() {
   const source = new URL("../../apps/convex/http.ts", import.meta.url);
-  if (!existsSync(source)) return new Set();
-  return new Set([...readFileSync(source, "utf8").matchAll(/\bpath: "(\/[^"]*)"/g)].map((match) => match[1]));
+  // Sign-in's two fixed addresses are declared by its library (`auth.addHttpRoutes`).
+  const library = ["/.well-known/openid-configuration", "/.well-known/jwks.json"];
+  if (!existsSync(source)) return new Set(library);
+  // Every quoted path, since some routes are declared from a list of `["/path", handler]` pairs.
+  return new Set([...library, ...[...readFileSync(source, "utf8").matchAll(/"(\/[a-z0-9_./-]+)"/g)].map((match) => match[1])]);
 }
 
 /** A function's printable name: `module:function`, or an HTTP route this repository declares; anything else is hidden. */

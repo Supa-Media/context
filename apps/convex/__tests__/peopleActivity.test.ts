@@ -72,14 +72,20 @@ describe("a person's last 30 days", () => {
       await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: own, shard: 3, count: 4, updatedAt: now });
       await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: own, shard: 7, count: 2, updatedAt: now });
     });
-    for (let i = 0; i < 16; i++) {
-      await t.mutation(internal.functions.usage.record, { events: [{ metric: "mcp.tool_call", workspaceId: own }], surface: "mcp" });
-    }
-    const rows = await t.query(internal.functions.consolePeopleActivity.activityRows, { at: now });
+    // Since 2027-01-02 the counts come from Analytics Engine, by workspace; a shared workspace's and a gone one's are nobody's.
+    const team = await createWorkspace(t, ada, "crew", { kind: "shared" });
+    const counted = [
+      { workspaceId: own, days: [{ day: dayKey(now), calls: 16 }, { day: dayKey(now - 3 * DAY), calls: 0 }] },
+      { workspaceId: team, days: [{ day: dayKey(now), calls: 500 }] },
+      { workspaceId: "not-an-id", days: [{ day: dayKey(now), calls: 500 }] },
+    ];
+    const rows = await t.query(internal.functions.consolePeopleActivity.activityRows, { at: now, counted });
     const days = rows.people.find((p) => p.userId === ada)?.days ?? [];
     expect(days.find((d) => d.day === dayKey(now - DAY))?.calls).toBe(11);
     expect(days.find((d) => d.day === dayKey(now))?.calls).toBe(16);
-    expect(joinActivity(rows, [], now).people[0].calls).toBe(27);
+    expect(joinActivity(rows, [], now).people).toHaveLength(1);
+    // A day with a count that is no tool call is an active day all the same.
+    expect(joinActivity(rows, [], now).people[0]).toMatchObject({ calls: 27, activeDays: 3 });
     expect(rows.truncated).toBe(false);
   });
 

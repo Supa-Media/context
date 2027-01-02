@@ -102,8 +102,10 @@ function s3Binding(bucket, key) {
 }
 
 const objects = {};
+/** Every Analytics Engine point the gateway wrote. */
+const points = [];
 function env(origin = CONTROL_PLANE_ORIGIN) {
-  return { CONTROL_PLANE_URL: origin, GATEWAY_SECRET, ...objects };
+  return { CONTROL_PLANE_URL: origin, GATEWAY_SECRET, CALL_COUNTS: { writeDataPoint: (point) => points.push(point) }, ...objects };
 }
 
 function mcpRequest(body) {
@@ -124,9 +126,12 @@ function usageBodies(controlPlane) {
     .map((call) => call.body);
 }
 
-/** Flattened `{metric, workspaceId}` pairs across every report. */
-function reportedEvents(controlPlane) {
-  return usageBodies(controlPlane).flatMap((body) => body.events ?? []);
+const BY_FAMILY = /\.(claude|chatgpt|codex|gemini|other)$/;
+/** The product's own counters, as `{metric, workspaceId}`; the totals by client family apart. */
+function reportedEvents({ families = false } = {}) {
+  return points
+    .filter(({ blobs }) => blobs[0] === "usage" && BY_FAMILY.test(blobs[1]) === families)
+    .map(({ indexes, blobs }) => ({ metric: blobs[1], workspaceId: indexes[0] }));
 }
 
 export async function runUsageReportingChecks(check) {
@@ -177,10 +182,11 @@ export async function runUsageReportingChecks(check) {
   // -- what crosses the wire ---------------------------------------------
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     const response = await call("list_notes", {});
     check("a tool call is answered", response.status === 200);
-    const events = reportedEvents(controlPlane);
+    const events = reportedEvents();
     check(
       "and reported as one mcp.tool_call",
       events.length === 1 && events[0].metric === "mcp.tool_call",
@@ -189,9 +195,10 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("search_notes", { query: "quokkas" });
-    const metrics = reportedEvents(controlPlane).map((event) => event.metric);
+    const metrics = reportedEvents().map((event) => event.metric);
     check(
       "a search reports both the call and the search",
       metrics.includes("mcp.tool_call") && metrics.includes("search.query"),
@@ -199,12 +206,13 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("write_note", {
       path: "0-inbox/usage-check.md",
       content: "# Usage check\n\nbody\n",
     });
-    const metrics = reportedEvents(controlPlane).map((event) => event.metric);
+    const metrics = reportedEvents().map((event) => event.metric);
     check(
       "a write reports both the call and the write",
       metrics.includes("mcp.tool_call") && metrics.includes("note.write"),
@@ -214,12 +222,13 @@ export async function runUsageReportingChecks(check) {
   // THE ONE THAT MATTERS. The report is built from a lookup table, so the
   // tool's own name and its arguments have no route into the request body.
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("search_notes", {
       query: "my private diagnosis and the password hunter2",
       prefix: "2-areas/health",
     });
-    const serialized = JSON.stringify(usageBodies(controlPlane));
+    const serialized = JSON.stringify([usageBodies(controlPlane), points.filter(({ blobs }) => blobs[0] === "usage")]);
     check(
       "the query text never leaves the gateway",
       !serialized.includes("diagnosis") && !serialized.includes("hunter2"),
@@ -229,11 +238,12 @@ export async function runUsageReportingChecks(check) {
 
     // Asserted as an exact key set rather than a denylist, because the failure
     // mode is a *new* field arriving and a denylist cannot see one.
-    const keys = new Set(reportedEvents(controlPlane).flatMap((e) => Object.keys(e)));
+    const written = points.filter(({ blobs }) => blobs[0] === "usage");
     check(
-      "an event carries a metric and a workspace, and nothing else",
-      [...keys].sort().join(",") === "metric,workspaceId",
+      "a point carries a counter, a workspace and a number, and nothing else",
+      written.length > 0 && written.every((point) => Object.keys(point).sort().join(",") === "blobs,doubles,indexes" && point.blobs.length === 2 && point.indexes.length === 1 && point.doubles.length === 1),
     );
+    check("the control plane is sent the breakdown alone", usageBodies(controlPlane).every((body) => Object.keys(body).join(",") === "hourly"));
   }
 
   // -- search telemetry moved off Convex (SUPA-93, 2026-12-31) ------------
@@ -242,16 +252,18 @@ export async function runUsageReportingChecks(check) {
   // must send neither `/gateway/search-timing` nor `/gateway/search-open` to the control plane any more.
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("search_notes", { query: "my private diagnosis and the password hunter2" });
     check(
       "a search sends no timing or open call to the control plane",
       !controlPlane.calls.some((c) => c.path === "/gateway/search-timing" || c.path === "/gateway/search-open"),
     );
-    check("and the search still answers and is counted", JSON.stringify(usageBodies(controlPlane)).includes("search.query"));
+    check("and the search still answers and is counted", reportedEvents().some((event) => event.metric === "search.query"));
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("read_note", { path: "index.md" });
     check(
@@ -261,6 +273,7 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("search_notes", { query: "quokkas", context: "@other" });
     check(
@@ -272,9 +285,10 @@ export async function runUsageReportingChecks(check) {
   // -- cross-context attribution ------------------------------------------
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("list_notes", { context: "@other" });
-    const events = reportedEvents(controlPlane);
+    const events = reportedEvents();
     // Reported against the context the call was ROUTED to. Attributing it to
     // the connection's default would fold one tenant's work into another's
     // figures, invisibly and permanently.
@@ -290,6 +304,7 @@ export async function runUsageReportingChecks(check) {
   const hourlyOf = (metric) => hourlyEvents().filter((event) => event.metric === metric);
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     const response = await call("read_note", { path: "index.md" });
     const answer = (await response.json()).result;
@@ -315,9 +330,10 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("search_notes", { query: "my private diagnosis hunter2", prefix: "2-areas/health" });
-    const serialized = JSON.stringify(usageBodies(controlPlane));
+    const serialized = JSON.stringify([usageBodies(controlPlane), points.filter(({ blobs }) => blobs[0] === "usage")]);
     check(
       "the breakdown carries no argument, path or tool name",
       !serialized.includes("hunter2") && !serialized.includes("2-areas/health") && !serialized.includes("search_notes"),
@@ -330,6 +346,7 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     // Refused before any handler runs: still costs the agent the refusal.
     await call("read_note", { context: 123 });
@@ -339,6 +356,7 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("read_note", { path: "index.md", context: "@nobody-here" });
     check(
@@ -348,6 +366,7 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("list_notes", { context: "@other" });
     const sent = hourlyOf("mcp.request_tokens");
@@ -358,16 +377,18 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     await call("write_note", { path: "0-inbox/hourly-write.md", content: "# Hourly\n\nbody\n" });
-    const reports = usageBodies(controlPlane).filter((body) => body.events?.length || body.hourly?.length);
-    check("one report carries both tool and hourly counts", reports.length === 1 &&
-      reports[0].events.some((event) => event.metric === "mcp.tool_call") &&
-      reports[0].hourly?.some((event) => event.metric === "mcp.calls"));
+    const reports = usageBodies(controlPlane);
+    check("one report carries the breakdown", reports.length === 1 && reports[0].hourly.some((event) => event.metric === "mcp.calls"));
+    check("the tokens and the call are totalled by client family",
+      reportedEvents({ families: true }).map((event) => event.metric.split(".").slice(0, 2).join(".")).sort().join(" ") === "mcp.calls mcp.request_tokens mcp.response_tokens");
     check("a write is counted for the heatmap", hourlyOf("note.write").length === 1);
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     const harness = createWorkerCtx();
     const request = mcpRequest({
@@ -385,6 +406,7 @@ export async function runUsageReportingChecks(check) {
   // -- a counter cannot break a call --------------------------------------
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     // The control plane answers 404 to this path — the shape a deployment
     // running an older build has. The tool call must be unaffected.
@@ -406,6 +428,7 @@ export async function runUsageReportingChecks(check) {
   }
 
   controlPlane.calls.length = 0;
+  points.length = 0;
   {
     // A control plane that is simply not there.
     const originalHandle = globalThis.fetch;
@@ -424,6 +447,7 @@ export async function runUsageReportingChecks(check) {
     // direct `worker.fetch(request, env)` calls. The report is dropped rather
     // than paid for in latency, and nothing throws.
     controlPlane.calls.length = 0;
+  points.length = 0;
     const response = await worker.fetch(
       mcpRequest({
         jsonrpc: "2.0",
@@ -436,13 +460,14 @@ export async function runUsageReportingChecks(check) {
     check("a host that cannot defer still answers", response.status === 200);
     check(
       "and reports nothing rather than blocking",
-      usageBodies(controlPlane).length === 0,
+      usageBodies(controlPlane).length === 0 && reportedEvents().length === 0,
     );
   }
 
   {
     // A host whose `waitUntil` refuses the work outright.
     controlPlane.calls.length = 0;
+  points.length = 0;
     const hostile = {
       ctx: {
         waitUntil() {

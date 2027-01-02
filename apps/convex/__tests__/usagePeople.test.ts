@@ -1,19 +1,16 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { insertTurn } from "../functions/lib/agentTurnMark";
 import { dayKey } from "../functions/lib/usage";
 import { callsOf, connectorsOf, repliesOf, timingDatasets, timingQueries, usageTimings } from "../functions/lib/usagePeopleTimings";
-import { MAX_PEOPLE_PER_REPORT, peopleMarks } from "../functions/usagePeople";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 
 /**
- * THE CONTEXT USAGE SOURCE's control-plane half (`functions/usagePeople.ts`, `POST /gateway/usage` `people`,
- * `POST /gateway/usage/export`). One row per person per day, keyed by the gateway's MAC, never an account id.
+ * THE CONTEXT USAGE SOURCE's control-plane half (`functions/usagePeople.ts`, `POST /gateway/usage/export`). A person's days are the
+ * gateway's points, keyed by its MAC, never an account id (`usageCounts.test.ts`).
  *
  * Sabotage record (temporary local edits, reverted):
- * 1. `mark` inserting on every call: "a person is one row a day, however often they are marked" fails.
- * 2. `peopleMarks` accepting any string as a person: "a person is a 16-hex MAC" fails.
  * 3. `exportRows` keeping group turns: "only a person's own 1:1 texts count as texting" fails.
  * 4. The export route built with no gateway check: "the export is the gateway's alone" fails.
  * 5. `exportRows` keeping content reports: "bug reports are the sent ones, by reference and channel" fails.
@@ -44,47 +41,6 @@ function turn(workspaceId: Id<"workspaces">, grantId: Id<"oauthGrants">, at: num
     trace: [{ kind: "model" as const, ok: true, ms: 600 }],
   };
 }
-
-describe("people marks", () => {
-  test("a person is a 16-hex MAC and a kind is wrote or called; anything else is dropped", () => {
-    expect(peopleMarks([{ person: P1, kind: "wrote" }, { person: P1, kind: "wrote" }, { person: P2, kind: "called" }])).toEqual([
-      { person: P1, kind: "wrote" },
-      { person: P2, kind: "called" },
-    ]);
-    for (const bad of [{ person: "user_123", kind: "wrote" }, { person: P1.toUpperCase(), kind: "wrote" }, { person: P1, kind: "texted" }, { person: P1, kind: "__proto__" }, null, "x"]) {
-      expect(peopleMarks([bad])).toEqual([]);
-    }
-    expect(peopleMarks("nope")).toEqual([]);
-    const many = Array.from({ length: MAX_PEOPLE_PER_REPORT + 10 }, (_, i) => ({ person: i.toString(16).padStart(16, "0"), kind: "called" }));
-    expect(peopleMarks(many)).toHaveLength(MAX_PEOPLE_PER_REPORT);
-  });
-
-  test("a person is one row a day, however often they are marked, with both flags", async () => {
-    const t = setupTest();
-    const at = Date.parse("2026-11-25T10:00:00Z");
-    await t.mutation(internal.functions.usagePeople.mark, { people: [{ person: P1, kind: "called" }], at });
-    await t.mutation(internal.functions.usagePeople.mark, { people: [{ person: P1, kind: "called" }], at: at + 1000 });
-    await t.mutation(internal.functions.usagePeople.mark, { people: [{ person: P1, kind: "wrote" }], at: at + 2000 });
-    await t.mutation(internal.functions.usagePeople.mark, { people: [{ person: P1, kind: "wrote" }], at: at + DAY });
-    const rows = await t.run((ctx) => ctx.db.query("usagePeopleDaily").collect());
-    expect(rows.map(({ day, person, wrote, called }) => ({ day, person, wrote, called }))).toEqual([
-      { day: "2026-11-25", person: P1, wrote: true, called: true },
-      { day: "2026-11-26", person: P1, wrote: true, called: undefined },
-    ]);
-    // Exactly the kept keys: nothing a path, a tool or an account could sit in.
-    expect(Object.keys(rows[0]).sort()).toEqual(["_creationTime", "_id", "at", "called", "day", "person", "wrote"]);
-  });
-
-  test("POST /gateway/usage carries people marks, and the day is the deployment's", async () => {
-    const t = setupTest();
-    const response = await gatewayPost(t, "/gateway/usage", { people: [{ person: P1, kind: "called", day: "2020-01-01" }, { person: "not-a-mac", kind: "called" }] });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ applied: 1 });
-    const rows = await t.run((ctx) => ctx.db.query("usagePeopleDaily").collect());
-    expect(rows).toHaveLength(1);
-    expect(rows[0].day).toBe(dayKey(Date.now()));
-  });
-});
 
 describe("the export", () => {
   test("only a person's own 1:1 texts count as texting, by their personal workspace's owner", async () => {
@@ -132,6 +88,26 @@ describe("the export", () => {
     // The bug sheet's own first run reaches back further than the others'.
     const back = await t.query(internal.functions.usagePeople.exportRows, { since: now - DAY, bugsSince: now - 30 * DAY });
     expect(back.bugs.map((row: { channel: string }) => row.channel)).toEqual(["tex-group", "app", "tex"]);
+  });
+
+  test("a person's days are the rows from before and the gateway's points since, one a day", async () => {
+    const t = setupTest();
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_TOKEN", "t");
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_ACCOUNT_ID", "0".repeat(32));
+    const now = Date.now();
+    const before = dayKey(now - 2 * DAY);
+    await t.run((ctx) => ctx.db.insert("usagePeopleDaily", { at: now - 2 * DAY, day: before, person: P1, called: true }));
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const points = String(init.body).includes("blob1 = 'person-day'");
+      return new Response(JSON.stringify({ data: points ? [{ person: P1, kind: "wrote", day: `${before} 00:00:00` }, { person: P2, kind: "called", day: `${dayKey(now)} 00:00:00` }] : [] }));
+    });
+    const response = await gatewayPost(t, "/gateway/usage/export", { since: now - 5 * DAY });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    expect((await response.json()).activity).toEqual([
+      { day: before, person: P1, wrote: true, called: true },
+      { day: dayKey(now), person: P2, wrote: false, called: true },
+    ]);
   });
 
   test("the export is the gateway's alone", async () => {

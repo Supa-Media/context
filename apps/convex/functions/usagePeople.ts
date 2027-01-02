@@ -5,10 +5,10 @@ import type { MutationCtx } from "../_generated/server";
  * The owner asked for daily-changing people metrics (Active humans, Weekly texters, writers and callers, Returning
  * users, New actives, Day-1 active; decided 2026-11-25, `docs/decisions/data-and-metrics/usage-source.md`). Those count people, which `usageActiveDaily` (one row per *workspace* per surface per day) cannot.
  *
- * What is kept here, and nothing else: `usagePeopleDaily`, one row per person per UTC day saying they wrote a note in
- * the app or an AI client of theirs called a tool. The person is the gateway's MAC (`apps/mcp/src/usage/person.js`),
- * 16 hex under a key the control plane never holds, so a row names no account here; the gateway marks it behind its
- * own response (`/gateway/usage`'s `people`), and the day is this deployment's, never the caller's. Texting needs no
+ * A person's day is an Analytics Engine point the gateway writes (`lib/adminFns/usageCounts.ts` `personDays`): that they
+ * wrote a note in the app, or an AI client of theirs called a tool. The person is the gateway's MAC
+ * (`apps/mcp/src/usage/person.js`), 16 hex under a key the control plane never holds, so a point names no account here.
+ * Days before 2027-01-02 are rows (`usagePeopleDaily`), written by nothing now and pruned at 90 days. Texting needs no
  * row of its own: a person's own texts are already `agentTurnMarks` in their personal workspace, and their texts in a
  * group chat are marks that name them (`lib/groupTexter.ts`).
  *
@@ -32,63 +32,13 @@ import { countCalls, guestOwnChatStretch, guestOwnChatWeeks, isOwnText, type Acc
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
-/** One gateway report's most people, and one export's most rows of each kind. */
-export const MAX_PEOPLE_PER_REPORT = 50;
+/** One export's most rows of each kind. */
 export const MAX_EXPORT_ROWS = 20_000;
 /** An export reaches back at most this far: the sheets keep 90 days, and a turn's mark is kept 30. */
 export const MAX_EXPORT_DAYS = 90;
 
-const PERSON = /^[0-9a-f]{16}$/;
-export const PEOPLE_KINDS = ["wrote", "called"] as const;
-export type PeopleKind = (typeof PEOPLE_KINDS)[number];
-const KIND_SET: ReadonlySet<string> = new Set(PEOPLE_KINDS);
 const PRUNE_BATCH = 500;
 const DAY_MS = 86_400_000;
-
-/** The people marks riding on a usage report, shape-checked: a MAC and a kind, nothing else; the rest dropped. */
-export function peopleMarks(raw: unknown): { person: string; kind: PeopleKind }[] {
-  if (!Array.isArray(raw)) return [];
-  const out: { person: string; kind: PeopleKind }[] = [];
-  const seen = new Set<string>();
-  for (const entry of raw.slice(0, MAX_PEOPLE_PER_REPORT)) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const { person, kind } = entry as Record<string, unknown>;
-    if (typeof person !== "string" || !PERSON.test(person) || typeof kind !== "string" || !KIND_SET.has(kind)) continue;
-    const key = `${person}:${kind}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ person, kind: kind as PeopleKind });
-  }
-  return out;
-}
-
-/** Mark each person active today: one row per person per day, a flag set once and then left alone. */
-export const mark = internalMutation({
-  args: {
-    people: v.array(v.object({ person: v.string(), kind: v.string() })),
-    /** Test seam. Absent means now; never supplied by a remote caller. */
-    at: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const now = args.at ?? Date.now();
-    const day = dayKey(now);
-    let applied = 0;
-    for (const { person, kind } of peopleMarks(args.people)) {
-      const row = await ctx.db
-        .query("usagePeopleDaily")
-        .withIndex("by_day_person", (q) => q.eq("day", day).eq("person", person))
-        .unique();
-      if (row === null) {
-        await ctx.db.insert("usagePeopleDaily", { day, person, [kind]: true, at: now });
-        applied += 1;
-      } else if (row[kind] !== true) {
-        await ctx.db.patch(row._id, { [kind]: true });
-        applied += 1;
-      }
-    }
-    return { applied };
-  },
-});
 
 export async function prunePersonDays(ctx: MutationCtx, now: number) {
   const cutoff = dayKey(now - PEOPLE_RETENTION_DAYS * DAY_MS);

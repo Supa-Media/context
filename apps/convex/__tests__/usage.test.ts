@@ -1,347 +1,99 @@
 /**
- * COUNTING WITHOUT RECORDING — `functions/usage.ts` and `POST /gateway/usage`.
+ * COUNTING WITHOUT RECORDING: the staff report (`admin.usageReport`) and `POST /gateway/usage`.
  *
- * The admin dashboard needs numbers, and the cheapest way to get them is an
- * event log: one row per tool call, with the path and the query on it, joined
- * and grouped later. That is the design these tests exist to keep out. The
- * record of what somebody did in their own context already exists, in their
- * own bucket, under their control; a second copy on our side, built for our
- * dashboards, is the first non-negotiable being traded away for a chart.
+ * The admin dashboard needs numbers, and the cheapest way to get them is an event log: one row per tool call, with the
+ * path and the query on it, joined and grouped later. That is the design these tests exist to keep out. The product's
+ * own counters are the gateway's Analytics Engine points, whose shape `apps/mcp/test/usageBatch.test.mjs` holds; the
+ * days before 2027-01-02 are rows here. This file holds the two being added, and the route.
  *
- * So what is asserted here is mostly about what does **not** end up stored:
- *
- *  - a metric name outside the closed vocabulary is dropped rather than
- *    written, so a caller cannot choose what the table says;
- *  - the day comes from this deployment's clock, so a caller cannot backdate
- *    activity or spread it across a window;
- *  - a row holds a name, a day, an optional workspace and an integer, and
- *    nothing a path or a query could be smuggled through;
- *  - the public mutation takes no metric and no count, because one that did
- *    would let any account write the dashboard's numbers.
- *
- * ## Sabotage record
- *
- * Run as temporary local edits and reverted; counts are across this file.
- *
- *   `record` storing an unrecognized metric instead of skipping it     3
- *   the day taken from a caller-supplied field rather than the clock   2
- *   `markActive` inserting unconditionally (an event log by accident)  2
- *   `reportAppSession` skipping the membership check                   1
- *   the batch cap removed                                             1
+ * Sabotage record (temporary local edits, reverted): see `usageCounts.test.ts` for the reads themselves.
+ *  - `usageReportOf` taking the newer source alone: "adds the rows from before" fails.
+ *  - the route without its secret: "it is behind the gateway secret" fails.
  */
 
-import { describe, expect, test } from "vitest";
-import { api, internal } from "../_generated/api";
-import {
-  createUser,
-  createWorkspace,
-  gatewayPost,
-  responseFingerprint,
-  setupTest,
-  TEST_GATEWAY_SECRET,
-  type TestConvex,
-} from "./fixtures.helpers";
-import { MAX_BATCH_EVENTS, MAX_EVENT_COUNT, USAGE_SHARDS } from "../functions/usage";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api } from "../_generated/api";
+import { asUser, createUser, createWorkspace, gatewayPost, responseFingerprint, setupTest, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { dayKey } from "../functions/lib/usage";
-import { withSession } from "./session.helpers";
 
-/** Every stored row, shards apart. */
-async function rawCounters(t: TestConvex) {
-  return await t.run(async (ctx) => await ctx.db.query("usageDaily").collect());
-}
-
-/**
- * One row per (day, metric, workspace), its shards summed: the shape every
- * reader sees. `bump` splits a key over up to `USAGE_SHARDS` rows chosen at
- * random, so the tests written against one row per key read through this.
- */
-async function counters(t: TestConvex) {
-  const folded = new Map<string, Awaited<ReturnType<typeof rawCounters>>[number]>();
-  for (const row of await rawCounters(t)) {
-    const key = `${row.day}|${row.metric}|${row.workspaceId ?? ""}`;
-    const seen = folded.get(key);
-    if (seen === undefined) {
-      const { shard: _shard, ...rest } = row;
-      folded.set(key, rest);
-    } else {
-      seen.count += row.count;
-    }
-  }
-  return [...folded.values()];
-}
-
-/** A context with an owner, for tests that only need "some workspace". */
-async function newWorkspace(t: TestConvex, slug: string) {
-  const owner = await createUser(t, `${slug}-owner@example.com`);
-  return await createWorkspace(t, owner, slug);
-}
-
-async function activeRows(t: TestConvex) {
-  return await t.run(
-    async (ctx) => await ctx.db.query("usageActiveDaily").collect(),
-  );
-}
-
-describe("what a counter may hold", () => {
-  test("a recognized metric increments one row per day", async () => {
-    const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-
-    await t.mutation(internal.functions.usage.record, {
-      events: [{ metric: "mcp.tool_call", workspaceId: ws, count: 3 }],
-      surface: "mcp",
-    });
-    await t.mutation(internal.functions.usage.record, {
-      events: [{ metric: "mcp.tool_call", workspaceId: ws }],
-      surface: "mcp",
-    });
-
-    const rows = await counters(t);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].count).toBe(4);
-    expect(rows[0].day).toBe(dayKey(Date.now()));
-  });
-
-  test("an unrecognized metric is dropped, never stored", async () => {
-    const t = setupTest();
-    const result = await t.mutation(internal.functions.usage.record, {
-      events: [
-        { metric: "mcp.tool_call" },
-        // The shapes a caller would reach for to smuggle content into the
-        // table. None of them is in the vocabulary, so none of them lands.
-        { metric: "search.query:how do I fix the deploy" },
-        { metric: "note.read:2-areas/health/overview.md" },
-        { metric: "__proto__" },
-        { metric: "" },
-      ],
-    });
-    expect(result.applied).toBe(1);
-
-    const rows = await counters(t);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].metric).toBe("mcp.tool_call");
-    // And nothing anywhere in the table carries the smuggled text.
-    const serialized = JSON.stringify(rows);
-    expect(serialized).not.toContain("deploy");
-    expect(serialized).not.toContain("overview.md");
-  });
-
-  test("a stored row has no field a path or query could occupy", async () => {
-    const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-    await t.mutation(internal.functions.usage.record, {
-      events: [{ metric: "search.query", workspaceId: ws }],
-      surface: "mcp",
-    });
-    const rows = await rawCounters(t);
-    // Asserted as an exact key set rather than "does not contain path",
-    // because the failure mode is a *new* field arriving, and a denylist does
-    // not see one. `shard` is a small integer, present on all but shard 0.
-    expect(rows).toHaveLength(1);
-    const { shard, ...rest } = rows[0];
-    expect(shard === undefined || (Number.isInteger(shard) && shard >= 1 && shard < USAGE_SHARDS)).toBe(true);
-    expect(Object.keys(rest).sort()).toEqual([
-      "_creationTime",
-      "_id",
-      "count",
-      "day",
-      "metric",
-      "updatedAt",
-      "workspaceId",
-    ]);
-  });
-
-  test("the day comes from the clock, not from the caller", async () => {
-    const t = setupTest();
-    // `at` is the internal test seam; the HTTP route never forwards one, which
-    // the route test below asserts separately. What matters here is that the
-    // day is *derived*, so a remote caller has no field to set.
-    await t.mutation(internal.functions.usage.record, {
-      events: [{ metric: "web.visit" }],
-      at: Date.parse("2020-01-02T03:04:05Z"),
-    });
-    const rows = await counters(t);
-    expect(rows[0].day).toBe("2020-01-02");
-  });
-
-  test("counts are clamped rather than trusted", async () => {
-    const t = setupTest();
-    await t.mutation(internal.functions.usage.record, {
-      events: [
-        { metric: "web.visit", count: 10_000_000 },
-        { metric: "account.signin", count: -5 },
-        { metric: "account.created", count: Number.NaN },
-      ],
-    });
-    const rows = await counters(t);
-    const byMetric = new Map(rows.map((row) => [row.metric, row.count]));
-    expect(byMetric.get("web.visit")).toBe(MAX_EVENT_COUNT);
-    // A nonsense count is one event, not zero and not a negative that would
-    // let a caller subtract from yesterday's total.
-    expect(byMetric.get("account.signin")).toBe(1);
-    expect(byMetric.get("account.created")).toBe(1);
-  });
-
-  test("a batch is capped", async () => {
-    const t = setupTest();
-    const events = Array.from({ length: MAX_BATCH_EVENTS + 25 }, () => ({
-      metric: "web.visit",
-    }));
-    const result = await t.mutation(internal.functions.usage.record, { events });
-    expect(result.applied).toBe(MAX_BATCH_EVENTS);
-  });
-
-  test("a platform-wide metric never carries a workspace", async () => {
-    const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-    await t.mutation(internal.functions.usage.record, {
-      events: [{ metric: "web.visit", workspaceId: ws }],
-      surface: "web",
-    });
-    const rows = await counters(t);
-    // A landing-page visit attributed to a context would be a claim about who
-    // that visitor was, which the visit does not support.
-    expect(rows[0].workspaceId).toBeUndefined();
-  });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
-describe("active contexts are a cardinality, not a log", () => {
-  test("many calls in a day write one active row", async () => {
+describe("the staff report", () => {
+  async function world() {
     const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-    for (let i = 0; i < 25; i += 1) {
-      await t.mutation(internal.functions.usage.record, {
-        events: [{ metric: "mcp.tool_call", workspaceId: ws }],
-        surface: "mcp",
-      });
-    }
-    const active = await activeRows(t);
-    // If this ever grows with call volume, the table has become an event log
-    // with extra steps.
-    expect(active).toHaveLength(1);
-    expect(active[0].surface).toBe("mcp");
-  });
-
-  test("two contexts on one day are two rows, and two surfaces are two rows", async () => {
-    const t = setupTest();
-    const alpha = await newWorkspace(t, "alfa");
-    const beta = await newWorkspace(t, "bravo");
-    await t.mutation(internal.functions.usage.record, {
-      events: [
-        { metric: "mcp.tool_call", workspaceId: alpha },
-        { metric: "mcp.tool_call", workspaceId: beta },
-      ],
-      surface: "mcp",
-    });
-    await t.mutation(internal.functions.usage.record, {
-      events: [{ metric: "app.session", workspaceId: alpha }],
-      surface: "app",
-    });
-    const active = await activeRows(t);
-    expect(active).toHaveLength(3);
-  });
-
-  test("the report counts distinct contexts, not calls", async () => {
-    const t = setupTest();
-    process.env.ADMIN_EMAILS = "staff@supa.media";
-    const admin = await createUser(t, "staff@supa.media");
-    const alpha = await newWorkspace(t, "alfa");
-    const beta = await newWorkspace(t, "bravo");
-
-    await t.mutation(internal.functions.usage.record, {
-      events: [
-        { metric: "mcp.tool_call", workspaceId: alpha, count: 40 },
-        { metric: "mcp.tool_call", workspaceId: beta, count: 2 },
-      ],
-      surface: "mcp",
-    });
-
-    const report = await withSession(t, admin)
-      .query(api.functions.admin.usageReport, { days: 1 });
-
-    const toolCalls = report.series.find((s) => s.metric === "mcp.tool_call");
-    expect(toolCalls?.total).toBe(42);
-    expect(report.activeContexts.distinctInWindow).toBe(2);
-    expect(report.activeContexts.points.at(-1)?.count).toBe(2);
-  });
-});
-
-describe("a counter split over shards (Sentry CONTEXT-LC-MOBILE-2D)", () => {
-  async function staffReport(t: TestConvex) {
-    process.env.ADMIN_EMAILS = "staff@example.com";
-    const admin = await createUser(t, "staff@example.com");
-    const report = await withSession(t, admin).query(api.functions.admin.usageReport, { days: 1 });
-    return (metric: string) => report.series.find((s) => s.metric === metric)?.total;
-  }
-
-  test("many reports for one key land on several rows, and the report total is every event", async () => {
-    const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-    for (let i = 0; i < 40; i++) {
-      await t.mutation(internal.functions.usage.record, {
-        events: [{ metric: "mcp.tool_call", workspaceId: ws }],
-        surface: "mcp",
-      });
-    }
-    const rows = await rawCounters(t);
-    // Forty picks of eight all landing on one row is 8^-39: not a flake.
-    expect(rows.length).toBeGreaterThan(1);
-    expect(rows.length).toBeLessThanOrEqual(USAGE_SHARDS);
-    // One row per shard, never two: the writer's read is the shard's exact key.
-    expect(new Set(rows.map((row) => row.shard ?? 0)).size).toBe(rows.length);
-    expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(40);
-    expect((await staffReport(t))("mcp.tool_call")).toBe(40);
-  });
-
-  test("a platform-wide counter splits the same way and sums the same way", async () => {
-    const t = setupTest();
-    for (let i = 0; i < 40; i++) {
-      await t.mutation(internal.functions.usage.record, { events: [{ metric: "web.visit", count: 2 }] });
-    }
-    const rows = await rawCounters(t);
-    expect(rows.length).toBeGreaterThan(1);
-    expect(rows.every((row) => row.workspaceId === undefined)).toBe(true);
-    expect((await staffReport(t))("web.visit")).toBe(80);
-  });
-
-  test("a row written before the split is shard 0, and new writes add to it or beside it", async () => {
-    const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-    const day = dayKey(Date.now());
-    // The shape every row had before `shard` existed.
+    vi.stubEnv("ADMIN_EMAILS", "staff@example.com");
+    const staff = await createUser(t, "staff@example.com");
+    const ada = await createUser(t, "ada@example.com");
+    const alfa = await createWorkspace(t, ada, "alfa");
+    const bravo = await createWorkspace(t, ada, "bravo");
+    const today = dayKey(Date.now());
+    const earlier = dayKey(Date.now() - 86_400_000);
     await t.run(async (ctx) => {
-      await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: ws, count: 100, updatedAt: Date.now() });
-      await ctx.db.insert("usageDaily", { day, metric: "account.signin", count: 7, updatedAt: Date.now() });
+      const row = { metric: "mcp.tool_call", updatedAt: 1 };
+      // One key split over two rows, as the old writer split it.
+      await ctx.db.insert("usageDaily", { ...row, day: earlier, workspaceId: alfa, count: 40 });
+      await ctx.db.insert("usageDaily", { ...row, day: earlier, workspaceId: alfa, shard: 3, count: 2 });
+      await ctx.db.insert("usageDaily", { ...row, day: today, workspaceId: bravo, count: 5 });
+      await ctx.db.insert("usageActiveDaily", { day: earlier, workspaceId: alfa, surface: "mcp", at: 1 });
+      await ctx.db.insert("usageActiveDaily", { day: earlier, workspaceId: alfa, surface: "app", at: 1 });
+      await ctx.db.insert("usageActiveDaily", { day: today, workspaceId: bravo, surface: "mcp", at: 1 });
+      await ctx.db.insert("workspacePlans", { workspaceId: bravo, managedStorage: false, fastSearch: true, status: "active", createdAt: 1, updatedAt: 1 });
+      await ctx.db.insert("workspacePlans", { workspaceId: alfa, managedStorage: false, fastSearch: true, status: "canceled", createdAt: 1, updatedAt: 1 });
     });
-    for (let i = 0; i < 24; i++) {
-      await t.mutation(internal.functions.usage.record, {
-        events: [{ metric: "mcp.tool_call", workspaceId: ws }, { metric: "account.signin" }],
-        surface: "mcp",
-      });
-    }
-    const rows = await rawCounters(t);
-    // Shard 0 is still one row per key: the legacy row was found, not duplicated.
-    expect(rows.filter((row) => row.shard === undefined && row.metric === "mcp.tool_call")).toHaveLength(1);
-    expect(rows.filter((row) => row.shard === undefined && row.metric === "account.signin")).toHaveLength(1);
-    const total = await staffReport(t);
-    expect(total("mcp.tool_call")).toBe(124);
-    expect(total("account.signin")).toBe(31);
+    const report = (days = 2) => asUser(t, staff).action(api.functions.admin.usageReport, { days });
+    return { t, ada, alfa, bravo, today, earlier, report };
+  }
+
+  test("with no analytics, the rows from before are the whole answer", async () => {
+    const { report } = await world();
+    const out = await report();
+    expect(out.series.find((s) => s.metric === "mcp.tool_call")).toMatchObject({ points: [{ count: 42 }, { count: 5 }], total: 47 });
+    expect(out.activeContexts.points.map((p) => p.count)).toEqual([1, 1]);
+    expect(out.activeContexts.distinctInWindow).toBe(2);
   });
 
-  test("concurrent reports for one key do not throw and lose nothing", async () => {
-    const t = setupTest();
-    const ws = await newWorkspace(t, "alfa");
-    await Promise.all(
-      Array.from({ length: 20 }, () =>
-        t.mutation(internal.functions.usage.record, {
-          events: [{ metric: "mcp.tool_call", workspaceId: ws, count: 3 }, { metric: "web.visit" }],
-          surface: "mcp",
-        }),
-      ),
-    );
-    const folded = await counters(t);
-    expect(folded.find((row) => row.metric === "mcp.tool_call")?.count).toBe(60);
-    expect(folded.find((row) => row.metric === "web.visit")?.count).toBe(20);
+  test("adds the rows from before to the points since, and counts a workspace in both once", async () => {
+    const { alfa, bravo, today, report } = await world();
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_TOKEN", "t");
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_ACCOUNT_ID", "0".repeat(32));
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const query = String(init.body);
+      asked.push(query);
+      const day = `${today} 00:00:00`;
+      const data = query.startsWith("SELECT index1")
+        ? [{ workspace: alfa }, { workspace: bravo }]
+        : query.startsWith("SELECT blob2")
+          ? [{ metric: "mcp.tool_call", day, n: "7" }, { metric: "mcp.calls.claude", day, n: 3 }]
+          : [{ day, n: 2 }];
+      return new Response(JSON.stringify({ data }));
+    });
+    const out = await report();
+    expect(out.series.find((s) => s.metric === "mcp.tool_call")?.points.map((p) => p.count)).toEqual([42, 12]);
+    expect(out.series.find((s) => s.metric === "mcp.calls.claude")?.total).toBe(3);
+    expect(out.activeContexts.points.map((p) => p.count)).toEqual([1, 2]);
+    expect(out.activeContexts.distinctInWindow).toBe(2);
+    // The totals by client family are asked of the paying workspace alone.
+    expect(asked[1]).toContain(`OR index1 IN ('${bravo}'))`);
+  });
+
+  test("a refusal is an error, never a quiet day", async () => {
+    const { report } = await world();
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_TOKEN", "t");
+    vi.stubEnv("CLOUDFLARE_ANALYTICS_ACCOUNT_ID", "0".repeat(32));
+    vi.stubGlobal("fetch", async () => new Response("no", { status: 403 }));
+    await expect(report()).rejects.toThrow();
+  });
+
+  test("staff only, before anything is asked", async () => {
+    const { t, ada } = await world();
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    await expect(asUser(t, ada).action(api.functions.admin.usageReport, {})).rejects.toThrow();
+    expect(fetched).not.toHaveBeenCalled();
   });
 });
 
@@ -349,7 +101,7 @@ describe("the gateway's reporting route", () => {
   test("it is behind the gateway secret", async () => {
     const t = setupTest();
     process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;
-    const body = { events: [{ metric: "mcp.tool_call" }] };
+    const body = { hourly: [] };
 
     const noHeader = await gatewayPost(t, "/gateway/usage", body, {
       secret: null,
@@ -364,49 +116,7 @@ describe("the gateway's reporting route", () => {
     expect(await responseFingerprint(noHeader)).toBe(
       await responseFingerprint(wrongSecret),
     );
-    expect(await counters(t)).toEqual([]);
-  });
-
-  test("an authorized report is applied", async () => {
-    const t = setupTest();
-    process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;
-    const ws = await newWorkspace(t, "alfa");
-
-    const response = await gatewayPost(t, "/gateway/usage", {
-      events: [
-        { metric: "mcp.tool_call", workspaceId: ws, count: 2 },
-        { metric: "search.query", workspaceId: ws },
-      ],
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ applied: 2 });
-
-    const rows = await counters(t);
-    expect(rows).toHaveLength(2);
-    // The surface is fixed by the route, not chosen by the caller.
-    const active = await activeRows(t);
-    expect(active).toHaveLength(1);
-    expect(active[0].surface).toBe("mcp");
-  });
-
-  test("the caller cannot choose the day or the surface", async () => {
-    const t = setupTest();
-    process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;
-    const ws = await newWorkspace(t, "alfa");
-
-    await gatewayPost(t, "/gateway/usage", {
-      // Both are fields the mutation understands. Neither is read from the
-      // body: a caller that could set `at` could backdate activity into a
-      // window an operator has already looked at, and one that could set
-      // `surface` could file MCP traffic as app traffic.
-      at: Date.parse("2001-01-01T00:00:00Z"),
-      surface: "app",
-      events: [{ metric: "mcp.tool_call", workspaceId: ws }],
-    });
-
-    const rows = await counters(t);
-    expect(rows[0].day).toBe(dayKey(Date.now()));
-    expect((await activeRows(t))[0].surface).toBe("mcp");
+    expect(await t.run((ctx) => ctx.db.query("usageHourly").collect())).toEqual([]);
   });
 
   test("a malformed body is answered 200 and stores nothing", async () => {
@@ -415,9 +125,9 @@ describe("the gateway's reporting route", () => {
 
     for (const body of [
       {},
-      { events: "not-an-array" },
-      { events: [null, 42, "x", {}] },
-      { events: [{ metric: "mcp.tool_call", workspaceId: "not-an-id" }] },
+      { hourly: "not-an-array" },
+      { hourly: [null, 42, "x", {}] },
+      { hourly: [{ metric: "mcp.tool_call", workspaceId: "not-an-id" }] },
     ]) {
       const response = await gatewayPost(t, "/gateway/usage", body);
       // A counter must never be the reason a tool call is retried, so even the
@@ -426,6 +136,6 @@ describe("the gateway's reporting route", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ applied: 0 });
     }
-    expect(await counters(t)).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("usageHourly").collect())).toEqual([]);
   });
 });

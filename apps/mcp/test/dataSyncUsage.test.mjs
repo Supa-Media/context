@@ -435,16 +435,19 @@ test("a person is marked once a day per kind, and the app and Tex are not caller
   const sent = [];
   const deferred = [];
   const store = { defer: (p) => deferred.push(p) };
-  const controlPlane = { reportUsage: async (events, hourly, people) => sent.push(people) };
-  const env = { SEARCH_QUALITY_KEY: { idFromName: () => ({}), get: () => ({ fetch: async () => Response.json({ root: "r".repeat(64) }) }) } };
+  const env = { CALL_COUNTS: { writeDataPoint: (point) => sent.push(point) }, SEARCH_QUALITY_KEY: { idFromName: () => ({}), get: () => ({ fetch: async () => Response.json({ root: "ab".repeat(32) }) }) } };
   const session = { actorUserId: "uBea" };
   const now = Date.parse("2026-11-25T10:00:00Z");
-  markPersonActive(store, session, env, controlPlane, "called", now);
-  markPersonActive(store, session, env, controlPlane, "called", now + 1000);
-  markPersonActive(store, session, env, controlPlane, "texted", now);
-  markPersonActive(store, { actorUserId: "" }, env, controlPlane, "called", now);
+  markPersonActive(store, session, env, "called", now);
+  markPersonActive(store, session, env, "called", now + 1000);
+  markPersonActive(store, session, env, "texted", now);
+  markPersonActive(store, { actorUserId: "" }, env, "called", now);
   await Promise.all(deferred);
   assert.equal(deferred.length, 1);
+  // The person's usage id and the word: never the account.
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].indexes[0], /^[0-9a-f]{16}$/);
+  assert.deepEqual(sent[0].blobs, ["person-day", "called"]);
 
   let marked = [];
   const probe = (clientId) => {
