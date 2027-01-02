@@ -963,13 +963,16 @@ function ActiveFolderPage({
   );
   // Whole or not at all: the title, the words under it and the rows used to land one after another.
   const titled = Boolean(directory) || gaveUp === folder || described !== null || loaded.settled || loaded.failed || host.source === undefined;
-  const placed = seatsWaiting ? false : seats ? !directory || directory.ready || directory.failed : couldNotLoad !== null || (!waiting && (!listingLoading || (tracks && notes !== null)));
+  // What the page is for, its rows or its seats, is in, or couldn't be read.
+  const enough = seatsWaiting ? false : seats ? !directory || directory.ready || directory.failed : couldNotLoad !== null || !waiting;
+  const placed = enough && (seats || couldNotLoad !== null || !listingLoading || (tracks && notes !== null));
   return (
     <WholePage
       name="folder"
       of={JSON.stringify([host.workspaceId, folder, compact])}
       {...(role === undefined ? {} : { as: role })}
       whole={titled && placed && aboutWords.kind !== "loading"}
+      enough={enough}
       words={botsHere ? "Loading bots" : areasHere ? "Loading areas" : tracks ? "Loading projects" : "Opening the folder"}
     >
       {drawn}

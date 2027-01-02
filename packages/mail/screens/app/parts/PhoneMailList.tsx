@@ -61,7 +61,7 @@ export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }:
 export function PhoneMailList(props: PhoneMailListProps) {
   const { list, asks, ways } = props;
   return (
-    <WholePage name="mail-list" of="" whole={ways !== null || list.failed || (list.rows !== null && asks !== null)} words="Loading your mail" fills>
+    <WholePage name="mail-list" of="" whole={ways !== null || list.failed || (list.rows !== null && asks !== null)} enough={list.rows !== null} words="Loading your mail" fills>
       <WholeMailList {...props} />
     </WholePage>
   );

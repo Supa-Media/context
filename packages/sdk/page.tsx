@@ -7,7 +7,7 @@
  * half-loaded state to draw.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Loading } from "@context/sdk/screens";
 import { answered, createPageMemory, PageArrival, turn, unanswered, type Drawn, type Needs, type PageMemory, type Values } from "./pageNeeds";
 
@@ -94,6 +94,8 @@ export function Page<const N extends Needs>({
     } else if (stayed === key) before.current = null;
   });
 
+  // A page in a scroller has no height while it is empty, and its # would sit at the top: about where a full one has it.
+  const tall = useWindowDimensions().height;
   const arrival = useContext(PageArrival);
   useLayoutEffect(() => {
     if (!empty) return undefined;
@@ -111,7 +113,7 @@ export function Page<const N extends Needs>({
   return (
     <>
       {/* One place for the page and the one that stays, so staying is not drawing it again. */}
-      <View ref={place} style={[fills ? styles.fills : styles.page, empty && styles.stays]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
+      <View ref={place} style={[fills ? styles.fills : styles.page, empty && styles.stays, empty && !fills && { minHeight: tall * 0.75 }]} accessibilityElementsHidden={empty} importantForAccessibility={empty ? "no-hide-descendants" : "auto"}>
         {empty ? stays : drawn}
       </View>
       {empty ? <Loading key={key} words={words} place="pane" style={styles.over} testID={`${name}-page-loading`} /> : null}
@@ -124,13 +126,15 @@ export function Page<const N extends Needs>({
  * (`whole`), and is drawn then. What it drew is not kept for the next mount, as its buttons would do nothing there.
  *
  * Only the first draw waits. What a person does after it, as picking another view, answers at once.
+ *
+ * `enough` is that what there is can stand for the page once it has waited a while, as with no connection. Without it
+ * the # stays, rather than give way to a page with the same # in the middle of it.
  */
-export function WholePage({ name, of, as = "", whole, words, fills = false, children }: { name: string; of: string; as?: string; whole: boolean; words: string; fills?: boolean; children: ReactElement | null }): ReactElement {
+export function WholePage({ name, of, as = "", whole, enough = true, words, fills = false, children }: { name: string; of: string; as?: string; whole: boolean; enough?: boolean; words: string; fills?: boolean; children: ReactElement | null }): ReactElement {
   const key = JSON.stringify([name, of, as]);
   const wasWhole = useRef<string | null>(null);
   if (whole) wasWhole.current = key;
-  // Nobody may ever answer, as with no connection: then it is what there is.
-  const page = wasWhole.current === key ? answered(children) : unanswered(children);
+  const page = wasWhole.current === key ? answered(children) : enough ? unanswered(children) : unanswered<ReactElement | null>();
   return <Page name={name} of={of} as={as} needs={{ page }} words={words} remembered={false} fills={fills}>{(values) => values.page}</Page>;
 }
 
@@ -148,4 +152,4 @@ export function PageWaiting({ words, testID }: { words: string; testID?: string 
   return <Loading words={words} place="pane" {...(testID === undefined ? {} : { testID })} />;
 }
 
-const styles = StyleSheet.create({ page: { flexGrow: 1 }, fills: { flex: 1, minHeight: 0 }, stays: { pointerEvents: "none", minHeight: 240 }, over: { ...StyleSheet.absoluteFillObject, pointerEvents: "none" } });
+const styles = StyleSheet.create({ page: { flexGrow: 1 }, fills: { flex: 1, minHeight: 0 }, stays: { pointerEvents: "none" }, over: { ...StyleSheet.absoluteFillObject, pointerEvents: "none" } });
