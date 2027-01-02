@@ -1,2 +1,2 @@
-export { personWords } from "../../organization/page/people";
-export { holderOf } from "../../organization/page/orgTree";
+export { personWords } from "../../../../../../packages/organization/screens/page/people";
+export { holderOf } from "../../../../../../packages/organization/screens/page/orgTree";

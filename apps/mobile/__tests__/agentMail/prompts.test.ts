@@ -20,12 +20,12 @@ jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => 
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
 import type { ApprovalsView } from "../../features/approvals/useApprovals";
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { promptsOf, waitingAt } from "../../features/console/mail/app/data/prompts";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_NOW } from "../../features/console/mail/app/fake/mail";
-import { fakePorts, fakeSaved } from "../../features/console/mail/app/fake/ports";
-import { FAKE_APPROVALS, FAKE_HELD, FAKE_TEXTS } from "../../features/console/mail/app/fake/prompts";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { promptsOf, waitingAt } from "../../../../packages/mail/screens/app/data/prompts";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_NOW } from "../../../../packages/mail/screens/app/fake/mail";
+import { fakePorts, fakeSaved } from "../../../../packages/mail/screens/app/fake/ports";
+import { FAKE_APPROVALS, FAKE_HELD, FAKE_TEXTS } from "../../../../packages/mail/screens/app/fake/prompts";
 import { ThemeProvider } from "../../features/design/theme";
 import { NOTHING_WAITING } from "../approvalsFixture";
 

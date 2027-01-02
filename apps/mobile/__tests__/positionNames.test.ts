@@ -13,11 +13,11 @@
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { conversationsOf, nameOf, waitingOnOf } from "../features/console/mail/page/model";
-import { stateWords } from "../features/console/mail/page/threads";
-import { owedStatus, owedTitle, owedWhere, type OwedItem } from "../features/console/mail/page/owedInbox";
-import { positionIdOf, positionLabels, positionPairOf, seatDetails, positionWords, setPositionNames } from "../features/console/mail/page/positionNames";
-import type { Position } from "../features/console/organization/settings/projectAuthority";
+import { conversationsOf, nameOf, waitingOnOf } from "../../../packages/mail/screens/page/model";
+import { stateWords } from "../../../packages/mail/screens/page/threads";
+import { owedStatus, owedTitle, owedWhere, type OwedItem } from "../../../packages/mail/screens/page/owedInbox";
+import { positionIdOf, positionLabels, positionPairOf, seatDetails, positionWords, setPositionNames } from "../../../packages/mail/screens/page/positionNames";
+import type { Position } from "../../../packages/organization/screens/settings/projectAuthority";
 
 const CHART: Position[] = [
   { id: "pos-1", title: "Chief executive", parent: null, actor: "acct_1", kind: "human", areas: [] },

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { gatewayWriter } from "../features/console/files/useWriteNote";
 import { writeNoteWith } from "../features/meetings/noteCalls";
+import { appScreensHere } from "./appScreens";
 
 /**
  * The app's other whole-note saves take `useWriteNote`, the one door a save has (SUPA-93): the admin AI notes, a locked
@@ -66,7 +67,7 @@ describe("every moved save path takes useWriteNote", () => {
         else if (/\.tsx?$/.test(name) && /functions\.files\.(writeNote|removeNoteEncryption)\b/.test(source(rel))) found.push(rel);
       }
     };
-    for (const dir of ["app", "features"]) walk(dir);
+    for (const dir of ["app", "features", ...appScreensHere]) walk(dir);
     expect(found).toEqual([]);
   });
 });

@@ -7,8 +7,8 @@
  * `assists` check in `knownHolder` and "the assistant is found" fails.
  */
 import { expect, test } from "@jest/globals";
-import type { OrgLiveSnapshot } from "../features/console/organization/office/officeModel";
-import { botFolderOf, knownHolder } from "../features/console/organization/page/orgPanelFacts";
+import type { OrgLiveSnapshot } from "../../../packages/organization/screens/office/officeModel";
+import { botFolderOf, knownHolder } from "../../../packages/organization/screens/page/orgPanelFacts";
 
 const owed = (open: number, overdue = 0, closed7d?: number) => ({ open, working: 0, waiting: open, overdue, ...(closed7d === undefined ? {} : { closed7d }) });
 const snapshot: OrgLiveSnapshot = {

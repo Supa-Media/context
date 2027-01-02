@@ -36,7 +36,7 @@ import { workspaceViewsArrived } from "./workspaceViewsNow";
 /** The longest the idle prefetch waits for an idle moment. Later than telemetry's 4 s. */
 export const WORKSPACE_PREFETCH_TIMEOUT_MS = 10_000;
 
-export const loadWorkspaceViews: (() => Promise<unknown>) | null =
+export const loadWorkspaceViews: (() => Promise<typeof import("./workspaceViews")>) | null =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1" ? () => import("./workspaceViews").then(workspaceViewsArrived) : null;
 
 /** The rollback switch for starting the download at boot (SUPA-272). */

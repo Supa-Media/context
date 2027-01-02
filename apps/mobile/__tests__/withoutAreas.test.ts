@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { ListNote } from "../features/console/files/listBlock/model";
-import type { Position } from "../features/console/organization/settings/projectAuthority";
+import type { Position } from "../../../packages/organization/screens/settings/projectAuthority";
 
 jest.mock("../features/console/files/folderPage/areasHere", () => ({ AREAS: null }));
 jest.mock("../features/console/files/folderPage/areaChartHere", () => ({ AREA_CHART: null }));
@@ -41,15 +41,15 @@ test("a bot is still listed, holding nothing, and its own mail is still read", (
 });
 
 test("the Organization app's picture has its positions and no areas", () => {
-  const { buildModel } = jest.requireActual<typeof import("../features/console/organization/app/model")>("../features/console/organization/app/model");
+  const { buildModel } = jest.requireActual<typeof import("../../../packages/organization/screens/app/model")>("../../../packages/organization/screens/app/model");
   const model = buildModel({ positions: POSITIONS as never, root: "areas", notes: NOTES, metrics: [], people: new Map([["acct-1", "@nora"]]), live: null });
   expect(model.seats.map((seat) => [seat.title, seat.holder?.name])).toEqual([["Money", "@nora"]]);
   expect(model.areas).toEqual([]);
 });
 
 test("the org chart draws the position alone", async () => {
-  const { useOrgAreas } = jest.requireActual<typeof import("../features/console/organization/page/useOrgAreas")>("../features/console/organization/page/useOrgAreas");
-  const { OrgChartTree } = jest.requireActual<typeof import("../features/console/organization/page/OrgChartTree")>("../features/console/organization/page/OrgChartTree");
+  const { useOrgAreas } = jest.requireActual<typeof import("../../../packages/organization/screens/page/useOrgAreas")>("../../../packages/organization/screens/page/useOrgAreas");
+  const { OrgChartTree } = jest.requireActual<typeof import("../../../packages/organization/screens/page/OrgChartTree")>("../../../packages/organization/screens/page/OrgChartTree");
   const Chart = () => createElement(OrgChartTree, { positions: POSITIONS, compact: false, areas: useOrgAreas(POSITIONS, "areas", NOTES, undefined, undefined) });
   const box = document.body.appendChild(document.createElement("div"));
   const root = createRoot(box);

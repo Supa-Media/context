@@ -4,7 +4,7 @@
  */
 
 import type { LeadChart } from "@context/sdk/folder";
-import type { Position } from "../../console/organization/settings/projectAuthority";
+import type { Position } from "../../../../../packages/organization/screens/settings/projectAuthority";
 
 const seat = (id: string, title: string, parent: string | null, actor: string | null, areas: string[] = [], kind = "bot"): Position => ({ id, title, parent, actor, kind, areas });
 

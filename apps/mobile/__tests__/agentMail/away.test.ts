@@ -3,7 +3,7 @@
  */
 
 /**
- * Agent Mail in a tab nobody can see (`mail/app/data/store.ts` `away`, `useMailStore.ts`), over made-up mail.
+ * Agent Mail in a tab nobody can see (`packages/mail/screens/app/data/store.ts` `away`, `useMailStore.ts`), over made-up mail.
  *
  * Sabotage, each confirmed to fail a case here:
  *  - drop the `isAway` checks in `hear` and "reads nothing" fails;
@@ -16,12 +16,12 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { LIVE_REST_MS } from "../../features/console/mail/app/data/pacedReads";
-import { POLL_MS, type MailStore } from "../../features/console/mail/app/data/store";
-import { useMailStore } from "../../features/console/mail/app/data/useMailStore";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { chatOf, ME } from "../../features/console/mail/app/fake/people";
+import { LIVE_REST_MS } from "../../../../packages/mail/screens/app/data/pacedReads";
+import { POLL_MS, type MailStore } from "../../../../packages/mail/screens/app/data/store";
+import { useMailStore } from "../../../../packages/mail/screens/app/data/useMailStore";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
+import { chatOf, ME } from "../../../../packages/mail/screens/app/fake/people";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

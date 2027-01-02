@@ -114,6 +114,13 @@ export function importsOf(file, root, appsByName) {
         const base = relative(root, resolve(root, dirname(file), specifier)).replaceAll("\\", "/");
         if (!base.startsWith("..")) files.push(...candidates(root, base));
       } else if (specifier.startsWith("@context/") || specifier.startsWith("@supa-media/")) {
+        // What the console hands an app (`apps/mobile/sdkHost.js`): the package's own file only throws.
+        const handed = /^@context\/([\w-]+)\/host\/(\w+)$/.exec(specifier);
+        const supplied = handed ? candidates(root, `apps/mobile/features/console/appHosts/${handed[1]}/${handed[2]}`) : [];
+        if (supplied.length > 0) {
+          files.push(...supplied);
+          continue;
+        }
         const name = packageName(specifier);
         const target = appsByName.get(name);
         if (!target) {

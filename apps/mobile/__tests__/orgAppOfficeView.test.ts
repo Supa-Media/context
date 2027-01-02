@@ -4,12 +4,12 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo } from "react-native";
-import type { OrgAddress } from "../features/console/organization/app/orgAddress";
-import { ORG_HOME } from "../features/console/organization/app/orgAddress";
-import { forgetOrgDrafts } from "../features/console/organization/app/draft";
-import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/organization/app/orgUi";
-import { OrgOffice } from "../features/console/organization/app/office/OrgOffice";
-import type { OrgReplay } from "../features/console/organization/office/officeReplay";
+import type { OrgAddress } from "../../../packages/organization/screens/app/orgAddress";
+import { ORG_HOME } from "../../../packages/organization/screens/app/orgAddress";
+import { forgetOrgDrafts } from "../../../packages/organization/screens/app/draft";
+import { OrgUiContext, useOrgUi, type OrgUi } from "../../../packages/organization/screens/app/orgUi";
+import { OrgOffice } from "../../../packages/organization/screens/app/office/OrgOffice";
+import type { OrgReplay } from "../../../packages/organization/screens/office/officeReplay";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 

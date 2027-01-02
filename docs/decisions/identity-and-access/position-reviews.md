@@ -59,8 +59,8 @@ seat; it never publishes, opens, votes or claims (Dev, 2026-12-20).
 
 **In the app.** The older Mail page's Owed tab and Agent Mail's Needs you list each open review obligation by its `rv-` id
 and topic (a review is no note, so `owedList.js` lists it by position rather than by a note's clearance). Opening one
-shows it in the reading pane (`mail/page/ReviewPane.tsx`; Agent Mail reaches it through
-`mail/app/parts/ReviewAsk.tsx` for any ask whose path is an `rv-` id): who it waits on now, the current revision,
+shows it in the reading pane (`packages/mail/screens/page/ReviewPane.tsx`; Agent Mail reaches it through
+`packages/mail/screens/app/parts/ReviewAsk.tsx` for any ask whose path is an `rv-` id): who it waits on now, the current revision,
 separate holds and who signed, and Approve revision N, Request changes and Decline, cast with `vote` as the reader's
 own position on the revision read, with a retry key. A refused vote is explained from the review read again (a new
 revision, already decided, moved). An `rv-` id is never sent to the note editor (`opensAsDocument` refuses it, which

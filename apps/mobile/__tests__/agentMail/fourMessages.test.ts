@@ -20,15 +20,15 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { addressed, askedBy, NO_ONE, repliesTo, taggedIn } from "../../features/console/mail/app/data/asking";
-import { endsOfAsk, endsOfThread } from "../../features/console/mail/app/data/ends";
-import type { AskRow, MessageRow } from "../../features/console/mail/app/data/types";
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { ANSWER_THREADS, FINISHED_PROJECTS } from "../../features/console/mail/app/fake/answers";
-import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../features/console/mail/app/fake/groups";
-import { PEOPLE } from "../../features/console/mail/app/fake/people";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { addressed, askedBy, NO_ONE, repliesTo, taggedIn } from "../../../../packages/mail/screens/app/data/asking";
+import { endsOfAsk, endsOfThread } from "../../../../packages/mail/screens/app/data/ends";
+import type { AskRow, MessageRow } from "../../../../packages/mail/screens/app/data/types";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { ANSWER_THREADS, FINISHED_PROJECTS } from "../../../../packages/mail/screens/app/fake/answers";
+import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../../../packages/mail/screens/app/fake/groups";
+import { PEOPLE } from "../../../../packages/mail/screens/app/fake/people";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
 const crew = [PEOPLE.marlow!, PEOPLE.quill!, GROUP_PEOPLE.pike];

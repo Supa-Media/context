@@ -184,7 +184,7 @@ export interface FolderListSource {
   loadFront?(folders: readonly string[], options?: FolderReadOptions): Promise<readonly ListNote[]>;
   /**
    * Every `about.md` beneath `folder`, however deep, and no other note: the org chart's areas
-   * (`organization/page/useAreaNotes.ts`). Absent where `load` is cheap, and the whole folder is listed instead.
+   * (`packages/organization/screens/page/useAreaNotes.ts`). Absent where `load` is cheap, and the whole folder is listed instead.
    */
   loadAbouts?(folder: string, options?: FolderReadOptions): Promise<ListSource | null>;
   /**

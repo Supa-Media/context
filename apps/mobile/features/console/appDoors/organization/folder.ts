@@ -1,2 +1,2 @@
-export type { SeatIO } from "../../organization/folder/DelegateBar";
-export { DelegateBar } from "../../organization/folder/DelegateBar";
+export type { SeatIO } from "../../../../../../packages/organization/screens/folder/DelegateBar";
+export { DelegateBar } from "../../../../../../packages/organization/screens/folder/DelegateBar";

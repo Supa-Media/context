@@ -1,3 +1,3 @@
-export { usePeopleNames } from "../../organization/page/peopleNames";
-export { positionsFrom } from "../../organization/page/useOrgChart";
-export { HolderFace } from "../../organization/app/HolderFace";
+export { usePeopleNames } from "../../../../../../packages/organization/screens/page/peopleNames";
+export { positionsFrom } from "../../../../../../packages/organization/screens/page/useOrgChart";
+export { HolderFace } from "../../../../../../packages/organization/screens/app/HolderFace";

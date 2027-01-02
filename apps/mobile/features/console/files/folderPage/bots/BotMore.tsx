@@ -1,7 +1,7 @@
 /**
  * What a bot's panel keeps under More settings beside how it runs: how it is reached, where it works with its caps, its
  * routines, how it answers its mail, its backup and Refresh. The same rows from the Bots page and from Agent Mail
- * (`mail/app/live/LiveBotMore.tsx`), each handing it the notes it has read.
+ * (`packages/mail/screens/app/live/LiveBotMore.tsx`), each handing it the notes it has read.
  */
 
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";

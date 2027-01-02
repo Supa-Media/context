@@ -17,17 +17,17 @@ jest.mock("../../features/flags/useFlag", () => ({
   useFlagWhereConnected: (flag: string) => flag === "mail.agent-mail-app" && mockFlagged === true,
   useFlagOnceKnown: (flag: string) => flag === "mail.agent-mail-app" && mockFlagged,
 }));
-jest.mock("../../features/console/mail/page/MailPage", () => ({ MailPage: () => "older page" }));
-jest.mock("../../features/console/mail/app/live/LiveAgentMail", () => ({
+jest.mock("../../../../packages/mail/screens/page/MailPage", () => ({ MailPage: () => "older page" }));
+jest.mock("../../../../packages/mail/screens/app/live/LiveAgentMail", () => ({
   LiveAgentMail: (props: Record<string, unknown>) => {
     mockGiven.push(props);
     return "new page";
   },
 }));
 
-import { MailRouteProvider, type MailRoute } from "../../features/console/mail/page/MailRouteContext";
-import { useMailFillsWindow } from "../../features/console/mail/app/fillsWindow";
-import { useMailSlot } from "../../features/console/mail/page/MailSlot";
+import { MailRouteProvider, type MailRoute } from "../../../../packages/mail/screens/page/MailRouteContext";
+import { useMailFillsWindow } from "../../../../packages/mail/screens/app/fillsWindow";
+import { useMailSlot } from "../../../../packages/mail/screens/page/MailSlot";
 
 const route = { open: true, workspaceId: "w1", me: "@ada", closeMail: () => {} } as unknown as MailRoute;
 const presence = { room: "one" } as never;

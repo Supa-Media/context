@@ -14,7 +14,7 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { ExplorerTree } from "../features/console/files/explorer/ExplorerTree";
-import { MailRouteProvider } from "../features/console/mail/page/MailRouteContext";
+import { MailRouteProvider } from "../../../packages/mail/screens/page/MailRouteContext";
 import type { TreeRow } from "../features/console/files/tree";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

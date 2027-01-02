@@ -17,12 +17,12 @@ import { AsideStrip } from "../features/console/aside/AsideStrip";
 import { ASIDE_TABS, type AsideTab } from "../features/console/aside/tabs";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, railOpens, type RailApp } from "../features/console/aside/railApps";
 import { MapRouteProvider } from "../features/console/map/live/MapRouteContext";
-import { MailRouteProvider, type MailRoute } from "../features/console/mail/page/MailRouteContext";
-import { OrgRouteProvider, type OrgRoute } from "../features/console/organization/page/OrgRouteContext";
+import { MailRouteProvider, type MailRoute } from "../../../packages/mail/screens/page/MailRouteContext";
+import { OrgRouteProvider, type OrgRoute } from "../../../packages/organization/screens/page/OrgRouteContext";
 import type { MapRoute } from "../features/console/map/live/route";
 import type { FullPages } from "../features/console/layout/leaveFullPage";
 
-jest.mock("../features/console/mail/page/useNewMail", () => ({ useNewMail: () => 0 }));
+jest.mock("../../../packages/mail/screens/page/useNewMail", () => ({ useNewMail: () => 0 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

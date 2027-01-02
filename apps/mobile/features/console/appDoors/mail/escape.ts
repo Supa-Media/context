@@ -1,1 +1,1 @@
-export { useEscape } from "../../mail/app/data/useEscape";
+export { useEscape } from "../../../../../../packages/mail/screens/app/data/useEscape";

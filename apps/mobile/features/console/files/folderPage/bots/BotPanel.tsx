@@ -1,6 +1,6 @@
 /**
  * A bot's panel from the Bots page, its own page and the office: the same panel Agent Mail opens beside its chat
- * (`mail/app/parts/BotDetails.tsx`; Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"). This file
+ * (`packages/mail/screens/app/parts/BotDetails.tsx`; Seyi, 2026-12-24: "can we use the same bot panel as the /mail page?"). This file
  * says what the page knows of the bot as a `BotView`; the rows under More settings that both places share are
  * `BotMore.tsx`.
  *

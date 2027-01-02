@@ -6,7 +6,7 @@
   script to the shell at Agent Mail's address (`infra/router/src/mailAhead.ts`). With a signed-in session on this
   device it gets the workspace's token and asks for the two lists the page opens on and what the top chats open
   on, exactly as the page does, and leaves the answers on `window.__mailAhead` as promises: the app takes them in place of asking
-  (`features/console/mail/page/mailAhead.ts`), arrived or still on their way.
+  (`packages/mail/screens/page/mailAhead.ts`), arrived or still on their way.
 
   It draws nothing. Whatever fails here answers null, and the app asks for itself as it always has. The token and the
   answers are in memory only: never stored, never logged.

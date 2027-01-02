@@ -59,13 +59,13 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import "./gatewayActions";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
-import { mailFromQuery, mailTabLabel, routeMail, takeWantedThread, wantThread, type MailRoute } from "../features/console/mail/page/MailRouteContext";
-import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../features/console/mail/page/model";
-import { END_SLACK, readingAtEnd, withMail } from "../features/console/mail/page/MailThread";
-import { MailPage } from "../features/console/mail/page/MailPage";
-import { forgetMail, mailNotesAnswer } from "../features/console/mail/page/useMailNotes";
+import { mailFromQuery, mailTabLabel, routeMail, takeWantedThread, wantThread, type MailRoute } from "../../../packages/mail/screens/page/MailRouteContext";
+import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../../../packages/mail/screens/page/model";
+import { END_SLACK, readingAtEnd, withMail } from "../../../packages/mail/screens/page/MailThread";
+import { MailPage } from "../../../packages/mail/screens/page/MailPage";
+import { forgetMail, mailNotesAnswer } from "../../../packages/mail/screens/page/useMailNotes";
 import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
-import { rowFaces } from "../features/console/mail/page/MailPage";
+import { rowFaces } from "../../../packages/mail/screens/page/MailPage";
 import { ThemeProvider } from "../features/design/theme";
 import { noteAvatar, resetBotPictures } from "../features/console/faces/botPictures";
 

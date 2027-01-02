@@ -1,4 +1,4 @@
-export { useMailLook } from "../../mail/app/parts/look";
-export { CloseKey } from "../../mail/app/parts/Bits";
-export { Fact, Section } from "../../mail/app/parts/Section";
-export { keepFocus } from "../../mail/app/parts/keepFocus";
+export { useMailLook } from "../../../../../../packages/mail/screens/app/parts/look";
+export { CloseKey } from "../../../../../../packages/mail/screens/app/parts/Bits";
+export { Fact, Section } from "../../../../../../packages/mail/screens/app/parts/Section";
+export { keepFocus } from "../../../../../../packages/mail/screens/app/parts/keepFocus";

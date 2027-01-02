@@ -1,3 +1,3 @@
-export { positionWords } from "../../mail/page/positionNames";
-export { stateWords } from "../../mail/page/threads";
-export { ThreadState } from "../../mail/page/ThreadState";
+export { positionWords } from "../../../../../../packages/mail/screens/page/positionNames";
+export { stateWords } from "../../../../../../packages/mail/screens/page/threads";
+export { ThreadState } from "../../../../../../packages/mail/screens/page/ThreadState";

@@ -94,10 +94,10 @@ jest.mock("expo-file-system", () => ({
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 import { MOST_MS, phoneEngine, TYPING_MS } from "../../features/voice/phone/engine";
 import { liveSpeech } from "../../features/voice/phone/liveSpeech";

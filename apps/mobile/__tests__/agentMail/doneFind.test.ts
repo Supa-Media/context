@@ -22,13 +22,13 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { useDoneFind, type DoneFind } from "../../features/console/mail/app/data/useDoneFind";
-import type { MailApi, ThreadRow, ThreadsPage } from "../../features/console/mail/app/data/types";
-import type { FakeMail } from "../../features/console/mail/app/fake/api";
-import { chatOf, ME } from "../../features/console/mail/app/fake/people";
-import { peopleMail } from "../../features/console/mail/app/fake/pinned";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { useDoneFind, type DoneFind } from "../../../../packages/mail/screens/app/data/useDoneFind";
+import type { MailApi, ThreadRow, ThreadsPage } from "../../../../packages/mail/screens/app/data/types";
+import type { FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { chatOf, ME } from "../../../../packages/mail/screens/app/fake/people";
+import { peopleMail } from "../../../../packages/mail/screens/app/fake/pinned";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

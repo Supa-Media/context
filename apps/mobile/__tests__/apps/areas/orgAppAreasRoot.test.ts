@@ -26,17 +26,17 @@ const mockMetrics = [{ path: "data/metrics/weekly-deploys.md", slug: "weekly-dep
 let mockAnswer: Record<string, unknown> = CHART;
 const mockMint = async () => ({ accessToken: "t" });
 jest.mock("../../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
-jest.mock("../../../features/console/organization/office/useOrgLiveIO", () => ({ useOrgLiveIO: () => undefined }));
+jest.mock("../../../../../packages/organization/screens/office/useOrgLiveIO", () => ({ useOrgLiveIO: () => undefined }));
 const mockPeople = new Map<string, string>();
-jest.mock("../../../features/console/organization/page/peopleNames", () => ({ usePeopleNames: () => mockPeople }));
-jest.mock("../../../features/console/organization/settings/projectAuthority", () => ({ ...(jest.requireActual("../../../features/console/organization/settings/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
+jest.mock("../../../../../packages/organization/screens/page/peopleNames", () => ({ usePeopleNames: () => mockPeople }));
+jest.mock("../../../../../packages/organization/screens/settings/projectAuthority", () => ({ ...(jest.requireActual("../../../../../packages/organization/screens/settings/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
 jest.mock("../../../features/console/files/folderPage/areas/useWorkspaceMetrics", () => ({
   trackedMetrics: () => [],
   useWorkspaceMetrics: () => ({ metrics: { known: true, metrics: mockMetrics, readings: new Map(), worked: new Map(), uses: new Map(), newest: new Map(), sources: [], settled: true } }),
 }));
 jest.mock("../../../features/console/files/folderPage/areas/useReadings", () => ({ useReadings: () => new Map() }));
 
-import { useOrgData, type OrgData } from "../../../features/console/organization/app/useOrgData";
+import { useOrgData, type OrgData } from "../../../../../packages/organization/screens/app/useOrgData";
 
 const note = (path: string, properties: Record<string, unknown>) => ({ path, name: "about.md", properties, lede: "" });
 const NOTES = [note("organization/areas/about.md", { metrics: ["Active humans · target 100"] }), note("organization/areas/devops/about.md", { metrics: ["Weekly deploys · target 5"] })];

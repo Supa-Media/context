@@ -1,1 +1,1 @@
-export { liveSender } from "../../mail/app/live/mailSender";
+export { liveSender } from "../../../../../../packages/mail/screens/app/live/mailSender";

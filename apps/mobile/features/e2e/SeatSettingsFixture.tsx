@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { easternClock, OfficeView } from "../console/organization/office/OfficeView";
-import type { OfficeSelection, OrgLiveSnapshot } from "../console/organization/office/officeModel";
-import { OrgSidePanelView } from "../console/organization/page/OrgSidePanel";
-import type { PowerLink, SeatPosition, SeatSelection } from "../console/organization/settings/seatSettings";
-import { withPower } from "../console/organization/settings/seatSettings";
-import type { SeatSettingsIO } from "../console/organization/settings/useSeatSettings";
+import { easternClock, OfficeView } from "../../../../packages/organization/screens/office/OfficeView";
+import type { OfficeSelection, OrgLiveSnapshot } from "../../../../packages/organization/screens/office/officeModel";
+import { OrgSidePanelView } from "../../../../packages/organization/screens/page/OrgSidePanel";
+import type { PowerLink, SeatPosition, SeatSelection } from "../../../../packages/organization/screens/settings/seatSettings";
+import { withPower } from "../../../../packages/organization/screens/settings/seatSettings";
+import type { SeatSettingsIO } from "../../../../packages/organization/screens/settings/useSeatSettings";
 import { useColors } from "../design/theme";
 import { space } from "../design/tokens";
 import { BotLookupsScope } from "../console/files/folderPage/bots/botHealth";

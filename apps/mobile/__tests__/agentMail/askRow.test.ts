@@ -3,7 +3,7 @@
  */
 
 /**
- * Answering and closing an ask right where it sits in the Asks list (`mail/app/parts/AskRow.tsx`, SUPA-292).
+ * Answering and closing an ask right where it sits in the Asks list (`packages/mail/screens/app/parts/AskRow.tsx`, SUPA-292).
  *
  * Sabotage, each confirmed to fail a case here:
  *  - send a close with no reason and "needs a reason" fails;
@@ -28,13 +28,13 @@ jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => 
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
 import { interactionOf } from "@context/sdk";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "../../features/console/mail/app/fake/mail";
-import { ME } from "../../features/console/mail/app/fake/people";
-import { fieldTime } from "../../features/console/mail/app/data/later";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "../../../../packages/mail/screens/app/fake/mail";
+import { ME } from "../../../../packages/mail/screens/app/fake/people";
+import { fieldTime } from "../../../../packages/mail/screens/app/data/later";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
 const MARLOW = FAKE_THREADS.find((each) => each.topic.startsWith("Which timber"))!.chat;

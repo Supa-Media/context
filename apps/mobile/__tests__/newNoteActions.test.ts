@@ -44,6 +44,7 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { useEntryMoves } from "../features/console/files/useEntryMoves";
 import { useReadNoteImage } from "../features/console/files/useReadNoteImage";
+import { appScreensHere } from "./appScreens";
 
 const WS = "w1" as never;
 const FROM = "projects/app/new-task.md";
@@ -182,9 +183,9 @@ describe("a picture in a note", () => {
 test("no other screen uses bare the Convex action a new note is missing from", () => {
   const asked = /(?:useAction|\.action)\(\s*api\.functions\.files\.readNoteImage\b/;
   const wrapped = /\buseReadNoteImage\([\s\S]*?\);/g;
-  const found = readdirSync(join(__dirname, "../features"), { recursive: true, encoding: "utf8" })
-    .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("e2e/"))
-    .map((file) => `features/${file.replaceAll("\\", "/")}`)
+  const found = ["features", ...appScreensHere]
+    .flatMap((folder) => readdirSync(join(__dirname, "..", folder), { recursive: true, encoding: "utf8" }).map((file) => `${folder}/${file.replaceAll("\\", "/")}`))
+    .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("features/e2e/"))
     .filter((file) => asked.test(readFileSync(join(__dirname, "..", file), "utf8").replace(wrapped, "")));
   expect(found).toEqual([]);
 });

@@ -1,5 +1,5 @@
 /**
- * What the one bot panel (`mail/app/parts/BotDetails.tsx`) says of a bot on Tex's system (SUPA-367): what it is
+ * What the one bot panel (`packages/mail/screens/app/parts/BotDetails.tsx`) says of a bot on Tex's system (SUPA-367): what it is
  * working on, and how it runs. The Bots page, the office and Agent Mail each build a `BotView` as they do for any bot and
  * pass it through `texBotView`, so no place says something different of the same bot.
  */

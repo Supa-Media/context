@@ -15,16 +15,16 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { MailApp } from "../../features/console/mail/app/MailApp";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { FAKE_CLOSED } from "../../features/console/mail/app/fake/closed";
-import { at, FAKE_THREADS } from "../../features/console/mail/app/fake/mail";
-import { ME } from "../../features/console/mail/app/fake/people";
-import { fakePorts } from "../../features/console/mail/app/fake/ports";
-import { liveApi } from "../../features/console/mail/app/live/liveApi";
-import { Wire } from "../../features/console/mail/app/live/wire";
-import { NOT_REOPENED } from "../../features/console/mail/app/data/store";
-import { closedLine } from "../../features/console/mail/app/data/words";
+import { MailApp } from "../../../../packages/mail/screens/app/MailApp";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { FAKE_CLOSED } from "../../../../packages/mail/screens/app/fake/closed";
+import { at, FAKE_THREADS } from "../../../../packages/mail/screens/app/fake/mail";
+import { ME } from "../../../../packages/mail/screens/app/fake/people";
+import { fakePorts } from "../../../../packages/mail/screens/app/fake/ports";
+import { liveApi } from "../../../../packages/mail/screens/app/live/liveApi";
+import { Wire } from "../../../../packages/mail/screens/app/live/wire";
+import { NOT_REOPENED } from "../../../../packages/mail/screens/app/data/store";
+import { closedLine } from "../../../../packages/mail/screens/app/data/words";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

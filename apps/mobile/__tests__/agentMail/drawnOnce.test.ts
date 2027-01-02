@@ -13,11 +13,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { fakeMail, type FakeMail } from "../../features/console/mail/app/fake/api";
-import { MailStore } from "../../features/console/mail/app/data/store";
-import type { Outgoing, OutboxPort } from "../../features/console/mail/app/data/types";
-import { useMailStore } from "../../features/console/mail/app/data/useMailStore";
-import { useOutgoing, type Writing } from "../../features/console/mail/app/data/useOutgoing";
+import { fakeMail, type FakeMail } from "../../../../packages/mail/screens/app/fake/api";
+import { MailStore } from "../../../../packages/mail/screens/app/data/store";
+import type { Outgoing, OutboxPort } from "../../../../packages/mail/screens/app/data/types";
+import { useMailStore } from "../../../../packages/mail/screens/app/data/useMailStore";
+import { useOutgoing, type Writing } from "../../../../packages/mail/screens/app/data/useOutgoing";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

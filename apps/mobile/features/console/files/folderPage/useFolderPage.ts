@@ -41,7 +41,7 @@ import type { LeadChartRead } from "./appHost/useLeadChartRead";
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
   readonly source: FolderListSource;
-  /** The reader's delegate seat, for the bots page's bar (`organization/folder/DelegateBar.tsx`); absent where the gateway can't be asked. */
+  /** The reader's delegate seat, for the bots page's bar (`packages/organization/screens/folder/DelegateBar.tsx`); absent where the gateway can't be asked. */
   readonly seat?: SeatIO;
   /** The bot runner's IO (`bots/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;

@@ -8,8 +8,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { BOARD_AUDIENCE, conversationsOf, groupsFor, type MailNoteRow } from "../features/console/mail/page/model";
-import { allGroups } from "../features/console/mail/page/inboxList";
+import { BOARD_AUDIENCE, conversationsOf, groupsFor, type MailNoteRow } from "../../../packages/mail/screens/page/model";
+import { allGroups } from "../../../packages/mail/screens/page/inboxList";
 
 const row = (path: string, at: string, from = "@nora"): MailNoteRow => ({ path, count: 1, joined: [from], last: { at, from, to: "everyone", used: null, text: "hi" } });
 const rows = [row("areas/finance/mail/nora.md", "2026-12-06T12:00:00.000Z"), row("board.md", "2026-12-01T12:00:00.000Z", "ops-bot"), row("projects/plan.md", "2026-12-05T12:00:00.000Z")];

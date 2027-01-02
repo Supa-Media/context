@@ -1,6 +1,6 @@
 /**
  * The Comments section of a project's side panel (the plan, 2026-12-07): the comment threads of the project's front
- * note, drawn as Agent Mail draws a thread (`mail/page/CommentItem.tsx`), with Reply, Resolve and a composer whose
+ * note, drawn as Agent Mail draws a thread (`packages/mail/screens/page/CommentItem.tsx`), with Reply, Resolve and a composer whose
  * @ list is the one the margin shows (`comments/mentions.ts`). The threads are read out of the note and a comment,
  * a reply or a resolve is written into it (`commentThreads.ts`), so a bot's answer shows here with no new
  * store. Read on open, after each write, and every 30 seconds while the panel is up.

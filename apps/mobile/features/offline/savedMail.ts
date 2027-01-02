@@ -10,7 +10,7 @@
  * workspace is left (`forget.ts`). Filed under the reader and their clearance, so a changed role never draws what was
  * read at another, and nothing asked for before a sign-out is kept after it. The current answers always replace it.
  *
- * `T` is the page's own shape (`mail/app/data/types.ts`), which checks what it reads back.
+ * `T` is the page's own shape (`packages/mail/screens/app/data/types.ts`), which checks what it reads back.
  */
 
 import { currentEpoch } from "./epoch";

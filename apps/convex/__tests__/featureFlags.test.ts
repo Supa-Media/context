@@ -70,7 +70,7 @@ describe("the list of flags", () => {
     // run. Every `flagOn`, `useFlag`, `flagOnFor`, `peopleWithFlag` and `flagMode` naming a literal id is checked.
     const real = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     const repo = join(__dirname, "../../..");
-    const roots = [...gatewayFolders(), "apps/convex/functions", "apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "infra"];
+    const roots = [...gatewayFolders(), "apps/convex/functions", "apps/mobile/features", "apps/mobile/app", "packages", "apps/desktop/src", "infra"];
     const call = /\b(?:flagOn|useFlag|flagOnFor|peopleWithFlag|flagMode)\s*\(([^)]*)\)/g;
     const literal = /["'`]([a-z0-9-]+\.[a-z0-9-]+)["'`]/;
     const unknown: string[] = [];

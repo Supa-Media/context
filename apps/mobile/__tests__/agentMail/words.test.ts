@@ -1,11 +1,11 @@
-/** What Agent Mail says and in what order (`mail/app/data/words.ts`). */
+/** What Agent Mail says and in what order (`packages/mail/screens/app/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { topicOf } from "../../features/console/mail/app/data/compose";
-import { askedWords, answeredAt, closedWords, doneGroup, owesWords, dueWords, join, keepOrder, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, tailWords, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../features/console/mail/app/data/words";
-import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/mail/app/data/names";
-import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/mail/app/data/types";
-import { PEOPLE } from "../../features/console/mail/app/fake/people";
+import { topicOf } from "../../../../packages/mail/screens/app/data/compose";
+import { askedWords, answeredAt, closedWords, doneGroup, owesWords, dueWords, join, keepOrder, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, tailWords, threadLine, unreadWords, waitedMessage, NOT_SENT, refusedWords, unsentWords } from "../../../../packages/mail/screens/app/data/words";
+import { knowPeople, namesOf, sharedNames, shownName } from "../../../../packages/mail/screens/app/data/names";
+import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../../../packages/mail/screens/app/data/types";
+import { PEOPLE } from "../../../../packages/mail/screens/app/fake/people";
 
 const NOW = new Date(2026, 5, 16, 13, 40).getTime();
 const at = (hour: number, minute = 0, back = 0) => new Date(2026, 5, 16 - back, hour, minute).toISOString();

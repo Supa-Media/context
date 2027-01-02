@@ -1,3 +1,3 @@
-export type { PanelLink } from "../../mail/app/parts/BotDetails";
-export { BotDetails } from "../../mail/app/parts/BotDetails";
-export type { BotView } from "../../mail/app/ports";
+export type { PanelLink } from "../../../../../../packages/mail/screens/app/parts/BotDetails";
+export { BotDetails } from "../../../../../../packages/mail/screens/app/parts/BotDetails";
+export type { BotView } from "../../../../../../packages/mail/screens/app/ports";

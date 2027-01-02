@@ -1,2 +1,2 @@
-export { PanelOwnerRows, PanelRules } from "../../organization/folder/PanelSeatFields";
-export { SeatDialog } from "../../organization/folder/SeatDialog";
+export { PanelOwnerRows, PanelRules } from "../../../../../../packages/organization/screens/folder/PanelSeatFields";
+export { SeatDialog } from "../../../../../../packages/organization/screens/folder/SeatDialog";

@@ -1,1 +1,1 @@
-export { OrganizationSettings } from "../../organization/settings/OrganizationSettings";
+export { OrganizationSettings } from "../../../../../../packages/organization/screens/settings/OrganizationSettings";

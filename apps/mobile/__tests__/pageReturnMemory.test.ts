@@ -20,10 +20,10 @@ import { createRoot } from "react-dom/client";
 jest.mock("../features/console/files/prefetchWorkspaceViews", () => ({ loadWorkspaceViews: () => Promise.resolve() }));
 jest.mock("../features/console/files/workspaceViewsNow", () => ({ workspaceViewsNow: () => ({}) }));
 
-import { NO_DRAFT } from "../features/console/mail/app/data/compose";
-import { useDrafts } from "../features/console/mail/app/data/useDrafts";
-import { MAIL_HOME, type MailAddress } from "../features/console/mail/page/mailAddress";
-import { routeMail } from "../features/console/mail/page/MailRouteContext";
+import { NO_DRAFT } from "../../../packages/mail/screens/app/data/compose";
+import { useDrafts } from "../../../packages/mail/screens/app/data/useDrafts";
+import { MAIL_HOME, type MailAddress } from "../../../packages/mail/screens/page/mailAddress";
+import { routeMail } from "../../../packages/mail/screens/page/MailRouteContext";
 import { forgetPageReturn, forgetPageReturnExcept, forgetPageReturnOf, pageReturnFor } from "../features/console/pageReturnMemory";
 import { endSession } from "../features/offline/epoch";
 import { forgetSavedCopies } from "../features/offline/forget";

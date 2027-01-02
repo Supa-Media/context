@@ -11,12 +11,12 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ORG_HOME, type OrgAddress } from "../features/console/organization/app/orgAddress";
-import { ChartCanvas } from "../features/console/organization/app/chart/ChartCanvas.web";
-import { forgetOrgDrafts } from "../features/console/organization/app/draft";
-import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/organization/app/orgUi";
-import type { OrgProjects } from "../features/console/organization/app/orgProjects";
-import { areaIn, seatIn } from "../features/console/organization/app/model";
+import { ORG_HOME, type OrgAddress } from "../../../packages/organization/screens/app/orgAddress";
+import { ChartCanvas } from "../../../packages/organization/screens/app/chart/ChartCanvas.web";
+import { forgetOrgDrafts } from "../../../packages/organization/screens/app/draft";
+import { OrgUiContext, useOrgUi, type OrgUi } from "../../../packages/organization/screens/app/orgUi";
+import type { OrgProjects } from "../../../packages/organization/screens/app/orgProjects";
+import { areaIn, seatIn } from "../../../packages/organization/screens/app/model";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
 
 let mockReduced = true;
