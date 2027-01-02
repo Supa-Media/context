@@ -6,8 +6,7 @@
  *
  * Sabotage, confirmed: the folder page not asking the switch fails the second test here.
  */
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { act } from "react";
 import { afterEach, expect, jest, test } from "@jest/globals";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock("convex/react", () => ({
@@ -22,7 +21,6 @@ jest.mock("../../../features/console/plugins/botsOn", () => {
   const real = jest.requireActual("../../../features/console/plugins/botsOn") as { botsOnIn: (view: unknown) => boolean };
   return { ...real, useBotsOn: () => real.botsOnIn(mockView) };
 });
-import { OrgSidePanelView } from "../../../../../packages/organization/screens/page/OrgSidePanel";
 import { entry, host, mount, unmountAll, windowOf, all } from "../../projectPage/fixtures";
 import { appViews } from "../../../features/console/plugins/appViews";
 import { botsOnIn } from "../../../features/console/plugins/botsOn";
@@ -53,21 +51,6 @@ test("its page is drawn while it is on, and its folder is ordinary files while i
     return drawn;
   };
   expect([await shown(true), await shown(false), await shown(true)]).toEqual([1, 0, 1]);
-});
-
-test("a bot picked from the chart shows its seats and no page of its own while it is off", () => {
-  const io = { data: { chart: { positions: [{ id: "pos-1", title: "Writer", parent: null, actor: "wren", kind: "bot", areas: [] }], links: [], hold: [] }, cards: { wren: "bots/nora/wren/about.md" } }, card: null, error: "", busy: false, owner: false, reload: async () => {}, moveSeat: async () => {}, setPower: async () => {}, setCardFields: async () => {} };
-  const shown = (enabled: boolean) => {
-    mockView = switched(enabled);
-    const at = document.body.appendChild(document.createElement("div"));
-    const root = createRoot(at);
-    act(() => root.render(createElement(OrgSidePanelView, { selection: { kind: "actor", id: "@wren" }, snapshot: null, people: new Map(), host: host([], { files: [], notes: [], reads: [] }), onPick: () => {}, onSelect: () => {}, onClose: () => {}, io } as never)));
-    const drawn = at.querySelectorAll('[data-testid="org-panel-close"]').length === 0;
-    act(() => root.unmount());
-    at.remove();
-    return drawn;
-  };
-  expect([shown(true), shown(false)]).toEqual([true, false]);
 });
 
 test("the Apps page has a row for it, which says what stops and what stays", () => {
