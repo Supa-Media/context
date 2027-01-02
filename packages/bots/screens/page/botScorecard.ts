@@ -6,29 +6,8 @@
  * routines are shown beside it and never scored.
  */
 
-export interface ScorecardWindow {
-  readonly days: number;
-  readonly requests: number;
-  readonly answers: number;
-  readonly requestsPerDay: number;
-  readonly answersPerDay: number;
-  readonly answered: number;
-  readonly closed: number;
-  readonly waiting: number;
-  readonly averageMs: number | null;
-  readonly medianMs: number | null;
-  readonly p90Ms: number | null;
-  readonly notes: number;
-  readonly routines: number;
-}
-
-export interface BotScorecard {
-  readonly bot: string;
-  readonly open: number;
-  readonly oldestAt: number | null;
-  readonly windows: readonly ScorecardWindow[];
-  readonly days: readonly { day: string; requests: number; answers: number }[];
-}
+import type { ScorecardWindow, BotScorecard, BotFeedback } from "@context/bots/host/folder";
+export type { ScorecardWindow, BotScorecard, BotFeedback } from "@context/bots/host/folder";
 
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0);
 const time = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
@@ -121,21 +100,6 @@ export function detailRows(card: BotScorecard, period: ScorecardPeriod, now: num
     { label: "Oldest waiting", value: card.open === 0 || card.oldestAt === null ? "–" : spanWords(Math.max(0, now - card.oldestAt)) },
     { label: "Notes and routines (not scored)", value: String(w.notes + w.routines) },
   ];
-}
-
-/**
- * A kudos or critique one bot gave another (`apps/mcp/src/workspaceStore/botFeedback.js`). The gateway sends these
- * only to a person who may change the workspace, in the app; no bot reads them.
- */
-export interface BotFeedback {
-  readonly giver: string;
-  readonly recipient: string;
-  readonly day: string;
-  readonly kind: "kudos" | "critique";
-  readonly reason: string;
-  readonly evidence: string;
-  readonly link: string | null;
-  readonly at: number;
 }
 
 /** The gateway's `feedback`, each field checked; undefined where it sent none (a reader, or an older gateway). */

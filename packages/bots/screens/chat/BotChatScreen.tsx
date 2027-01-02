@@ -8,7 +8,7 @@ import { useState } from "react";
 import { shrinkPicture } from "@context/bots/host/chat";
 import { type Face, helperOfBot, helperParts, OwnerFace } from "@context/bots/host/faces";
 import { useMailIO } from "@context/bots/host/mail";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "../page/runIO";
 import type { Bot } from "../page/bots";
 import { BotLookupsScope, botStatusNow, cardPresence, unreachable, useBotHealth, type BotLookups } from "../page/botHealth";
 import { texBotStatus, useTexBot } from "../page/TexBotView";

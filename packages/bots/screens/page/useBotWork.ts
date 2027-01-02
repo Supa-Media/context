@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkAct, WorkItem } from "./botWork";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 
 const EVERY_MS = 20_000;
 

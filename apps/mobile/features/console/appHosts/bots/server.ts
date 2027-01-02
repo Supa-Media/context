@@ -1,6 +1,6 @@
-export { api } from "@context/convex/_generated/api";
-export type { Id } from "@context/convex/_generated/dataModel";
-export type { BotLogins, BotRunIO, ManagedSetup, NetworkSecret, SetupAnswer, TestedProvider } from "../../botServer/useBotRunIO";
+export { useBotHookList, useBotHookSaves } from "../../botServer/useBotHooks";
 export { MCP_ENDPOINT } from "../../placeholderData";
-export { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 export type { Machine } from "../../../tex/page/texMachineTypes";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostServer = Fits<typeof import("./server"), typeof import("@context/bots/host/server")>;

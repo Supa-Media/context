@@ -17,3 +17,13 @@ export type { OwnerSearch } from "../../files/owners";
 export { isReadCancelled } from "../../files/readCancelled";
 export type { FileEntry } from "../../files/types";
 export { useAreasOn } from "../../plugins/areasOn";
+
+/** The console's fallback Areas page reads the seat before handing the remaining props to Bots. */
+declare module "@context/bots/host/folder" {
+  interface FolderPageHost {
+    readonly seat?: import("../../files/folderPage/useFolderPage").FolderPageHost["seat"];
+  }
+}
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostFolder = Fits<typeof import("./folder"), typeof import("@context/bots/host/folder")>;

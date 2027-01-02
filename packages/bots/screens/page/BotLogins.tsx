@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { SolidButton } from "@context/bots/host/draw";
-import type { BotLogins, BotRunIO } from "@context/bots/host/server";
+import type { BotLogins, BotRunIO } from "./runIO";
 import { densityFor } from "@context/bots/host/shell";
 import { Button, type Colors, space, type StatusTone, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { theEnvironment } from "./environments";

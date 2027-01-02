@@ -7,3 +7,4 @@ export type { OpenRouterModel } from "../../../../../../packages/bots/screens/pa
 export { runOrderOf } from "../../../../../../packages/bots/screens/page/runOrder";
 export type { ProviderId, RunOrder } from "../../../../../../packages/bots/screens/page/runOrder";
 export type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "../../../../../../packages/bots/screens/page/runSetup";
+export type { BotLogins, BotRunIO, ManagedSetup, NetworkSecret, NewNetworkSecret, Refused, SetupAnswer, SharedLoginCount, TestedProvider } from "../../../../../../packages/bots/screens/page/runIO";

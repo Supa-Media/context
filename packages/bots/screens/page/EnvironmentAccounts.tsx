@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { Button, type Colors, layout, space, Text, TextField, TextLink, useThemedStyles } from "@context/sdk/screens";
 import { titleOf } from "./environments";
 
