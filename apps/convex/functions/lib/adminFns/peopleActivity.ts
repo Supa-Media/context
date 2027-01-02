@@ -29,8 +29,8 @@ const DAY_MS = 86_400_000;
 /**
  * Rows one read takes from each table; past it the answer says `truncated`, and the page says so.
  *
- * `calls` reads `usageDaily`, where a workspace's day is split over up to `USAGE_SHARDS` rows (`functions/usage.ts`)
- * that are summed below. It was 2,000 when a workspace-day was one row; at 12,000 the three reads take 24,000 of
+ * `calls` reads `usageDaily`, where a workspace's day may be up to eight rows, summed below (written by
+ * nothing since 2027-01-02; `usageCounts.ts` has the days since). It was 2,000 when a workspace-day was one row; at 12,000 the three reads take 24,000 of
  * Convex's 32,000 documents per query, leaving the rest for the owner lookups.
  */
 export const ACTIVITY_SCAN = { turns: 8_000, calls: 12_000, active: 4_000 } as const;

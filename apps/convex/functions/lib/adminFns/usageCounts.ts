@@ -111,16 +111,19 @@ export async function workspaceDays(env: TexStatsEnv, firstDay: string, fetchImp
 
 export type PersonDay = { day: string; person: string; wrote: boolean; called: boolean };
 
-/** Who was active each day since `firstDay`, by usage id, joined with `held` (the rows from before). Oldest day first. */
+/**
+ * Who was active each day since `firstDay`, by usage id, joined with `held` (the rows from before). Oldest day first.
+ * `held` may still be on its way, so the two reads run side by side.
+ */
 export async function personDays(
   env: TexStatsEnv,
   firstDay: string,
-  held: readonly PersonDay[],
+  held: readonly PersonDay[] | Promise<readonly PersonDay[]>,
   most: number,
   fetchImpl: Fetcher = globalThis.fetch,
 ): Promise<{ activity: PersonDay[]; cut: boolean }> {
   const rows = (await ask(env, (table) => `SELECT index1 AS person, blob2 AS kind, ${DAY} AS day FROM ${table} WHERE ${from(firstDay)} AND blob1 = 'person-day' GROUP BY person, kind, day ORDER BY day LIMIT ${COUNT_ROWS} FORMAT JSON`, fetchImpl)) ?? [];
-  const joined = new Map(held.map((row) => [`${row.day} ${row.person}`, { ...row }]));
+  const joined = new Map((await held).map((row) => [`${row.day} ${row.person}`, { ...row }]));
   for (const row of rows) {
     const person = text(row.person);
     const day = dayOf(row.day);

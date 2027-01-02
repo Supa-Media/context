@@ -31,6 +31,8 @@ const mockArgs = new Map<string, unknown>();
 jest.mock("../features/admin/useReportOnce", () => ({
   useReportOnce: (query: never, args: never) =>
     (jest.requireMock("convex/react") as { useQuery: (q: never, a: never) => unknown }).useQuery(query, args),
+  useActionOnce: (query: never, args: never) =>
+    (jest.requireMock("convex/react") as { useQuery: (q: never, a: never) => unknown }).useQuery(query, args),
 }));
 
 jest.mock("convex/react", () => {

@@ -83,12 +83,11 @@ export const peopleActivity = action({
       return { people: [], truncated: rows.truncated, notesError: typeof writers === "string" ? writers : null, active: rows.active };
     }
     const [counted, notes] = await Promise.all([
-      // Refused, the page still shows the rest and says so, as it does for the notes.
-      workspaceDays(env, activityDays(now)[0]).catch((error: unknown) => ({ workspaces: [], cut: false, refused: String(error instanceof Error ? error.message : error) })),
+      // Refused, this throws and the page says it could not be read, never that nobody called anything.
+      workspaceDays(env, activityDays(now)[0]),
       personNotes(env, now),
     ]);
     const rows = (await ctx.runQuery(internal.functions.consolePeopleActivity.activityRows, { at: now, counted: counted.workspaces })) as ActivityRows;
-    const out = joinActivity({ ...rows, truncated: rows.truncated || counted.cut }, notes, now);
-    return "refused" in counted ? { ...out, notesError: out.notesError ?? counted.refused } : out;
+    return joinActivity({ ...rows, truncated: rows.truncated || counted.cut }, notes, now);
   },
 });

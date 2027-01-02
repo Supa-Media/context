@@ -207,7 +207,7 @@ export async function gatewayFormsNotifyHandler(
  * **What may cross this boundary is a name from a closed list and a number.**
  * No path, no query, no note title, no client-supplied timestamp: the day is
  * decided here, from this deployment's clock, so a caller cannot backdate or
- * spread activity. `record` drops any metric it does not recognize, so a
+ * spread activity. `recordHourly` drops any metric it does not recognize, so a
  * gateway on a different build than this control plane skews a figure rather
  * than writing a name of its choosing into the table.
  *

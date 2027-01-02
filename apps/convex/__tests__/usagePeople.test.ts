@@ -102,6 +102,9 @@ describe("the export", () => {
       return new Response(JSON.stringify({ data: points ? [{ person: P1, kind: "wrote", day: `${before} 00:00:00` }, { person: P2, kind: "called", day: `${dayKey(now)} 00:00:00` }] : [] }));
     });
     const response = await gatewayPost(t, "/gateway/usage/export", { since: now - 5 * DAY });
+    vi.stubGlobal("fetch", async () => new Response("no", { status: 403 }));
+    // Refused is the run's failure, never a day with nobody in it.
+    await expect(gatewayPost(t, "/gateway/usage/export", { since: now - 5 * DAY })).rejects.toThrow(/could not be read/);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     expect((await response.json()).activity).toEqual([

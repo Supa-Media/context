@@ -43,6 +43,8 @@ let mockCall: (name: string, args: Record<string, unknown>) => Promise<unknown> 
 jest.mock("../features/admin/useReportOnce", () => ({
   useReportOnce: (query: never, args: never) =>
     (jest.requireMock("convex/react") as { useQuery: (q: never, a: never) => unknown }).useQuery(query, args),
+  useActionOnce: (query: never, args: never) =>
+    (jest.requireMock("convex/react") as { useQuery: (q: never, a: never) => unknown }).useQuery(query, args),
 }));
 
 // Tex's basics on Growth ask Cloudflare through an action of their own (`adminPaneRender.test.ts` covers them);
