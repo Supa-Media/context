@@ -91,6 +91,6 @@ export function projectFinishedHere(app) {
     },
     accountOf: (handle) => db.people().find((each) => each.handle === handle)?.account ?? null,
     soon: (bot) => app.soon(bot),
-    enabled: () => app.projectHandoff === true && db.fourMessages(),
+    enabled: () => app.isOn() && app.projectHandoff === true && db.fourMessages(),
   });
 }

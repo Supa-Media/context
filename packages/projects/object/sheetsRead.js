@@ -1,5 +1,5 @@
 /**
- * Which save of each lifecycle sheet was last read here, and under which rules (`mode`: the routing's, or `project-parked`
+ * Which save of each lifecycle sheet was last read here, and under which rules (`mode`: the routing's, `project-off`, or `project-parked`
  * and `project-archived` for one that asks nobody), so a sweep knows what it has not seen (`lifecycleAsks.js`, SUPA-542).
  * Kept in the record Context keeps for any app (`workspaceStore/lastRead.js`).
  */

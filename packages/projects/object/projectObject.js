@@ -25,6 +25,10 @@ const STALLS_GAP_MS = 60_000;
 function start(host) {
   const app = { ...host };
   const { env, arm, bots, inbox, orgCore, sees, tell, db, rows, noteText, isMail, facts, areasRoot, props, people } = host;
+  const switches = db.switches();
+  /** Whether Projects is on here. Off asks nobody for anything of a project's, and what its notes say stands. */
+  const isOn = () => switches.isOn("projects");
+  app.isOn = isOn;
   const projectsRoot = () => facts.jobs({}, null, () => true)?.jobs?.projects ?? null;
   const assigneeRoutes = assigneeRoutesWatch(db, {
     rows,
@@ -34,7 +38,7 @@ function start(host) {
     isBot: (name) => (bots()?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
     delegateOf: people.assistantOf,
     personOf: people.named,
-    enabled: () => assigneeRoutingOn(env),
+    enabled: () => isOn() && assigneeRoutingOn(env),
     orgCore,
   });
   app.projectStalls = projectStallWatch(db, {
@@ -69,6 +73,7 @@ function start(host) {
     areasRoot,
     projectsRoot,
     enabled: () => env?.CONTEXT_LIFECYCLE_INBOX !== "off" && app.oldTables.gone(),
+    isOn,
     pinned: () => env?.CONTEXT_LIFECYCLE_PINNED === "on",
     waitingOn: () => env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     holderOf: (about) => (app.projectHandoff === true ? app.projectStalls.heldBy(about) : null),
@@ -113,15 +118,19 @@ function start(host) {
       aboutRowsChanged(app, change);
     },
     // Nothing else may be due, so the stall alarm is set again.
-    switched: () => app.projectStalls.switched(),
+    switched() {
+      app.projectStalls.switched();
+      app.lifecycleAsks.switched();
+      for (const kind of ["projectlimits", "sharework"]) arm(kind);
+    },
     // Every unfinished project the bot owns, builds or holds (`ownedProjects.js`).
-    work: (bot, canSee, at) => app.projectStalls.owned(bot, canSee, at),
+    work: (bot, canSee, at) => (isOn() ? app.projectStalls.owned(bot, canSee, at) : []),
     describe: (bot, items) => app.lifecycleAsks.describe(bot, items),
     mark: stepMarks(facts, (bot, path) => app.projectStalls.holder(bot, path)),
     waiting: (bot) => app.lifecycleAsks.waiting(bot),
     named: projectsNamed,
     places: projectPlaces(facts),
-    refused: (bot, on) => refusedFor(app, bot, on),
+    refused: (bot, on) => (isOn() ? refusedFor(app, bot, on) : null),
     pinned: (bot, sheetId) => app.lifecycleAsks.pinnedIn(bot, sheetId),
     atRest: (bot, projects) => app.projectLimits.left(bot, projects),
   };

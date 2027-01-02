@@ -23,6 +23,7 @@ import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { projectStallWatch } from "../src/projects/objectRules.js";
 import { SHARE_LOOK_MS as LOOK_MS, MAX_SHOWN, loadOf, shareAsk, shareWork, shareWorkOn, waitingIn } from "../src/projects/objectRules.js";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { movable, notFree, stuck, wakesFor } from "../src/workspaceStore/workWake.js";
 
@@ -210,6 +211,7 @@ test("the real object: its cards, projects and runner give the manager the row, 
   const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }), spent: () => ({ ok: true, ...idle, spentUsd: 1e6 }) };
   const env = { CONTEXT_SHARE_WORK: "on", CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url, init) => Response.json(url.endsWith("/status") ? states[JSON.parse(init.body).bot]() : { ok: true }) } };
   const { store, put } = await objectOf("ws_fake", { env });
+  projectsOnHere(store.sql);
   store.rows.runnerWorkspace("fake");
   store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   const bot = (name) => cardText({ holder: name, mail_name: name, bot: name, system: null, runs_on: "cloudflare", harness: "claude-code", helper_limit: 4 });
@@ -244,6 +246,7 @@ test("a busy bot's projects are left with it unless the switch is on", async () 
   const env = { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url) => (asked.push(url), Response.json({ ok: true })) } };
   const wakeWith = async (extra) => {
     const { store, put } = await objectOf("ws_fake", { env: { ...env, ...extra } });
+    projectsOnHere(store.sql);
     store.rows.runnerWorkspace("fake");
     store.members.setMeta("identity", { kind: "personal", slug: "nora" });
     store.rows.put([{ id: "g-0", path: "bots/nora/builder", kind: "folder", at: 1 }]);

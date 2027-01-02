@@ -203,7 +203,7 @@ export function projectLimitsHere(app) {
       return path === undefined ? [] : app.projectLadder(app.props(path), path);
     },
     soon: (name) => app.soon(name),
-    enabled: () => app.projectHandoff === true,
+    enabled: () => app.isOn() && app.projectHandoff === true,
     arm: () => app.arm("projectlimits"),
   });
 }

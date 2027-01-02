@@ -63,6 +63,7 @@ const WORKER = `
 import { WorkspaceStore as Real } from "./src/workspaceStore.js";
 import { workspaceClient } from "./src/workspaceStore/api.js";
 import mail from "../../packages/shared/src/mail.cjs";
+import { appsOff } from "./src/workspaceStore/appsOff.js";
 import { logCheck } from "./src/workspaceStore/botCheckLog.js";
 import { indexPositionLine } from "./src/workspaceStore/positionMail.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
@@ -171,6 +172,7 @@ export class WorkspaceStore extends Real {
   }
   async fill() {
     const { rows, members, access, objects, sql, areaRoutines } = this.ready();
+    appsOff(sql, { offAtFirst: () => false }).told([], ["projects"]);
     const bots = Array.from({ length: BOTS }, (_, index) => "bot" + index);
     const people = Array.from({ length: PEOPLE }, (_, index) => "p" + index);
     rows.pinWorkspace("ws_big");

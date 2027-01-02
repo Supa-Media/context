@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { workspaceClient } from "../src/workspaceStore/api.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { readEnablement } from "../src/plugins/enablement.js";
 
@@ -211,6 +212,50 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     const bare = (await w.read("projects/bare/about.md")).match(/^etag: (\S+)/m)[1];
     await w.write({ path: "projects/bare/about.md", content: project("Bare, again"), expected_etag: bare });
     assert.equal(idIn(await w.read("projects/bare/about.md")), "ALICE-5");
+  }));
+
+test("off: no bot is asked for a step or told of a project, old or new, and on again both are as the notes say", { skip }, () =>
+  inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
+    const queued = () => w.store.sql.exec("SELECT thread_key FROM ws_bot_asks WHERE bot = 'forge' ORDER BY rowid").toArray().map((row) => row.thread_key);
+    const owed = () => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_obligations WHERE thread LIKE 'lifecycle:%' AND receipt IS NULL").toArray()[0].n;
+    const told = async () => (await w.tool("orient", { about: "tools" }), await w.settled());
+    const checkIn = async () => {
+      const answer = await w.tool("orient", { for: "Forge", check: true });
+      assert.equal(answer.isError, false, answer.text);
+      await w.settled();
+      return answer.text;
+    };
+    assert.equal((await w.tool("manage", { action: "area", args: { bind_bot: "forge" } })).isError, false);
+    assert.equal((await w.tool("write", { action: "open_project", args: { slug: "opened", title: "Opened", priority: "P2", builder: "Forge" } })).isError, false);
+    await w.settled();
+    commentPings(w.store.sql).learn("@alice", "user_alice");
+    await w.write({ path: "areas/people/alice.md", content: "---\nkind: person\nhandle: \"@alice\"\n---\n# Alice\n" });
+    await w.write({ path: "projects/hers/about.md", content: project("Hers", "status: in progress\npriority: P2\nowner: \"@alice\"") });
+    await w.settled();
+    assert.match(await checkIn(), /unfinished projects \(1\)/);
+    const asked = queued();
+    const people = owed();
+    assert.deepEqual([asked, people], [["lifecycle:brief"], 1]);
+    const words = async () => (await w.read("projects/opened/lifecycle.csv")).replace(/^(etag|mail): .*$/gm, "");
+    const sheet = await words();
+
+    await w.turn(false);
+    await told();
+    assert.deepEqual([queued(), owed()], [[], 0]);
+    const ended = w.store.sql.exec("SELECT outcome FROM ws_obligation_events WHERE obligation_kind = 'lifecycle' AND bot = 'forge' ORDER BY rowid DESC LIMIT 1").toArray()[0];
+    assert.equal(ended.outcome, "withdrawn", "nobody is said to have done it");
+    await w.write({ path: "projects/second/lifecycle.csv", content: "id,step,type,owner,done when,status\nbrief,Write it,blocking,Forge,done,to do\n" });
+    await w.write({ path: "projects/second/about.md", content: project("Second", "status: in progress\npriority: P2\nbuilder: Forge") });
+    await w.settled();
+    assert.doesNotMatch(await checkIn(), /lifecycle step|unfinished projects/);
+    assert.deepEqual(queued(), []);
+    assert.equal(await words(), sheet, "the sheet is as it was");
+
+    await w.turn(true);
+    await told();
+    await checkIn();
+    assert.match(await checkIn(), /unfinished projects \(2\)/);
+    assert.deepEqual([queued(), owed()], [["lifecycle:brief", "lifecycle:brief"], people]);
   }));
 
 /** The switches as the object has them, and an `orient` eleven minutes on: the file is read behind one at most every ten minutes. */

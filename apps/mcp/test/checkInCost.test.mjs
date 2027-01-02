@@ -14,6 +14,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { indexPositionLine } from "../src/workspaceStore/positionMail.js";
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { noCard } from "./cardRead.mjs";
 import { settled } from "./checkInWorld.mjs";
 
@@ -45,6 +46,7 @@ async function office() {
   };
   const object = new WorkspaceStore(state, env);
   const raw = object.ready();
+  projectsOnHere(raw.sql);
   raw.rows.pinWorkspace(WS);
   raw.rows.setHome("object");
   raw.rows.setEncryption("none");
