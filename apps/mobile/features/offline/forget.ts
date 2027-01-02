@@ -487,8 +487,8 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
   }
 }
 
-/** The workspaces the last list named. */
-let wereKnown: readonly string[] = [];
+/** The workspaces the last list named. None yet: a page may have been drawn from a workspace left while the app was shut. */
+let wereKnown: readonly string[] | null = null;
 
 /**
  * Forget every context that is not in the person's list any more.
@@ -547,7 +547,7 @@ export async function forgetDepartedContexts(
   forgetPageReturnExcept(known);
   forgetPageScrolls();
   // Said on every change of the list: with nobody gone, no open page is made to read itself again.
-  if (wereKnown.some((id) => !known.includes(id))) forgetPages();
+  if (wereKnown === null || wereKnown.some((id) => !known.includes(id))) forgetPages();
   wereKnown = [...known];
   return withDeadline(clearDeparted(known), "departed contexts", () => ({
     verdict: "unmeasured",

@@ -39,6 +39,7 @@ import { homeNeeds } from "../../features/console/home/homeNeeds";
 import { PhoneNotes } from "../../features/console/phoneShell/PhoneNotes";
 import { visibilityTierForRole } from "../../features/console/visibility";
 import { currentEpoch, endSession } from "../../features/offline/epoch";
+import { publishMirrorNotesChanged } from "../../features/offline/mirrorEvents";
 import { NOTHING_NEEDED, putMirroredNotes } from "../../features/offline/mirror";
 import { mirroredNames } from "../../features/offline/mirrorFolders";
 import { guardMirror, type MirrorStore } from "../../features/offline/mirrorStoreCore";
@@ -46,8 +47,8 @@ import { testDb } from "./sqliteDb";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let store: MirrorStore;
-const put = (ws: string, path: string, text: string, updatedAt: number) =>
-  putMirroredNotes(store, currentEpoch(), "private", ws, [{ path, text, etag: "1", updatedAt, visibility: "private", inherited: "private", exception: false, readOnly: false }], NOTHING_NEEDED, Date.now());
+const put = (ws: string, path: string, text: string, updatedAt: number, etag = "1") =>
+  putMirroredNotes(store, currentEpoch(), "private", ws, [{ path, text, etag, updatedAt, visibility: "private", inherited: "private", exception: false, readOnly: false }], NOTHING_NEEDED, Date.now());
 const settle = (ms = 60) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 const isMe = () => true;
 const NONE: never[] = [];
@@ -201,6 +202,18 @@ test("the server refusing the workspace takes its notes off the page at once", a
   expect(page.drawn.at(-1)).not.toContain("Mine B");
   await page.close();
 });
+
+test("with the pins still unanswered, a note renamed meanwhile is drawn so", async () => {
+  later("ws_b");
+  const page = await home();
+  await page.open("ws_b");
+  await settle(2_600);
+  await put("ws_b", "home/bot-b.md", "# Bot new", Date.now() + 1, "2");
+  publishMirrorNotesChanged("ws_b");
+  await settle(1_600);
+  expect(page.drawn.at(-1)).toContain("Bot new");
+  await page.close();
+}, 10_000);
 
 test("signing out clears what was kept, and nothing is kept after it", async () => {
   const page = await home();
