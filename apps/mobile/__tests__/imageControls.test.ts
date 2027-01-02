@@ -165,6 +165,17 @@ describe("alt text", () => {
     view.destroy();
   });
 
+  test("a drag on a handle keeps the words too", () => {
+    const { view } = mount("![[a.png]]\n\nmore\n");
+    open(view).value = "a tree";
+    at(one(view, ".cm-lp-image-handle-e"), "pointerdown", 400);
+    at(window, "pointermove", 300);
+    at(window, "pointerup", 300);
+    expect(view.state.doc.toString()).toContain("a tree");
+    expect(view.state.doc.toString()).toContain("540");
+    view.destroy();
+  });
+
   test("somebody else's edit to the line while it is open does not break the editor", () => {
     const { view } = mount();
     const field = open(view);
@@ -212,6 +223,40 @@ describe("replacing a picture", () => {
     view.destroy();
   });
 
+  test.each([
+    ["a line typed in front of it", "\n", "\n![[new.png]]\n\nend\n"],
+    ["a picture put in front of it", "![[c.png]]\n\n", "![[c.png]]\n\n![[new.png]]\n\nend\n"],
+  ])("it stays with its picture after %s", async (_what, insert, after) => {
+    const { view, replace, answer } = held("![[a.png]]\n\nend\n");
+    await replace(0);
+    view.dispatch({ changes: { from: 0, insert } });
+    await answer(0, "new.png");
+    expect(view.state.doc.toString()).toBe(after);
+    view.destroy();
+  });
+
+  test("another note put in the same editor is left alone", async () => {
+    const { view, replace, answer } = held("![[a.png]]\n\nend\n");
+    await replace(0);
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "![[other.png]]\n\nnote two\n" } });
+    await answer(0, "new.png");
+    expect(view.state.doc.toString()).toBe("![[other.png]]\n\nnote two\n");
+    view.destroy();
+  });
+
+  test.each([
+    ["its neighbour", "![[a.png]] ![[b.png]]", 1, "![[new.png]]"],
+    ["the picture itself, beside its double", "![[a.png]] ![[a.png]]", 0, "![[a.png]]"],
+  ])("with the first picture on the row removed: %s", async (_what, row, asked, after) => {
+    const { view, replace, answer } = held(`${row}\n\nend\n`);
+    await replace(asked);
+    pick(view);
+    at(button(view, "Remove"), "pointerdown");
+    await answer(0, "new.png");
+    expect(view.state.doc.toString()).toBe(`${after}\n\nend\n`);
+    view.destroy();
+  });
+
   test("a picture removed meanwhile stays removed, and no other is touched", async () => {
     const { view, replace, answer } = held("![[a.png]]\n\n![[a.png]]\n\n![[a.png]]\n\nend\n");
     await replace(1);
@@ -220,4 +265,29 @@ describe("replacing a picture", () => {
     expect(view.state.doc.toString()).toBe("![[a.png]]\n\n![[a.png]]\n\nend\n");
     view.destroy();
   });
+});
+
+test("a row that changes size has the note measured again", () => {
+  const seen: { row: Element; run: () => void }[] = [];
+  const real = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(private readonly run: () => void) {}
+    observe(row: Element): void {
+      seen.push({ row, run: this.run });
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    const { view } = mount();
+    const { viewState } = view as unknown as { viewState: { mustMeasureContent: unknown } };
+    // CodeMirror's own name for "the lines may have new heights": a rename has to fail here.
+    expect(typeof viewState.mustMeasureContent).toBe("boolean");
+    viewState.mustMeasureContent = false;
+    seen.find(({ row }) => row === one(view, ".cm-lp-images"))!.run();
+    expect(viewState.mustMeasureContent).toBe(true);
+    view.destroy();
+  } finally {
+    globalThis.ResizeObserver = real;
+  }
 });

@@ -178,40 +178,36 @@ export const imageSelection = StateField.define<ImagePick | null>({
   },
 });
 
-/** A replacement still uploading: whose it is, and where its row starts now (`null` once the row is deleted). */
-interface PendingRow {
+/** A replacement still uploading: whose it is, and where its picture's embed starts now (`null` once it is gone). */
+interface PendingPicture {
   key: object;
   at: number | null;
 }
 
-/** Follow the row at `at` for `key`, or stop following it with no `at`. */
-export const followRow = StateEffect.define<{ key: object; at?: number }>();
+/** Follow the picture whose embed starts at `at` for `key`, or stop following it with no `at`. */
+export const followPicture = StateEffect.define<{ key: object; at?: number }>();
 
 /**
- * The rows with an upload under way, followed through every edit made while the
- * bytes travel. The row's DOM may be redrawn or scrolled away by the time they
- * land, and its text may have changed or stand twice in the note, so neither
- * can say which picture was asked about.
+ * The pictures with an upload under way, followed through every edit made while
+ * the bytes travel. The row's DOM may be redrawn or scrolled away by the time
+ * they land, and the same picture may stand twice in the note, so neither the
+ * DOM nor the text can say which one was asked about.
  */
-export const pendingRows = StateField.define<readonly PendingRow[]>({
+export const pendingPictures = StateField.define<readonly PendingPicture[]>({
   create: () => [],
-  update(rows, transaction) {
-    let next = rows;
-    if (transaction.docChanged && rows.length > 0) {
-      next = rows.map(({ key, at }) => {
-        if (at === null) return { key, at };
-        const end = transaction.startState.doc.lineAt(at).to;
-        let cut = false;
-        transaction.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
-          if (from <= at && to >= end && inserted.length === 0) cut = true;
-        });
-        return { key, at: cut ? null : transaction.changes.mapPos(at, -1, MapMode.TrackDel) };
-      });
+  update(pictures, transaction) {
+    let next = pictures;
+    if (transaction.docChanged && pictures.length > 0) {
+      // Text put in front of the picture pushes it along; its first character going is the picture going.
+      next = pictures.map(({ key, at }) => ({
+        key,
+        at: at === null ? null : transaction.changes.mapPos(at, 1, MapMode.TrackAfter),
+      }));
     }
     for (const effect of transaction.effects) {
-      if (!effect.is(followRow)) continue;
+      if (!effect.is(followPicture)) continue;
       const { key, at } = effect.value;
-      next = next.filter((row) => row.key !== key);
+      next = next.filter((picture) => picture.key !== key);
       if (at !== undefined) next = [...next, { key, at }];
     }
     return next;

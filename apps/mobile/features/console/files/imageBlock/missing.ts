@@ -1,37 +1,13 @@
 /** The card drawn where an image has no picture to show. Split out of `./widget.ts`. */
 
+import { imageOffIcon } from "./icons";
+
 /** What an image with no picture says, by why it has none (`drawMissing`). */
 const MISSING_TITLE = {
   missing: "Image not found",
   failed: "Couldn't load this image",
   unhosted: "Image not shown here",
 } as const;
-
-/** A picture frame with a slash through it: an image that is not there. */
-function imageOffIcon(): SVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("class", "cm-lp-image-gone-icon");
-  svg.setAttribute("viewBox", "0 0 1 1");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "0.075");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  const shape = (tag: string, attributes: Record<string, string>): void => {
-    const element = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-    svg.append(element);
-  };
-  shape("rect", { x: "0.12", y: "0.2", width: "0.76", height: "0.6", rx: "0.11" });
-  shape("path", { d: "M0.24 0.68 L0.42 0.5 L0.55 0.61 L0.64 0.54 L0.76 0.66" });
-  shape("circle", { cx: "0.66", cy: "0.36", r: "0.05" });
-  // The slash, with a knockout in the card's ground so it reads over the frame.
-  shape("path", { d: "M0.1 0.1 L0.9 0.9", stroke: "var(--lp-raised)", "stroke-width": "0.2" });
-  shape("path", { d: "M0.1 0.1 L0.9 0.9" });
-  return svg;
-}
 
 /**
  * An image that has no picture to show, drawn as a small image-sized card in

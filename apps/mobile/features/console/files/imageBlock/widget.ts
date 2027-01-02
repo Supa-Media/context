@@ -14,51 +14,23 @@ import { parseImageLine, type ImageAlign } from "../imageLine";
 import {
   MIN_IMAGE_WIDTH,
   WIDTH_STEPS,
-  followRow,
-  pendingRows,
+  followPicture,
+  pendingPictures,
   selectImage,
   type ImageHostRef,
   type ImageRow,
 } from "./model";
+import { alignIcon } from "./icons";
 import { drawMissing } from "./missing";
 import { planAlign, planAlt, planDrop, planRemove, planReplace, planResize, widthFromDrag } from "./planning";
+import { remeasureOnResize } from "./remeasure";
 import { isComposing } from "../../../engine/composing";
-
-/* -------------------------------------------------------------------------- */
-/*                                 the widget                                 */
-/* -------------------------------------------------------------------------- */
 
 const ALIGN_STYLE: Record<ImageAlign, string> = {
   left: "flex-start",
   center: "center",
   right: "flex-end",
 };
-
-/* -------------------------------------------------------------------------- */
-/*                                 the widget                                 */
-/* -------------------------------------------------------------------------- */
-
-/** An icon, drawn rather than named: three lines, aligned. */
-function alignIcon(align: ImageAlign): SVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 16 12");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "12");
-  svg.setAttribute("aria-hidden", "true");
-  const widths = [16, 10, 16];
-  widths.forEach((width, row) => {
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    const x = align === "left" ? 0 : align === "right" ? 16 - width : (16 - width) / 2;
-    line.setAttribute("x", String(x));
-    line.setAttribute("y", String(row * 4.5));
-    line.setAttribute("width", String(width));
-    line.setAttribute("height", "2");
-    line.setAttribute("rx", "1");
-    line.setAttribute("fill", "currentColor");
-    svg.append(line);
-  });
-  return svg;
-}
 
 /**
  * A row of images, drawn, with the selected one wearing its controls.
@@ -99,6 +71,7 @@ export class ImageRowWidget extends WidgetType {
     const wrap = document.createElement("div");
     wrap.className = "cm-lp-images";
     this.fill(view, wrap, []);
+    remeasureOnResize(view, wrap);
     return wrap;
   }
 
@@ -229,7 +202,8 @@ export class ImageRowWidget extends WidgetType {
         if ((event.target as HTMLElement).closest(".cm-lp-image-alt") !== null) return;
         event.preventDefault();
         event.stopPropagation();
-        this.beginPress(view, wrap, figure, index, event);
+        this.keepAlt(wrap);
+        this.beginPress(view, wrap, wrap.children[index] as HTMLElement, index, event);
       });
     }
 
@@ -372,10 +346,8 @@ export class ImageRowWidget extends WidgetType {
         // image it is on, and a press on it must not put the cursor in the note.
         event.preventDefault();
         event.stopPropagation();
-        // Words typed in an open alt field are written before anything redraws it.
-        const field = wrap.querySelector<HTMLElement>(".cm-lp-image-alt-field");
-        field?.blur();
-        if (field !== null && element === altButton) return;
+        // Alt again, on an open field, is putting it away.
+        if (this.keepAlt(wrap) && element === altButton) return;
         run();
       });
     };
@@ -507,15 +479,26 @@ export class ImageRowWidget extends WidgetType {
     field.addEventListener("blur", commit);
   }
 
+  /**
+   * Write the words in an open alt field before a press redraws the row: a
+   * press on the picture or its controls never takes the focus, so nothing
+   * else would. Answers whether one was open.
+   */
+  private keepAlt(wrap: HTMLElement): boolean {
+    const field = wrap.querySelector<HTMLElement>(".cm-lp-image-alt-field");
+    field?.blur();
+    return field !== null;
+  }
+
   /** Replace: the same line, a different object, every other note untouched. */
   private askReplacement(view: EditorView, wrap: HTMLElement, index: number): void {
     const host = this.host?.current ?? null;
     const asked = this.rowNow(view, wrap);
-    if (host === null || asked === null) return;
-    const before = asked.line.images;
+    const picture = asked?.line.images[index];
+    if (host === null || asked === null || picture === undefined) return;
     const key = {};
-    view.dispatch({ effects: followRow.of({ key, at: asked.from }) });
-    const unfollow = (): void => view.dispatch({ effects: followRow.of({ key }) });
+    view.dispatch({ effects: followPicture.of({ key, at: asked.from + picture.from }) });
+    const unfollow = (): void => view.dispatch({ effects: followPicture.of({ key }) });
     const picker = document.createElement("input");
     picker.type = "file";
     picker.accept = "image/*";
@@ -531,12 +514,12 @@ export class ImageRowWidget extends WidgetType {
             contentType: file.type,
           });
           if ("error" in stored || view.state.readOnly) return;
-          const at = view.state.field(pendingRows).find((row) => row.key === key)?.at ?? null;
+          const at = view.state.field(pendingPictures).find((each) => each.key === key)?.at ?? null;
           const row = at === null ? null : this.rowAt(view, at);
-          const now = row?.line.images ?? [];
-          // The same picture, or one already replaced: never its neighbour, moved up by a removal.
-          if (row === null || (now[index]?.target !== before[index]?.target && now.length !== before.length)) return;
-          const spec = planReplace(view.state, row, index, stored.target);
+          // Gone while the file travelled, or no longer a row: there is no picture to replace.
+          const now = row?.line.images.findIndex((image) => row.from + image.from === at) ?? -1;
+          if (row === null || now < 0) return;
+          const spec = planReplace(view.state, row, now, stored.target);
           if (spec !== null) view.dispatch(spec);
         } finally {
           unfollow();
@@ -581,8 +564,9 @@ export class ImageRowWidget extends WidgetType {
       // out of the document mid-drag.
       event.preventDefault();
       event.stopPropagation();
+      this.keepAlt(wrap);
       const measure = this.measureOf(view);
-      const startWidth = this.shownWidth(handle, width, measure);
+      const startWidth = this.shownWidth(wrap.children[index], width, measure);
       const startX = event.clientX;
       // A lone centred picture grows on both sides, so its edge keeps up with the hand at twice the travel.
       const reach = this.row.line.align === "center" && this.row.line.images.length === 1 ? 2 : 1;
@@ -627,7 +611,7 @@ export class ImageRowWidget extends WidgetType {
       const measure = this.measureOf(view);
       const step = (event.shiftKey ? 32 : 8) * (event.key === "ArrowRight" ? 1 : -1);
       const next = widthFromDrag({
-        startWidth: this.shownWidth(handle, width, measure),
+        startWidth: this.shownWidth(wrap.children[index], width, measure),
         deltaX: step,
         measure,
         precise: true,
@@ -683,8 +667,8 @@ export class ImageRowWidget extends WidgetType {
   }
 
   /** A drag starts from what is on screen: a width wider than the note is drawn narrower than it says. */
-  private shownWidth(handle: HTMLElement, width: number | null, measure: number): number {
-    const shown = handle.parentElement?.getBoundingClientRect().width ?? 0;
+  private shownWidth(figure: Element | undefined, width: number | null, measure: number): number {
+    const shown = figure?.getBoundingClientRect().width ?? 0;
     return shown > 0 ? Math.round(shown) : (width ?? measure);
   }
 

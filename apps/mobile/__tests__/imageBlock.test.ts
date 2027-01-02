@@ -176,6 +176,12 @@ describe("dropping an image", () => {
     );
   });
 
+  test("onto the blank line under it, nothing moves", () => {
+    const doc = "one\n\n![[a.png]]\n\ntwo";
+    const state = stateFor(doc, 0);
+    expect(planDrop(state, rowsOf(state)[0], 0, doc.indexOf("two") - 1)).toBeNull();
+  });
+
   test("onto a paragraph, the whole line moves there", () => {
     const doc = "one\n\n![[a.png]]\n\ntwo";
     const state = stateFor(doc, 0);

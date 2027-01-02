@@ -46,15 +46,33 @@ export function widthFromDrag(options: {
   return bounded;
 }
 
-/** The whole-line replacement every planner below ends in. */
+/**
+ * The line rewritten as `text`, which every planner below ends in.
+ *
+ * Only the characters that differ are changed, so a place in the line, such as
+ * the picture an upload is for (`pendingPictures`), is still that place after.
+ * `tail` matches from the end first: with the same picture twice on a line, it
+ * is what says the first was the one taken out.
+ */
 function replaceLine(
   state: EditorState,
   row: ImageRow,
   text: string,
+  tail = false,
 ): TransactionSpec | null {
   if (text === row.text) return null;
+  const room = Math.min(row.text.length, text.length);
+  let start = 0;
+  let end = 0;
+  const fromStart = () => {
+    while (start + end < room && row.text[start] === text[start]) start += 1;
+  };
+  const fromEnd = () => {
+    while (start + end < room && row.text[row.text.length - 1 - end] === text[text.length - 1 - end]) end += 1;
+  };
+  for (const match of tail ? [fromEnd, fromStart] : [fromStart, fromEnd]) match();
   return {
-    changes: { from: row.from, to: row.to, insert: text },
+    changes: { from: row.from + start, to: row.to - end, insert: text.slice(start, text.length - end) },
     // The selection is deliberately left where it was: a resize that moved the
     // caret onto the line would reveal the markup and take the handle out from
     // under the pointer mid-drag.
@@ -128,9 +146,13 @@ export function planDrop(
     join that sentence in every other reader of the file, however this editor
     chose to draw it.
   */
+  const cut = cutBlock(state, row.from);
+  // The blank line that leaves with the picture: a drop there is a drop where it already is.
+  // Writing into it put the embed at the head of the next paragraph, `![[a.png]]two`.
+  if (target.to > cut.from && target.to < cut.to) return null;
   return {
     changes: [
-      { ...cutBlock(state, row.from), insert: "" },
+      { ...cut, insert: "" },
       { from: target.to, to: target.to, insert: `\n\n${row.text}` },
     ],
   };
@@ -295,5 +317,5 @@ export function planRemove(
 ): TransactionSpec | null {
   const rest = lineWithout(row.text, index);
   if (rest === null) return { changes: { ...cutBlock(state, row.from), insert: "" } };
-  return replaceLine(state, row, rest);
+  return replaceLine(state, row, rest, index === 0);
 }
