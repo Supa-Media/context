@@ -4,7 +4,7 @@ import type { FileEntry } from "../../types";
 import type { FolderPageHost } from "../useFolderPage";
 import type { ListNote } from "../../listBlock/model";
 import { readFolder } from "../pageCache";
-import { isReadCancelled } from "../../folderReadQueue";
+import { isReadCancelled } from "../../readCancelled";
 import { BOTS_FOLDER } from "../cards";
 import { areaTitle } from "../noteLines";
 import { cardsHere, directoryRows, ownerFolder } from "./botDirectory";

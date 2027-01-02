@@ -5,7 +5,6 @@
  */
 
 import { ConvexError } from "convex/values";
-import { createFolderReadQueue, type FolderReadQueue } from "../features/console/files/folderReadQueue";
 import { cachedFront, folderPageReady, forgetPageCache, preloadFronts, readAbout, readFolder, readFronts } from "../features/console/files/folderPage/pageCache";
 import { PRELOAD_AREAS } from "../features/console/files/folderPage/areaPreloadHere";
 import { preloadProjects } from "../features/console/files/folderPage/preloadProjects";
@@ -81,19 +80,17 @@ export interface RequestRecord {
 
 export interface Recorder {
   active: number;
-  peak: number;
   duplicatePeak: number;
   readonly requests: RequestRecord[];
   readonly activeByKey: Map<string, number>;
 }
 
 export function newRecorder(): Recorder {
-  return { active: 0, peak: 0, duplicatePeak: 0, requests: [], activeByKey: new Map() };
+  return { active: 0, duplicatePeak: 0, requests: [], activeByKey: new Map() };
 }
 
 export function begin(recorder: Recorder, key: string, kind: string): RequestRecord {
   recorder.active += 1;
-  recorder.peak = Math.max(recorder.peak, recorder.active);
   const same = (recorder.activeByKey.get(key) ?? 0) + 1;
   recorder.activeByKey.set(key, same);
   recorder.duplicatePeak = Math.max(recorder.duplicatePeak, same);
@@ -121,7 +118,6 @@ export const row = (note: ListNote) => ({
 
 export function makeSource(
   fixture: Fixture,
-  queue: FolderReadQueue,
   recorder: Recorder,
   options: { latencyMs?: number; hold?: Map<string, Promise<void>>; failOnce?: Set<string>; visible?: (note: ListNote) => boolean; deviceFirst?: boolean } = {},
 ): FolderListSource {
@@ -175,12 +171,10 @@ export function makeSource(
       finish(recorder, key, entry);
     }
   }) as unknown as typeof fetch;
-  const queueFor = (options: { queue?: FolderReadQueue } | undefined) => options?.queue ?? queue;
   return folderListSource({
     workspaceId: "ws-test",
     scope: "team",
     canEdit: false,
-    queue,
     online: () => true,
     openMirror: async () => null,
     needed: async () => () => new Set<string>(),
@@ -197,8 +191,6 @@ export function makeSource(
           token: async () => "t",
           folders,
           fetchImpl,
-          queue: queueFor(frontOptions),
-          ...(frontOptions?.priority === undefined ? {} : { priority: frontOptions.priority }),
           ...(frontOptions?.epoch === undefined ? {} : { epoch: frontOptions.epoch }),
           ...(frontOptions?.signal === undefined ? {} : { signal: frontOptions.signal }),
         }),
@@ -229,9 +221,6 @@ async function idle(recorder: Recorder, timeoutMs = 4000): Promise<void> {
 
 export interface OpenResult {
   openMs: number;
-  peak: number;
-  duplicatePeak: number;
-  requests: number;
   paths: string[];
   complete: boolean;
   settled: boolean;
@@ -239,25 +228,24 @@ export interface OpenResult {
 
 export type Device = "mobile" | "desktop";
 
-export async function openTarget(fixture: Fixture, enabled: boolean, latencyMs: number, target = fixture.target, device: Device = "desktop", visible?: (note: ListNote) => boolean): Promise<OpenResult> {
+export async function openTarget(fixture: Fixture, latencyMs: number, target = fixture.target, device: Device = "desktop", visible?: (note: ListNote) => boolean): Promise<OpenResult> {
   forgetPageCache();
-  const queue = createFolderReadQueue({ enabled });
   const recorder = newRecorder();
-  const source = makeSource(fixture, queue, recorder, { latencyMs, ...(visible === undefined ? {} : { visible }) });
+  const source = makeSource(fixture, recorder, { latencyMs, ...(visible === undefined ? {} : { visible }) });
   const stop = source.subscribe?.(() => {});
   // What the workspace listing starts as soon as it renders (BrowsePane): both surfaces preload Areas; only the compact
   // (mobile) surface preloads the shown listing's front notes. Each device is measured on its own profile.
-  preloadProjects(source, "projects", { priority: "readAhead" });
-  PRELOAD_AREAS!(source, "organization/areas", { priority: "readAhead" });
-  if (device === "mobile") preloadFronts(source, ["projects", "organization/areas", "bots"], { priority: "readAhead" });
+  preloadProjects(source, "projects");
+  PRELOAD_AREAS!(source, "organization/areas");
+  if (device === "mobile") preloadFronts(source, ["projects", "organization/areas", "bots"]);
   for (const folder of ["bots", "organization/areas/bots", "organization/areas/people"]) {
-    void readFolder(source, folder, false, { priority: "readAhead" }).catch(() => {});
+    void readFolder(source, folder, false).catch(() => {});
   }
   const started = NOW();
   const [read, , body] = await Promise.all([
-    readFolder(source, target, false, { priority: "page" }),
-    readFronts(source, [target], false, { priority: "page" }),
-    readAbout(source, `${target}/about.md`, false, { priority: "page" }),
+    readFolder(source, target, false),
+    readFronts(source, [target], false),
+    readAbout(source, `${target}/about.md`, false),
   ]);
   const openMs = NOW() - started;
   const paths = read.notes.map((note) => note.path).sort();
@@ -265,6 +253,6 @@ export async function openTarget(fixture: Fixture, enabled: boolean, latencyMs: 
   const settled = cachedFront(source, target) !== undefined && body.kind !== "loading";
   await idle(recorder);
   stop?.();
-  return { openMs, peak: recorder.peak, duplicatePeak: recorder.duplicatePeak, requests: recorder.requests.length, paths, complete, settled };
+  return { openMs, paths, complete, settled };
 }
 

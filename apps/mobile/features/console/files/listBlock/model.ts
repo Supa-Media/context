@@ -32,7 +32,7 @@ import {
 import { revealSelection } from "../livePreview/engagement";
 import { selectionTouches } from "../livePreview/reveal";
 import type { OwnerResolve, OwnerSearch, OwnerSuggest } from "../owners";
-import type { FolderReadOptions, FolderReadQueue } from "../folderReadQueue";
+import type { FolderReadOptions } from "../readCancelled";
 
 export { LIST_FENCE_LANG };
 
@@ -164,8 +164,6 @@ export interface FolderListSource {
    * (`folderPage/pageCacheTab.ts`). Absent where nothing should be kept.
    */
   readonly tabKey?: string;
-  /** The shared folder-read queue for this source (`folderReadQueue.ts`), when scheduling is on. */
-  readonly readQueue?: FolderReadQueue;
   /**
    * Bumped whenever this source tells its subscribers the notes changed. A fresh read of the same epoch joins an
    * in-flight read; a newer epoch supersedes it.

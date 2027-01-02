@@ -31,7 +31,7 @@ import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../l
 import { isProjectsFolder, rowsAreProjects } from "./model";
 import { isServerRefusal } from "../browser";
 import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
-import { isReadCancelled } from "../folderReadQueue";
+import { isReadCancelled } from "../readCancelled";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
@@ -223,7 +223,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       bodies and all, when it is one note read by name.
     */
     if (scope !== "" && source.loadFront !== undefined && !(rowsAreProjects(scope) && source.queryNotes)) {
-      void readFronts(source, [scope], false, { priority: "page", signal: frontsAbort.signal })
+      void readFronts(source, [scope], false, { signal: frontsAbort.signal })
         .then(() => {
           const notes = cachedFront(source, scope);
           if (current && notes !== undefined) setFront({ folder: scope, source, notes });
@@ -260,7 +260,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       readAbort?.abort();
       const controller = new AbortController();
       readAbort = controller;
-      void readFolder(source, scope, fresh, { priority: "page", signal: controller.signal })
+      void readFolder(source, scope, fresh, { signal: controller.signal })
         .then((result) => {
           if (!current || mine !== request) return;
           if (!holdsAny(result, scope)) return again();

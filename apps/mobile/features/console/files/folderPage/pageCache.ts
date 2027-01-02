@@ -39,7 +39,7 @@ import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { PanelBody } from "./panel/usePanelBody";
 import { appReads } from "./appHost/appReads";
 import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
-import { cancelQueuedFolderReads, isReadCancelled, ReadCancelled, type FolderReadOptions } from "../folderReadQueue";
+import { isReadCancelled, ReadCancelled, type FolderReadOptions } from "../readCancelled";
 
 export interface FolderRead {
   readonly directoryOnly?: boolean;
@@ -151,7 +151,6 @@ function keep<V>(map: Map<string, V>, key: string, value: V): void {
  * leaving a workspace), so nothing read under one session is drawn in the next.
  */
 export function forgetPageCache(): void {
-  cancelQueuedFolderReads();
   caches = new WeakMap();
   appReads.index.forget();
   forgetTabPages();
@@ -429,11 +428,7 @@ const directoryLoads = new WeakMap<FolderListSource, object>();
  */
 export function readFolder(source: FolderListSource, folder: string, fresh = false, options?: FolderReadOptions): Promise<FolderRead> {
   return once(source, `folder\u0000${folder}`, async (current, signal) => {
-    const pass = (priority: FolderReadOptions["priority"] = options?.priority ?? "page"): FolderReadOptions => ({
-      priority,
-      signal,
-      ...(options?.epoch === undefined ? {} : { epoch: options.epoch }),
-    });
+    const pass: FolderReadOptions = { ...options, signal };
     const marker = folder && folder === projectsFolderNow() && source.queryNotes ? {} : undefined;
     const stillCurrent = () => current() && (!marker || directoryLoads.get(source) === marker);
     if (marker) {
@@ -444,17 +439,9 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
         if (source.isOffline?.()) throw new Error("offline");
         // Never publish individual pages or count a partial result. A directory
         // has one level only and cannot stand in for its children's listings.
-        const query = (querySignal: AbortSignal) => appReads.readDirectory(input => source.queryNotes!(input, querySignal), folder);
-        const rowsPromise = source.readQueue === undefined
-          ? query(signal)
-          : source.readQueue.run(
-              `query:${folder}`,
-              { priority: options?.priority ?? "page", epoch: source.changeEpoch?.() ?? 0, signal },
-              (jobSignal) => query(jobSignal),
-            );
         const [rows, fronts] = await Promise.all([
-          rowsPromise,
-          source.loadFront?.([folder, ...ancestorsOf(folder)], pass()) ?? [],
+          appReads.readDirectory(input => source.queryNotes!(input, signal), folder),
+          source.loadFront?.([folder, ...ancestorsOf(folder)], pass) ?? [],
         ]);
         // A root README can occur in both results. Keep its full status
         // definitions and the identity returned by the directory query.
@@ -483,9 +470,9 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
     const folders = ancestorsOf(folder);
     const above: Promise<readonly (readonly ListNote[])[]> =
       source.loadFront !== undefined
-        ? source.loadFront(folders, pass()).then((notes) => [notes])
-        : Promise.all(folders.map((at) => source.load(at, false, undefined, pass()).then((each) => each?.notes ?? [])));
-    const [result, aboveNotes] = await Promise.all([source.load(folder, true, PAGE_DEPTH, pass()), above]);
+        ? source.loadFront(folders, pass).then((notes) => [notes])
+        : Promise.all(folders.map((at) => source.load(at, false, undefined, pass).then((each) => each?.notes ?? [])));
+    const [result, aboveNotes] = await Promise.all([source.load(folder, true, PAGE_DEPTH, pass), above]);
     if (result === null) return { notes: [], complete: false };
     // Only the front notes above matter, and a note is never listed twice.
     const byPath = new Map(result.notes.map((note) => [note.path, note]));
@@ -578,11 +565,7 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
   const wanted = [...new Set(folders.filter((folder) => folder !== ""))];
   if (loadFront === undefined || wanted.length === 0) return Promise.resolve();
   const result = once(source, `front\u0000${wanted.join("\u0000")}`, async (current, signal) => {
-    const pass: FolderReadOptions = {
-      priority: options?.priority ?? "page",
-      signal,
-      ...(options?.epoch === undefined ? {} : { epoch: options.epoch }),
-    };
+    const pass: FolderReadOptions = { ...options, signal };
     const notes = await loadFront(wanted, pass);
     if (!current()) return;
     const byFolder = new Map<string, ListNote[]>(wanted.map((folder) => [folder, []]));
@@ -626,11 +609,7 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
   const kept = cachedBody(source, path);
   if (kept !== undefined && !fresh) return Promise.resolve(kept);
   return once(source, `body\u0000${path}`, async (current, signal) => {
-    const pass: FolderReadOptions = {
-      priority: options?.priority ?? "page",
-      signal,
-      ...(options?.epoch === undefined ? {} : { epoch: options.epoch }),
-    };
+    const pass: FolderReadOptions = { ...options, signal };
     const body = await readBody(path, pass)
       .then((found): PanelBody => {
         if (signal.aborted) throw new ReadCancelled();
@@ -656,15 +635,14 @@ export function preloadFronts(source: FolderListSource | undefined, folders: rea
   if (source === undefined) return;
   const unknown = folders.filter((folder) => folder !== "" && cachedFront(source, folder) === undefined);
   if (unknown.length === 0) return;
-  void readFronts(source, unknown, false, options ?? { priority: "readAhead" }).catch(() => {});
+  void readFronts(source, unknown, false, options).catch(() => {});
 }
 
 /** Everything a folder's page is drawn from, read ahead of opening it (a press on its row). */
 export function preloadFolderPage(source: FolderListSource | undefined, folder: string, options?: FolderReadOptions): void {
   if (source === undefined) return;
-  const pass = options ?? { priority: "readAhead" as const };
-  if (cachedFront(source, folder) === undefined) void readFronts(source, [folder], false, pass).catch(() => {});
-  if (cachedFolder(source, folder) === undefined) void readFolder(source, folder, false, pass).catch(() => {});
+  if (cachedFront(source, folder) === undefined) void readFronts(source, [folder], false, options).catch(() => {});
+  if (cachedFolder(source, folder) === undefined) void readFolder(source, folder, false, options).catch(() => {});
 }
 
 /**

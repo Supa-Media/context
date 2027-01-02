@@ -15,7 +15,7 @@
  */
 
 import type { FolderListSource } from "../listBlock/model";
-import type { FolderReadOptions } from "../folderReadQueue";
+import type { FolderReadOptions } from "../readCancelled";
 import { aboutOf, cachedBody, cachedFolder, cachedFront, preloadFolderPage, readAbout, readFolder, type FolderRead } from "./pageCache";
 
 /** Folders whose words one preload reads, at most: the rest are read when opened, as before. */
@@ -38,7 +38,6 @@ export function foldersUnder(root: string, paths: readonly string[]): string[] {
 /** Read the description of every folder under `root` that `read` (the root's read) shows has one. */
 export async function preloadWords(source: FolderListSource, root: string, read: FolderRead, options?: FolderReadOptions): Promise<void> {
   if (source.readBody === undefined) return;
-  const pass: FolderReadOptions = options ?? { priority: "readAhead" };
   const abouts: string[] = [];
   for (const folder of foldersUnder(root, read.notes.map((note) => note.path))) {
     const front = cachedFront(source, folder);
@@ -47,7 +46,7 @@ export async function preloadWords(source: FolderListSource, root: string, read:
     if (abouts.length >= PRELOAD_WORDS) break;
   }
   for (let at = 0; at < abouts.length; at += WORDS_AT_ONCE) {
-    await Promise.all(abouts.slice(at, at + WORDS_AT_ONCE).map((about) => readAbout(source, about, false, pass)));
+    await Promise.all(abouts.slice(at, at + WORDS_AT_ONCE).map((about) => readAbout(source, about, false, options)));
   }
 }
 
@@ -60,8 +59,7 @@ export function readAhead(source: FolderListSource, root: string, options?: Fold
 
 export function preloadProjects(source: FolderListSource | undefined, root: string, options?: FolderReadOptions): void {
   if (source === undefined || root === "") return;
-  const pass: FolderReadOptions = options ?? { priority: "readAhead" };
-  void readAhead(source, root, pass)
-    .then((read) => preloadWords(source, root, read, pass))
+  void readAhead(source, root, options)
+    .then((read) => preloadWords(source, root, read, options))
     .catch(() => {});
 }

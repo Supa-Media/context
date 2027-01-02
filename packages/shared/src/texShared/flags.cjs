@@ -308,12 +308,6 @@ const FLAGS = Object.freeze({
     expires: "2027-01-04",
     defaultOn: false,
   },
-  "app.folder-read-queue": {
-    label: "Bound folder reads on open",
-    description: "A folder open shares one bounded queue: identical reads in flight are joined, the page being opened goes before read-ahead preloads, and a cancelled open drops its queued reads. Off: every read starts at once, as before (SUPA-528).",
-    added: "2026-12-30",
-    expires: "2027-01-06",
-  },
 
 });
 
