@@ -23,7 +23,10 @@ const tryGit = (...args) => { try { return git(...args); } catch { return null; 
 const stop = (words) => { console.error(words); process.exit(1); };
 
 const FOLDERS = readdirSync("phone").filter((name) => existsSync(`phone/${name}/steps.json`)).sort();
-const START = git("log", "-1", "--format=%H", "--", "phone/SEALED").trim();
+const SEALED_AT = git("log", "-1", "--format=%H", "--", "phone/SEALED").trim();
+/** A part written later starts from a newer commit of main, named in its own steps.json as `from`. */
+const fromOf = (folder) => (folder && existsSync(`phone/${folder}/steps.json`) ? JSON.parse(readFileSync(`phone/${folder}/steps.json`, "utf8")).from : undefined);
+const START = fromOf(process.argv[3]) ?? SEALED_AT;
 const KIT = "origin/claude/project-thread-icei9h";
 const branchOf = (folder) => `codex/phone-${folder}`;
 const progressFile = (folder) => `phone/${folder}/PROGRESS.json`;
@@ -66,7 +69,7 @@ function strays(folder, plan) {
   const made = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
   const changed = [...git("diff", "--name-only", "--no-renames", "-z", START).split("\0").filter(Boolean), ...made];
   // The planner's own updates to this kit, taken from its branch word for word, are nobody's stray.
-  const fromKit = (file) => file.startsWith("phone/") && file !== "phone/SEALED" && existsSync(file) && tryGit("rev-parse", `${KIT}:${file}`)?.trim() === git("hash-object", file).trim();
+  const fromKit = (file) => (file.startsWith("phone/") || (START !== SEALED_AT && file === "AGENTS.md")) && (file !== "phone/SEALED" || START !== SEALED_AT) && existsSync(file) && tryGit("rev-parse", `${KIT}:${file}`)?.trim() === git("hash-object", file).trim();
   const pathLine = plan.pathLinesOnly ? new RegExp(plan.pathLinesOnly) : null;
   const others = changed.filter((file) => !mine.some((pattern) => pattern.test(file)) && !fromKit(file));
   if (pathLine === null) return others;

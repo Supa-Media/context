@@ -1,0 +1,86 @@
+{
+  "thread": "changes",
+  "goal": "Opening the app on an iPhone draws the first screen before anything else asks the server, and asks under 60 things in the first minute, not about 200.",
+  "waitsFor": "the step `switch` of changes going to main. The planner writes the starting commit here and mails codex-phone-changes.",
+  "owns": [
+    "apps/mobile/features/offline/startGate.ts",
+    "apps/mobile/features/offline/useMirrorSync.ts",
+    "apps/mobile/features/offline/useNodeFeed.ts",
+    "apps/mobile/features/offline/feedPasses.ts",
+    "apps/mobile/features/offline/objectHeads.ts",
+    "apps/mobile/features/console/panes/BrowsePane.tsx",
+    "apps/mobile/features/console/home/PhoneInbox.tsx",
+    "apps/mobile/features/console/files/folderPage/pageCache.ts",
+    "apps/mobile/features/console/files/folderPage/preloadProjects.ts",
+    "apps/mobile/features/console/files/folderPage/areas/preloadAreas.ts",
+    "apps/mobile/features/offline/folderListSource.ts",
+    "apps/mobile/features/observability/timing/screens.ts",
+    "apps/mobile/__tests__/quickStart*"
+  ],
+  "later": [
+    "What holds the app up after a tap, once a day of `held-*` timings from real phones has been read."
+  ],
+  "steps": [
+    {
+      "id": "count",
+      "title": "Count what a start asks for",
+      "needs": [],
+      "read": [
+        "apps/mobile/features/offline/useMirrorSync.ts",
+        "apps/mobile/features/offline/useNodeFeed.ts",
+        "apps/mobile/features/offline/feedPasses.ts",
+        "apps/mobile/features/offline/objectHeads.ts",
+        "apps/mobile/features/console/panes/BrowsePane.tsx",
+        "apps/mobile/features/console/home/PhoneInbox.tsx",
+        "apps/mobile/features/console/files/folderPage/pageCache.ts"
+      ],
+      "do": "Measured on iPhones over two days, the first minute after a start asks for 200 things in the middle case: about 45 `files/tree`, 50 `files/folder-notes`, 15 `presence/ticket` and 40 calls to Convex. Half of the folder reads take over 1.4 seconds, one in twenty over 7. Change no app code in this step. Write apps/mobile/__tests__/quickStartCount.test.ts and a fixture quickStartFixture.ts: eight made-up workspaces with a few hundred notes each, a phone that already holds a complete copy, a fake server at the fetch and socket edge that answers after 50 ms and writes down every request with its workspace, path and time, and the real hooks for the copy's upkeep and the heads, the real list source, and the same preloads the first screen runs. Three starts: nothing changed since last time, one note changed in two workspaces, and an empty phone. Print a table by kind and by cause. Look for these, and write in PROGRESS which ones are true, with numbers: the first head of each workspace counts as a change and starts a second pass after the one at mount; a listing is asked for twice for one workspace, once by the pass and once by the relist; a preload runs again because `folderLists` got a new identity; a preload asks the server for a folder the phone holds whole. The test asserts today's numbers, so the next steps can lower them.",
+      "prove": [
+        "ls apps/mobile/__tests__/quickStartCount.test.*",
+        "pnpm --dir apps/mobile exec jest __tests__/quickStart",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A count made with a fake so simple that it misses what a real start does."
+    },
+    {
+      "id": "once",
+      "title": "Ask once",
+      "needs": [
+        "count"
+      ],
+      "read": [
+        "apps/mobile/features/offline/feedPasses.ts",
+        "apps/mobile/features/offline/objectHeads.ts",
+        "apps/mobile/features/offline/useMirrorSync.ts",
+        "apps/mobile/features/console/files/folderPage/pageCache.ts"
+      ],
+      "do": "Mend each double the count found, at its cause. A workspace's first head after a start is where counting begins: if a pass or a listing of that workspace is running or finished after the head's socket opened, the head starts nothing; if it was listed before, it does. On a phone whose copy of a workspace is complete, the preloads (`preloadFronts`, `preloadFolderPage` with readAhead, `preloadAreas`, `preloadProjects`) fill the page's cache from the phone's copy and ask the server nothing; the upkeep brings what changed. A page somebody opens still asks the server as it does now. Keep these: access that was taken back removes its notes as soon as today, and a listing that failed is asked again. In a browser nothing changes. Lower the numbers in the count test, and add a case for each thing above, with access taken back while the app was closed and during the start.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/quickStart",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Mm]irror|[Ff]eed|[Hh]eads|[Ff]older|[Pp]reload|[Pp]ageCache|offlineChanges)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "A note somebody lost access to stays on the phone longer, because the head that said so was taken for the first one."
+    },
+    {
+      "id": "first",
+      "title": "The first screen first",
+      "needs": [
+        "once"
+      ],
+      "read": [
+        "apps/mobile/features/observability/timing/screens.ts",
+        "apps/mobile/features/offline/useMirrorSync.ts",
+        "apps/mobile/features/offline/useNodeFeed.ts",
+        "apps/mobile/features/console/panes/BrowsePane.tsx"
+      ],
+      "do": "New file startGate.ts: a promise that opens when the first page is drawn and nothing on it is loading, or 8 seconds after the start, whichever comes first. It opens once per start of the app and is open in a browser from the beginning. The timer's own view of the first page (`screens.ts`) may tell it, but the gate must work with timings turned off. Behind the gate, on a phone: the copy's upkeep and the head sockets of every workspace but the one on screen, and every readAhead preload. The workspace on screen starts at once. When the gate opens, the others go one workspace at a time, in the order the switcher shows them. Opening a workspace, pulling to refresh, this person's own change and coming back online never wait for the gate. Nobody sees anything new: no text, no spinner. Tests: the first screen's own requests are answered before any other starts; a page that never finishes loading opens the gate at 8 seconds; switching workspace before it opens starts that one at once; signing out before it opens starts nothing; the three starts of the count test again, with at most 60 requests in the first minute when nothing changed, and as few as the two changed notes need when two did. Run `npx eslint --quiet` in apps/mobile on every file you changed.",
+      "prove": [
+        "pnpm --dir apps/mobile exec jest __tests__/quickStart",
+        "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*([Mm]irror|[Ff]eed|[Hh]eads|[Ff]older|[Pp]reload|[Pp]ageCache|[Ss]creens|[Tt]iming|[Bb]rowsePane|[Ii]nbox|offlineChanges)'",
+        "node phone/types.mjs"
+      ],
+      "breaks": "The gate never opens, and the phone's copy quietly stops being kept up."
+    }
+  ]
+}
