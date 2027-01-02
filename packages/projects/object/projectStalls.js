@@ -362,6 +362,7 @@ export function projectStallWatch(db, { rows, steps = () => NO_STEPS, noteText, 
     /** On again: whoever had the alert last gets it back, with its hour to answer, unless the project moved meanwhile. */
     askAgain() {
       for (const noteId of later.take()) {
+        // full-scan-ok: as in `letGo`, and only for an alert taken back, once as Projects comes on.
         const open = all(db.exec("SELECT path, due, owner_bot, dead_bot FROM ws_project_stalls WHERE note_id = ? AND cleared_at IS NULL ORDER BY alerted_at DESC LIMIT 1", noteId))[0];
         const path = rows.byNoteId?.(noteId)?.path;
         const bot = open?.dead_bot ?? open?.owner_bot;
