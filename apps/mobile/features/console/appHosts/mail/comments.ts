@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 import { EditorView } from "@codemirror/view";
 import type { CommentsAsk } from "@context/mail/host/comments";
 import { follow as followThread } from "../../files/comments/commentsRoute";
@@ -32,3 +33,4 @@ export function commentIn(host: unknown): (() => boolean) | undefined {
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostComments = Fits<typeof import("./comments"), typeof import("@context/mail/host/comments")>;
+export type HostCommentsAsks = Nothing<NeedsMore<typeof import("./comments"), typeof import("@context/mail/host/comments")>>;

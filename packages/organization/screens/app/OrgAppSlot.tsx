@@ -3,6 +3,13 @@ import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { lazyView, loadWorkspaceViews } from "@context/organization/host/start";
 import { useOrgRoute } from "../page/OrgRouteContext";
 
+/** The console loads this screen with the other workspace views. */
+declare module "@context/organization/host/start" {
+  interface WorkspaceViews {
+    OrgApp: typeof import("./OrgApp").OrgApp;
+  }
+}
+
 /** Loaded with the note and folder views where the build splits, as Agent Mail is (`apps/mobile/features/console/files/workspaceViews.ts`). */
 const OrgApp: ComponentType<ComponentProps<typeof import("./OrgApp").OrgApp>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"

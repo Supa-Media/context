@@ -33,11 +33,10 @@ first load.
 
 A contract is written in the app's own words: what its screens use and no
 more. Each `appHosts` file ends with a `Fits` line, where the typecheck shows
-that the console's code can stand in for it, and `features/console/appHostsFit.ts`
-holds the contract to every prop the console's components need. Mail's are
-done. `STILL_BORROWS` and `STILL_TAKES` in
-`apps/mobile/__tests__/appBoundary.test.ts` list what is left for the others,
-and only get shorter. When both are empty, the packages stand alone.
+that the console's code can stand in for it, and a `NeedsMore` line, which holds
+the contract to every prop the console's components need. All of them are done: Mail, Bots and
+Organization import nothing of the console's, and
+`apps/mobile/__tests__/appBoundary.test.ts` keeps it so.
 
 `scripts/sdkScreenDoors.test.mjs` sets these limits, excluding
 `features/design/`.

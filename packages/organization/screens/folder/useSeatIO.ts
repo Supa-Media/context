@@ -1,7 +1,7 @@
 /** The delegate bar's reads and sets (`DelegateBar.tsx`): `POST /files/seat` with the console grant (`live/seatRoute.js`). */
 
 import { useMemo, useRef } from "react";
-import { askMailGatewayFor, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { askMailGatewayFor, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import type { SeatField, SeatIO, SeatState } from "./DelegateBar";
 
 /** `POST /files/seat` beside the MCP endpoint, or null for one this build cannot reach. */
@@ -58,8 +58,7 @@ export function useSeatIO(workspaceId: string | undefined): SeatIO | undefined {
   return useMemo(() => {
     const url = seatUrl(MCP_ENDPOINT);
     if (workspaceId === undefined || url === null) return undefined;
-    const id = workspaceId as Id<"workspaces">;
-    const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId: id }, refresh)).accessToken;
+    const token = async (refresh: false | { rejected: string }) => (await grant.current({ workspaceId }, refresh)).accessToken;
     return {
       load: () => loadSeatState(() => askMailGatewayFor({ url, token, body: {}, timeoutMs: SEAT_TIMEOUT_MS })),
       set: async (field: SeatField, bot: string | null) => {

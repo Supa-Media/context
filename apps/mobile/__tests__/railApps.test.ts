@@ -18,7 +18,7 @@ import { ASIDE_TABS, type AsideTab } from "../features/console/aside/tabs";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, railOpens, type RailApp } from "../features/console/aside/railApps";
 import { MapRouteProvider } from "../features/console/map/live/MapRouteContext";
 import { MailRouteProvider, type MailRoute } from "../../../packages/mail/screens/page/MailRouteContext";
-import { OrgRouteProvider, type OrgRoute } from "../../../packages/organization/screens/page/OrgRouteContext";
+import { OrgRouteProvider, type OrgRoute } from "../features/console/appDoors/organization/address";
 import type { MapRoute } from "../features/console/map/live/route";
 import type { FullPages } from "../features/console/layout/leaveFullPage";
 

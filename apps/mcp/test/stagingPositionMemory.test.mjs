@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { positionOfNote } from "../src/organization/positionsFromNotes.js";
-import { signRecord } from "../src/organization/positionMemory.js";
+import { signRecord } from "../src/seats/positionMemory.js";
 import { LESSON_LINE, lessonNote, positionNote, runLayout, signedBy, stagingGateway, typedUpdate, userIdOfJwt } from "../../../scripts/staging-position-memory.mjs";
 
 const Y = createRequire(new URL("../../../packages/collaboration/package.json", import.meta.url))("yjs");

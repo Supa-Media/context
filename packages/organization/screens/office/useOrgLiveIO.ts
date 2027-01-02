@@ -5,7 +5,7 @@
  */
 import { useMemo } from "react";
 import { cloudContext, useOptionalConsoleData } from "@context/organization/host/places";
-import { type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import type { OrgLiveSnapshot } from "./officeModel";
 import type { OrgReplay } from "./officeReplay";
 import { askOrgLive, askOrgReplay, orgLiveUrl } from "./orgLiveClient";
@@ -22,8 +22,7 @@ export function useOrgLiveIO(workspaceId: string | null | undefined): OrgLiveIO 
   const url = current === null || data?.demo === true || workspaceId == null || current.id !== workspaceId ? null : orgLiveUrl(MCP_ENDPOINT, current.slug);
   return useMemo(() => {
     if (url === null || workspaceId == null) return undefined;
-    const id = workspaceId as Id<"workspaces">;
-    const token = async (refresh: false | { rejected: string }) => (await mint({ workspaceId: id }, refresh)).accessToken;
+    const token = async (refresh: false | { rejected: string }) => (await mint({ workspaceId }, refresh)).accessToken;
     return {
       live: () => askOrgLive({ url, workspaceId, token }),
       replay: (from, to) => askOrgReplay({ url, workspaceId, from, to, token }),

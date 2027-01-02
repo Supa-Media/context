@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 import { api } from "@context/convex/_generated/api";
 import { useAction } from "convex/react";
 import { useReadNoteImage } from "../../files/useReadNoteImage";
@@ -26,3 +27,4 @@ export function useReadPicture() {
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostNotes = Fits<typeof import("./notes"), typeof import("@context/mail/host/notes")>;
+export type HostNotesAsks = Nothing<NeedsMore<typeof import("./notes"), typeof import("@context/mail/host/notes")>>;

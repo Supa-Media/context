@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 export { Button, ButtonGroupContext } from "../../../design/components/Button";
 export { CheckBox } from "../../../design/components/CheckBox";
 export { FieldBox } from "../../../design/components/FieldBox";
@@ -19,3 +20,4 @@ export { useKeepsFocus } from "../../../design/useKeepsFocus";
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostDraw = Fits<typeof import("./draw"), typeof import("@context/mail/host/draw")>;
+export type HostDrawAsks = Nothing<NeedsMore<typeof import("./draw"), typeof import("@context/mail/host/draw")>>;

@@ -1,4 +1,4 @@
-import { type ConsoleContext, errorWords, type Id, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
+import { type ConsoleContext, errorWords, MCP_ENDPOINT, useConsoleGrant } from "@context/organization/host/start";
 import { Button, EmptyState, space, Text } from "@context/sdk/screens";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -6,7 +6,7 @@ import { PositionInbox } from "./PositionInbox";
 import { OrganizationChart } from "./OrganizationChart";
 import { canEditPosition, type EditablePositionNote, type PositionNote } from "./positionNote";
 import { PositionNoteForm } from "./PositionNoteForm";
-import { requestAuthority, type Chart } from "./projectAuthority";
+import { requestAuthority, type Chart } from "@context/organization/host/approvals";
 
 type FolderChart = Omit<Chart, "positions"> & { positions: PositionNote[] };
 type ChartResult =
@@ -63,7 +63,7 @@ function WorkspaceChart({
           workspaceId: id,
           request: { action: "chart" },
           token: async (refresh) =>
-            (await mint({ workspaceId: id as Id<"workspaces"> }, refresh))
+            (await mint({ workspaceId: id }, refresh))
               .accessToken,
         });
         const { version, chart } = body as {
@@ -142,7 +142,7 @@ function WorkspaceChart({
   if (editing?.mint === mint) {
     return (
       <PositionNoteForm
-        workspaceId={id as Id<"workspaces">}
+        workspaceId={id}
         position={editing.position}
         positions={positions}
         onSave={(changed) => {

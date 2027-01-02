@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 export { toFileError } from "../../files/browser/errors";
 export { agentName } from "../../files/folderPage/agents";
 export type { AreaNode, AreaReader } from "../../files/folderPage/areaSeat";
@@ -25,3 +26,4 @@ export type ReadByBots = Pick<Host, "botOwnerHandle" | "botRun" | "botsOnTex" | 
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostFolder = Fits<typeof import("./folder"), typeof import("@context/bots/host/folder")>;
+export type HostFolderAsks = Nothing<NeedsMore<typeof import("./folder"), typeof import("@context/bots/host/folder")>>;

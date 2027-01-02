@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 export { useOptionalConsoleData } from "../../ConsoleDataContext";
 export { useMailRoute } from "../../appDoors/mail/route";
 export { cloudContext } from "../../cloudId";
@@ -6,3 +7,7 @@ export { areasFolderNow, projectsFolderNow } from "../../files/jobIcons/jobFolde
 export { ABOUT_NOTE, baseName, folderLabel } from "../../files/paths";
 export { useAreasOn } from "../../plugins/areasOn";
 export { selectedContext } from "../../types";
+type Fits<Host extends Contract, Contract> = Host;
+/** Everything Organization's contract declares, supplied and of a type that fits. */
+export type HostPlaces = Fits<typeof import("./places"), typeof import("@context/organization/host/places")>;
+export type HostPlacesAsks = Nothing<NeedsMore<typeof import("./places"), typeof import("@context/organization/host/places")>>;

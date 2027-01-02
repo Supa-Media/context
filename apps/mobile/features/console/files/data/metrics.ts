@@ -121,7 +121,7 @@ export function usedByWords(uses: readonly Use[] | undefined): string | null {
  * for none. Two notes of one name: the first in the metrics folder's order,
  * the one the Data page lists first, so a reading never flips between them.
  */
-export function workspaceMetricFor(name: string, metrics: readonly MetricNote[]): MetricNote | null {
+export function workspaceMetricFor<Note extends Pick<MetricNote, "name">>(name: string, metrics: readonly Note[]): Note | null {
   const key = metricKey(name);
   if (key === "") return null;
   return metrics.find((metric) => metricKey(metric.name) === key) ?? null;

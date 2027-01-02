@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 import { createElement, useEffect, useRef, useState } from "react";
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import type { UIImagePickerPreferredAssetRepresentationMode } from "expo-image-picker";
@@ -84,3 +85,4 @@ export function PicturePage({ uri, html, script, onMessage, onError }: Parameter
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostPictures = Fits<typeof import("./pictures"), typeof import("@context/mail/host/pictures")>;
+export type HostPicturesAsks = Nothing<NeedsMore<typeof import("./pictures"), typeof import("@context/mail/host/pictures")>>;

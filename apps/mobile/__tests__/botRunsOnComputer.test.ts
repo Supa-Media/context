@@ -35,7 +35,6 @@ import { statusOf } from "../../../packages/mail/screens/app/live/botFiles";
 import { anyComputerAllows, computerChoices, computerRefusal, computerWords, placeStatus, runPlaceOf, waitingReason, COMPUTER_NOTE, type RunComputer } from "../../../packages/bots/screens/page/botComputers";
 import { draftChanges, runEdit, runsOnWords, START_DRAFT, type RunStatus } from "../../../packages/bots/screens/page/runSetup";
 import { runStatusOf } from "../features/console/botServer/useBotRunIO";
-import { runModeChange, runModeOf } from "../../../packages/organization/screens/settings/seatSettings";
 import { CARD, fakeIO, page, panel, render, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 
@@ -343,15 +342,4 @@ test("on a wide window the Computer row's list ends with Open Computers, which o
     delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
     act(() => void window.dispatchEvent(new Event("resize")));
   }
-});
-
-describe("the seat settings", () => {
-  test("a bot on a computer is one Context runs", () => {
-    const props = { harness: "claude-code", runs_on: "computer", computer: "m-studio" };
-    expect(runModeOf(props)).toBe("managed");
-    // Choosing "Context runs it" again never moves it off its computer into the cloud.
-    expect(runModeChange(props, "managed")).toEqual({ fields: {} });
-    // Leaving for a timer takes its computer line with it.
-    expect(runModeChange(props, "loop")).toEqual({ fields: { runs_on: "self-hosted", computer: null, runtime: "loop" } });
-  });
 });

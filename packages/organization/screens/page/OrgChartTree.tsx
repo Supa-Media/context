@@ -4,11 +4,10 @@ import { SketchBox, useTurnedOn } from "@context/organization/host/draw";
 import { BotAvatar, PersonFace, useBotIdentity } from "@context/organization/host/faces";
 import { ChartColumn, ChartRow, ChartSub, useFolds } from "@context/organization/host/page";
 import { type Colors, Icon, pointerType, radii, space, StatusWords, Text, useColors, useThemedStyles } from "@context/sdk/screens";
-import { positionName, type Position } from "../settings/projectAuthority";
+import { holderOf, positionName, usePeopleNames, type Position } from "@context/organization/host/approvals";
 import { roundBottom, roundTop, SeatArea, type AreaTools } from "./OrgSeatAreas";
 import { handleWords } from "./orgPanelFacts";
-import { holderOf, orgTrees, type OrgNode } from "./orgTree";
-import { usePeopleNames } from "./peopleNames";
+import { orgTrees, type OrgNode } from "./orgTree";
 import type { OrgAreas } from "./useOrgAreas";
 
 const FACE = 24;

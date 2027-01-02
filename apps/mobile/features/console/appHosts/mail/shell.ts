@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 export { ShellTitleBand } from "../../../app/ShellTitleBandView";
 export { holdDocumentStill } from "../../../app/appFrame/holdDocumentStill";
 export { pageOnComputer } from "../../../app/density";
@@ -16,3 +17,4 @@ export { useHardwareBack } from "../../phoneShell/useHardwareBack";
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostShell = Fits<typeof import("./shell"), typeof import("@context/mail/host/shell")>;
+export type HostShellAsks = Nothing<NeedsMore<typeof import("./shell"), typeof import("@context/mail/host/shell")>>;

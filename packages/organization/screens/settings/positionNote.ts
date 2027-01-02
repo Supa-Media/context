@@ -1,5 +1,5 @@
 /** A position's note: whether it can be edited here, and its fields written. Apart from the form, which only an open page needs. */
-import type { Position } from "./projectAuthority";
+import type { Position } from "@context/organization/host/approvals";
 
 export type PositionNote = Position & { path?: string; etag?: string; noteWritable?: boolean; handle?: string; order?: number };
 export type EditablePositionNote = PositionNote & { path: string; etag: string };

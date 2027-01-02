@@ -1,3 +1,4 @@
+import type { NeedsMore, Nothing } from "../needsMore";
 export type { ConsoleGrant, GrantRefresh } from "../../../agent/consoleGrantCache";
 export { useConsoleGrant } from "../../../agent/useConsoleGrant";
 export { densityFor } from "../../../app/frame";
@@ -14,7 +15,7 @@ export { previewUrlOf, revokeUrl, shrinkPicture } from "../../../tex/chat/appCha
 export { sendStamp } from "../../../updates/sendStamp";
 export { normalizeWorkspaceSlug, useCleanUrls } from "../../../urls/cleanUrls";
 export type { CleanPathIndex } from "../../../urls/cleanUrls";
-export { holderOf } from "../../appDoors/organization/names";
+export { holderOf } from "../../../approvals/chart/people";
 export type { BotIdentity } from "../../faces/botIdentity";
 export { helperWords } from "../../faces/helperName";
 export { botsFolder, botsFolderOfBot, cardSlug } from "../../files/folderPage/cards";
@@ -33,3 +34,4 @@ export { visibilityTierForRole } from "../../visibility";
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostStart = Fits<typeof import("./start"), typeof import("@context/mail/host/start")>;
+export type HostStartAsks = Nothing<NeedsMore<typeof import("./start"), typeof import("@context/mail/host/start")>>;

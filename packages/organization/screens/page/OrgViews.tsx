@@ -2,8 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
-import type { Listings } from "@context/organization/host/data";
-import type { FolderPageHost } from "@context/organization/host/folder";
+import type { FolderPageHost, Listings } from "@context/organization/host/folder";
 import { Text, useColors, ViewSwitch } from "@context/sdk/screens";
 import { OfficePane } from "../office/OfficePane";
 import type { OfficeSelection, OrgLiveSnapshot } from "../office/officeModel";
@@ -11,7 +10,7 @@ import { useOrgLiveIO } from "../office/useOrgLiveIO";
 import { OrgPage } from "./OrgPage";
 import { seatReads } from "../settings/useSeatSettings";
 import { OrgSidePanel } from "./OrgSidePanel";
-import { usePeopleNames } from "./peopleNames";
+import { usePeopleNames } from "@context/organization/host/approvals";
 import { usePanelOpener } from "./usePanelOpener";
 
 export type OrgView = "office" | "chart";
