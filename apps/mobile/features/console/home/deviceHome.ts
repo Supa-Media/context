@@ -30,6 +30,8 @@ export interface DeviceHome {
   notes: HomeNote[];
   /** Notes that say `type: meeting`, whatever they are called. */
   meetings: readonly string[];
+  /** How many of `paths`, every note there is, are meetings. */
+  count: (paths: readonly string[]) => number;
 }
 
 /** `undefined` is a copy that cannot be asked this way. `before` hands back the rows that are still right. */
@@ -59,7 +61,8 @@ export async function readDeviceHome(
     // One read just now was not in the answer yet.
     const typed = new Set(answers[3]!.rows.map((row) => row.entry.path));
     for (const note of notes) if (isPastMeeting(note.path, note.noteType)) typed.add(note.path);
-    return { notes, meetings: [...typed], drawn };
+    const meetings = [...typed];
+    return { notes, meetings, count: (paths: readonly string[]) => countMeetings(paths, meetings), drawn };
   });
 }
 

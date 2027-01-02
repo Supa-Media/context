@@ -12,7 +12,7 @@ import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
 import type { FileEntry, FolderListing } from "../files/types";
 import { during } from "../../observability/timing/stalls";
 import { visibilityTierForRole } from "../visibility";
-import { countMeetings, readDeviceHome, readUnread, type DeviceHome, type Drawn } from "./deviceHome";
+import type { DeviceHome, Drawn } from "./deviceHome";
 import type { HomeQuestion } from "./useHomeAsk";
 import { noteTitle, type FolderFacts, type HomeNote } from "./homeModel";
 
@@ -145,16 +145,18 @@ export function useHomeSource(
         const store = await openSavedCopies();
         if (store === null || cancelled) return;
         const ask = asking.current;
-        const some = ask === undefined ? undefined : await readDeviceHome(store, tier, workspaceId, ask, drawn);
+        // A browser keeps no copy, so it never loads the part that reads one.
+        const reader = ask === undefined || store.readNotes === undefined ? undefined : await import("./deviceHome");
+        const some = ask === undefined ? undefined : await reader?.readDeviceHome(store, tier, workspaceId, ask, drawn);
         if (cancelled || epoch !== currentEpoch()) return;
-        if (some !== undefined) {
+        if (reader !== undefined && some !== undefined) {
           const before = drawn;
           drawn = some.drawn;
           const same = before.size === drawn.size && some.notes.every((note) => before.get(note.path)?.row === note);
-          setDevice((was) => (was !== null && same && was.meetings.join("\n") === some.meetings.join("\n") ? was : { notes: some.notes, meetings: some.meetings }));
+          setDevice((was) => (was !== null && same && was.meetings.join("\n") === some.meetings.join("\n") ? was : { notes: some.notes, meetings: some.meetings, count: some.count }));
           if (!reading) {
             reading = true;
-            void readUnread(store, tier, workspaceId, () => cancelled || epoch !== currentEpoch()).catch(() => false).then((any) => {
+            void reader.readUnread(store, tier, workspaceId, () => cancelled || epoch !== currentEpoch()).catch(() => false).then((any) => {
               reading = false;
               if (any && !cancelled) void load();
             });
@@ -293,7 +295,7 @@ export function useHomeSource(
     if (device === null) return null;
     const paths = (names?.paths ?? []).filter(isMarkdown);
     let held: number | undefined;
-    return { notes: device.notes, paths, meetings: () => (held ??= countMeetings(paths, device.meetings)), folders: names?.folders ?? [], shared: new Set() };
+    return { notes: device.notes, paths, meetings: () => (held ??= device.count(paths)), folders: names?.folders ?? [], shared: new Set() };
   }, [device, names]);
   const source = some ?? mirrored ?? listed;
   return useMemo(
