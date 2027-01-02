@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import ts from "typescript";
-import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk, checkClients, movedFrom } from "./sdk-guard.mjs";
+import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk, checkClients, gained, movedFrom } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
@@ -285,12 +285,12 @@ test("a rename carries its direct calls once: a copy, a second new file or an ad
   const from = "apps/mobile/features/meetings/ask.ts", to = "apps/mobile/features/recordings/ask.ts", other = "apps/mobile/features/voice/ask.ts";
   const text = Array.from({ length: 30 }, (_, line) => `export const line${line} = ${line};`).join("\n") + "\nuseQuery(api.answer, {});\n";
   const here = process.cwd();
-  const after = change => {
+  const after = (change, had = { [from]: text }) => {
     const root = mkdtempSync(join(tmpdir(), "sdk-guard-"));
     const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
     const put = (path, body) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), body); };
     git("init", "-q");
-    put(from, text);
+    for (const [path, body] of Object.entries(had)) put(path, body);
     git("add", "-A");
     git("commit", "-qm", "before");
     const base = git("rev-parse", "HEAD").trim();
@@ -314,4 +314,25 @@ test("a rename carries its direct calls once: a copy, a second new file or an ad
   assert.equal(after(put => put(to, text)), "refused", "a copy, with the old one left in place");
   assert.equal(after((put, drop) => { drop(from); put(to, text); put(other, text); }), "refused", "one old file as two new ones");
   assert.equal(after((put, drop) => { drop(from); put(to, text); put(other, text + "// two\n"); }), "refused", "one old file as two, one edited");
+
+  // A call that names its server function, in a file that was there before, through git as CI reads it.
+  const asks = "useAction(api.functions.files.readNoteImage);\n", host = "apps/mobile/features/console/host.ts", shared = "packages/shared/x.ts";
+  const plain = text.replace("useQuery(api.answer, {});\n", ""), had = { [from]: plain + asks, [host]: "export const a = 1;\n" };
+  assert.equal(after((put, drop) => { drop(from); put(host, asks); }, had), "passes", "its file is deleted, another takes it");
+  assert.equal(after(put => { put(from, plain); put(host, asks); }, had), "passes", "its file gives it up, another takes it");
+  assert.equal(after((put, drop) => { drop(from); put(to, plain + asks); put(host, asks); }, had), "refused", "its file moves with it, and another takes it too");
+  assert.equal(after(put => { put(from, plain); put(shared, asks); put(host, asks); }, had), "refused", "it went to a file the guard doesn't hold, and to another");
+  assert.equal(after(put => { put(from, plain); put(host, asks + 'fetch("/new");\n'); }, had), "refused", "a new call comes with it");
+});
+
+test("a call that names its server function may change files, one for one", () => {
+  const asks = 'useAction(api.functions.files.readNoteImage)', file = (path, before, after) => ({ path, before, after });
+  const added = (...changes) => gained(changes).map(({ path, call }) => path + " " + call);
+  assert.deepEqual(added(file("screen.ts", [asks], []), file("host.ts", [], [asks])), [], "one file gives it up, another takes it");
+  assert.deepEqual(added(file("screen.ts", [asks], [asks]), file("host.ts", [], [asks])), ["host.ts " + asks], "a copy");
+  assert.deepEqual(added(file("screen.ts", [asks], []), file("a.ts", [], [asks]), file("b.ts", [], [asks])), ["b.ts " + asks], "one for two");
+  assert.deepEqual(added(file("screen.ts", [asks], []), file("host.ts", [], [asks.replace("read", "write")])).length, 1, "another function");
+  for (const loose of ["fetch(url)", 'fetch("/files/a")', "useQuery(query)", "useQuery(api[name])", "ask:files.read"]) {
+    assert.equal(added(file("screen.ts", [loose], []), file("host.ts", [], [loose])).length, 1, loose + " doesn't say what it asks, so it stays where it is");
+  }
 });
