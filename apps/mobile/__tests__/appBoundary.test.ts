@@ -53,12 +53,10 @@ const STILL_TAKES: readonly string[] = [
 const STILL_BORROWS: readonly string[] = [
   "bots/host/chat.d.ts",
   "bots/host/checks.d.ts",
-  "bots/host/draw.d.ts",
   "bots/host/faces.d.ts",
   "bots/host/folder.d.ts",
   "bots/host/mail.d.ts",
   "bots/host/server.d.ts",
-  "bots/host/shell.d.ts",
   "bots/host/start.d.ts",
   "mail/host/approvals.d.ts",
   "mail/host/botCards.d.ts",
