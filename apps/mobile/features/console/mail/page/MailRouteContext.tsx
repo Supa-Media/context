@@ -7,7 +7,6 @@ import type { MailPageFixtureProps } from "./MailPage";
 import { openWhenHere, stopWaitingForMail } from "./openWhenHere";
 import { pageReturnFor, type PageReturn } from "../../pageReturnMemory";
 import { visibilityTierForRole } from "../../visibility";
-import { useFlagWhereConnected } from "../../../flags/useFlag";
 import type { CacheScope } from "../../../offline/keys";
 
 /**
@@ -38,7 +37,10 @@ export interface MailRoute {
   go?(to: MailAddress, how: "push" | "replace"): void;
   /** The e2e fixture's notes and comments door, passed on to the page (`MailPageFixture.tsx`); absent everywhere else. */
   fixture?: MailPageFixtureProps;
+  /** Opens Mail where it was left, or at its home. */
   openMail(): void;
+  /** Opens Mail at its home, for a button about one person: the last conversation may be with somebody else. */
+  openHome(): void;
   /** Open Agent Mail on one conversation, the note at `path` (a bot panel's "Open your mail with …"). */
   openThread(path: string): void;
   closeMail(): void;
@@ -55,7 +57,7 @@ export function routeMail(
   { me, address = MAIL_HOME, behind = null, cleanUrls = false, pageReturn = null }: { me?: string; address?: MailAddress; behind?: string | null; cleanUrls?: boolean; pageReturn?: PageReturn | null } = {},
 ): MailRoute {
   const go = (to: MailAddress, how: "push" | "replace") => {
-    // What the page was last showing, so Mail opens there again while the flag is on (SUPA-527); off keeps today's home.
+    // What the page was last showing, so Mail opens there again (SUPA-527).
     pageReturn?.keepAddress(to);
     router[how](mailHref(slug, to));
   };
@@ -73,6 +75,7 @@ export function routeMail(
     address,
     go,
     openMail,
+    openHome: () => openWhenHere(() => go(MAIL_HOME, "push")),
     openThread: (path: string) => {
       // Asked for as it opens, so a press taken back leaves nothing for the next visit.
       const show = () => {
@@ -211,11 +214,10 @@ export function useConsoleMailRoute(
   const address = asked === null || asked === true ? undefined : asked;
   // The params are a new object on every render; what they say is what the page is remade for.
   const said = JSON.stringify(address ?? null);
-  // Where Mail was last showing, while the flag is on (SUPA-527); off keeps the home the button always opened.
-  const keepPages = useFlagWhereConnected("app.page-return-memory");
+  // Where Mail was last showing (SUPA-527).
   const pageReturn = useMemo(
-    () => (keepPages && available && workspaceId !== null && scope !== undefined && me !== undefined && me !== "" ? pageReturnFor(workspaceId, scope, me) : null),
-    [keepPages, available, workspaceId, scope, me],
+    () => (available && workspaceId !== null && scope !== undefined && me !== undefined && me !== "" ? pageReturnFor(workspaceId, scope, me) : null),
+    [available, workspaceId, scope, me],
   );
   const route = useMemo(
     () =>

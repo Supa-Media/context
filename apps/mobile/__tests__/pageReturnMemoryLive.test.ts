@@ -3,14 +3,12 @@
  */
 
 /**
- * THE LIVE FLAG AND MOUNT PATH OF PAGE-RETURN MEMORY (SUPA-527): the real `useFlagWhereConnected` and a real Agent
- * Mail mount, with the flag answer arriving after the first render and again after a remount, as it does every time
- * Mail opens. Regression for the t-885 findings: a late handle must restore kept drafts and scroll offsets instead of
+ * THE MOUNT PATH OF PAGE-RETURN MEMORY (SUPA-527): a real Agent Mail mount whose handle arrives after the first
+ * render and again after a remount, as it does whenever Mail opens before the reader and their role are known. Regression for the t-885 findings: a late handle must restore kept drafts and scroll offsets instead of
  * staying locked at zero and overwriting kept drafts with `{}`, and reading scroll memory before rows load must not
  * prune the stored offset.
  *
- * SABOTAGE: initialise `useFlagWhereConnected` from an empty list and "the hook knows an answer on its first render"
- * fails; capture `scroll?.start` once on mount instead of reacting to the late handle and the Mail list/topic tests
+ * SABOTAGE: capture `scroll?.start` once on mount instead of reacting to the late handle and the Mail list/topic tests
  * fail; write `keepDrafts({})` before the handle arrives / skip hydrating on handle arrival and "drafts" fails;
  * read `keep.scroll` without checking loaded rows and "no destructive prune" fails.
  */
@@ -18,21 +16,17 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement, useMemo } from "react";
+import { act, createElement, useMemo, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
-/** The live flag query's answer, as the Convex client's local copy holds it. */
-let mockFlagAnswer: readonly string[] | undefined = undefined;
-const mockHeads = new Set<() => void>();
+/** Whether the reader and their role are known, which is when `useLivePorts` has a handle. */
+let readerKnown = false;
+const waiting = new Set<() => void>();
+const useReaderKnown = () =>
+  useSyncExternalStore((hear) => (waiting.add(hear), () => void waiting.delete(hear)), () => readerKnown);
 const mockClient = {
-  watchQuery: () => ({
-    localQueryResult: () => mockFlagAnswer,
-    onUpdate: (hear: () => void) => {
-      mockHeads.add(hear);
-      return () => void mockHeads.delete(hear);
-    },
-  }),
+  watchQuery: () => ({ localQueryResult: () => undefined, onUpdate: () => () => {} }),
   query: async () => null,
   mutation: async () => null,
   action: async () => null,
@@ -49,8 +43,11 @@ jest.mock("../features/console/files/NoteEditor", () => ({ NoteEditor: () => nul
 jest.mock("../features/console/files/prefetchWorkspaceViews", () => ({ loadWorkspaceViews: () => Promise.resolve() }));
 jest.mock("../features/console/files/workspaceViewsNow", () => ({ workspaceViewsNow: () => ({}) }));
 
-import { useFlagWhereConnected } from "../features/flags/useFlag";
 import { MailApp } from "../features/console/mail/app/MailApp";
+import { NO_DRAFT } from "../features/console/mail/app/data/compose";
+import { Composer } from "../features/console/mail/app/parts/Composer";
+import { StartBox } from "../features/console/mail/app/parts/StartBox";
+import { useDrafts } from "../features/console/mail/app/data/useDrafts";
 import { useMailScrolls } from "../features/console/mail/app/data/useMailScrolls";
 import type { ClosedAsks } from "../features/console/mail/app/data/closed";
 import type { ChatThreads, HeldAsks, Listed } from "../features/console/mail/app/data/held";
@@ -63,7 +60,6 @@ import { PhoneShellProvider, type PhoneShellApi } from "../features/console/phon
 import { forgetPageReturn, pageReturnFor } from "../features/console/pageReturnMemory";
 import { ThemeProvider } from "../features/design/theme";
 
-const FLAG = "app.page-return-memory";
 const WORKSPACE = "w-live";
 const READER = "@ada";
 
@@ -71,10 +67,10 @@ let root: Root;
 let host: HTMLElement;
 const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const settle = (ms = 50) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
-const deliver = async (flags: readonly string[] | undefined) => {
+const readerArrives = async () => {
   await act(async () => {
-    mockFlagAnswer = flags;
-    for (const hear of [...mockHeads]) hear();
+    readerKnown = true;
+    for (const hear of [...waiting]) hear();
   });
   await settle();
 };
@@ -98,9 +94,9 @@ const typeWords = async (value: string) => {
   await settle();
 };
 
-/** Agent Mail over the made-up mail, wired through the real flag hook as `useLivePorts` wires it. */
+/** Agent Mail over the made-up mail, with its handle as `useLivePorts` wires it. */
 function LiveMail({ mail }: { mail: FakeMail }) {
-  const keepPages = useFlagWhereConnected(FLAG);
+  const keepPages = useReaderKnown();
   const pageReturn = useMemo(() => (keepPages ? pageReturnFor(WORKSPACE, "private", READER) : null), [keepPages]);
   const ports = useMemo(() => fakePorts(mail, { Tex: () => null, pageReturn }), [mail, pageReturn]);
   return createElement(MailApp, { ports, onBack: () => {} });
@@ -115,8 +111,8 @@ const heldAsks = (ready: boolean): HeldAsks =>
 const closedAsks = (rows: ClosedRow[] | null): ClosedAsks => ({ rows, people: {}, next: null, loading: false, failed: false, reopened: {} });
 
 beforeEach(() => {
-  mockFlagAnswer = undefined;
-  mockHeads.clear();
+  readerKnown = false;
+  waiting.clear();
   forgetPageReturn();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -125,35 +121,15 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   forgetPageReturn();
-  mockFlagAnswer = undefined;
+  readerKnown = false;
 });
 
-test("the live flag hook knows an answer it already has on the first render, and still hears a late one", async () => {
-  const seen: boolean[] = [];
-  const Probe = () => {
-    seen.push(useFlagWhereConnected(FLAG));
-    return null;
-  };
-  mockFlagAnswer = [FLAG];
-  act(() => root.render(createElement(Probe)));
-  expect(seen[0]).toBe(true);
-
-  act(() => root.unmount());
-  root = createRoot(host);
-  seen.length = 0;
-  mockFlagAnswer = undefined;
-  act(() => root.render(createElement(Probe)));
-  expect(seen[0]).toBe(false);
-  await deliver([FLAG]);
-  expect(seen.at(-1)).toBe(true);
-});
-
-test("a draft typed under one Mail mount comes back on the next mount after its flag answer arrives late, and memory keeps it", async () => {
+test("a draft typed under one Mail mount comes back on the next mount after its handle arrives late, and memory keeps it", async () => {
   const mail = fakeMail();
   wide(1400);
   await act(async () => root.render(createElement(ThemeProvider, null, createElement(LiveMail, { mail }))));
   await settle();
-  await deliver([FLAG]);
+  await readerArrives();
   const marlow = () => [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].find((each) => each.textContent!.includes("Marlow")) ?? null;
   await pressNode(marlow());
   if (find("agent-mail-new-topic")) await pressNode(find("agent-mail-new-topic"));
@@ -162,23 +138,23 @@ test("a draft typed under one Mail mount comes back on the next mount after its 
   const kept = () => pageReturnFor(WORKSPACE, "private", READER).drafts() ?? {};
   expect(kept()[`chat:${chat}`]?.words).toBe("half typed");
 
-  // Mail closes (its slot unmounts it) and opens again. The flag hook's first render here is off, so the handle
-  // arrives only after an effect: the kept draft must still be read back and never overwritten with {}.
+  // Mail closes (its slot unmounts it) and opens again. The reader is not known on the first render here, so the
+  // handle arrives after it: the kept draft must still be read back and never overwritten with {}.
   act(() => root.unmount());
   root = createRoot(host);
-  mockFlagAnswer = undefined;
+  readerKnown = false;
   await act(async () => root.render(createElement(ThemeProvider, null, createElement(LiveMail, { mail }))));
   await settle();
   await pressNode(marlow());
   expect(find("agent-mail-words")).toBeNull();
-  await deliver([FLAG]);
+  await readerArrives();
   const words = find("agent-mail-words") as HTMLTextAreaElement | null;
   expect(words).not.toBeNull();
   expect(words!.value).toBe("half typed");
   expect(kept()[`chat:${chat}`]?.words).toBe("half typed");
 });
 
-test("the Mail chat list puts its kept offset back when the flag answer arrives after the first render", async () => {
+test("the Mail chat list puts its kept offset back when its handle arrives after the first render", async () => {
   const mail = fakeMail();
   const rows = orderChats((await mail.api.chats("inbox")).chats);
   const stamp = `inbox:${rows.length}:${rows[0]?.chat ?? ""}:${rows[0]?.last_at ?? ""}`;
@@ -187,11 +163,11 @@ test("the Mail chat list puts its kept offset back when the flag answer arrives 
   await act(async () => root.render(createElement(ThemeProvider, null, createElement(LiveMail, { mail }))));
   await settle();
   expect(find("agent-mail-rows")!.scrollTop).toBe(0);
-  await deliver([FLAG]);
+  await readerArrives();
   expect(find("agent-mail-rows")!.scrollTop).toBe(240);
 });
 
-test("the phone Mail list puts its kept offset back when the flag answer arrives after the first render", async () => {
+test("the phone Mail list puts its kept offset back when its handle arrives after the first render", async () => {
   const mail = fakeMail();
   const rows = orderChats((await mail.api.chats("inbox")).chats);
   const stamp = `inbox:${rows.length}:${rows[0]?.chat ?? ""}:${rows[0]?.last_at ?? ""}`;
@@ -207,7 +183,7 @@ test("the phone Mail list puts its kept offset back when the flag answer arrives
   await act(async () => root.render(phone()));
   await settle(80);
   expect(find("agent-mail-rows")!.scrollTop).toBe(0);
-  await deliver([FLAG]);
+  await readerArrives();
   expect(find("agent-mail-rows")!.scrollTop).toBe(240);
 });
 
@@ -222,7 +198,7 @@ test("a stale topics scroll event after Mail unmounts does not wipe the kept top
   wide(1400);
   await act(async () => root.render(createElement(ThemeProvider, null, createElement(LiveMail, { mail }))));
   await settle();
-  await deliver([FLAG]);
+  await readerArrives();
   const marlow = () => [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].find((each) => each.textContent!.includes("Marlow")) ?? null;
   await pressNode(marlow());
   const scroller = find("agent-mail-topics-scroll");
@@ -297,13 +273,13 @@ test("useMailScrolls reads nothing before the rows its stamp names are loaded, s
   expect(page.scroll("mail:topics:chat:c1", chatStamp)).toBeNull();
 });
 
-test("useMailScrolls puts the topics offset back when the real flag handle arrives after the first render", async () => {
+test("useMailScrolls puts the topics offset back when the handle arrives after the first render", async () => {
   const page = pageReturnFor(WORKSPACE, "private", READER);
   const chatStamp = "chat:t1:2:0:false";
   page.keepScroll("mail:topics:chat:c1", 180, chatStamp);
   let seen: ReturnType<typeof useMailScrolls> | null = null;
   const LateTopics = () => {
-    const on = useFlagWhereConnected(FLAG);
+    const on = useReaderKnown();
     const keep = useMemo(() => (on ? pageReturnFor(WORKSPACE, "private", READER) : null), [on]);
     seen = useMailScrolls({
       keep,
@@ -322,8 +298,83 @@ test("useMailScrolls puts the topics offset back when the real flag handle arriv
   expect(seen!.topicStartAt.y).toBe(0);
   const scrollTo = jest.fn();
   act(() => void (seen!.topicRef.current = { scrollTo } as unknown as never));
-  await deliver([FLAG]);
+  await readerArrives();
   expect(seen!.topicScroll!.start).toBe(180);
   expect(seen!.topicStartAt.y).toBe(180);
   expect(scrollTo).toHaveBeenCalledWith({ y: 180, animated: false });
+});
+
+test("a message sent after Mail was closed leaves no draft, in memory or on a page opened meanwhile", () => {
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  let held: ReturnType<typeof useDrafts> | null = null;
+  const Box = () => {
+    held = useDrafts(page);
+    return null;
+  };
+  act(() => root.render(createElement(Box)));
+  act(() => held!.setDraft("thread:t1", { ...NO_DRAFT, words: "sending" }));
+  const closing = held!;
+  act(() => root.unmount());
+  root = createRoot(host);
+  act(() => root.render(createElement(Box)));
+  expect(held!.draftOf("thread:t1").words).toBe("sending");
+  act(() => closing.setDraft("thread:t1", NO_DRAFT));
+  expect(held!.draftOf("thread:t1").words).toBe("");
+  expect(page.drafts()).toBeNull();
+
+  // Words typed on the newer page before the send ended are kept.
+  act(() => held!.setDraft("thread:t2", { ...NO_DRAFT, words: "first" }));
+  const older = held!;
+  act(() => root.unmount());
+  root = createRoot(host);
+  act(() => root.render(createElement(Box)));
+  act(() => held!.setDraft("thread:t2", { ...NO_DRAFT, words: "first, and more" }));
+  act(() => older.setDraft("thread:t2", NO_DRAFT));
+  expect(held!.draftOf("thread:t2").words).toBe("first, and more");
+  expect(page.drafts()!["thread:t2"]!.words).toBe("first, and more");
+});
+
+test("a box drawn again while its message waits to go is still sending, and says so when it is refused", async () => {
+  const draft = { ...NO_DRAFT, words: "on its way" };
+  let refuse: (problem: string | null) => void = () => {};
+  const onSend = jest.fn(() => new Promise<string | null>((done) => (refuse = done)));
+  const box = () => createElement(ThemeProvider, null, createElement(Composer, { draft, onDraft: () => {}, onSend, placeholder: "Write" } as never));
+  const button = () => host.querySelector<HTMLElement>('[aria-label="Send"],[aria-label="Sending"]')!;
+  await act(async () => root.render(box()));
+  await pressNode(button());
+  expect(onSend).toHaveBeenCalledTimes(1);
+
+  act(() => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(box()));
+  expect(button().getAttribute("aria-label")).toBe("Sending");
+  await pressNode(button());
+  expect(onSend).toHaveBeenCalledTimes(1);
+
+  await act(async () => refuse("Not sent. Try again."));
+  await settle();
+  expect(button().getAttribute("aria-label")).toBe("Send");
+  expect(host.textContent).toContain("Not sent. Try again.");
+});
+
+test("whom a group message asks can't be changed while it is on its way, which would leave it in the box to send again", async () => {
+  const draft = { ...NO_DRAFT, subject: "Lunch", words: "where to?" };
+  const onDraft = jest.fn();
+  let went: (problem: string | null) => void = () => {};
+  const onStart = () => new Promise<string | null>((done) => (went = done));
+  const parties = [{ id: "a", name: "Ada" }, { id: "b", name: "Bo" }];
+  const box = () =>
+    createElement(ThemeProvider, null, createElement(StartBox, { parties, title: null, grouped: true, focus: false, draft, onDraft, note: null, onStart } as never));
+  const pick = async () => {
+    await pressNode(host.querySelector<HTMLElement>('[data-testid="agent-mail-ask-to-pick"]')!);
+    await pressNode(document.querySelector<HTMLElement>('[data-testid="agent-mail-ask-to-b"]')!);
+  };
+  await act(async () => root.render(box()));
+  await pick();
+  expect(onDraft).toHaveBeenCalledTimes(1);
+
+  await pressNode(host.querySelector<HTMLElement>('[aria-label="Send"]')!);
+  await pick();
+  expect(onDraft).toHaveBeenCalledTimes(1);
+  await act(async () => went(null));
 });

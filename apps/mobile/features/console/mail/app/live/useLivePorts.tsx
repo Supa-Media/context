@@ -36,7 +36,6 @@ import { liveOutbox } from "./liveOutbox";
 import { liveMail } from "./liveSocket";
 import { savedFor } from "./savedPort";
 import { pageReturnFor } from "../../../pageReturnMemory";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { useLiveBot } from "./useLiveBot";
 import { newChatWith, Wire } from "./wire";
 
@@ -83,9 +82,8 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   // Nothing is drawn from a saved copy, or kept, until the reader and their role are known.
   const tier = visibilityTierForRole(data?.contexts.find((each) => each.id === workspaceId)?.role);
   const saved = useMemo(() => (tier === "unknown" || me === "" ? null : savedFor(workspaceId, tier, me, mail.wire)), [workspaceId, tier, me, mail.wire]);
-  // What the page remembers across closing and reopening while the flag is on (SUPA-527); off is today's fresh page.
-  const keepPages = useFlagWhereConnected("app.page-return-memory");
-  const pageReturn = useMemo(() => (keepPages && tier !== "unknown" && me !== "" ? pageReturnFor(workspaceId, tier, me) : null), [keepPages, workspaceId, tier, me]);
+  // What the page remembers across closing and reopening (SUPA-527).
+  const pageReturn = useMemo(() => (tier !== "unknown" && me !== "" ? pageReturnFor(workspaceId, tier, me) : null), [workspaceId, tier, me]);
 
   const outbox = useMemo(() => (me === "" ? null : liveOutbox(workspaceId, me)), [workspaceId, me]);
 

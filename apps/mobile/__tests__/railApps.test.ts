@@ -36,7 +36,7 @@ function rail() {
   const onUnfold = jest.fn<(tab: AsideTab | null) => void>();
   const onSearch = jest.fn<() => void>();
   const map = { open: false, openMap: jest.fn(), closeMap: jest.fn(), toggle: jest.fn() } as unknown as MapRoute;
-  const mail: MailRoute = { open: false, workspaceId: "w1", openMail: jest.fn(), openThread: jest.fn(), closeMail: jest.fn(), toggle: jest.fn() };
+  const mail: MailRoute = { open: false, workspaceId: "w1", openMail: jest.fn(), openHome: () => {}, openThread: jest.fn(), closeMail: jest.fn(), toggle: jest.fn() };
   const org: OrgRoute = { open: false, workspaceId: "w1", openOrg: jest.fn(), closeOrg: jest.fn(), toggle: jest.fn() };
   const container = document.createElement("div");
   document.body.appendChild(container);

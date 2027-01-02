@@ -13,7 +13,6 @@ import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { NotePageFixture } from "./NotePageFixture";
 import { PhoneShellFixture } from "./PhoneShellFixture";
 import { PageReturnMemoryFixture } from "./PageReturnMemoryFixture";
-import { fixtureFlags } from "./fixtureFlags";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -136,8 +135,6 @@ export interface FixtureParams {
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
   warn?: string | string[];
   checkout?: string | string[];
-  /** Extra fixture-only flags for the `myFlags` stub, comma-separated (`app.page-return-memory`); see `fixtureFlags.ts`. */
-  flags?: string | string[];
   /** `screen=page-return-memory`: cold timing trials (default 12). */
   trials?: string | string[];
   /** `screen=page-return-memory`: warm Notes→Mail→Notes return cycles per trial (default 2). */
@@ -376,7 +373,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const cycles = Number(first(params.cycles));
     return (
       <PageReturnMemoryFixture
-        flags={first(params.flags)}
         trials={Number.isFinite(trials) && trials > 0 ? trials : undefined}
         cycles={Number.isFinite(cycles) && cycles >= 0 ? cycles : undefined}
       />
@@ -425,10 +421,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
-    const flags = first(params.flags);
-    if (flags === undefined) return visual;
-    const client = { watchQuery: () => ({ localQueryResult: () => fixtureFlags({ flags }), onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
-    return <ConvexProvider client={client}>{visual}</ConvexProvider>;
+    return visual;
   }
 
   // Every surface that offers a stopped meeting back. See its own header.

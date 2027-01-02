@@ -1,6 +1,6 @@
 /**
- * Where Agent Mail's chat list and topics column were scrolled to before a switch to Notes, while the flag is on
- * (SUPA-527): kept per place and per rows it shows, so a list whose rows changed opens at its top.
+ * Where Agent Mail's chat list and topics column were scrolled to before a switch to Notes (SUPA-527):
+ * kept per place and per rows it shows, so a list whose rows changed opens at its top.
  */
 
 import { useEffect, useMemo, useRef } from "react";
