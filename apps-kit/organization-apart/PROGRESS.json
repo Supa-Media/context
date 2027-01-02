@@ -18,5 +18,11 @@
     "state": "done",
     "tries": 0,
     "at": "2027-01-02T05:41:19.818Z"
+  },
+  "taken-out": {
+    "state": "open",
+    "tries": 1,
+    "failed": "node --test scripts/sdkAppRemoval.test.mjs",
+    "at": "2027-01-02T05:44:12.282Z"
   }
 }
