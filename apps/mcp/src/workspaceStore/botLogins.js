@@ -61,18 +61,18 @@ export function botLogins(store, bots, { now = () => Date.now(), answerMs = ANSW
     return await within(person.call(ACCESS_OPS.CONNECTIONS_ENDED, { personalWorkspaceId: member.personalWorkspaceId, grantIds }), answerMs);
   }
 
-  async function run() {
-    const at = now();
-    const before = bots.count();
-    const held = bots.connections();
-    const grantIds = held.map((each) => each.grantId);
+  /**
+   * What every member's own object says about `grantIds`: `{gone(id), silent, members}`. Gone is a connection one of
+   * them says ended, or that none holds when every one of them answered; anything else is kept.
+   */
+  async function askAll(grantIds) {
     const page = store.members.list("members", {});
     const ended = new Set();
     const live = new Set();
     let silent = 0;
     // Only a workspace whose own object decides its members knows them all.
     let everyone = store.members.home() === ACCESS_HOMES.OBJECT && page.next === null && page.rows.length > 0;
-    const queue = held.length === 0 ? [] : [...page.rows];
+    const queue = grantIds.length === 0 ? [] : [...page.rows];
     await Promise.all(
       Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
         for (let member = queue.shift(); member !== undefined; member = queue.shift()) {
@@ -89,12 +89,19 @@ export function botLogins(store, bots, { now = () => Date.now(), answerMs = ANSW
         }
       }),
     );
+    return { said: (id) => !live.has(id) && ended.has(id), gone: (id) => !live.has(id) && (ended.has(id) || everyone), silent, members: page.rows.length };
+  }
+
+  async function run() {
+    const at = now();
+    const before = bots.count();
+    const held = bots.connections();
+    const { gone, silent, members } = await askAll(held.map((each) => each.grantId));
     // A connection that bound again while the members were asked is newer than what was read, and stays.
-    const gone = held.filter(({ grantId }) => !live.has(grantId) && (ended.has(grantId) || everyone));
-    for (const { grantId, at: boundAt } of gone) bots.release(grantId, boundAt);
+    for (const { grantId, at: boundAt } of held) if (gone(grantId)) bots.release(grantId, boundAt);
     const cleared = { at, before, after: bots.count(), silent };
     store.members.setMeta(META, cleared);
-    if (before > 0) say(store, "bot_logins_cleared", { workspaceId: store.rows.workspaceId(), before, after: cleared.after, members: page.rows.length, silent });
+    if (before > 0) say(store, "bot_logins_cleared", { workspaceId: store.rows.workspaceId(), before, after: cleared.after, members, silent });
     return cleared;
   }
 
@@ -102,6 +109,11 @@ export function botLogins(store, bots, { now = () => Date.now(), answerMs = ANSW
 
   return {
     clear,
+    /**
+     * What the members' own objects say of `grantIds` (`mailJoins.js`): `said(id)` one of them ended it, `gone(id)`
+     * that or every one of them answered and none holds it, which only tells of a member's connection, never a guest's.
+     */
+    ask: askAll,
     /** When the next clearing is due, or null while no bot is signed in here. */
     wake() {
       if (bots.count() === 0) return null;
