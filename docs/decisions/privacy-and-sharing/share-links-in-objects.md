@@ -32,16 +32,17 @@ lost on the way is given again. A second carry changes nothing, so a link taken
 back in the object never returns. Convex holds some rows this table cannot: two
 live links with one short name (the first sent keeps it, so they are sent oldest
 row first, the order Convex opened them in), links past their end (left out), a
-row no link could be (left where it was, and counted), and links that never
+row no link could be (not kept, and counted; Convex's rows are not deleted), and links that never
 learned their note's id. Those are found at the path the sender followed the
 note to; one that names no row here, its note gone or a folder known only by the
 notes in it, is kept for its owner to see and end, opens nothing, and is counted
-(`lost`). Nothing gives the object its links yet, so until that is wired it
+(`lost`). The object asks only while its notes are here and it has the key to
+make tokens with, since asking ends the links in Convex. Nothing gives the object its links yet, so until that is wired it
 answers that it cannot say.
 
 **What a link opens, every time** (`shareLinkOpens.js`): first the link is live,
 whoever made it is still an owner, and the notes are here and not on their
-owner's computer. Then there are three kinds, and one of them gives out text:
+owner's computer. Then it depends who it is for:
 
 - *For anyone*: the note, or the folder's list, judged by the live rows at
   `team` with no granted names. A folder link narrows as it did, and a private
@@ -50,19 +51,25 @@ owner's computer. Then there are three kinds, and one of them gives out text:
   not its folder.
 - *For the team*: where the note is, for a member whose own rules show it. They
   are sent to it in their workspace.
-- *Once made for one person*: which note, for somebody signed in. Whether it
-  opens for them is the note's own list of people.
+- *Once made for one person*: the note itself, for that person and wherever it is
+  kept, and nothing for anybody else, an owner included (decided by the owner,
+  2026-10-14). Nobody makes another: sharing with somebody has put them on the
+  note's own list of people since 2026-10.
 
 Every refusal is the same answer.
 
-**One list of people.** Sharing with somebody has put them on the note's own
-list since 2026-10, and the links made for one person before that were a second
-list. The carry puts each of those people on the note's list, to view it, where
-their link would still have opened, and the link stays only as the way there. So
-the object keeps no handle and no address, and never has to hear that one changed
-hands: the list names an account. Nobody is taken off or given less, and nobody
-is told, since nothing they can open changed. One that could not be listed is
-counted (`named` less `listed`): look at that count after the switch.
+**Who a person's link is for is an account.** Convex kept the handle or address
+the owner typed, and ended the link when an account let go of it. An account id
+never passes to somebody else, so the carry keeps that: whoever the link opened
+for when it came here. An address nobody has an account with stays an address,
+for the first who confirms it, as before. A link that opened for nobody then (a
+handle nobody has claimed, one that changed hands, somebody who blocked its
+maker) opens for nobody here and is counted (`nobody`). A block made after that
+does not close one of these links; the reader still has to follow it themselves.
+
+These people are not put on the note's own list instead, which was tried: a list
+on a note that only follows its folder closes it to the team, and ending the
+link would no longer have taken the note back.
 
 **What a typed address learns.** A card by path answers only for the team's own
 link, to something the team can read now, and never for a name the product writes

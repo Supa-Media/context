@@ -11,8 +11,9 @@
  * still pasted somewhere: both open the one share, and both end with it.
  *
  * Who a link is for (`audience`): `members`, people who can already read it here; `anyone`, whoever holds it; and
- * `named`, one the control plane made for one person, who is on the note's own list of people since the carry. Nobody
- * makes another `named` one: sharing with a person puts them on that list.
+ * `named`, one the control plane made for one person, before sharing with somebody put them on the note's own list of
+ * people. Nobody makes another: `person` is the account it opened for when it came here (an address, while nobody has
+ * an account with it; null where it opened for nobody), and `recipient` what its owner typed, for their own list.
  *
  * A link follows its note by `entryId`, the note's id or, for a folder that has none, its row's. `entryPath` is only
  * what the owner pointed at.
@@ -45,6 +46,7 @@ const KINDS = new Set(["note", "folder"]);
 const AUDIENCES = new Set(["members", "anyone", "named"]);
 
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
+const PEOPLE = new Set(["user", "email"]);
 const clock = (value) => Number.isSafeInteger(value) && value >= 0;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const orNull = (value) => value ?? null;
@@ -70,6 +72,10 @@ export function checkShareLink(row) {
   need(clock(row.createdAt), "a share link carries when it was made");
   const expiresAt = orNull(row.expiresAt);
   need(expiresAt === null || clock(expiresAt), "not an expiry");
+  const person = orNull(row.person);
+  need(person === null || (row.audience === "named" && PEOPLE.has(person.kind) && text(person.id, 320)), "only a link made for somebody says who");
+  const recipient = orNull(row.recipient);
+  need(recipient === null || text(recipient, 320), "not a recipient");
   const title = orNull(row.title);
   need(title === null || text(title, MAX_TITLE), "not a title");
   need(typeof row.showTitle === "boolean", "a share link says whether its title shows");
@@ -87,6 +93,8 @@ export function checkShareLink(row) {
     entryPath: row.entryPath,
     entryKind: row.entryKind,
     audience: row.audience,
+    person: person === null ? null : { kind: person.kind, id: person.id },
+    recipient,
     sharedBy: row.sharedBy,
     createdAt: row.createdAt,
     expiresAt,
@@ -282,8 +290,8 @@ async function shown(store, row) {
   const tokenHash = await shareTokenHash(token);
   const now = tokenHash === row.tokenHash ? row : store.shareLinks.get(row.shareId);
   if (now !== null && now.tokenHash !== tokenHash) store.shareLinks.put({ ...now, tokenHash });
-  const { shareId, audience, entryKind, entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collect, collected, cap } = row;
-  return { shareId, token, audience, entryKind, entryPath: entryRowOf(store.rows, row)?.path ?? entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collecting: collect === true, collected, cap };
+  const { shareId, audience, recipient, entryKind, entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collect, collected, cap } = row;
+  return { shareId, token, audience, recipient, entryKind, entryPath: entryRowOf(store.rows, row)?.path ?? entryPath, sharedBy, createdAt, expiresAt, title, showTitle, slug, collecting: collect === true, collected, cap };
 }
 
 /** One of the ops above, or null for any other. Nothing is served before the notes live here and the links were carried. */

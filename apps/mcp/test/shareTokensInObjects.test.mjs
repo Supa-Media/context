@@ -3,7 +3,7 @@
 //   1. a revoke is one delete, and every link to the share dies at once;
 //   2. a token from workspace A never opens workspace B;
 //   3. a tampered workspace id looks like a missing share;
-//   4. a link for the team, or once made for one person, hands out no text: only the way to a note judged there;
+//   4. a link for the team hands out no text, only the way to a note, and one made for a person opens for them alone;
 //   5. a folder link still narrows through the live rows (private subfolder, held-back note, group note);
 //   6. an old link keeps working after the carry (shareCarry.js), through the gateway's hash index.
 // And who may change one, what a card may say, and that the control plane's links come once and never come back.
@@ -11,15 +11,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
-import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
-import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { SHARE_LINK_OPS, workspaceShareLinks } from "../src/workspaceStore/shareLinks.js";
 import { SHARE_OPEN_OPS } from "../src/workspaceStore/shareLinkOpens.js";
 import { shareLinkToken, shareTokenHash, shareTokenHome } from "../src/workspaceStore/shareTokens.js";
-import { renderAccess } from "../src/privacy/rowAccess.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -46,7 +43,7 @@ function world() {
   const open = (name) => {
     if (!objects.has(name)) {
       const { sql, transact } = durableSqlite();
-      const store = { sql, objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), shareLinks: workspaceShareLinks(sql), transact, access: workspaceAccess(sql), mirror: mirrorOutbox(sql), shareKey: KEY, hosting: { place: null, refuses: () => false, get() { return this.place === null ? null : { place: this.place }; } } };
+      const store = { sql, objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), shareLinks: workspaceShareLinks(sql), transact, shareKey: KEY, log() {}, hosting: { place: null, refuses: () => false, closed() { return this.place !== null; }, get() { return this.place === null ? null : { place: this.place }; } } };
       // The object's own index writer, as `workspaceStore.js` wires it: the real client over the binding below.
       store.indexShare = async (hash, workspaceId) => await shareIndexClient(env, hash)?.set(workspaceId);
       objects.set(name, store);
@@ -139,6 +136,7 @@ test("1: a revoke is one delete, and both of a share's links die at once", async
   for (const token of [link.token, await old("s1")]) {
     const { view } = await w.opened(token);
     assert.deepEqual([view.opens, view.path, view.entryPath, view.text, view.kind], ["content", "q1.md", "q1.md", "# Q1\n", "note"]);
+    assert.equal(view.collecting, false);
   }
   assert.equal((await change(ws, "end", { shareId: link.shareId })).ok, true);
   for (const token of [link.token, await old("s1")]) assert.deepEqual(await w.opened(token), NOTHING);
@@ -200,44 +198,35 @@ test("4: the team's link is the way to a note for a member who can read it there
   assert.equal(await to("dir", "u-member", { path: "plans/secret/salary.md" }), null);
 });
 
-/** An access set over the seeded rows, pushed as the control plane pushes one, so the object may decide access. */
-async function withAccess(ws, rows = []) {
-  const set = { version: 5, rows, pending: [], accounts: false, sealsChats: false, moving: 0 };
-  const judged = [...rows.map((each) => ({ ...each, noteId: each.token })), { path: "tex/groups", noteId: "sealed-chats", kind: "folder", grantees: [], sealed: true }];
-  const rules = (audience) => {
-    const { rules: folders, overrides } = renderAccess(judged, audience);
-    const by = (key) => (x, y) => (x[key] < y[key] ? -1 : 1);
-    return { accessVersion: 5, folders: folders.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort(by("prefix")), notes: [...overrides].map(([path, visibility]) => ({ path, visibility })).sort(by("path")) };
-  };
-  const answer = await ws.ask("ws.apply", { rows: [], removed: [], at: 11, rules: { member: rules("member"), guest: rules("guest") }, access: set });
-  assert.equal(answer.access.kept, true, JSON.stringify(answer));
-}
-
-test("a link made for one person puts them on the note's own list, once, and then only says which note", async () => {
+test("a link made for one person gives that person the note, wherever it is kept, and nobody else anything", async () => {
   const w = world();
   const a = seeded(w, "wsA");
-  await withAccess(a, [{ token: NOTE(7), kind: "file", path: "plans/q2.md", grantees: [{ kind: "user", id: "u-lk", role: "edit" }] }]);
-  const lk = { kind: "user", id: "u-lk" };
   const links = await carry(
     a,
-    await row("s1", { audience: "named", person: lk }),
-    await row("s2", { audience: "named", person: lk, entryId: NOTE(7) }),
-    await row("s3", { audience: "named", person: { kind: "email", id: "ann@example.com" }, entryId: NOTE(6) }),
-    await row("nobody", { audience: "named", person: null, entryId: NOTE(5) }),
-    await row("ends", { audience: "named", person: lk, entryId: NOTE(5), expiresAt: Date.now() + 60_000 }),
-    await row("not an owner's", { audience: "named", person: lk, entryId: NOTE(5), sharedBy: "u-editor" }),
+    await row("s1", { audience: "named", person: { kind: "user", id: "u-lk" }, recipient: "@lk", entryId: NOTE(5), slug: "lk" }),
+    await row("s2", { audience: "named", person: { kind: "email", id: "ann@example.com" }, recipient: "ann@example.com" }),
+    await row("nobody", { audience: "named", person: null, recipient: "@free", entryId: NOTE(5) }),
+    await row("folder", { audience: "named", person: { kind: "user", id: "u-lk" }, entryId: NOTE(3), entryKind: "folder", entryPath: "plans/secret" }),
   );
-  assert.equal(links.length, 6);
-  const list = (noteId) => (a.store.access.judged().find((each) => each.noteId === noteId)?.grantees ?? []).map(({ kind, id, role, grantedBy }) => [kind, id, role, grantedBy ?? null]);
-  assert.deepEqual(list(NOTE(1)), [["user", "u-lk", "view", "u-owner"]]);
-  assert.deepEqual(list(NOTE(7)), [["user", "u-lk", "edit", null]], "somebody who may edit still may");
-  assert.deepEqual(list(NOTE(6)), [["email", "ann@example.com", "view", "u-owner"]]);
-  assert.deepEqual(list(NOTE(5)), [], "nobody is put on a list the link would not have opened for");
-  assert.ok(a.store.mirror.count() > 0, "the control plane hears of it, as of any change to who may see a note");
-  // Whoever follows it is told which note, signed in, and no more: the note's list decides there.
-  for (const userId of ["u-lk", "u-x"]) assert.deepEqual(await w.opened(await old("s1"), { userId }), { served: true, view: { opens: "grant", noteId: NOTE(1) } });
-  assert.deepEqual(await w.opened(await old("s1")), NOTHING);
+  assert.throws(() => a.store.shareLinks.put({ ...a.store.shareLinks.get(links[0].shareId), audience: "anyone" }), /only a link made for somebody/);
+  const to = async (word, more = {}) => (await w.opened(await old(word), more)).view;
+  const view = await to("s1", { userId: "u-lk" });
+  assert.deepEqual([view.opens, view.path, view.text, view.mayEdit], ["content", "held.md", "# Q5\n", false], "naming somebody is the yes, for a note the team cannot see");
+  for (const more of [{}, { userId: "u-x" }, { userId: "u-owner" }, { emails: ["lk"] }, { userId: "u-x", emails: ["u-lk"] }]) assert.equal(await to("s1", more), null, JSON.stringify(more));
+  assert.equal((await a.ask("ws.sharelinks.open", { slug: "lk", userId: "u-x" })).view, null, "a guessed name says nothing");
+  assert.equal(await to("s1", { userId: "u-lk", path: "plans/q1.md" }), null, "the note itself and no other");
+  assert.equal((await to("s2", { userId: "u-x", emails: ["b@example.com", " Ann@Example.com"] })).path, "q1.md");
+  assert.equal(await to("s2", { emails: ["ann@example.com"] }), null, "an address is read only beside its account");
+  assert.equal(await to("s2", { userId: "ann@example.com" }), null);
+  for (const more of [{ userId: "u-lk", emails: ["free"] }, { userId: "null" }]) assert.equal(await to("nobody", more), null);
+  assert.deepEqual([links[0].recipient, "person" in links[0]], ["@lk", false], "its owner sees what they typed, not whose account it is");
   assert.ok((await make(a, { path: "plans/q1.md", audience: "named" })).error, "nobody makes another");
+  for (const path of ["plans/secret", "plans/secret/salary.md"]) assert.equal(await to("folder", { userId: "u-lk", path }), null, "a folder was never one person's");
+  // In the trash, or ended, it is nobody's.
+  a.store.rows.put([{ id: "wsA-r1", noteId: NOTE(1), path: ".context/trash/q1.md", kind: "file", at: 20 }]);
+  assert.equal(await to("s2", { userId: "u-x", emails: ["ann@example.com"] }), null);
+  await change(a, "end", { shareId: links[0].shareId });
+  assert.equal(await to("s1", { userId: "u-lk" }), null);
 });
 
 test("5: a folder link still narrows through the live rows", async () => {
@@ -290,12 +279,24 @@ test("6: an old link keeps working after the carry, and follows its note", async
   assert.deepEqual(await w.opened(await old("s1")), NOTHING, "in the trash it opens for nobody");
 });
 
+test("two notes that hold one id are neither's link", async () => {
+  const w = world();
+  const a = seeded(w, "wsA");
+  await carry(a, await row("s1"));
+  a.store.rows.put([{ id: "wsA-twin", noteId: NOTE(1), path: "plans/twin.md", kind: "file", at: 20 }]);
+  assert.deepEqual(await w.opened(await old("s1")), NOTHING);
+});
+
 test("a link stands only while whoever made it is an owner, and while the notes are here", async () => {
   const w = world();
   const a = seeded(w, "wsA");
   await carry(a, await row("s1"), await row("s2", { sharedBy: "u-editor" }));
   const token = await old("s1");
   assert.deepEqual(await w.opened(await old("s2")), NOTHING);
+  const expiring = a.store.shareLinks.list().find((link) => link.title === "s1");
+  a.store.shareLinks.put({ ...expiring, expiresAt: 1 });
+  assert.deepEqual(await w.opened(token), NOTHING, "past its end");
+  a.store.shareLinks.put(expiring);
   a.store.hosting.place = "mac";
   assert.deepEqual(await w.opened(token), NOTHING);
   a.store.hosting.place = null;
@@ -314,6 +315,14 @@ test("nothing is answered before the links are here, and a carry that fails leav
   // With no way to ask the control plane, there is nothing to say yet.
   assert.deepEqual(await a.ask("ws.sharelinks.open", { tokenHash }), { served: false });
   assert.deepEqual(await make(a, { path: "plans/q1.md", audience: "anyone" }), { carried: false });
+  // Nor are they taken from it while the notes are away, or with no key to make their tokens with: taking them ends them there.
+  a.store.takeShareLinks = async () => assert.fail("taken too early");
+  a.store.hosting.place = "held";
+  assert.deepEqual(await a.ask("ws.sharelinks.open", { tokenHash }), { served: false });
+  a.store.hosting.place = null;
+  a.store.shareKey = "short";
+  await assert.rejects(a.ask("ws.sharelinks.open", { tokenHash }), /gateway's key/);
+  a.store.shareKey = KEY;
   const good = await row("s1");
   let asked = 0;
   const answers = [async () => { throw new Error("no answer"); }, async () => "nothing", async () => [good, { ...good, title: "twin" }], async () => [good]];
@@ -428,6 +437,7 @@ test("a card says the title its owner chose, and only for a link that stands", a
     await row("For Lk", { audience: "named", slug: "lk" }),
     await row("Big plan", { audience: "members", entryId: NOTE(8), cover: "old.png" }),
     await row("Plans", { audience: "members", entryId: NOTE(2), entryKind: "folder", entryPath: "plans" }),
+    await row("Plans for all", { entryId: NOTE(2), entryKind: "folder", entryPath: "plans", slug: "all" }),
     await row("Hidden", { entryId: NOTE(7), showTitle: false, slug: "hidden" }),
     await row("Held", { entryId: NOTE(5), audience: "members" }),
   );
@@ -440,6 +450,7 @@ test("a card says the title its owner chose, and only for a link that stands", a
   assert.equal((await card({ path: "plans/big-plan.page.md" }))?.title, "Big plan", "its clean address finds it");
   const folder = await card({ path: "plans" });
   assert.deepEqual([folder.kind, folder.children], ["folder", ["Big Plan.page.md", "q1.md", "q2.md"]], "what the team sees in it now, and nothing held back");
+  assert.deepEqual([(await card({ slug: "all" })).kind, (await card({ slug: "all" })).children], ["folder", []], "only the team's card names what is inside");
   for (const path of ["plans/q1.md", "plans/held.md", "plans/none.md"]) assert.equal(await card({ path }), null, `${path}: nothing for a guessed address`);
   assert.equal(await card({ slug: "hidden" }), null);
 });
@@ -454,6 +465,7 @@ test("a form's link takes answers to its cap, and says once when it nears it", a
   assert.deepEqual(await take(), { served: true, taken: true, near: null });
   assert.deepEqual(await take(), { served: true, taken: false });
   assert.deepEqual(await take("read"), { served: true, taken: null });
+  assert.equal((await a.ask("ws.sharelinks.open", { slug: "form" })).view.collecting, true);
   await change(a, "collect", { shareId, on: false });
   assert.deepEqual(await take(), { served: true, taken: null });
   await change(a, "collect", { shareId, on: true });
@@ -510,7 +522,7 @@ test("the carry keeps what the control plane holds and this table would not", as
     await row("s8", { entryId: null, entryPath: "plans", collect: true }),
     { ...(await row("s9")), token: await old("s9") },
   );
-  assert.deepEqual(said, [["share_links_carried", { count: 7, refused: 1, lost: 3, named: 0, listed: 0 }]]);
+  assert.deepEqual(said, [["share_links_carried", { count: 7, refused: 1, lost: 3, named: 0, nobody: 0 }]]);
   const kept = (title) => named(a.store.shareLinks.list(), title) ?? null;
   assert.deepEqual([kept("s1").slug, kept("s2").slug, kept("s3")], ["intake", null, null]);
   assert.deepEqual([kept("s4").entryKind, kept("s4").entryId, kept("s5").entryId, kept("s6").entryId, kept("s8").entryId], ["folder", NOTE(2), NOTE(7), null, null], "a note's link never becomes a folder's");

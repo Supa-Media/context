@@ -6,13 +6,14 @@
  * an owner here, somebody it is not for, a note that is gone, held back or locked, a path outside the folder, and a
  * workspace whose notes are on its owner's computer. Nobody holding a link can tell those apart.
  *
- * Otherwise `view.opens` says which of three things it is:
+ * Otherwise `view.opens` says which of two things it is:
  * - `content`, a link for anyone: the note's text or the folder's listing, judged afresh through the live rows at
  *   `team` with no granted names, so a link opens what its note or folder already gave the workspace and never more.
  * - `place`, a link for the team: where it is, for a member whose own rules show it. They read it as they read
  *   everything here, so this link is a way to the note and never a second way in.
- * - `grant`, a link once made for one person: which note, for whoever signed in to follow it there. Whether it opens
- *   for them is that note's own list of people, judged where it is read (`grantView.js`).
+ *
+ * One read is wider than the team's, decided by the owner on 2026-10-14: a link once made for one person (`named`) gives
+ * that person the note itself, wherever it is kept, and nobody else anything. Ending the link takes it back.
  */
 
 import { isPlumbing } from "../privacy/engine.js";
@@ -32,7 +33,7 @@ import { treeRows } from "./treeRows.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
 export const SHARE_OPEN_OPS = Object.freeze({
-  /** `{tokenHash | slug, userId?, path?}` → `{served, view}`: `userId` is the signed-in reader, as the gateway knows them. */
+  /** `{tokenHash | slug, userId?, emails?, path?}` → `{served, view}`: the signed-in reader and their confirmed addresses, as the gateway knows them. */
   OPEN: "ws.sharelinks.open",
   /** `{tokenHash | slug | path}` → `{served, card}`: what a link's preview may say to anybody. */
   CARD: "ws.sharelinks.card",
@@ -64,6 +65,8 @@ const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 function openAnswer(store, fields, now) {
   if (fields.path !== undefined && fields.path !== null && !text(fields.path, 4096)) throw new WorkspaceRowRefused("not a path");
   if (fields.userId !== undefined && fields.userId !== null && !text(fields.userId, 64)) throw new WorkspaceRowRefused("a reader names who they are");
+  const emails = fields.emails ?? [];
+  if (!Array.isArray(emails) || emails.length > 20 || !emails.every((email) => text(email, 320))) throw new WorkspaceRowRefused("a reader's addresses are a few");
   const userId = fields.userId ?? null;
   const link = linkOf(store, fields);
   const sees = teamEye(store.rows);
@@ -71,7 +74,8 @@ function openAnswer(store, fields, now) {
   if (!stands(store, link, now)) return NOTHING;
   const entry = entryRowOf(store.rows, link);
   if (entry === null || isPlumbing(entry.path)) return NOTHING;
-  if (link.audience === "named") return userId === null ? NOTHING : { served: true, view: { opens: "grant", noteId: link.entryId } };
+  const theirs = link.audience === "named" && link.entryKind === "note" && isFor(link.person, userId, emails);
+  if (link.audience === "named" && !theirs) return NOTHING;
   const member = userId === null ? null : store.members.member(userId);
   const at = fields.path ?? entry.path;
   // A folder's link reaches what is under it; a note's reaches that note and nothing else (2026-12-26).
@@ -83,7 +87,7 @@ function openAnswer(store, fields, now) {
     const own = reader === null ? null : eyeFor(store.rows, { scope: reader.scope, names: reader.tokens });
     return own?.(row) ? { served: true, view: { opens: "place", path: row.path, kind: row.kind === "folder" ? "folder" : "note" } } : NOTHING;
   }
-  if (!sees(row)) return NOTHING;
+  if (!theirs && !sees(row)) return NOTHING;
   const mayEdit = member !== null && (member.role === "owner" || member.role === "editor");
   const shared = { opens: "content", collecting: link.collect === true, mayEdit };
   if (row.kind === "folder") return { served: true, view: { ...shared, kind: "folder", path: row.path, entryPath: entry.path, text: null, entries: teamListing(store, row.path).map(({ path, name, kind }) => ({ path, name, kind })) } };
@@ -93,6 +97,10 @@ function openAnswer(store, fields, now) {
   const shown = link.entryKind === "note" && !mayEdit ? baseName(row.path) : row.path;
   return { served: true, view: { ...shared, kind: "note", path: shown, entryPath: link.entryKind === "note" ? shown : entry.path, text: body, entries: [] } };
 }
+
+/** Whether a link made for `person` is this signed-in reader's. */
+const isFor = (person, userId, emails) =>
+  person !== null && userId !== null && (person.kind === "user" ? person.id === userId : emails.some((email) => email.trim().toLowerCase() === person.id.toLowerCase()));
 
 /**
  * A note's text as a link gives it: without the comments, which stay with the note's own readers, and null for one
