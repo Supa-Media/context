@@ -18,6 +18,7 @@ import { serveTexMcp, TEX_MCP_ACTION_PATH, TEX_MCP_BATCH_PATH, TEX_MCP_CALL_PATH
 import { isStagingDeveloperBotToolsList, isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal, stagingDevelopersOf } from "../src/http/stagingDevelopers.js";
 import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { withNotesOnObjects } from "./objectHomes.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 
 const DEV_TOKEN = `cat_staging_dev_${"6".repeat(26)}`;
@@ -30,10 +31,11 @@ const DEVELOPERS = "user_staging_dev ws_staging_dev";
 
 let restoreS3;
 let restoreControlPlane;
+let controlPlane;
 before(async () => {
   const s3 = createS3Backend(S3_ENDPOINT);
   restoreS3 = s3.install();
-  const controlPlane = createControlPlaneStub();
+  controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
   for (const [workspaceId, slug, bucket] of [["ws_staging_dev", "stagingdev", "staging-dev"], ["ws_staging_odev", "stagingodev", "staging-odev"], ["ws_staging_supa", "stagingsupa", "staging-supa"]]) {
@@ -61,7 +63,7 @@ after(() => {
   restoreS3?.();
 });
 
-const baseEnv = () => ({ CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET });
+const baseEnv = () => withNotesOnObjects(controlPlane, { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET });
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const rpc = (path, token, params) =>
   new Request(`https://context-mcp.binding${path}`, {

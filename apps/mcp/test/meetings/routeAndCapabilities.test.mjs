@@ -177,6 +177,15 @@ export async function runMeetingRouteAndCapabilityChecks(check, harness) {
     "a team connection can finish a meeting where the folder default allows it",
     sharedFinalize.status === 200 && typeof sharedFinalize.body?.notePath === "string"
   );
+  // Only an owner may set a note's own access, and the folder gave this one the team already: it is not called private.
+  const sharedAudit = [...s3.bucketFor("meet-shared")]
+    .filter(([key]) => key.startsWith(".context/audit/"))
+    .map(([, { body }]) => JSON.parse(typeof body === "string" ? body : new TextDecoder().decode(body)))
+    .filter((entry) => entry.action === "meeting_note");
+  check(
+    "an editor's finished meeting in a team folder is recorded as the team's",
+    sharedAudit.length === 1 && sharedAudit[0].details.visibility === "team" && sharedAudit[0].details.team_visible === true
+  );
 
   const sharedReadBack = await meetingRequest(env, TOKEN_SHARED, `/meetings/sessions/${SESSION_SHARED}`, {
     method: "GET",

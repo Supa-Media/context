@@ -1,4 +1,4 @@
-import { check, call, contextStore, lacks, env, accessTokenFor, suite, getFailures, controlPlane, storedText, WORKSPACE_ID } from "./harness.mjs";
+import { check, call, contextStore, homes, lacks, env, accessTokenFor, suite, getFailures, controlPlane, storedText, WORKSPACE_ID } from "./harness.mjs";
 import { runStoreChecks } from "./store.test.mjs";
 import { messageAnchor } from "../../../packages/communications/src/anchors.js";
 import { renderChannelDayNote } from "../../../packages/communications/src/note.js";
@@ -64,7 +64,7 @@ await suite("runCommentFormatChecks", () => runCommentFormatChecks(check));
 await suite("runCommentToolChecks", () => runCommentToolChecks(check, { call, controlPlane, contextStore, storedText, WORKSPACE_ID }));
 await suite("runSheetCommentToolChecks", () => runSheetCommentToolChecks(check, { call, contextStore, storedText }));
 await suite("runMockPinFormatChecks", () => runMockPinFormatChecks(check));
-await suite("runMockPinToolChecks", () => runMockPinToolChecks(check, { call, contextStore, storedText }));
+await suite("runMockPinToolChecks", () => runMockPinToolChecks(check, { call, contextStore, storedText, homes }));
 
 /*
   A MESSAGE DEEP LINK IS A KEY THE READ TOOLS ACCEPT.

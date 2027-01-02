@@ -25,6 +25,7 @@
  *       the call path, so the read-only rule above does not reach it and the action's own check is what holds
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -115,6 +116,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_cread_mine", "creader", storage("cread-mine"));
   controlPlane.addWorkspace("ws_cread_pinned", "context-lc", storage("cread-pinned"), { kind: "shared" });
   mine = s3.bucketFor("cread-mine");

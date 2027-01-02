@@ -9,7 +9,7 @@
 //  1. `canSee` removed from the object's list (`trashList.js`): "the object names only what the reader may see" fails.
 //     The gateway's own judgement catches the same leak in the front-door cases, so those stay green: that is by design.
 //  2. The object's home check removed (`serve.js` `ws.trash.list`): "the object answers no list for a workspace whose
-//     notes are not on it, or for a guest" fails. The gateway's home check alone keeps the front-door cases green.
+//     notes are not on it, or for a guest" fails.
 //  3. The object's audience check removed (`serve.js`): the same guest case fails (guest rules are held there).
 //  4. The gateway's own `canSee` removed (`trashListRoute.js`): "the gateway judges each item again..." fails.
 //  5. The mover record dropped from the trash write (`treeWrites.js`): "a just-trashed note is listed, and the person
@@ -324,14 +324,11 @@ test("an erased trash leaves the list", { skip }, async () => {
   assert.deepEqual((await list(w, w.alice.token)).body.items, []);
 });
 
-test("a workspace whose notes are not in its object is refused before the object is asked", { skip }, async () => {
-  // The home is judged before any call goes out, for a workspace not yet on its object (bucket, dual) and for no store.
-  for (const home of ["bucket", "dual", null]) {
-    const { store, asked } = handlerStore([{ trash: ".context/trash/s/a.md", path: "a.md" }], { home });
-    const response = await handleTrashList(request({}), store, TEAM);
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], String(home));
-    assert.equal(asked.list, 0, String(home));
-  }
+test("a store with no way to its object is refused, never an empty list", { skip }, async () => {
+  const { store } = handlerStore([{ trash: ".context/trash/s/a.md", path: "a.md" }]);
+  store.objectReading.client = null;
+  const response = await handleTrashList(request({}), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
 });
 
 test("a guest is given an empty list, and the object is never asked: the trash is the members' own", { skip }, async () => {
@@ -395,7 +392,7 @@ test("the route takes an empty body, and only that", { skip }, async () => {
 });
 
 /** The handler alone, over a store whose object answers `items` for the list. */
-function handlerStore(items, { home = "object", names = [], overrides = [], more = false, behind = false, answer = null } = {}) {
+function handlerStore(items, { names = [], overrides = [], more = false, behind = false, answer = null } = {}) {
   const asked = { list: 0 };
   const client = {
     trash: {
@@ -410,7 +407,7 @@ function handlerStore(items, { home = "object", names = [], overrides = [], more
   return {
     asked,
     store: {
-      objectReading: { client, home, behind, scope: "team", names, workspaceId: "w1" },
+      objectReading: { client, behind, scope: "team", names, workspaceId: "w1" },
       get: async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: privacy } } : null),
     },
   };

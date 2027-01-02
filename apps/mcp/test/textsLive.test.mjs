@@ -13,6 +13,7 @@
  *
  * Fake names, numbers and credentials only.
  */
+import { notesOnObjects } from "./objectHomes.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -68,6 +69,7 @@ async function setUp() {
   const macs = new Map(["ws_l_mine", "ws_l_other", "ws_l_shared"].map((id) => [`workspace:${id}`, macWorld()]));
   const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, SEARCH_STORE: createTables().namespace };
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
   env.WORKSPACE_STORE = {
     idFromName: (name) => name,
     get: (name) => macs.get(name).env.WORKSPACE_STORE.get(name),

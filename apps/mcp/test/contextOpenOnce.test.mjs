@@ -1,6 +1,7 @@
 // Opening the other contexts one request reaches: each opened at most once,
 // a named one opened beside the default, and the small helpers behind both
 // (`onceEach`, `namedContextsOf`, `attachPinnedDoors`).
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import worker from "../src/index.js";
@@ -42,6 +43,7 @@ before(async () => {
     return inner(input, init);
   };
   cp.serveTreesFrom(undefined, { s3 });
+  notesOnObjects(cp, env);
   const alsoMemberOf = [];
   for (let i = 0; i < N; i++) {
     const id = i === 0 ? "ws_mine" : i === 1 ? "ws_pinned" : `ws_w${i}`;
@@ -193,7 +195,7 @@ test("attachPinnedDoors opens each door once, and only when the grant carries it
   assert.equal(bare.openChatHome, undefined);
 });
 
-test("a chat's home lists its own folder: the door's store asks the control plane for the tree as the home (2026-11-02)", async () => {
+test("a chat's home lists its own folder: the door's store asks the object for the tree as the home (2026-11-02)", async () => {
   // Without the tree manifest on the home's store, every listing there was refused ("this workspace's file list
   // could not be read") and no chat's history page could be written in its home.
   const session = {
@@ -204,18 +206,19 @@ test("a chat's home lists its own folder: the door's store asks the control plan
   };
   Object.defineProperty(session, "accessToken", { value: TOKEN, enumerable: false });
   const asked = [];
-  const controlPlane = {
-    readTreeManifest: async (token, workspaceId, page) => {
-      asked.push({ token, workspaceId, folder: page.folder });
+  const rows = {
+    manifest: async ({ folder, scope }) => {
+      asked.push({ folder, scope });
       return { served: true, entries: [{ path: "tex/groups/example/history.md", etag: "e1" }], cursor: null };
     },
   };
+  const objectReading = { client: { rows }, scope: "team", names: [], workspaceId: "ws_pinned" };
   const store = {};
-  attachPinnedDoors(store, session, async () => ({ list: async () => ({ objects: [] }) }), (opened, sibling) => attachLinkCalls(opened, sibling, controlPlane, {}));
+  attachPinnedDoors(store, session, async () => ({ objectReading, list: async () => ({ objects: [] }) }), (opened, sibling) => attachLinkCalls(opened, sibling, {}, {}));
   const home = await store.openChatHome();
   const listed = await servedListingStore(home.store).list({ prefix: "tex/groups/example/" });
   assert.deepEqual(listed.objects.map((object) => object.key), ["tex/groups/example/history.md"]);
-  assert.deepEqual(asked, [{ token: TOKEN, workspaceId: "ws_pinned", folder: "tex/groups/example" }], "asked as the home, with the chat's token");
+  assert.deepEqual(asked, [{ folder: "tex/groups/example", scope: "team" }], "asked as the home, its own folder only");
   // And its store knows it is the home, so a write there sets no row the seal would refuse (`chatHomeWrite.test.mjs`).
   assert.equal(home.store.chatHome, "tex/groups/example");
   assert.ok(!Object.keys(home.store).includes("chatHome"), "not enumerable");

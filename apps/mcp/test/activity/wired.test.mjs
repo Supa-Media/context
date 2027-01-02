@@ -7,6 +7,7 @@
  * root of the bucket on every call.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import {
   ACTIVITY_PATH,
   CONTROL_PLANE_ORIGIN,
@@ -114,6 +115,7 @@ export async function runActivityWiredChecks(check) {
   };
   // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env);
+  const homes = notesOnObjects(controlPlane, env);
 
   let id = 0;
   async function call(token, name, args = {}) {
@@ -263,26 +265,13 @@ export async function runActivityWiredChecks(check) {
 
   /*
     (3) POINTED AT A GROUP. No gateway tool mints a group rule; the share
-    dialog does. So the rules record is seeded directly, in exactly the
-    form a list produces (`@name`, undecorated in the rule value). What it
+    dialog does. So the note's row is closed to all but a group directly. What it
     proves is about the reader, not the writer: `read_activity` calls `canSee`
     with four arguments, so `grantedGroups` is `undefined` and a group-pointed
     note is invisible to every team-tier caller. A line already written about
     it must go with it.
-
-    This is written FIRST, before the two row changes below. The control plane
-    stub holds a row change in memory, not in the bucket, so a seed written
-    after those changes would be read from the bucket and would silently drop
-    them. Seeding first means each later row change is made over this rule.
   */
-  const manifest = await store.get("privacy.md");
-  await store.put(
-    "privacy.md",
-    (await manifest.text()).replace(
-      "note_overrides:\n",
-      "note_overrides:\n  3-resources/rates.md: @supa-leads\n",
-    ),
-  );
+  await homes.closeTo("ws_activity", "3-resources/rates.md", [{ kind: "group", id: "supa-leads", role: "view" }]);
 
   // (1) HELD BACK BY NAME — an exact-note override inside a team folder.
   await call(OWNER, "set_visibility", { path: "2-areas/held-back.md", visibility: "private" });

@@ -465,14 +465,12 @@ export async function runStoreFactoryChecks(check) {
         return { store: null, error };
       }
     };
-    for (const home of ["object", "dual"]) {
-      const { workspaceId: _id, ...nameless } = NATIVE_BINDING;
-      const missing = build({ ...nameless, notesHome: home }, objectStore);
-      check(`a ${home}-home binding naming no workspace is refused, never built over the bucket alone`, missing.store === null && missing.error instanceof StorageUnavailable);
-      const unreachable = build({ ...NATIVE_BINDING, notesHome: home }, () => null);
-      check(`a ${home}-home binding whose object cannot be reached is refused`, unreachable.store === null && unreachable.error instanceof StorageUnavailable);
-      check(`a ${home}-home binding with its workspace and object is built`, build({ ...NATIVE_BINDING, notesHome: home }, objectStore).store !== null);
-    }
+    const { workspaceId: _id, ...nameless } = NATIVE_BINDING;
+    const missing = build({ ...nameless, notesHome: "object" }, objectStore);
+    check("an object-home binding naming no workspace is refused, never built over the bucket alone", missing.store === null && missing.error instanceof StorageUnavailable);
+    const unreachable = build({ ...NATIVE_BINDING, notesHome: "object" }, () => null);
+    check("an object-home binding whose object cannot be reached is refused", unreachable.store === null && unreachable.error instanceof StorageUnavailable);
+    check("an object-home binding with its workspace and object is built", build({ ...NATIVE_BINDING, notesHome: "object" }, objectStore).store !== null);
     // A new workspace's layout is written through the store its probe is made with; its texts went to the bucket alone
     // from context#2875 to 2027-01-01, and opened for nobody. A probe names no object, and sees the bucket it checks.
     const ID = "019b7000-0000-7000-8000-00000000000";
@@ -484,14 +482,14 @@ export async function runStoreFactoryChecks(check) {
     await storeForBinding(home, { ...NATIVE_ENV, ...inBucket }, laying).put(`notes/${ID}a.md`, "x");
     await storeForBinding(home, { ...NATIVE_ENV, ...inBucket }, { probeCapabilities: true }).put(`notes/${ID}b.md`, "x");
     check("the layout's store writes a note to the object and its copy, a probe's to the bucket alone", put.join(", ") === `object notes/${ID}a.md, bucket notes/${ID}a.md, bucket notes/${ID}b.md`);
+    // Notes live in the workspace's object and nowhere else (2027-01-01): any other home, or none named, is refused.
     let asked = 0;
     const counted = () => {
       asked += 1;
-      return null;
+      return objectStore();
     };
-    const plain = build({ ...NATIVE_BINDING, notesHome: "bucket" }, counted);
-    const unnamed = build(NATIVE_BINDING, counted);
-    check("a bucket-home binding is built without asking for its object", plain.store !== null && unnamed.store !== null && asked === 0);
+    const elsewhere = [{ ...NATIVE_BINDING, notesHome: "bucket" }, { ...NATIVE_BINDING, notesHome: "dual" }, NATIVE_BINDING].map((binding) => build(binding, counted));
+    check("a binding whose notes are not in their object is refused, and its object is never asked for", elsewhere.every(({ store, error }) => store === null && error instanceof StorageUnavailable) && asked === 0);
   }
 }
 

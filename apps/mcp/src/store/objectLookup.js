@@ -24,7 +24,6 @@ import { GREP_BUSY } from "../workspaceStore/grepConcurrency.js";
 import { narrowNote } from "../controlPlane/noteIds.js";
 import { isPlumbing, READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
 import { objectIdHooks } from "./objectIdHooks.js";
-import { HOMES } from "../workspaceStore/api.js";
 import { OBJECT_FACT_ASKS } from "../workspaceStore/facts.js";
 import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
 
@@ -103,10 +102,10 @@ export function judgedOf({ scope, names, chatNames = null, userId = null, setupR
   };
 }
 
-export function objectReader({ client, home, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, seatRun = false, log = () => {} }) {
+export function objectReader({ client, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, seatRun = false, log = () => {} }) {
   const groups = [...(names ?? [])];
   const audience = audienceOf(groups);
-  if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team")) return null;
+  if (!client || (scope !== "private" && scope !== "team")) return null;
   if (audience === "chat" && !Array.isArray(chatNames)) return null;
   // `userId`: who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
   const judged = judgedOf({ scope, names, chatNames, userId, setupRead, seatRun });
@@ -215,8 +214,8 @@ export function objectFirstSurvey(options) {
  */
 export function objectFirstNames(options) {
   if (options?.canWrite !== true) return null;
-  const { client, home, scope, workspaceId, log = () => {} } = options;
-  if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team") || typeof client.rows?.names !== "function") return null;
+  const { client, scope, workspaceId, log = () => {} } = options;
+  if (!client || (scope !== "private" && scope !== "team") || typeof client.rows?.names !== "function") return null;
   return async (request) => {
     if (request?.ask !== "names" || !Array.isArray(request.paths) || request.paths.length === 0) return null;
     let answer;
@@ -263,8 +262,8 @@ export function objectNoteCount(options) {
  * @param {Parameters<typeof objectReader>[0]} options
  */
 export function objectSecondAsk(options) {
-  const { client, home, recordsWrites = false, workspaceKind = null, workspaceId, log = () => {} } = options;
-  if (!client || home !== HOMES.OBJECT) return null;
+  const { client, recordsWrites = false, workspaceKind = null, workspaceId, log = () => {} } = options;
+  if (!client) return null;
   const reader = objectReader({ ...options, log: () => {} });
   const place = reader?.place ?? {};
   // A question the object did not answer is a busy workspace to the caller, as the first ask's is.
@@ -478,7 +477,7 @@ export function objectFirstGrep(options) {
   const reader = objectReader(options);
   if (split !== null && typeof split.grep === "function") {
     // Routed to SearchStore: the gateway never falls back to reading notes one by one, and every failure is busy.
-    // An object that refuses this reader (its home is not the object) fails closed busy rather than
+    // A store with no way to its object fails closed busy rather than
     // falling back note-by-note (design.md R3/2.6).
     if (reader === null) return busy;
     return async (request) => {
@@ -495,7 +494,7 @@ export function objectFirstGrep(options) {
       return served ? answer : { error: SEARCH_BUSY_MESSAGE };
     };
   }
-  // Rollback catch-up (old indexes may be stale) and routing on a workspace whose object refuses this reader
+  // Rollback catch-up (old indexes may be stale) and routing on a store with no way to its object
   // both answer busy, never the note-by-note gateway fallback (design.md 2.6/R3).
   if (reader === null) return routing || rollback ? busy : null;
   if (typeof reader.client.grep !== "function") return routing || rollback ? busy : null;

@@ -1,25 +1,18 @@
 /**
- * Note texts and shared-editing history, routed to the workspace's object by
- * its home (decided by the owner, 2026-11-01;
+ * Note texts and shared-editing history, routed to the workspace's object
+ * (decided by the owner, 2026-11-01;
  * `docs/decisions/storage-and-credentials/workspace-objects.md`).
  *
  * Only keys `isWorkspaceObjectKey` names move (`notes/<noteId>.md`,
  * `.context/collaboration/…`); every other key is the bucket's as before.
- * The home rides on the binding the control plane serves (`notesHome`, set by
- * the same switch that calls the object's `setHome`); a binding naming none is
- * `bucket`, and the object is never called:
+ * Reads and conditional writes go to the object. Every write and delete is
+ * still made in the bucket, as the backup copy written behind, never read on a
+ * request once the workspace is backfilled. Before then a note missing from
+ * the object is read from the bucket and copied in. A workspace whose notes
+ * are not in their object is refused before it gets here (`factory.js`).
  *
- * - `bucket`: nothing changes; the object is never called again for a key.
- * - `dual`: reads and conditional writes go to the bucket, and every write and
- *   delete is mirrored to the object unconditionally, so the object fills
- *   while the bucket stays the truth.
- * - `object`: reads and conditional writes go to the object. Every write and
- *   delete is still made in the bucket, as the backup copy written behind,
- *   never read on a request once the workspace is backfilled. Before then a
- *   note missing from the object is read from the bucket and copied in.
- *
- * Saved versions (`.context/collaboration/v1/revisions/`) are the exception
- * in `object`: the object keeps each document's current and pending ones, and
+ * Saved versions (`.context/collaboration/v1/revisions/`) are the exception:
+ * the object keeps each document's current and pending ones, and
  * one it lacks is read from the bucket and never copied in. Saving a
  * document's state drops the object's copies of the versions it no longer
  * names, and a listing that reaches them is the bucket's. One the bucket does
@@ -27,17 +20,15 @@
  * older revision, because it skips them when it walks the bucket, so the
  * object's copy may be the only one.
  *
- * Because both sides are written in every home but `bucket`, a request built
- * from a binding a moment older than a switch reads a current copy either way. A mirror
- * write that fails is logged and never fails the caller's write; the copy
- * and compare check finds and repairs it.
+ * A backup write that fails is logged and never fails the caller's write; the
+ * copy and compare check finds and repairs it.
  */
 
 import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { SeatReadOnly } from "../workspaceStore/seatCheck.js";
-import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
+import { REVISIONS, documentStateId, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 import { ownSave } from "./ownSave.js";
 import { DOCUMENTS, sweepOneDocument } from "./revisionSweep.js";
 import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
@@ -96,19 +87,17 @@ export const REMIRROR_PER_SAVE = 5;
 
 /**
  * @param {object} store the bucket's store
- * @param {{workspaceId: string, client?: object|null, known?: {home?: string, backfilledAt?: number|null}|null, now?: () => number, defer?: ((promise: Promise<unknown>) => void)|null, log?: (event: string, fields: object) => void}} options
- *   `client` is `workspaceClient(env, workspaceId)`; absent, the store is returned as it is. `known` is the home the
- *   control plane carried on the binding (`notesHome`, `notesBackfilledAt`): when it names a home the object is not asked.
+ * @param {{workspaceId: string, client?: object|null, known?: {backfilledAt?: number|null}|null, now?: () => number, defer?: ((promise: Promise<unknown>) => void)|null, log?: (event: string, fields: object) => void}} options
+ *   `client` is `workspaceClient(env, workspaceId)`; absent, the store is returned as it is. `known` is
+ *   what the control plane carried on the binding (`notesBackfilledAt`).
  *   `defer` lets the bucket's backup write finish after the response (`ctx.waitUntil`); without it the write is awaited.
  */
 export function withWorkspaceRouting(store, { workspaceId, client = null, known = null, now = Date.now, defer = null, log = () => {}, readAhead = null } = {}) {
   if (!store || !client || typeof workspaceId !== "string" || workspaceId === "") return store;
   const object = client.bodies;
 
-  // The binding's home, as the control plane carries it. None named is the bucket: the object is never asked.
-  const held = { home: isHome(known?.home) ? known.home : HOMES.BUCKET, backfilledAt: typeof known?.backfilledAt === "number" ? known.backfilledAt : null };
-  if (held.home === HOMES.BUCKET) return store;
-  const state = async () => held;
+  // Whether the object holds every note, so that one it lacks is gone rather than still on its way from the bucket.
+  const holdsAll = typeof known?.backfilledAt === "number";
 
   // One key's backup writes land in the order they were made: written behind the response, two saves of one note
   // in a request would otherwise race, and the older could land last.
@@ -130,15 +119,6 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     // request's `ctx` was laid on it, `sessionStore.js`): the write is then awaited, never dropped.
     if (typeof defer === "function" && defer(running) !== false) return Promise.resolve();
     return running;
-  };
-
-  /** Which side is read, and which side is mirrored, for one key. */
-  const sides = async (key) => {
-    if (!isWorkspaceObjectKey(key)) return null;
-    const { home, backfilledAt } = await state();
-    if (home === HOMES.OBJECT) return { primary: object, secondary: store, home, backfilled: typeof backfilledAt === "number" };
-    if (home === HOMES.DUAL) return { primary: store, secondary: object, home, backfilled: false };
-    return null;
   };
 
   /**
@@ -274,13 +254,12 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   for (const method of ["get", "head"]) {
     if (typeof store[method] !== "function") continue;
     wrapped[method] = async (key, ...rest) => {
-      const routed = await sides(key);
-      if (routed === null) return await store[method](key, ...rest);
-      const found = await routed.primary[method](key, ...rest);
-      if (found !== null || routed.home !== HOMES.OBJECT) return found;
+      if (!isWorkspaceObjectKey(key)) return await store[method](key, ...rest);
+      const found = await object[method](key, ...rest);
+      if (found !== null) return found;
       // An older saved version is never copied in: the bucket keeps those, and answers for them.
       if (isRevisionKey(key)) return await store[method](key, ...rest);
-      if (routed.backfilled) return found;
+      if (holdsAll) return found;
       // Object home, not yet backfilled: the bucket still has it. Copy it in, then answer from the object.
       const fromBucket = await store.get(key);
       if (fromBucket === null) return null;
@@ -297,14 +276,13 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
 
   if (typeof store.put === "function") {
     wrapped.put = async (key, value, options = {}) => {
-      const routed = await sides(key);
-      if (routed === null) return await store.put(key, value, options);
+      if (!isWorkspaceObjectKey(key)) return await store.put(key, value, options);
       const bytes = value instanceof Uint8Array || typeof value === "string" ? value : new Uint8Array(await new Response(value).arrayBuffer());
       const who = writer();
       // The saver rides on note writes: an object key under `notes/`, or a key whose name ends in `.md` as written (a bare `.md`
       // name too). `isNotePath` also takes `.MD`, which the earlier `endsWith` check did not, so the written ending is kept.
       const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId } : options;
-      const written = await routed.primary.put(key, bytes, putOptions);
+      const written = await object.put(key, bytes, putOptions);
       if (written !== null) {
         // A save's `beforePut` may rewrite what is stored (a note's links as it is decrypted): mirror and prune the
         // bytes that actually landed, not the caller's original text. If those bytes cannot be read back, mirror
@@ -314,7 +292,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         if (written.replaced === true) {
           readable = false;
           try {
-            const landed = await routed.primary.get(key);
+            const landed = await object.get(key);
             if (landed === null || landed === undefined) {
               log("workspace_replaced_readback_missing", { workspaceId, key });
             } else {
@@ -327,10 +305,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         }
         if (readable) {
           await mirror("put", key, async () => {
-            await routed.secondary.put(key, stored, plainOptions(options));
-            if (routed.home === HOMES.OBJECT) await settleBackup(key, written.etag);
+            await store.put(key, stored, plainOptions(options));
+            await settleBackup(key, written.etag);
           });
-          const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
+          const documentId = documentStateId(key);
           if (documentId !== null) await pruneAndSweep(key, documentId, stored);
         }
       }
@@ -341,45 +319,37 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   if (typeof store.delete === "function") {
     wrapped.delete = async (keys, ...rest) => {
       const list = Array.isArray(keys) ? keys : [keys];
-      const moving = [];
-      for (const key of list) if ((await sides(key)) !== null) moving.push(key);
+      const moving = list.filter((key) => isWorkspaceObjectKey(key));
       if (moving.length === 0) return await store.delete(keys, ...rest);
       // A conditional delete (`onlyIf`, from collaboration's purge, erase and recoveries) names the version the
       // caller read, from the side reads come from. That side decides, and a refusal (`null`: a newer write won)
       // leaves BOTH copies; deleting the other copy anyway is how a key went missing from one side alone.
       const [options, ...more] = rest;
       const conditional = options?.onlyIf !== undefined && options?.onlyIf !== null;
-      // The side reads come from is deleted first and its failure is the caller's; the other copy follows.
-      if (held.home === HOMES.OBJECT) {
-        for (const key of moving) {
-          const removed = await object.delete(key, ...rest);
-          if (!conditional || removed !== null) continue;
-          // An older saved version only the bucket keeps: the version the caller read was the bucket's, so it decides.
-          if (!isRevisionKey(key) || (await object.head(key)) !== null) return null;
-          if ((await store.delete(key, ...rest)) === null) return null;
-        }
-        // The bucket's copy follows unconditionally: the condition named the object's version, not the bucket's.
-        return await store.delete(keys, ...(conditional ? [plainOptions(options), ...more] : rest));
+      // The object's copy goes first and its failure is the caller's; the backup follows.
+      for (const key of moving) {
+        const removed = await object.delete(key, ...rest);
+        if (!conditional || removed !== null) continue;
+        // An older saved version only the bucket keeps: the version the caller read was the bucket's, so it decides.
+        if (!isRevisionKey(key) || (await object.head(key)) !== null) return null;
+        if ((await store.delete(key, ...rest)) === null) return null;
       }
-      const answer = await store.delete(keys, ...rest);
-      if (conditional && answer === null) return answer;
-      for (const key of moving) await mirror("delete", key, () => object.delete(key));
-      return answer;
+      // The bucket's copy follows unconditionally: the condition named the object's version, not the bucket's.
+      return await store.delete(keys, ...(conditional ? [plainOptions(options), ...more] : rest));
     };
   }
 
   for (const method of ["exists", "existsMetadata"]) {
     if (typeof store[method] !== "function") continue;
     wrapped[method] = async (key, ...rest) => {
-      const routed = await sides(key);
-      if (routed === null || routed.primary === store) return await store[method](key, ...rest);
+      if (!isWorkspaceObjectKey(key)) return await store[method](key, ...rest);
       return (await wrapped.head(key)) !== null;
     };
   }
 
   if (typeof store.copy === "function") {
     wrapped.copy = async (source, destination, options = {}) => {
-      if ((await sides(source)) === null && (await sides(destination)) === null) return await store.copy(source, destination, options);
+      if (!isWorkspaceObjectKey(source) && !isWorkspaceObjectKey(destination)) return await store.copy(source, destination, options);
       if (options?.onlyIf?.absent === true && (await wrapped.head(destination)) !== null) return null;
       const found = await wrapped.get(source);
       if (found === null) return null;
@@ -413,13 +383,12 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   if (typeof store.list === "function") {
     wrapped.list = async (options = {}) => {
       if (!routedPrefix(options?.prefix)) return await store.list(options);
-      const { home, backfilledAt } = await state();
       // A listing is the object's only once it holds everything; until then the bucket's is the complete one.
       // Saved versions never are the object's whole (it keeps the current ones), so a listing that reaches them
       // (an export, a purge) is the bucket's, which every version is written to.
-      if (home === HOMES.OBJECT && typeof backfilledAt === "number" && !coversRevisions(options?.prefix)) return await object.list(options);
+      if (holdsAll && !coversRevisions(options?.prefix)) return await object.list(options);
       const page = await store.list(options);
-      return home === HOMES.OBJECT && ofOneDocument(options?.prefix) ? await withObjectVersions(page, options.prefix) : page;
+      return ofOneDocument(options?.prefix) ? await withObjectVersions(page, options.prefix) : page;
     };
   }
 
@@ -461,7 +430,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
 
   if (typeof client.collab?.replace === "function") {
     wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, unseen = false, record = null, propertySurface, maintenanceApp }) => {
-      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      if (!holdsAll) return null;
       // `sentAt` lets the object say how long the call waited before it ran (`collabReplace.js` `waited`).
       const sentAt = now();
       const answer = await client.collab.replace({
@@ -491,7 +460,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    * A moved note's links, followed from the object's move log (`workspaceStore/moveLogCalls.js`), for the control plane's
    * repair: the client's own calls, but that what a save wrote is copied to the bucket as any other's is.
    */
-  if (typeof client.links?.waiting === "function" && held.home === HOMES.OBJECT && typeof held.backfilledAt === "number") {
+  if (typeof client.links?.waiting === "function" && holdsAll) {
     wrapped.linksInObject = {
       ...client.links,
       save: async (fields) => {
@@ -509,7 +478,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    */
   if (typeof client.collab?.commit === "function") {
     wrapped.commitInObject = async ({ path, key, noteId, documentId, update, record = null }) => {
-      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      if (!holdsAll) return null;
       if (typeof key !== "string" || !OBJECT_NOTE_KEY.test(key)) return null;
       const sentAt = now();
       const answer = await client.collab.commit({ path, key, noteId, documentId, update, ...(Number.isFinite(record?.at) ? { record: { at: record.at } } : {}), ...withWriter(), sentAt });
@@ -531,11 +500,11 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   // A fetch's read that came back beside the open (`store/readAhead.js`): its writes copied as any read's are, used or
   // not, and its answer served once, to the plain by-path read of that same path.
   let ahead = readAhead && typeof readAhead.path === "string" && readAhead.answer && typeof readAhead.answer === "object" ? readAhead : null;
-  const aheadCopied = ahead === null || held.home !== HOMES.OBJECT ? null : copyHandedBack(ahead.answer);
+  const aheadCopied = ahead === null ? null : copyHandedBack(ahead.answer);
   aheadCopied?.catch(() => {});
   if (typeof client.collab?.read === "function") {
     wrapped.readInObject = async ({ path, key, noteId, start = false, whole = false, byPath = false }) => {
-      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      if (!holdsAll) return null;
       if (ahead !== null && byPath && start !== true && whole !== true && ahead.path === path) {
         const { answer } = ahead;
         ahead = null;
@@ -575,7 +544,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    */
   if (typeof client.collab?.readMany === "function") {
     wrapped.readManyInObject = async ({ paths, start = false, budget = null }) => {
-      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      if (!holdsAll) return null;
       const answer = await client.collab.readMany({ paths, ...(start === true ? { start: true } : {}), ...(Number.isFinite(budget) ? { budget } : {}) });
       if (answer?.served !== true || !Array.isArray(answer.answers)) {
         log("workspace_object_read_many_not_served", { workspaceId, reason: typeof answer?.reason === "string" ? answer.reason : null });
@@ -604,7 +573,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    * object (home `object`); else `null`, and the id layer reads it with `get`.
    */
   wrapped.storedFromLookup = (key, body) => {
-    if (held.home !== HOMES.OBJECT || typeof key !== "string" || !OBJECT_NOTE_KEY.test(key)) return null;
+    if (typeof key !== "string" || !OBJECT_NOTE_KEY.test(key)) return null;
     if (body?.meta?.key !== key || typeof body.meta.etag !== "string" || typeof body.text !== "string") return null;
     return r2Shaped(body.meta, new TextEncoder().encode(body.text));
   };
@@ -615,7 +584,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    */
   if (typeof client.collab?.create === "function") {
     wrapped.createInObject = async ({ path, noteId, key, text, tier, at, contentType = null, checks = false }) => {
-      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      if (!holdsAll) return null;
       const answer = await client.collab.create({ path, noteId, key, text, tier, at, ...(typeof contentType === "string" ? { contentType } : {}), ...(checks === true ? { checks: true } : {}), ...withWriter() });
       // A memo this writer may not make: refused, never put the long way (`workspaceStore/memoCheck.js`).
       if (answer?.reason === "mail_read_only") throw new MailReadOnly(answer.refused?.message);
@@ -639,7 +608,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    */
   if (typeof client.collab?.createLinked === "function") {
     wrapped.createLinked = async (fields) => {
-      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return { outcome: "retry", reason: "not_object" };
+      if (!holdsAll) return { outcome: "retry", reason: "not_object" };
       // Who is pressing, from the signed-in request (`actor` above), never from what was sent.
       const who = writer();
       if (who?.userId == null) return { outcome: "retry", reason: "no_actor" };

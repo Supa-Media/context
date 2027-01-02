@@ -22,6 +22,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-workspace-join.test";
 const OWNER = `cat_wsjoin_owner_${"0".repeat(23)}`;
@@ -65,9 +66,12 @@ let restoreS3;
 let restoreControlPlane;
 let previousFetch;
 before(async () => {
-  restoreS3 = createS3Backend(S3_ENDPOINT).install();
+  const s3 = createS3Backend(S3_ENDPOINT);
+  restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   previousFetch = globalThis.fetch;
   controlPlane.addWorkspace("ws_jhome", "jo", binding("ws-jhome"));
   controlPlane.addWorkspace("ws_jteam", "jo-team", binding("ws-jteam"), { kind: "shared" });

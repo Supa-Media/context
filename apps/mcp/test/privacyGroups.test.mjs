@@ -50,6 +50,7 @@
  * computed value rather than `=== "private"` over a literal.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -93,14 +94,13 @@ function createBucket() {
     check instead of a flaky timing one.
   */
   const ops = { get: 0, list: 0, put: 0, delete: 0 };
-  /** Every key whose BYTES were fetched, as opposed to probed for. */
-  const fetched = [];
   const trips = () => ops.get + ops.list + ops.put + ops.delete;
   return {
     objects,
     ops,
     trips,
-    fetched,
+    /** Every note whose BYTES were fetched, as opposed to probed for: its object's (`objectHomes.mjs`). */
+    fetched: [],
     seed(key, body) {
       objects.set(key, { body, etag: `e${++etags}`, uploaded: new Date() });
     },
@@ -109,7 +109,6 @@ function createBucket() {
     },
     async get(key) {
       ops.get += 1;
-      fetched.push(key);
       const stored = objects.get(key);
       if (!stored) return null;
       return {
@@ -248,7 +247,8 @@ export async function runPrivacyGroupChecks(check) {
       NATIVE_BINDINGS: "GROUPS_BUCKET",
       GROUPS_BUCKET: bucket,
     };
-    controlPlane.serveTreesFrom(env); // writes ask the tree which names are taken (`src/tree/names.js`)
+    controlPlane.serveTreesFrom(env);
+    const homes = notesOnObjects(controlPlane, env); // writes ask the tree which names are taken (`src/tree/names.js`)
     bucket.seed("privacy.md", MANIFEST);
     bucket.seed("index.md", "# front page");
     bucket.seed("1-projects/roadmap.md", "the roadmap, for everyone here");
@@ -342,23 +342,26 @@ export async function runPrivacyGroupChecks(check) {
 
       So the shape is asserted directly rather than inferred from the cost.
     */
-    bucket.fetched.length = 0;
+    homes.listen();
+    await callTool(env, OWNER_TOKEN, "read_note", { path: "1-projects/rates.md" });
+    check("(control) a read that is allowed is handed the note's text", await homes.handed("ws_groups", "1-projects/rates.md"));
+    homes.listen();
     await callTool(env, TEAM_TOKEN, "read_note", { path: "1-projects/rates.md" });
     check(
       "a refused read never fetches the note's bytes, only its metadata",
-      !bucket.fetched.includes("1-projects/rates.md")
+      !(await homes.handed("ws_groups", "1-projects/rates.md"))
     );
-    bucket.fetched.length = 0;
+    homes.listen();
     await callTool(env, TEAM_TOKEN, "read_note", { path: "1-projects/marker-sized.md" });
     check(
       "a refused marker-sized read still never fetches the hidden note's bytes",
-      !bucket.fetched.includes("1-projects/marker-sized.md"),
+      !(await homes.handed("ws_groups", "1-projects/marker-sized.md")),
     );
-    bucket.fetched.length = 0;
+    homes.listen();
     await callTool(env, TEAM_TOKEN, "fetch", { id: "1-projects/marker-sized.md" });
     check(
       "a refused marker-sized fetch still never fetches the hidden note's bytes",
-      !bucket.fetched.includes("1-projects/marker-sized.md"),
+      !(await homes.handed("ws_groups", "1-projects/marker-sized.md")),
     );
 
     const costs = Object.values(refusalCosts);
@@ -390,6 +393,7 @@ export async function runPrivacyGroupChecks(check) {
       await callTool(env, TEAM_TOKEN, "read_image", { note, image: "photo.png" });
       return bucket.trips() - before;
     };
+    await imageTripsFor("1-projects/no-such-note.md"); // what an isolate asks once and keeps is asked here
     const imageRefusalCosts = {
       "held back by name, and exists": await imageTripsFor("1-projects/rates.md"),
       "inside a group folder, and exists": await imageTripsFor("2-areas/feedback/q3.md"),
@@ -409,14 +413,14 @@ export async function runPrivacyGroupChecks(check) {
       above while pulling a private note's plaintext into the worker on
       `S3Store`, which buffers the whole object.
     */
-    bucket.fetched.length = 0;
+    homes.listen();
     await callTool(env, TEAM_TOKEN, "read_image", {
       note: "1-projects/rates.md",
       image: "photo.png",
     });
     check(
       "a refused read_image never fetches the note's bytes, only its metadata",
-      !bucket.fetched.includes("1-projects/rates.md")
+      !(await homes.handed("ws_groups", "1-projects/rates.md"))
     );
 
     /*
@@ -457,6 +461,7 @@ export async function runPrivacyGroupChecks(check) {
         const text = await callTool(env, TEAM_TOKEN, door.tool, { [door.arg]: path });
         return { trips: bucket.trips() - before, text };
       };
+      homes.listen();
       const hidden = await cost(door.hidden);
       const absent = await cost(door.absent);
       // Non-vacuity: a door that refused both on shape before reaching `canSee`
@@ -472,9 +477,9 @@ export async function runPrivacyGroupChecks(check) {
       );
       check(
         `${door.tool}: and refusing never fetches the note's bytes`,
-        !bucket.fetched.includes(door.hidden)
+        !(await homes.handed("ws_groups", door.hidden))
       );
-      bucket.fetched.length = 0;
+      homes.listen();
     }
 
     /*
@@ -801,6 +806,9 @@ export async function runPrivacyGroupChecks(check) {
 
     /* -- (5) a move carries the narrower of the two, never the wider -------- */
 
+    // A group's access is its row's: owners, and a list naming the group. (A legacy manifest's group is only rules.)
+    const leads = [{ kind: "group", id: "supa-leads", role: "view" }];
+    await homes.closeTo("ws_groups", "2-areas/feedback", leads);
     const move = await callTool(env, OWNER_TOKEN, "move_note", {
       source: "2-areas/feedback/q3.md",
       destination: "1-projects/q3.md",
@@ -808,7 +816,7 @@ export async function runPrivacyGroupChecks(check) {
     check("the owner's move succeeded", /moved/i.test(move) && !/error/i.test(move));
     // The owner's read names the tier the moved note's row gives it.
     const movedOwnerRead = await callTool(env, OWNER_TOKEN, "read_note", { path: "1-projects/q3.md" });
-    check("a group-scoped note moved into a team folder keeps its group", movedOwnerRead.includes("visibility: @supa-owners"));
+    check("a group-scoped note moved into a team folder is held to owners, never opened to the team", movedOwnerRead.includes("visibility: private"));
     const teamReadsMoved = await callTool(env, TEAM_TOKEN, "read_note", {
       path: "1-projects/q3.md",
     });
@@ -865,6 +873,9 @@ export async function runPrivacyGroupChecks(check) {
     // team-tier meetings connection names the note the owner reserved for a
     // group, finalizes, and the body is overwritten while
     // `persistExactVisibility` deletes the group rule and publishes the path.
+    // The note the owner keeps for the group is there, closed by its own row.
+    bucket.seed("1-projects/reserved.md", "RESERVEDSECRET for the leads");
+    await homes.closeTo("ws_groups", "1-projects/reserved.md", leads);
     const SESSION = `mtg_${"g".repeat(20)}`;
     const opened = await meetingRequest(env, TEAM_TOKEN, "/meetings/sessions", {
       id: SESSION,
@@ -892,7 +903,7 @@ export async function runPrivacyGroupChecks(check) {
     );
     check(
       "...and nothing was written at the reserved path",
-      bucket.text("1-projects/reserved.md") === undefined
+      bucket.text("1-projects/reserved.md") === "RESERVEDSECRET for the leads"
     );
   } finally {
     restore?.();

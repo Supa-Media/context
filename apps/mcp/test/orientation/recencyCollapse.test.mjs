@@ -14,6 +14,7 @@
  * individual entries, and never at the cost of a note a person edited.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import { orientText, createBucket, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET } from "./fixtures.mjs";
 
 export async function runOrientationRecencyCollapseChecks(check, harness) {
@@ -117,6 +118,7 @@ export async function runOrientationRecencyCollapseChecks(check, harness) {
     RECENCY_BUCKET: recencyBucket,
   };
   controlPlane.serveTree("ws_recency", recencyBucket);
+  notesOnObjects(controlPlane, recencyEnv);
 
   const recencyOwnerText = await orientText(recencyEnv, RECENCY_OWNER);
   const ownerRecent = recencyOwnerText.split("## Recently updated")[1]?.split("---")[0] || "";

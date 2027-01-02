@@ -30,6 +30,7 @@ import { AUDIT_PREFIX } from "../../../packages/shared/src/storageLayout.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { withNotesOnObjects } from "./objectHomes.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 
 const TOKEN = `cat_texmcp_staging_${"7".repeat(22)}`;
@@ -37,10 +38,11 @@ const S3_ENDPOINT = "https://s3.example-texmcp-staging.test";
 
 let restoreS3;
 let restoreControlPlane;
+let controlPlane;
 before(async () => {
   const s3 = createS3Backend(S3_ENDPOINT);
   restoreS3 = s3.install();
-  const controlPlane = createControlPlaneStub();
+  controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
   controlPlane.addWorkspace("ws_texmcp_staging", "texmcpstaging", {
@@ -64,7 +66,7 @@ after(() => {
 
 /** A request to an entrypoint on `path`, the env carrying a dispatcher that keeps the actor each call ran as. */
 async function actorThrough(entrypoint, path, body) {
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+  const env = withNotesOnObjects(controlPlane, { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET });
   const response = await entrypoint.fetch(
     new Request(`https://context-mcp.binding${path}`, {
       method: "POST",
@@ -88,7 +90,7 @@ test("the staging entrypoint stamps its actor tex-staging, and the production on
   const seen = [];
   const { serveTexMcp } = await import("../src/http/texMcpDoor.js");
   const tools = { call: async () => ({ content: [] }), action: async (_p, store) => (seen.push(store.actor), { content: [] }), list: async () => [] };
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_PERSONA: "user_texmcp_staging ws_texmcp_staging" };
+  const env = withNotesOnObjects(controlPlane, { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_PERSONA: "user_texmcp_staging ws_texmcp_staging" });
   const ctx = { waitUntil() {}, passThroughOnException() {} };
   const request = () =>
     new Request(`https://context-mcp.binding${TEX_MCP_ACTION_PATH}`, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });

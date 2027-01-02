@@ -89,7 +89,8 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
   // than told about the layout.
   const seen = canSee(path, scope, rules, overrides);
   if (!seen) {
-    await probeWithLegacyFallback(store, path);
+    // Without an etag a team connection's absent note is asked about beside the Archive's job, below: so is this one.
+    await Promise.all([probeWithLegacyFallback(store, path), scope !== "private" && !expectedEtag ? factJobs(store) : null]);
     return toolError("not found");
   }
   // A workspace whose notes live in its object archives there, and the object's move says itself whether the note is

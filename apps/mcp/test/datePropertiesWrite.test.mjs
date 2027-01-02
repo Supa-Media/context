@@ -1,3 +1,4 @@
+import { notesOnObjects, versionOf } from "./objectHomes.mjs";
 /**
  * Date properties filled on the save paths (Dev2, 2026-11-10; `notes/dateStamp.js`):
  *
@@ -99,6 +100,7 @@ const BINDING = {
 
 let restore = [];
 let controlPlane;
+let homes;
 
 before(async () => {
   forgetTimeZones();
@@ -107,8 +109,10 @@ before(async () => {
   controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  homes = notesOnObjects(controlPlane, env);
   controlPlane.dreams.state.timeZone = "America/Chicago";
   controlPlane.addWorkspace("ws_dates", "dates", BINDING);
+  homes.open("ws_dates").store.rows.put([{ id: "projects", kind: "folder", path: "projects", at: 1 }]);
   await controlPlane.addGrant({
     workspaceId: "ws_dates",
     userId: "user_owner",
@@ -130,7 +134,7 @@ test("an agent's write fills both keys, in the owner's zone, and its etag stays 
   assert.match(valueOf(first.body, "date created"), ISO_CHICAGO);
   assert.match(valueOf(first.body, "date modified"), ISO_CHICAGO);
   // The etag the write handed back is the note's version: the dates were in that save, not a second one.
-  assert.equal(first.etag, etagOf(created.text));
+  assert.equal(versionOf(first.etag), versionOf(etagOf(created.text)));
 
   await new Promise((resolve) => setTimeout(resolve, 1100));
   const edited = await write({ path, content: first.body.replace("First.", "Second."), expected_etag: first.etag });
@@ -161,6 +165,7 @@ test("the owner's zone the binding carries is the zone written, with no /gateway
 
 test("a binding with no zone said asks /gateway/time-zone, as before", async () => {
   forgetTimeZones();
+  homes.open("ws_dates").store.sql.exec("DELETE FROM ws_date_zone");
   const before = controlPlane.calls.filter((entry) => entry.path === "/gateway/time-zone").length;
   const path = "projects/asked-zone.md";
   const created = await write({ path, content: "---\ntitle: Asked\ndate created:\n---\n\nFirst.\n" });

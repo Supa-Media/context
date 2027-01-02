@@ -32,6 +32,7 @@
  *   `write_note`'s `created` hint always false (creates read as edits)      1
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import {
   AGENT_ACTIVITY_MAX_ANSWER_EVENTS,
   AGENT_ACTIVITY_MAX_ENTRIES_PER_CALL,
@@ -266,6 +267,7 @@ export async function runAgentMapChecks(check) {
     };
     // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
     controlPlane.serveTreesFrom(env);
+    notesOnObjects(controlPlane, env);
     const ask = async (token, params = {}) =>
       (await activityRequest(env, token, { query: `?${new URLSearchParams(params)}` })).body ?? {};
 
@@ -305,7 +307,7 @@ export async function runAgentMapChecks(check) {
     bucket.seed("privacy.md", manifest());
     check(
       "the moves this suite relies on succeeded",
-      tidied.startsWith("moved:") && hidden.startsWith("moved:") && opened.startsWith("moved:") &&
+      tidied.startsWith("moved note:") && hidden.startsWith("moved note:") && opened.startsWith("moved note:") &&
         folded.startsWith("moved folder:"),
     );
 

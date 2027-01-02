@@ -13,6 +13,7 @@
  * Fake names, paths and credentials only.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
@@ -68,6 +69,7 @@ async function world() {
     PRESENCE_ROOM: createLiveNamespace(),
   };
   controlPlane.serveTreesFrom(env);
+  notesOnObjects(controlPlane, env);
   return { env, bucket, restore };
 }
 

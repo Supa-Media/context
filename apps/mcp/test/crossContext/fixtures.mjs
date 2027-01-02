@@ -4,6 +4,7 @@
  * `crossContext.test.mjs` this file used to be part of.
  */
 
+import { notesOnObjects } from "../objectHomes.mjs";
 import { gatewaySourceFiles, soleSource } from "../gatewaySource.mjs";
 
 import worker from "../../src/index.js";
@@ -394,6 +395,12 @@ export async function createCrossContextHarness() {
     GATEWAY_SECRET,
   };
   controlPlane.serveTreesFrom(env, { s3 });
+  const homes = notesOnObjects(controlPlane, env);
+  /** The version a note put in place by a test has in its workspace's object, which is the one a read hands out. */
+  const versionIn = async (workspaceId, path) => {
+    await homes.pull(workspaceId);
+    return homes.open(workspaceId).store.rows.byPath(path).etag;
+  };
 
-  return { hooks, restoreS3, controlPlane, restoreControlPlane, mine, theirs, stranger, env };
+  return { versionIn, hooks, restoreS3, controlPlane, restoreControlPlane, mine, theirs, stranger, env };
 }

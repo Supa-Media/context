@@ -93,9 +93,7 @@ test/privacyAuthority.test.mjs
 test/privacy/rowAccess.test.mjs
 test/privacy/rowTokens.test.mjs
 test/privacy/notePeople.test.mjs
-test/privacy/notePeopleStub.test.mjs
 test/privacy/rowsWrites.test.mjs
-test/privacy/setAccessBody.test.mjs
 test/readFailure.test.mjs
 test/remember.test.mjs
 test/setArea.test.mjs

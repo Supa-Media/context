@@ -99,14 +99,12 @@ test("only the app's own client saves here; an AI client saves with write_note",
 const APP = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: PWID, actorClientId: "context_console", flags: [] };
 const saveRequest = (body) => new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-test("a workspace whose notes are not in its object yet can't be saved here, its object never asked", async () => {
-  for (const home of ["bucket", "dual"]) {
-    let asked = false;
-    const store = { objectReading: { client: {}, home, behind: false }, get: async () => { asked = true; return null; }, put: async () => { asked = true; return null; } };
-    const response = await handleNoteWrite(saveRequest({ workspaceId: PWID, path: "areas/plan.md", text: "# Plan\n" }), store, APP);
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], home);
-    assert.equal(asked, false, home);
-  }
+test("a request with no way to its object saves nothing, and its store is never touched", async () => {
+  let asked = false;
+  const store = { objectReading: { client: null, behind: false }, get: async () => { asked = true; return null; }, put: async () => { asked = true; return null; } };
+  const response = await handleNoteWrite(saveRequest({ workspaceId: PWID, path: "areas/plan.md", text: "# Plan\n" }), store, APP);
+  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  assert.equal(asked, false);
 });
 
 test("a session without write access is refused before anything is read", async () => {

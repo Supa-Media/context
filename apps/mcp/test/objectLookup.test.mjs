@@ -126,11 +126,8 @@ test("a chat's reading goes to the object with its own names; a chat whose names
   assert.equal(readsAsMember(["@#0199a000-0000-7000-8000-00000000000c"]), true);
 });
 
-test("a workspace not at home in its object keeps the control plane's hooks as they are", async () => {
+test("with no way to the object the hooks stay as they are", async () => {
   const cp = control();
-  for (const home of ["bucket", "dual", null, undefined]) {
-    assert.equal(objectFirstHooks(cp.hooks, { client: object({}).client, home, scope: "team", names: [], workspaceId: "w1" }), cp.hooks);
-  }
   assert.equal(objectFirstHooks(cp.hooks, { client: null, home: "object", scope: "team", names: [], workspaceId: "w1" }), cp.hooks);
 });
 

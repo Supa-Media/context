@@ -174,7 +174,10 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
   const blind = !canSee(responsesPath, scope, rules, overrides);
   const viewOnly = !namedForChange(effectiveVisibility(responsesPath, rules, overrides), scope, readerNamesOf(rules));
   for (let attempt = 0; attempt < FORM_WRITE_ATTEMPTS; attempt++) {
-    const current = await readFormResponses(store, config, responsesPath);
+    // Read as the write it is for: a submitter's own read finds no note at a file held back from them. What is wrong
+    // with one they may not open is still not said (`blind`).
+    const answers = typeof store.oneWrite === "function" ? store.oneWrite(store) : store;
+    const current = await readFormResponses(answers, config, responsesPath);
     if (current.refusal) return blind ? toolError(RESPONSE_FILE_UNUSABLE) : current.refusal;
     if (current.missing) {
       return toolError(
@@ -198,7 +201,7 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
     let put;
     if (current.collaboration) {
       try {
-        put = await replaceCollaborationText(store, responsesPath, {
+        put = await replaceCollaborationText(answers, responsesPath, {
           documentId: current.collaboration.documentId,
           expectedEtag: current.etag,
           text: rendered,
@@ -212,7 +215,7 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
         continue;
       }
     } else {
-      put = await store.put(responsesPath, body, { onlyIf: { etagMatches: current.etag } });
+      put = await answers.put(responsesPath, body, { onlyIf: { etagMatches: current.etag } });
     }
     // A refused conditional write means somebody else landed a response between
     // our read and our write. Nothing of theirs is lost: the next pass reads

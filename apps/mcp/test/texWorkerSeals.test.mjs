@@ -19,6 +19,7 @@
  * 3. `tex_session` laying the seals on the session as plain fields: "the session the door answers keeps its seals unlisted" fails.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -80,6 +81,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_texseal_ana", "texsealana", storage("texseal-ana"));
   controlPlane.addWorkspace("ws_texseal_bee", "texsealbee", storage("texseal-bee"));
   for (const bucket of ["texseal-ana", "texseal-bee"]) s3.bucketFor(bucket).set("index.md", { body: "# Home", etag: "i0" });

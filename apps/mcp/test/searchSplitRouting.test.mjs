@@ -595,16 +595,16 @@ test("routed grep fails closed busy when visible encrypted notes exceed the auth
   assert.equal(answer.error, SEARCH_BUSY_MESSAGE);
 });
 
-test("rollback or routing fails closed busy for grep when the object refuses the reader (behind/home)", async () => {
+test("rollback or routing fails closed busy for grep when the object refuses the reader (behind, or no way to it)", async () => {
   const client = { grep: async () => ({ served: true, notes: [], indexed: true }) };
   const behind = { grep: async () => ({ served: true, notes: [], indexed: true, behind: true }) };
   const rules = parsedRules(GUEST_RULES);
   const store = withPrivacyAuthority(withServedTree({ async list() { return { objects: [], truncated: false }; }, async get() { return null; } }), { rules: GUEST_RULES });
   const cases = [
-    objectFirstGrep({ client: behind, home: HOMES.OBJECT, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
-    objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
-    objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", routing: true }),
-    objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", split: client }),
+    objectFirstGrep({ client: behind, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
+    objectFirstGrep({ client: null, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
+    objectFirstGrep({ client: null, scope: "team", names: [], workspaceId: "ws-1", routing: true }),
+    objectFirstGrep({ client: null, scope: "team", names: [], workspaceId: "ws-1", split: client }),
   ];
   for (const objectGrep of cases) {
     assert.equal(typeof objectGrep, "function");

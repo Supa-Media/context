@@ -13,6 +13,7 @@ import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-vault-link-stub.test";
 const TOKEN_OWNER = `cat_vaultstub_owner_${"0".repeat(20)}`;
@@ -53,9 +54,12 @@ let controlPlane;
 let restoreS3;
 let restoreControlPlane;
 before(async () => {
-  restoreS3 = createS3Backend(S3_ENDPOINT).install();
+  const s3 = createS3Backend(S3_ENDPOINT);
+  restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_vault_a", "vaulta", binding("vault-a"));
   controlPlane.addWorkspace("ws_vault_b", "vaultb", binding("vault-b"));
   await controlPlane.addGrant({ workspaceId: "ws_vault_a", role: "owner", userId: "user_a", accessToken: TOKEN_OWNER, scopes: ["context:read", "context:write"], clientId: "mcp_client_vault_a" });

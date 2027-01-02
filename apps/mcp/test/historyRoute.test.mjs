@@ -1,3 +1,4 @@
+import { notesOnObjects } from "./objectHomes.mjs";
 /**
  * A REPLAY'S HISTORY IN ONE ASK — `GET /agent-activity?history_since=`.
  *
@@ -135,8 +136,8 @@ async function setUp({ budget, tables: withTables = true } = {}) {
     PRESENCE_ROOM: createLiveNamespace(),
     ...(budget ? { SEARCH_SUBREQUEST_BUDGET: String(budget) } : {}),
   };
-  // Writes ask the Convex tree whether a name is taken (`src/tree/names.js`).
   controlPlane.serveTreesFrom(env, { s3 });
+  notesOnObjects(controlPlane, env);
   return {
     s3,
     tables,

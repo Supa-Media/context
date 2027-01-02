@@ -43,7 +43,7 @@ const BUILDS_DEFERRED = new WeakSet();
  * (`writeProjection.js`) and by a search (`objectMeaningMatches`). Nothing else starts a build: a note saved with no
  * search after it had no meaning fingerprint until a later search, and that search ranked it without meaning evidence
  * (production benchmark, 2026-11-03). One loop per request store, so a save and a search in the same request do not
- * stack two. Never throws; a no-op where the store is not object-homed or has no `defer` to run it behind the response.
+ * stack two. Never throws; a no-op where the store has no object or has no `defer` to run it behind the response.
  *
  * @returns {Promise<void>} the loop's promise where one was deferred, otherwise one already resolved
  */

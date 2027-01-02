@@ -36,6 +36,7 @@
  * comment stripper, a trailing-slash tolerance and a dot-segment rule.
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -126,9 +127,12 @@ async function callTool(env, token, name, args) {
 export async function runPathInjectionChecks(check) {
   const controlPlane = createControlPlaneStub();
   const restore = controlPlane.install();
-  /** Every row the gateway asked the control plane to set, as `setAccess` bodies. */
-  const rowWrites = () =>
-    controlPlane.calls.filter((entry) => entry.path === "/gateway/privacy" && entry.body?.op === "setAccess").map((entry) => entry.body);
+  let homes = null;
+  /** Every access the workspace's object holds: what a row was closed or opened to, by name, a waiting one included. */
+  const rowWrites = () => {
+    const { rows, pending = [] } = homes.open("ws_inject").store.access.set();
+    return [...rows, ...pending];
+  };
   try {
     const bucket = createBucket();
     controlPlane.addWorkspace("ws_inject", "inject", {
@@ -161,6 +165,7 @@ export async function runPathInjectionChecks(check) {
       INJECT_BUCKET: bucket,
     };
     controlPlane.serveTreesFrom(env);
+    homes = notesOnObjects(controlPlane, env);
 
     bucket.seed("privacy.md", MANIFEST);
     bucket.seed("index.md", "# front page");
@@ -187,7 +192,7 @@ export async function runPathInjectionChecks(check) {
       /invalid path/i.test(injected)
     );
     check(
-      "...and the control plane was asked for no row from it",
+      "...and no access was set from it",
       rowWrites().every((write) => !write.path.includes("\n") && !write.path.includes("junk"))
     );
     check(
@@ -232,7 +237,7 @@ export async function runPathInjectionChecks(check) {
       /cannot be recorded in privacy.md/i.test(hash)
     );
     check(
-      "...and the control plane was asked for no row from it",
+      "...and no access was set from it",
       rowWrites().every((write) => !write.path.includes("2026"))
     );
 
@@ -247,7 +252,7 @@ export async function runPathInjectionChecks(check) {
     });
     check("a path with colons in it is written", /written/i.test(colon));
     check(
-      "...its row is asked for as itself, private, once",
+      "...its access is set as itself, private, once",
       rowWrites().filter((write) => write.path === "1-projects/1:1s/ana:ben.md" && write.base === "private").length === 1
     );
     const coloned = await callTool(env, TEAM_TOKEN, "read_note", { path: "1-projects/1:1s/ana:ben.md" });
@@ -266,7 +271,7 @@ export async function runPathInjectionChecks(check) {
     });
     check("an ordinary path is unaffected", /written/i.test(ordinary));
     check(
-      "...and its row is asked for exactly once, as itself",
+      "...and its access is set exactly once, as itself",
       rowWrites().filter((write) => write.path === "1-projects/ordinary.md").length === 1
     );
     // A trailing slash is still tolerated, which is the behaviour `normalizePath`

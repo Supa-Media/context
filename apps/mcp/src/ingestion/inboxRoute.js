@@ -71,6 +71,9 @@ export async function handleInbox(request, env, store, session) {
   return json({ ok: true, ...result });
 }
 
+/** Captures with one title in one second that are numbered; past them the name takes a random end, so a burst of them never walks a long row of taken names. */
+const SAME_SECOND_TRIES = 4;
+
 export async function writeInboxCapture(store, capture, { actorScope = "inbox", replaceExisting = false } = {}) {
   const now = new Date();
   const title = singleLine(capture.title || "capture");
@@ -93,7 +96,7 @@ export async function writeInboxCapture(store, capture, { actorScope = "inbox", 
   }
 
   const existing = await getWithLegacyFallback(store, key);
-  if (existing && !replaceExisting) return { path: key, duplicate: true };
+  if (existing && !replaceExisting && externalId) return { path: key, duplicate: true };
 
   const frontmatter = [
     "---",
@@ -119,6 +122,19 @@ export async function writeInboxCapture(store, capture, { actorScope = "inbox", 
   }
 
   const note = `${frontmatter.join("\n")}\n\n${bodyParts.join("\n")}`;
+  if (!replaceExisting) {
+    // Made only where nothing is. A capture-only grant files into an inbox it cannot read, so the look above finds
+    // nothing there even when this capture is already filed, and a provider's retry would write over what it became.
+    // Only an external id says two captures are one: without it, two with one title in one second are both kept.
+    const stem = key.slice(0, -3);
+    for (let twin = 1; (await store.put(key, note, { onlyIf: { absent: true } })) === null; ) {
+      if (externalId) return { path: key, duplicate: true };
+      twin += 1;
+      key = twin <= SAME_SECOND_TRIES ? `${stem}-${twin}.md` : `${stem}-${crypto.randomUUID()}.md`;
+    }
+    await recordChange(store, "inbox_capture", actorScope, [key], { source });
+    return { path: key, duplicate: false, updated: false };
+  }
   // Rebuilt from what is stored at write time, so a capture that landed since is read again, never merged into it.
   let duplicate = false;
   const put = await rewriteGeneratedNote(store, key, async (previous) => {

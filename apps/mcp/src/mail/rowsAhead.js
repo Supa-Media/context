@@ -15,7 +15,7 @@
 
 import { actorFor } from "../context/identity.js";
 import { audienceOf, objectReader } from "../store/objectLookup.js";
-import { HOMES, workspaceClient } from "../workspaceStore/api.js";
+import { workspaceClient } from "../workspaceStore/api.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { rowsFields } from "./rowsRead.js";
 
@@ -31,7 +31,7 @@ export function askRowsAhead(session, env, asked) {
   } catch {
     // Not a workspace's name: the store's own open says so.
   }
-  const reader = objectReader({ client, home: HOMES.OBJECT, scope: session.scope, names: session.grantedGroups, workspaceId: session.workspaceId, userId: session.actorUserId });
+  const reader = objectReader({ client, scope: session.scope, names: session.grantedGroups, workspaceId: session.workspaceId, userId: session.actorUserId });
   if (reader === null) return;
   const fields = rowsFields(asked, actorFor(session), reader, true);
   if (fields === null) return;

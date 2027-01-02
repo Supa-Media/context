@@ -1,17 +1,13 @@
 /**
  * The pieces `orient` and the connect-time sketch render: limits, recent
  * captures, the structure listing, the save procedure read off the front
- * page, sibling contexts and reduced-recall notices. Moved verbatim out of
- * `src/index.js`; the survey that reads through the privacy engine stays
+ * page and sibling contexts. The survey that reads through the privacy engine stays
  * beside it.
  */
 
-import { answersFromObject } from "../search/objectSearch.js";
 import { CHANNEL_FOLDERS, asInboxKey } from "../../../../packages/communications/src/protocol.js";
 import { classifyCaptureKind } from "../communications/paths.js";
-import { createSearchBudget } from "../search/maintain.js";
 import { INSTRUCTIONS_NAME_CHAR_CAP } from "../mcp/instructions.js";
-import { loadIndexManifest, shedNotePathsOf } from "../search/shards.js";
 import { compareTopLevelFolders } from "../../../../packages/shared/src/folderRoles.cjs";
 
 export const ORIENT_RECENT_LIMIT = 8;
@@ -275,29 +271,3 @@ export function renderStructure(survey, { exclude = () => false } = {}) {
  */
 export const ORIENT_SIBLING_LIMIT = 6;
 export const ORIENT_SIBLING_INDEX_CHAR_CAP = 1_200;
-
-/**
- * The caller's own share of the search index's shed notes, for `orient`.
- *
- * One extra GET — the manifest `search_notes` already reads on every query —
- * so an agent that never searches still learns this rather than discovering
- * it as a silent miss later. Filtered through `isVisible` exactly as
- * `searchIndexedNotes` filters it, because these paths are gathered from
- * every doc in a shard, private ones included, and are safe to say out loud
- * only after that check runs (`docs/decisions/search.md`, sizing section).
- *
- * `[]` for every way this can fail to answer — no index yet, an unreadable
- * manifest, no budget — because to `orient` those all mean the same thing:
- * nothing to report, and `search_notes` is where a real miss gets explained.
- */
-export async function reducedRecallNotesFor(store, isVisible) {
-  // A workspace whose object answers its searches sheds nothing, and keeps no bucket index.
-  if (answersFromObject(store)) return [];
-  try {
-    const manifest = await loadIndexManifest(store, createSearchBudget(2), 0);
-    if (!manifest) return [];
-    return [...new Set(shedNotePathsOf(manifest).filter(isVisible))].sort();
-  } catch {
-    return [];
-  }
-}

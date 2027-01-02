@@ -66,16 +66,14 @@ test("the body cannot name the caller's clearance", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("a workspace not served by its object answers not_object and never asks it", async () => {
-  for (const options of [{ home: "bucket" }, { home: "dual" }]) {
-    const { calls, store } = storeWith({ ok: true, to: "x", count: 1, at: 1 }, options);
-    const response = await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", store, session);
-    assert.equal(response.status, 409, JSON.stringify(options));
-    assert.deepEqual(await response.json(), { error: "not_object" });
-    assert.equal(calls.length, 0);
-  }
-  const response = await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", {}, session);
+test("a request with no way to its object answers not_object and asks nothing", async () => {
+  const { calls, store } = storeWith({ ok: true, to: "x", count: 1, at: 1 });
+  store.objectReading.client = null;
+  const response = await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", store, session);
   assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "not_object" });
+  assert.equal(calls.length, 0);
+  assert.equal((await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", {}, session)).status, 409);
 });
 
 test("a session without write is refused before anything is read", async () => {

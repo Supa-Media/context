@@ -27,6 +27,7 @@ test("an owner renames a note in a ready workspace: the row is at its new path, 
     at: answer.at,
     files: [{ from: "projects/plan.md", to: "projects/plan-renamed.md" }],
     etag: "e-plan",
+    toTeam: false,
   });
   assert.equal(typeof answer.at, "number");
   assert.equal(pathOf(store, "row-plan"), "projects/plan-renamed.md");
@@ -76,6 +77,7 @@ test("a private note inside a private folder, moved into a team folder, is pinne
     at: answer.at,
     files: [{ from: "projects/secret/memo.md", to: "projects/memo.md" }],
     etag: "e-memo",
+    toTeam: false,
   });
   assert.equal(pathOf(store, "row-memo"), "projects/memo.md");
 

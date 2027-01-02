@@ -72,6 +72,7 @@
  * behind-cursor catch-up) depends on that one line letting the walk move on.
  */
 
+import { notesOnObjects, objectsAnswering } from "./objectHomes.mjs";
 import worker from "../src/index.js";
 import { isEncryptedNote, parseEncryptedNote } from "../src/encryption.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub } from "./controlPlaneStub.mjs";
@@ -192,6 +193,10 @@ export async function runEncryptionRotationChecks(check) {
     };
     // The walk names the tree's notes, never the bucket's listing: serve the tree from it.
     controlPlane.serveTreesFrom(env);
+    const homes = notesOnObjects(controlPlane, env);
+    // What a case does to the object's calls while it runs (`objectsAnswering`).
+    const controls = { answer: () => undefined };
+    env.WORKSPACE_STORE = objectsAnswering(env, (op, call, pass) => controls.answer(op, call, pass)).WORKSPACE_STORE;
 
     let id = 0;
     async function call(name, args = {}) {
@@ -260,17 +265,11 @@ export async function runEncryptionRotationChecks(check) {
       See "Rotation" in `docs/decisions/encryption.md` for the measured curve
       this replaces.
     */
-    const realGet = a.bucket.get.bind(a.bucket);
-    let getsDuringFirstCall = 0;
-    a.bucket.get = async (key) => {
-      getsDuringFirstCall += 1;
-      return realGet(key);
-    };
     const first = await call("rotate_encryption_keys", {});
-    a.bucket.get = realGet;
+    const readDuringFirstCall = homes.fetched.length;
     check(
       "one call reads about as many objects as it re-wraps, not as many as the bucket holds",
-      getsDuringFirstCall <= ROTATION_BATCH_CAP + 5 && getsDuringFirstCall >= ROTATION_BATCH_CAP,
+      readDuringFirstCall <= ROTATION_BATCH_CAP + 5 && readDuringFirstCall >= ROTATION_BATCH_CAP,
     );
     check(
       "the first call re-wraps a bounded batch and reports it is not done",
@@ -331,14 +330,12 @@ export async function runEncryptionRotationChecks(check) {
     // done, and must not corrupt the note by writing over it some other way.
     const sabotaged = stillOnK1;
     const beforeSabotage = readA(sabotaged);
-    const realPut = a.bucket.put.bind(a.bucket);
+    const { storageKey: sabotagedKey } = homes.open("ws_rot").store.rows.byPath(sabotaged);
     let sabotageArmed = true;
-    a.bucket.put = async (key, value, options) => {
-      if (sabotageArmed && key === sabotaged) {
-        sabotageArmed = false;
-        return null; // the shape a conditional-write conflict returns
-      }
-      return realPut(key, value, options);
+    controls.answer = (op, { key }) => {
+      if (!sabotageArmed || op !== "put" || key !== sabotagedKey) return undefined;
+      sabotageArmed = false;
+      return new Response(null, { headers: { "x-tex-meta": "null" } }); // what the object answers a conditional write that lost
     };
 
     /* -- (3) resume: the second call hits the sabotaged write, third finishes */
@@ -390,19 +387,17 @@ export async function runEncryptionRotationChecks(check) {
       than an estimate in prose, and so the day somebody reintroduces a full
       re-scan on the completing call this check fails and says why.
     */
-    let readsDuringCompletingCall = 0;
-    // The exact reference, put back exactly — the `put` wrapper armed above is
-    // deliberately left in place, because by this call its one shot is spent
-    // and swapping it out here would be tidying up somebody else's fixture.
-    const getBeforeCounting = a.bucket.get;
+    // What the walk reads: notes from the object, its own progress and audit from the bucket.
+    const notesReadBefore = homes.fetched.length;
+    let plumbingReads = 0;
+    const realGet = a.bucket.get;
     a.bucket.get = async (key) => {
-      // The access rules are the control plane's; this test's stub renders them from the seeded file in this same
-      // bucket, so those reads are the control plane's and not the gateway's walk.
-      if (key !== "privacy.md") readsDuringCompletingCall += 1;
-      return getBeforeCounting.call(a.bucket, key);
+      if (isPlumbingPath(key)) plumbingReads += 1;
+      return realGet.call(a.bucket, key);
     };
     const third = await call("rotate_encryption_keys", {});
-    a.bucket.get = getBeforeCounting;
+    a.bucket.get = realGet;
+    const readsDuringCompletingCall = homes.fetched.length - notesReadBefore + plumbingReads;
     check(
       "a further call finishes the one note the sabotage left behind",
       !third?.isError && /rotation complete: k1 → k2/.test(textOf(third)),

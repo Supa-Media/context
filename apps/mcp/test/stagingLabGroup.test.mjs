@@ -21,6 +21,7 @@ import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { stagingLabGroupCheckFailed } from "../src/http/stagingGroup.js";
 import { normalizeSession } from "../src/sessionPayload.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { withNotesOnObjects } from "./objectHomes.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 
 const LAB_TOKEN = `cat_staging_labgroup_${"1".repeat(21)}`;
@@ -37,10 +38,11 @@ const WORD = { workspaceId: "ws_staging_pin", chatHome: HOME };
 
 let restoreS3;
 let restoreControlPlane;
+let controlPlane;
 before(async () => {
   const s3 = createS3Backend(S3_ENDPOINT);
   restoreS3 = s3.install();
-  const controlPlane = createControlPlaneStub();
+  controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
   for (const [workspaceId, slug, bucket] of [["ws_staging_dev", "stagingdev", "staging-dev"], ["ws_staging_pin", "stagingpin", "staging-pin"], ["ws_staging_other", "stagingother", "staging-other"]]) {
@@ -74,7 +76,7 @@ after(() => {
   restoreS3?.();
 });
 
-const env = (extra = {}) => ({ CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_DEVELOPERS: DEVELOPERS, ...extra });
+const env = (extra = {}) => withNotesOnObjects(controlPlane, { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_DEVELOPERS: DEVELOPERS, ...extra });
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const post = (token, path, params) =>
   new Request(`https://context-mcp.binding${path}`, {

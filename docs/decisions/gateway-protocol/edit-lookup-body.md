@@ -19,8 +19,8 @@ A body rides on the lookup only when all of these hold:
   own rules), on a live row;
 - the row names a workspace note's own key (`notes/<noteId>.md`): never a key in
   Tex's own store, never a folder;
-- the object holds the notes (home `object`), and so does the gateway's
-  binding: a gateway that still reads the bucket first reads it;
+- the object holds the notes, which the gateway requires of every workspace
+  it opens (2027-01-01);
 - the lookup names one path, the body is at most 1 MiB, and it is UTF-8
   exactly as stored.
 
@@ -33,7 +33,5 @@ first in the same view, asks the store.
 - **A wider read.** The body is the bytes the same request's `get` would have
   read next, for the row it would have read them from. Carrying one on a row
   the reader may not see, or on a lookup outside a write, is a leak.
-- **Trusted over the bucket where the bucket answers.** In home `dual` the
-  bucket is the truth; the object's copy is not served.
 
 Tests: `apps/mcp/test/editLookupBody.test.mjs`.

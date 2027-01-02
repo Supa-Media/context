@@ -144,7 +144,7 @@ test("not served before the notes live here, and not asked for a session that do
   const { ws } = await seeded();
   await ws.setHome(HOMES.DUAL);
   assert.equal(await objectSurveyFor(ws, READERS.team)(), null);
-  assert.equal(objectFirstSurvey({ client: ws, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws_one" }), null);
+  assert.equal(objectFirstSurvey({ client: null, scope: "team", names: [], workspaceId: "ws_one" }), null);
 });
 
 // Sabotage: drop the `objectSurvey` branch in `surveyOf` and the first case draws locally (listing asked); drop the

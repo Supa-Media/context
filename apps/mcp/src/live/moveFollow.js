@@ -88,7 +88,7 @@ export async function followMove(store, session, { client, from, to, files, head
   const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {
     action: moves !== undefined ? "move_notes" : kind === "folder" ? "move_folder" : archived ? "archive_note" : "move_note",
-    kind, privacy, pairs, files, twins, carried: Array.isArray(carriedMoves) ? carriedMoves : [],
+    kind, privacy, rulesBefore: before && !before.error ? before : null, pairs, files, twins, carried: Array.isArray(carriedMoves) ? carriedMoves : [],
     // Members are told of a move only where they could see it at both ends, and everything in it: `pairs` too, since a
     // merge names each folder it moved, and an empty one is in no `files`.
     details: { team_visible: privacy !== null && teamSees(before, [from, ...[...pairs, ...files].map((one) => one.from)]) && teamSees(state, [to, ...[...pairs, ...files].map((one) => one.to)]),

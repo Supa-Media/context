@@ -10,6 +10,7 @@ import { TexMcp } from "../src/index.js";
 import { createControlPlaneStub, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createS3Backend } from "./controlPlaneStub.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-door-seat.test";
 const token = (name) => `cat_door_seat_${name}_${"0".repeat(24)}`;
@@ -31,6 +32,7 @@ before(async () => {
   controlPlane.serveTreesFrom(null, { s3 });
   // As in production: the delegate setting names somebody else.
   env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, TEX_STORE: texStoreNamespace().namespace, DAY_SUMMARIES: "off", CONTEXT_DELEGATE_SEAT: "@someone", CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW: "on" };
+  notesOnObjects(controlPlane, env);
   for (const name of ["ana", "ben"]) controlPlane.addWorkspace(`ws_seat_${name}`, name, storage(`seat-${name}`));
   for (const [name, visibility] of [["team", "team"], ["hidden", "private"]]) {
     controlPlane.addWorkspace(`ws_seat_${name}`, name, storage(`seat-${name}`), { kind: "shared" });

@@ -13,7 +13,7 @@ import { botGuideAnswer } from "./botGuide.js";
 import { currentReach } from "./access.js";
 import { describeStatusList, governingFolderOf, readStatusList } from "../tools/notes/statusList.js";
 import { canSee, visibilityOf, effectiveVisibility } from "../privacy/engine.js";
-import { formatCapturedLine, ORIENT_SIBLING_INDEX_CHAR_CAP, reducedRecallNotesFor, relativeAge } from "./render.js";
+import { formatCapturedLine, ORIENT_SIBLING_INDEX_CHAR_CAP, relativeAge } from "./render.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { normalizePath } from "../notes/paths.js";
@@ -25,7 +25,6 @@ import { scopeInfoText } from "../privacy/scopeInfo.js";
 import { inV2Names } from "../tools/v2/speak.js";
 import { toolNewsSection } from "../tools/news.js";
 import { appOf } from "../tools/liveList.js";
-import { splitReducedRecallNotes } from "../search/visible.js";
 import { toolError, toolText } from "../tools/results.js";
 import { chaosSection } from "../chaos/orient.js";
 import { HOW_TO_WORK, inToolNames } from "./howToWork.js";
@@ -115,24 +114,10 @@ function recentSection(survey) {
   );
 }
 
-/** The `about: "health"` answer: the tidiness score, and what search cannot find in full. */
+/** The `about: "health"` answer: the tidiness score, and what needs a person. */
 async function healthAnswer(store, scope, rules, overrides) {
   const chaos = await chaosSection(store, scope, rules, overrides).catch(() => null);
-  const reduced = await reducedRecallNotesFor(store, (path) => canSee(path, scope, rules, overrides));
   const parts = [chaos || "## Chaos score\n\nNo score for this workspace yet."];
-  if (reduced.length) {
-    // Named, then counted, as the map always did: a shed mailbox sheds by the day.
-    const { shown, rest } = splitReducedRecallNotes(reduced);
-    const lines = shown.map((path) => `- ${path}`);
-    if (rest) lines.push(`- (+${rest} more notes in the same state)`);
-    parts.push(
-      "## Search coverage\n" +
-        "These notes hold more messages than the search index can keep in full, so search will not find a " +
-        "term that appeared only in a message it had to drop — the note itself is unaffected and fetch always " +
-        "returns it whole. A search miss on one of these is not proof the content is gone:\n" +
-        lines.join("\n")
-    );
-  }
   parts.push(...(await healthSections(store, scope, rules, overrides)));
   const flagged = await flaggedSheetsSection(store).catch(() => null);
   if (flagged) parts.push(flagged);

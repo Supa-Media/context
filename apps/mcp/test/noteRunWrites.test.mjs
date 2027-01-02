@@ -25,6 +25,7 @@
  *   the batch without the refusal → "a batch follows the same rule" fails
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -117,6 +118,7 @@ before(async () => {
   restore.push(controlPlane.install());
   stub = controlPlane;
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_nrun_mine", "nrunner", storage("nrun-mine"));
   controlPlane.addWorkspace("ws_nrun_pinned", "context-lc", storage("nrun-pinned"), { kind: "shared" });
   controlPlane.addWorkspace("ws_nrun_reads", "reads-only", storage("nrun-reads"), { kind: "shared" });

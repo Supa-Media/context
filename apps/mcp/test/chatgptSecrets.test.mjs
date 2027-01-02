@@ -68,7 +68,7 @@ try {
     { webhook: MADE_UP },
     { bot_run: { op: "login-finish", bot: "sample", loginId: "sample", code: MADE_UP } },
     { bot_run: { op: "key", bot: "sample", key: MADE_UP } },
-    { area: "areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
+    { area: "2-areas/sample", create: true, bot: { name: "sample", webhook: { header: MADE_UP } } },
   ]) refusals.push([args, await call("set_area", args)]);
   pairing = await call("pair_device", { code: MADE_UP });
   await new Promise(done => setTimeout(done, 50)); // the counts a call reports after its answer
@@ -94,7 +94,7 @@ assert.equal((await call("create_note", { path: "tex/kept.md", content: "# Kept 
 assert.ok(stored().includes("Kept sample"), "the look at stored notes sees none, so it proves nothing");
 // What set_area and the bot guide still answer names neither argument.
 for (const [name, args, says] of [
-  ["set_area", { area: "areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
+  ["set_area", { area: "2-areas/sample" }, /pass owner, delegate, modes, approvals, metric, bot, test_webhook, bind_bot/],
   ["orient", { about: "bots" }, /done by the person in the Context app/],
   ["orient", { about: "set_area" }, /Input schema/],
 ]) {

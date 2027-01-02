@@ -96,6 +96,12 @@ function objectStore(answer) {
   return { store, sent, queued, logged };
 }
 
+/** What the change list keeps of the moves made in `store`. */
+async function auditOf(store) {
+  const { objects } = await store.list({ prefix: ".context/audit/" });
+  return Promise.all(objects.map(async ({ key }) => JSON.parse(await (await store.get(key)).text())));
+}
+
 const NOTE = { kind: "note", action: "move_note", privacy: PRIVACY };
 const FOLDER = { kind: "folder", action: "move_folder", privacy: PRIVACY };
 
@@ -114,6 +120,24 @@ test("an ok answer moves the note: a text reply, the caller's identity, no etag,
   assert.equal("expectedEtag" in sent[0], false);
   assert.deepEqual(queued, []);
 });
+
+for (const [what, from, toTeam, told] of [
+  ["a team note the object says landed with the team", "open/old.md", true, true],
+  ["a team note the object says landed elsewhere", "open/old.md", false, false],
+  ["a team note the object says nothing of", "open/old.md", undefined, false],
+  ["a private note that landed with the team", "kept/old.md", true, false],
+]) {
+  test(`${what} is ${told ? "" : "never "}recorded as the team's`, async () => {
+    const to = "open/new.md";
+    const { store } = objectStore({ ok: true, from, to, count: 1, at: 1, files: [{ from, to }], ...(toTeam === undefined ? {} : { toTeam }) });
+    const privacy = { rules: [{ prefix: "open", vis: "team" }, { prefix: "kept", vis: "private" }], overrides: new Map() };
+    assert.notEqual((await startObjectMove(store, "private", from, to, undefined, { ...NOTE, privacy })).isError, true);
+    const records = await auditOf(store);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].details.team_visible, told);
+    assert.equal(records[0].details.source_visibility, from.startsWith("open/") ? "team" : "private");
+  });
+}
 
 test("an expected etag is passed through in the body", async () => {
   const { store, sent } = objectStore({ ok: true, files: [{ from: "a/x.md", to: "b/x.md" }] });
@@ -217,9 +241,9 @@ test("a caller held to team by the call is judged as team, and one asking for mo
   assert.equal(member.sent[0].scope, "team");
 });
 
-test("a home other than object falls back (null) without asking the object", async () => {
+test("with no way to the object there is no move there (null)", async () => {
   const { store, sent } = objectStore({ ok: true, files: [] });
-  store.objectReading.home = "bucket";
+  store.objectReading.client = null;
   assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
   assert.equal(sent.length, 0);
 });

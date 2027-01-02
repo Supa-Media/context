@@ -460,10 +460,10 @@ test("narrowNote keeps only a well-formed note entry", () => {
  * Sabotage: drop the refusal in `sessionStore.js` -> a case is served a store with no layer. A session whose notes are
  * in its object is served the layer (`objectBinding.test.mjs`).
  */
-test("a keyed session whose notes are not in its object is refused, never served its frozen paths", async () => {
+test("a keyed session without a way to reach its object is refused, never served its frozen paths", async () => {
   for (const said of [{ keyed: true }, { idLayout: "keys" }, { idLayout: "keys", keyed: true }]) {
     await assert.rejects(
-      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: BINDING, ...said }) }),
+      storeForSession({ workspaceId: "w1", accessToken: "tok" }, { NATIVE_BINDINGS: "TEST_BUCKET", TEST_BUCKET: bucket() }, { getStorageBinding: async () => ({ binding: { ...BINDING, notesHome: "object" }, ...said }) }),
       /id layer/,
     );
   }

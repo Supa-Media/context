@@ -3,6 +3,7 @@
  * door with a grant for each role and client. Each case fails without the check it covers (run and reverted, 2026-12-24).
  */
 
+import { notesOnObjects } from "./objectHomes.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -58,6 +59,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_ts_own", "tsown", storage("ts-own"));
   controlPlane.addWorkspace("ws_ts_shared", "tsshared", storage("ts-shared"), { kind: "shared" });
   for (const [name, login] of Object.entries(LOGINS)) await controlPlane.addGrant({ ...login, userId: OWNERS.includes(name) ? "user_ts_owner" : `user_ts_${name}`, accessToken: token(name) });

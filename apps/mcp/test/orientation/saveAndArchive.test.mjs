@@ -4,7 +4,6 @@
  * orientation.test.mjs for the module overview.
  */
 
-import { isLogicalDeleteMarker } from "../../src/store/logicalDelete.js";
 import { rpc, orientText, PRIVACY_MANIFEST, OWNER_TOKEN } from "./fixtures.mjs";
 
 export async function runOrientationSaveAndArchiveChecks(check, harness) {
@@ -154,7 +153,7 @@ export async function runOrientationSaveAndArchiveChecks(check, harness) {
     "archive_note files into the archive this layout actually has",
     archivedFive?.result?.isError !== true &&
       fiveKey?.startsWith("5-archive/") &&
-      isLogicalDeleteMarker(bucket.objects.get("2-areas/handbook.md")?.body) &&
+      !bucket.objects.has("2-areas/handbook.md") &&
       sourceAfterArchive?.result?.isError !== true &&
       sourceAfterArchive?.result?.content?.[0]?.text.includes(`path: ${fiveKey}`) &&
       sourceAfterArchive?.result?.content?.[0]?.text.includes("moved_from: 2-areas/handbook.md")

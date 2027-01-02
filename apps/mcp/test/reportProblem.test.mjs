@@ -16,6 +16,7 @@ import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3B
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { fullToolList } from "./fullToolList.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { notesOnObjects } from "./objectHomes.mjs";
 
 const S3_ENDPOINT = "https://s3.example-report-problem.test";
 const TOKEN_OWNER = `cat_report_owner_${"0".repeat(23)}`;
@@ -65,6 +66,8 @@ before(async () => {
   restoreS3 = s3.install();
   controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  notesOnObjects(controlPlane, env);
   controlPlane.addWorkspace("ws_report", "reporter", binding("report-bucket"));
   const person = { workspaceId: "ws_report", role: "owner", userId: "user_report" };
   await controlPlane.addGrant({ ...person, accessToken: TOKEN_OWNER, scopes: ["context:read", "context:write"], clientId: "mcp_client_report" });

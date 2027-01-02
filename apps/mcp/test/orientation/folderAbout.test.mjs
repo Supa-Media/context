@@ -16,6 +16,7 @@
  *   one props request per hundred folders, and the bucket is never read for it.
  */
 
+import { notesOnObjects, withNotesOnObjects } from "../objectHomes.mjs";
 import { orientText, createBucket, CONTROL_PLANE_ORIGIN, GATEWAY_SECRET } from "./fixtures.mjs";
 
 const MANIFEST =
@@ -115,6 +116,7 @@ export async function runOrientationFolderAboutChecks(check, harness) {
   }
   const env = workspaceEnv("ws_folderabout", bucket);
   controlPlane.serveTree("ws_folderabout", bucket);
+  notesOnObjects(controlPlane, env);
   const ownerMap = await orientText(env, owner);
   const teamMap = await orientText(env, team);
 
@@ -195,7 +197,7 @@ export async function runOrientationFolderAboutChecks(check, harness) {
   // -- no note is opened ---------------------------------------------------------
   // Thirty folders, each with an about.md. The tree is copied from a second
   // bucket, so the gateway's own bucket counts only what the gateway reads:
-  // nothing, because every description comes from the tree's props.
+  // nothing, because every description comes from the facts the object holds.
   const budget = await addWorkspaceWithTokens(controlPlane, "ws_folderbudget", "folderbudget");
   const many = createBucket();
   const copied = createBucket();
@@ -214,17 +216,12 @@ export async function runOrientationFolderAboutChecks(check, harness) {
     if (key.endsWith("/about.md")) aboutReads.push(key);
     return realGet(key);
   };
-  const asked = controlPlane.treeRequests.length;
-  const manyText = await orientText(workspaceEnv("ws_folderbudget", many), budget.owner);
+  const manyText = await orientText(withNotesOnObjects(controlPlane, workspaceEnv("ws_folderbudget", many)), budget.owner);
   const described = (manyText || "")
     .split("\n")
     .filter((line) => /^- p\d\d\/ \(1 note\) — Folder p\d\d is for work\.$/.test(line));
   check("orient opens no front note to describe a folder", aboutReads.length === 0);
-  check(
-    "...and describes every folder it draws, from one props request",
-    described.length === 30 &&
-      controlPlane.treeRequests.slice(asked).filter(({ body }) => body.ask === "props").length === 1
-  );
+  check("...and describes every folder it draws", described.length === 30);
 }
 
 function lacks(text, needle) {
