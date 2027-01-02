@@ -76,6 +76,7 @@ const STILL_BORROWS: readonly string[] = [
   "organization/host/notes.d.ts",
   "organization/host/page.d.ts",
   "organization/host/places.d.ts",
+  "organization/host/settings.d.ts",
   "organization/host/shell.d.ts",
   "organization/host/start.d.ts",
 ];

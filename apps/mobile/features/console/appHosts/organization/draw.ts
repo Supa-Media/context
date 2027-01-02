@@ -1,7 +1,7 @@
-export { Button, ButtonGroupContext } from "../../../design/components/Button";
+export { Button } from "../../../design/components/Button";
 export { CheckBox } from "../../../design/components/CheckBox";
 export { FocusReturn } from "../../../design/components/FocusReturn";
-export { ChoiceGroup, INPUT_HEIGHT, useFieldSize } from "../../../design/components/Input";
+export { INPUT_HEIGHT, useFieldSize } from "../../../design/components/Input";
 export { useSharedReducedMotion } from "../../../design/components/Reveal";
 export { SolidButton } from "../../../design/components/SolidButton";
 export { ToastHost } from "../../../design/components/Toast";

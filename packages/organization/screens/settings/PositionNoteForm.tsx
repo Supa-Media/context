@@ -1,5 +1,4 @@
-import { ChoiceGroup } from "@context/organization/host/draw";
-import { toFileError } from "@context/organization/host/places";
+import { ChoiceGroup, toFileError } from "@context/organization/host/settings";
 import { type Id, useReadNote, useWriteNote } from "@context/organization/host/start";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
