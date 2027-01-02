@@ -53,7 +53,7 @@ function sourceFilesMatching(pattern: string): string[] {
   try {
     output = execFileSync(
       "grep",
-      ["-rl", "--include=*.ts", "--include=*.tsx", pattern, "features", "app"],
+      ["-rl", "--include=*.ts", "--include=*.tsx", pattern, "features", "app", ...appScreensHere],
       { cwd: `${__dirname}/..`, encoding: "utf8" },
     );
   } catch (error) {
@@ -63,6 +63,7 @@ function sourceFilesMatching(pattern: string): string[] {
   return output.split("\n").filter((line) => line !== "");
 }
 
+import { appScreensHere } from "./appScreens";
 import { crumbsFor } from "../features/console/files/crumbs";
 import { noteHeading } from "../features/console/files/frontmatter";
 import { displayName, displayPath, folderLabel } from "../features/console/files/paths";

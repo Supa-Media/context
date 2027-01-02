@@ -1,6 +1,7 @@
 /** Compare real gateway inventories with SDK definitions, never with a hand-entered SDK count. */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { APP_ROUTES } from "../apps/mcp/src/http/appRoutes.js";
@@ -27,6 +28,7 @@ import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
 const { propertyEdit, queryNotes } = sdk;
 
+const { APP_SCREENS } = createRequire(import.meta.url)("./app-screens.cjs");
 const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
 const consoleRoot = "apps/mobile/features/console/";
@@ -259,8 +261,8 @@ export function additions(before, after) {
   });
 }
 
-/** The console, and every file of an app (a package with a `manifest.js`) but its tests: a call can't hide in its rules. */
-export const asksThroughSdk = (path, isApp = name => existsSync("packages/" + name + "/manifest.js")) => {
+/** The console, and every file of an app (a package with a `manifest.js`, or with screens of its own: `app-screens.cjs`) but its tests: a call can't hide in its rules. */
+export const asksThroughSdk = (path, isApp = name => existsSync("packages/" + name + "/manifest.js") || APP_SCREENS.includes("packages/" + name + "/screens")) => {
   const [, name, rest] = /^packages\/([^/]+)\/(.*)$/.exec(path) ?? [];
   return name === undefined || name.startsWith("app-") || (isApp(name) && !rest.startsWith("tests/"));
 };
