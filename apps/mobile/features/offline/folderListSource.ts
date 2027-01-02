@@ -236,7 +236,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       return device;
     }
     try {
-      return await (request ?? ask(key, folder, subfolders, depth, options));
+      // Asked ahead it has no signal: a page opened meanwhile stands on the same request.
+      return await (request ?? ask(key, folder, subfolders, depth, { epoch: changeCount }));
     } catch (error) {
       if (isReadCancelled(error)) throw error;
       if (device !== null) return device;

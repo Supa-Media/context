@@ -326,7 +326,8 @@ function once<T>(
   options?: FolderReadOptions,
 ): Promise<T> {
   // An opened page never joins a read that leaves the server out.
-  const key = options?.ahead === true ? `${of}\u0000ahead` : of;
+  const ahead = options?.ahead === true;
+  const key = ahead ? `${of}\u0000ahead` : of;
   const cache = cacheOf(source);
   const epoch = source.changeEpoch?.() ?? 0;
   const detach = (target: ReadingEntry) => {
@@ -350,7 +351,9 @@ function once<T>(
   cache.latest.set(key, order);
   const started = generation;
   const controller = new AbortController();
-  const current = () => !controller.signal.aborted && generation === started && cache.latest.get(key) === order;
+  const current = () => !controller.signal.aborted && generation === started && cache.latest.get(key) === order
+    // Nor does it write over one that began after it.
+    && !(ahead && (cache.latest.get(of) ?? 0) > order);
   const entry: ReadingEntry = { promise: Promise.resolve(), epoch, order, controller, active: 0, settled: false };
   let startedRead: Promise<T>;
   try {
@@ -577,7 +580,8 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
         refuseDirectory(source, cache, directory, started);
       }
     };
-    const refusals = directory !== null && wanted.includes(directory);
+    // Opening the folder hears a refusal; reading ahead of that does not ask for one.
+    const refusals = options?.ahead !== true && directory !== null && wanted.includes(directory);
     const notes = await loadFront(wanted, refusals ? { ...pass, refusals } : pass, observe).catch((error: unknown) => {
       observe(error);
       throw error;
