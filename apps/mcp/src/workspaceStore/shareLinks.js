@@ -16,6 +16,7 @@
  * Who may change a link is judged here, by this workspace's own members: an owner, and nobody else.
  */
 
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isPlumbing } from "../privacy/engine.js";
 import { HOMES } from "./api.js";
 import { TOKEN_HASH } from "./access.js";
@@ -199,7 +200,7 @@ const CHANGES = {
     if (entryId === null) return refused("not_found");
     const entryKind = row.kind === "folder" ? "folder" : "note";
     // The team may be pointed at anything they can read. Outside it, a note, or a folder by a public link.
-    if (link.audience !== "members" && !(entryKind === "folder" ? link.audience === "anyone" : /\.md$/i.test(row.path))) return refused("not_shareable");
+    if (link.audience !== "members" && !(entryKind === "folder" ? link.audience === "anyone" : isNotePath(row.path))) return refused("not_shareable");
     if (link.collect === true && (entryKind !== "note" || link.audience !== "anyone")) return refused(entryKind === "note" ? "collect_needs_a_link" : "collect_needs_a_note");
     const recipient = typeof link.recipient === "string" ? link.recipient.toLowerCase() : "";
     // A folder is followed by its row until it has an id of its own.
