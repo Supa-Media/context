@@ -63,8 +63,9 @@ module.exports = ({ config }) => {
     slug: "context",
     /**
      * The version App Store Connect sees. Apple closes a version once one of its builds is approved and refuses any
-     * later build of it (ITMS-90186, ITMS-90062: build 18 at 1.0.0, 2026-11-27), so `deploy-mobile-native.yml` sets
-     * `APP_VERSION` to `1.0.<its run number>`, one higher on every dispatch. Local runs and tests read 1.0.0. The
+     * later build of it (ITMS-90186, ITMS-90062: build 18 at 1.0.0, 2026-11-27), so a person raises `version` in
+     * `package.json` for each release and `deploy-mobile-native.yml` passes it on as `APP_VERSION`. EAS numbers the
+     * builds of a version by itself. Local runs and tests read 1.0.0. The
      * runtime version below is pinned apart from this, so a new version never strands an install's updates.
      */
     version: appVersion(),
