@@ -611,12 +611,8 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
     bucket.seed(SECRET, "# Secret\n\nPrivate to the owner.\n");
     bucket.seed(GROUP_HISTORY, GROUP_HISTORY_TEXT);
     // A chat's home is sealed from everyone its rows don't name, the owner included: this reader is one they name.
-    controlPlane.holdRules("ws_v2sf", {
-      etag: "rules-v2sf-1",
-      accessVersion: 1,
-      folders: [{ prefix: "1-projects", visibility: "team" }, { prefix: "index.md", visibility: "team" }, { prefix: "tex/groups", visibility: "private" }],
-      notes: [],
-    });
+    const folders = [{ prefix: "1-projects", visibility: "team" }, { prefix: "index.md", visibility: "team" }, { prefix: "tex/groups", visibility: "private" }];
+    controlPlane.holdRules("ws_v2sf", { etag: "rules-v2sf-1", accessVersion: 1, folders, notes: [] });
     bucket.seed(HISTORY, '{"manifest":{"chat":"texts"},"view":{"shown":1,"older":false},"entries":[{"id":"a1","kind":"text","text":"hi"}]}\n');
   });
 
