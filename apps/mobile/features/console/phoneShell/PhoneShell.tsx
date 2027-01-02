@@ -1,3 +1,4 @@
+import { createPageMemory, PageMemoryProvider } from "@context/sdk/page";
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,13 +47,17 @@ export function PhoneShell({ shell, children, ...rest }: { shell: PhoneShellStat
   onSearch.current = files.onSearch;
   const recordMeeting = rest.makes.record;
   const api = useMemo(() => ({ ...shell, covered: shell.side !== "page" || shell.over !== null, work, recordMeeting, search: () => onSearch.current() }), [shell, work, recordMeeting]);
+  // What each page was last drawn from, for as long as this person is signed in here.
+  const [pages] = useState(createPageMemory);
   if (!shell.on) return <>{children}</>;
   return (
     <PhoneShellProvider value={api}>
       <TexHomeProvider>
-        <Drawn shell={shell} {...rest}>
-          {children}
-        </Drawn>
+        <PageMemoryProvider value={pages}>
+          <Drawn shell={shell} {...rest}>
+            {children}
+          </Drawn>
+        </PageMemoryProvider>
       </TexHomeProvider>
     </PhoneShellProvider>
   );

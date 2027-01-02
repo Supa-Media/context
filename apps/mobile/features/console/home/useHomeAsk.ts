@@ -15,6 +15,9 @@ export interface HomeQuestion extends HomeAsk {
 
 const NONE: readonly never[] = [];
 
+/** Whether Recent says this person wrote anything here. */
+export const wroteIn = (recents: readonly HomeRecent[]): boolean => recents.some((recent) => recent.editedAt !== undefined || recent.kind === "edited");
+
 /** What a phone's pages need of its copy: the notes they name, and the folders on screen. */
 export function useHomeAsk({
   names,
@@ -39,7 +42,7 @@ export function useHomeAsk({
   const paths = useMemo(() => inboxPaths(pins, recents, entries), [pins, recents, entries]);
   const folders = Object.keys(listings ?? {}).sort().join("\n");
   // With no edit of theirs in Recent, the feed says whether they wrote anything, and until it does Home would draw everyone's newest.
-  const settled = places?.settled !== false && (fed || recents.some((recent) => recent.editedAt !== undefined || recent.kind === "edited"));
+  const settled = places?.settled !== false && (fed || wroteIn(recents));
   const key = useMemo(() => JSON.stringify([paths, folders, tagged, held ?? null, settled]), [paths, folders, tagged, held, settled]);
   return useMemo(
     () => ({

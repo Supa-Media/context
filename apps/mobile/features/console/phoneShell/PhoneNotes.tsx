@@ -29,11 +29,6 @@ const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week"
 /** How many of a list with no days are drawn at once. */
 const MORE = 50;
 
-/** Nothing to list yet, as one array. */
-const NO_NOTES: readonly never[] = [];
-/** How long the page stays quiet before it says it is loading (UI guide, section 7). */
-const QUIET_MS = 1_000;
-
 const NONE: ReadonlySet<string> = new Set();
 
 /** The same notes by name, under one heading: the pinned ones still lead. */
@@ -57,7 +52,6 @@ export function PhoneNotes({
   entries,
   isMe,
   ready,
-  waiting = false,
   opening,
   onOpen,
   onShownNotes,
@@ -76,8 +70,6 @@ export function PhoneNotes({
   isMe: (by: string) => boolean;
   /** Whether what the page is built from has arrived: until then grey rows, never "no notes". */
   ready: boolean;
-  /** What is in `source` is not this workspace's own list yet: none of it is drawn. */
-  waiting?: boolean;
   opening: string | null;
   onOpen: (path: string) => void;
   /** The notes listed, in order, so the first few are read ahead of a tap. */
@@ -124,9 +116,9 @@ export function PhoneNotes({
   const [now] = useState(() => Date.now());
   const list = useMemo(() => {
     // No Home behind it: this page draws no folder, and counting them reads every note once per folder on every change.
-    return during("home", () => buildInbox(waiting ? { notes: NO_NOTES, entries: NO_NOTES, isMe, now } : { notes: source.notes, pins, recents, entries, isMe, now, undated: source.undated }));
+    return during("home", () => buildInbox({ notes: source.notes, pins, recents, entries, isMe, now, undated: source.undated }));
     // `folderFacts` too: which folder is the Archive comes with the listings, and its notes are left out.
-  }, [waiting, source.notes, source.undated, source.folderFacts, pins, recents, entries, isMe, now]);
+  }, [source.notes, source.undated, source.folderFacts, pins, recents, entries, isMe, now]);
   const named = useMemo(() => (sort === "name" ? byName(list) : null), [sort, list]);
   const paths = useMemo(() => [...list.pinned, ...(named ?? list.groups.flatMap((group) => group.notes))].map((note) => note.path), [list, named]);
   useReadShownAhead(paths, onShownNotes);
@@ -193,7 +185,7 @@ export function PhoneNotes({
             <PhoneRow
               mark={<Icon name="calendar" size={20} />}
               title="Meetings"
-              end={countMeetings && !waiting && meetingsHeld > 0 ? String(meetingsHeld) : undefined}
+              end={countMeetings && meetingsHeld > 0 ? String(meetingsHeld) : undefined}
               onPress={onMeetings}
               testID="phone-meetings-row"
             />
@@ -237,33 +229,23 @@ export function PhoneNotes({
           )}
         </View>
       ))}
-      {!empty ? null : ready && !waiting ? (
+      {!empty ? null : ready ? (
         <Text style={styles.none} testID="phone-notes-empty">
           Nothing here yet. The plus starts a note.
         </Text>
-      ) : source.retry !== undefined && !waiting ? (
+      ) : source.retry !== undefined ? (
         <View style={styles.more} testID="phone-notes-unanswered">
           <Text style={styles.unanswered}>The computer didn’t answer, so its notes can’t be listed.</Text>
           <Button kind="quiet" size="lg" label={source.asking === true ? "Trying again…" : "Try again"} onPress={source.asking === true ? () => {} : source.retry} testID="phone-notes-retry" />
         </View>
       ) : (
-        <Loading styles={styles} />
+        <View style={styles.waiting} testID="phone-notes-loading">
+          <BusyPart id="phone-notes-loading" />
+          {[0, 1, 2, 3].map((at) => (
+            <View key={at} style={styles.grey} />
+          ))}
+        </View>
       )}
-    </View>
-  );
-}
-
-/** Quiet first, so a list that is a moment away comes onto an empty page and not over grey rows. */
-function Loading({ styles }: { styles: ReturnType<typeof makeStyles> }) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), QUIET_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <View style={styles.waiting} testID="phone-notes-loading">
-      <BusyPart id="phone-notes-loading" />
-      {!slow ? null : [0, 1, 2, 3].map((at) => <View key={at} style={styles.grey} />)}
     </View>
   );
 }

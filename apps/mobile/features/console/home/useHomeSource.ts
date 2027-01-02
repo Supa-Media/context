@@ -8,7 +8,6 @@ import { openSavedCopies } from "../../offline/savedCopies";
 import type { ListNote } from "../files/listBlock/model";
 import { allTagsOf } from "../files/folderPage/taskProps";
 import { isMarkdown } from "../files/paths";
-import { useDetailsHold } from "../files/folderPage/detailsHold";
 import { sortOfListing, useWorkspaceSort } from "../files/listingOrder";
 import type { FileEntry, FolderListing } from "../files/types";
 import { during } from "../../observability/timing/stalls";
@@ -40,9 +39,8 @@ export interface HomeSource {
   /** Asked again, and not answered yet. */
   asking?: boolean;
   /**
-   * `false` until what Home draws first is the person's own list, and never again while this workspace is open: what is
-   * here before that is a stand-in. Capped as a folder page's details are (`useDetailsHold`), so a phone with no answer
-   * draws what it has. Kept here, above the page, which is taken down while a note is open.
+   * Whether these are the notes of this workspace that the question on screen named. `false` while they are still those
+   * of the last question, or a stand-in: Home's page waits for the answer (`homeNeeds.ts`).
    */
   settled?: boolean;
   /** The top level's Sort setting (`listingOrder.ts`). */
@@ -254,7 +252,7 @@ export function useHomeSource(
   const names = question?.names;
   const answered = device !== null && names !== undefined && (names.paths.length > 0 || device.notes.length === 0);
   const ready = question?.settled !== false && read !== null && read.key === question?.key && (device === null || answered);
-  const settled = !useDetailsHold(of, true, workspaceId == null || ready);
+  const settled = workspaceId == null || ready;
   const standIn = mirrored === null && !answered;
   const listed = useMemo<HomeSource>(() => {
     if (!asked || !standIn) return EMPTY;

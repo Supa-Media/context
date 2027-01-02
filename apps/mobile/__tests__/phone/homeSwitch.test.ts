@@ -4,7 +4,7 @@
  * workspace's rows, the top folder's notes and everyone's newest ones on the way.
  *
  * SABOTAGE, each applied, seen to fail, and reverted:
- *  1. `waiting` ignored in `PhoneNotes`.                     → "a switch draws nothing but this person's own notes"
+ *  1. `unanswered` taken for an answer in `<Page>`.          → "a switch draws nothing but this person's own notes"
  *  2. `settled` always true in `useHomePlaces`.              → the same
  *  3. The reset during the draw taken out of `useHomeSource`. → "another workspace's rows are never handed out"
  *  4. `keepPlaces` not called.                               → "the next switch is drawn from the phone, with no answer"
@@ -12,10 +12,11 @@
  *  6. Kept places read at any clearance.                     → "what was kept as an owner is not drawn for a member"
  *  7. `fed` ignored in `useHomeAsk`.                         → "with no edit of theirs in Recent"
  *  8. The key not compared in `useHomeSource`.               → the same
- *  9. `useDetailsHold` taken out of `useHomeSource`.         → "with nothing kept and no answer"
+ *  9. No page memory.                                        → "with nothing kept and no answer"
  */
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { openSqlNotes } from "@context/offline-store";
+import { createPageMemory, Page, PageMemoryProvider } from "@context/sdk/page";
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -34,6 +35,7 @@ import { useHomeAsk } from "../../features/console/home/useHomeAsk";
 import { useHomePlaces } from "../../features/console/home/useHomePlaces";
 import { useHomeSource } from "../../features/console/home/useHomeSource";
 import type { InboxActivity } from "../../features/console/home/inboxModel";
+import { homeNeeds } from "../../features/console/home/homeNeeds";
 import { PhoneNotes } from "../../features/console/phoneShell/PhoneNotes";
 import { visibilityTierForRole } from "../../features/console/visibility";
 import { currentEpoch, endSession } from "../../features/offline/epoch";
@@ -61,13 +63,18 @@ async function home(role = "owner") {
   const handed: { ws: Ws; titles: string[]; recents: string[] }[] = [];
   const names = { ws_a: await mirroredNames(store, "private", "ws_a"), ws_b: await mirroredNames(store, "private", "ws_b") };
   let feed: { loaded: boolean; entries: readonly InboxActivity[] } = { loaded: true, entries: NONE };
-  const Page = ({ ws, note }: { ws: Ws; note: boolean }) => {
+  const memory = createPageMemory();
+  const Console = ({ ws, note }: { ws: Ws; note: boolean }) => {
     const places = useHomePlaces(ws, true, visibilityTierForRole(role));
     const question = useHomeAsk({ names: names[ws]!, listings: LISTINGS[ws], places, entries: feed.entries, fed: feed.loaded });
     const source = useHomeSource(ws, role, LISTINGS[ws], undefined, question);
     useLayoutEffect(() => void handed.push({ ws, titles: source.notes.map((note) => note.title), recents: places.recents.map((each) => each.path) }));
     // A note open takes Home down, as the console does.
-    return note ? null : createElement(PhoneNotes, { source, waiting: source.settled === false, pins: places.pins, recents: places.recents, entries: feed.entries, isMe, ready: true, opening: null, onOpen: () => {} });
+    return note ? null : createElement(PageMemoryProvider, { value: memory }, createElement(Page, {
+      name: "home", of: `${ws} ${role}`, words: "Opening Home", needs: homeNeeds(places, feed, source),
+      children: (all: { places: { pins: never[]; recents: never[] }; entries: readonly InboxActivity[]; source: typeof source }) =>
+        createElement(PhoneNotes, { source: all.source, ...all.places, entries: all.entries, isMe, ready: true, opening: null, onOpen: () => {} }),
+    } as never));
   };
   const see = () => {
     const rows = [...container.querySelectorAll('[data-testid="phone-note-row"]')].map((row) => row.textContent).join(" | ");
@@ -78,7 +85,7 @@ async function home(role = "owner") {
   const watch = new MutationObserver(see);
   watch.observe(container, { childList: true, subtree: true, characterData: true });
   const open = async (ws: Ws, note = false) => {
-    await act(async () => root.render(createElement(Page, { ws, note })));
+    await act(async () => root.render(createElement(Console, { ws, note })));
     see();
     await settle();
   };
@@ -109,7 +116,8 @@ test("a switch draws nothing but this person's own notes", async () => {
   await page.open("ws_a");
   const answer = later("ws_b");
   await page.open("ws_b");
-  expect(page.drawn.at(-1)).toBe("quiet");
+  // The page that was there stays until the next is whole.
+  expect(page.drawn).toHaveLength(2);
   answer.arrive();
   await page.open("ws_b");
   expect(only(page.drawn)).toEqual(["Mine A", "Mine B"]);

@@ -76,6 +76,26 @@ import { ListGroup, ListRow, space, useThemedStyles } from "@context/sdk/screens
 
 The [contract](screens/index.d.ts) lists what is there. The host supplies the code by pointing its bundler at its own controls, so this path works in a screen and throws in plain Node. The console's list is [sdkHost.js](../../apps/mobile/sdkHost.js). Before adding a control, check that a second app needs it too.
 
+### Draw a page
+
+A page says what it needs, and is drawn when all of it is in.
+
+```tsx
+import { answered, Page, unanswered } from "@context/sdk/page"
+
+<Page name="home" of={`${workspace} ${role}`} words="Opening Home"
+  needs={{ pins: pins === undefined ? unanswered() : answered(pins), notes: answered(kept, serverIsAsked) }}>
+  {({ pins, notes }) => <Home pins={pins} notes={notes} />}
+</Page>
+```
+
+- **The drawing only ever gets answers.** It has no way to ask whether something came, so it can't draw half a page. "Not answered", "none" and "refused" are different needs, made with `unanswered`, `answered` and `refused`.
+- **The page before stays** for up to a second, and can't be pressed. Then the # is drawn. No page writes a loading state of its own: `scripts/sdk-pages.mjs` counts the ones left, file by file, and a count only goes down.
+- **`of` is whose page it is:** the workspace, the folder and the reader's clearance. Another `of` never draws this one's answers.
+- **`answered(value, true)`** is from this device with the server still asked. Newer answers that come one by one are drawn together, when the last is in.
+- **`unanswered(value)`** says what to draw when nobody could answer, as with no connection. It is used after 2.5 seconds. Without one the page goes on waiting.
+- **Coming back waits for nothing.** The host keeps what each page was last drawn from, in memory, for the person signed in (`PageMemoryProvider`).
+
 ### Draw a folder
 
 An app with a job in a folder answers a [contract](folder/app.d.ts) in three parts, and the host calls it instead of importing its files: `FolderAppReads` for the host's own reads, `FolderAppItems` for what other pages say of its items, and `FolderAppViews` for the folder's page. The host draws the page, makes the page's writes and passes what the app may use. The one save an app makes itself is a row's sheet, as the reader, through the `SheetHost` it is lent. The org chart and the people on it are optional, and the page must work without them.

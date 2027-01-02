@@ -23,6 +23,8 @@ export interface HomePlaces {
   recents: readonly HomeRecent[];
   /** Whether `pins` and `recents` are this person's own yet, from the server or this device. Until then an empty one says nothing. */
   settled: boolean;
+  /** They are the ones this device kept, and the server has not answered yet. */
+  checking: boolean;
   /** Nothing to do now the places are subscribed; Home still calls it each time it is shown. */
   refresh: () => void;
   /** `null` where there is no account to pin to: a visitor, or no workspace. */
@@ -127,6 +129,7 @@ export function useHomePlaces(workspaceId: string | null | undefined, enabled: b
     pins,
     opened: ws === null ? NO_OPENS : (liveOpened ?? NO_OPENS),
     recents: ws === null ? NO_RECENTS : (liveRecents ?? recentsHeld ?? NO_RECENTS),
+    checking: held !== null && (live.pins === undefined || live.recents === undefined),
     settled: ws === null || held !== null || (live.pins !== undefined && live.recents !== undefined),
     refresh,
     togglePin: ws === null ? null : togglePin,

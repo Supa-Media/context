@@ -1,0 +1,103 @@
+/** @jest-environment jsdom */
+/**
+ * A page draws when everything it needs is in, and not before (`packages/sdk/page.tsx`).
+ *
+ * SABOTAGE, each applied, seen to fail, and reverted:
+ *  1. `turn` draws with what there is.         → "nothing is drawn until all of it is in"
+ *  2. `of` left out of the key.                → "another page never draws this one's answers"
+ *  3. `partly` always false.                   → "newer answers are drawn together"
+ *  4. The memory not read.                     → "going back before the next page came waits for nothing"
+ *  5. `before` not cleared when refused.       → "what was refused is not drawn again"
+ *  6. `last.late` not asked.                   → "it waits once for what nobody can say"
+ */
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { createPageMemory, answered, LATE_MS, Page, PageMemoryProvider, refused, STAY_MS, unanswered, type Needs } from "@context/sdk/page";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root;
+let box: HTMLElement;
+let memory: ReturnType<typeof createPageMemory>;
+beforeEach(() => {
+  jest.useFakeTimers();
+  memory = createPageMemory();
+  root = createRoot((box = document.body.appendChild(document.createElement("div"))));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+  jest.useRealTimers();
+});
+const page = (of: string, needs: Needs) =>
+  createElement(Page as never, { name: "p", of, needs, words: "Opening", refused: "refused", children: (values: Record<string, unknown>) => createElement("p", null, Object.values(values).join("+")) } as never);
+const draw = (of: string, needs: Needs) => act(() => root.render(createElement(PageMemoryProvider, { value: memory }, page(of, needs))));
+const wait = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+const shown = () => box.querySelector("p")?.textContent ?? null;
+const loading = () => box.querySelector('[data-testid="p-page-loading"]') !== null;
+
+test("nothing is drawn until all of it is in, and none is an answer", () => {
+  draw("a", { one: answered("1"), two: unanswered() });
+  expect([shown(), loading()]).toEqual([null, true]);
+  wait(LATE_MS * 4);
+  expect(shown()).toBeNull();
+  draw("a", { one: answered("1"), two: answered("") });
+  expect([shown(), loading()]).toEqual(["1+", false]);
+});
+
+test("another page never draws this one's answers: this one stays, not to be pressed, and then gives way", () => {
+  draw("a", { one: answered("A") });
+  draw("b", { one: unanswered() });
+  expect(shown()).toBe("A");
+  expect(getComputedStyle(box.querySelector("p")!.parentElement!).pointerEvents).toBe("none");
+  wait(STAY_MS);
+  expect([shown(), loading()]).toEqual([null, true]);
+  draw("b", { one: answered("B") });
+  expect(shown()).toBe("B");
+});
+
+test("going back before the next page came waits for nothing", () => {
+  draw("a", { one: answered("A") });
+  draw("b", { one: unanswered() });
+  wait(STAY_MS);
+  draw("a", { one: unanswered() });
+  expect([shown(), loading()]).toEqual(["A", false]);
+});
+
+test("newer answers are drawn together, and a change of the person's own at once", () => {
+  draw("a", { one: answered("1", true), two: answered("2", true) });
+  draw("a", { one: answered("1 mine", true), two: answered("2", true) });
+  expect(shown()).toBe("1 mine+2");
+  draw("a", { one: answered("1 new"), two: answered("2", true) });
+  expect(shown()).toBe("1 mine+2");
+  draw("a", { one: answered("1 new"), two: answered("2 new") });
+  expect(shown()).toBe("1 new+2 new");
+});
+
+test("a newer answer that never comes does not hold the others for ever", () => {
+  draw("a", { one: answered("1", true), two: answered("2", true) });
+  draw("a", { one: answered("1 new"), two: answered("2", true) });
+  wait(LATE_MS);
+  expect(shown()).toBe("1 new+2");
+});
+
+test("it waits once for what nobody can say, and what was answered is never swapped for it", () => {
+  draw("a", { one: unanswered("none") });
+  wait(LATE_MS);
+  expect(shown()).toBe("none");
+  act(() => root.render(null));
+  draw("a", { one: unanswered("none still") });
+  expect(shown()).toBe("none still");
+  draw("a", { one: answered("1") });
+  draw("a", { one: unanswered("none") });
+  wait(LATE_MS * 2);
+  expect(shown()).toBe("1");
+});
+
+test("what was refused is not drawn again", () => {
+  draw("a", { one: answered("A") });
+  draw("a", { one: refused("gone") });
+  expect(box.textContent).toBe("refused");
+  draw("a", { one: unanswered() });
+  expect(shown()).toBeNull();
+});
