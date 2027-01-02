@@ -27,7 +27,7 @@ test("it is on until the switches are read, and where they can't be", () => {
 test("the Apps page has a row for it, which says what stops and what stays", () => {
   const row = appViews.settings.find(({ id }) => id === "context-app-mail" || id === "app-mail")!;
   expect(row.defaultEnabled).toBe(true);
-  expect(row.offMeans).toMatch(/page and alerts are hidden.*still arrive and are kept/);
+  expect(row.offMeans).toMatch(/page goes and no alerts are sent.*still arrive and are kept/);
 });
 
 test("its button goes when it is turned off, and comes back", () => {
@@ -40,6 +40,16 @@ test("its button goes when it is turned off, and comes back", () => {
   mockConsoleState.contextPlugins = switched(true);
   shown.again();
   expect(shown.find(button)).not.toBeNull();
+});
+
+test("the console leaves its page when it is off, and stays on it when it is on", () => {
+  const before = mockConsoleState.replaced.length;
+  mockConsoleState.query = { mail: "1" };
+  const shown = mountConsole();
+  expect(mockConsoleState.replaced.slice(before)).toEqual(["/mail/nora"]);
+  mockConsoleState.contextPlugins = switched(false);
+  shown.again();
+  expect(mockConsoleState.replaced.slice(before + 1)).toEqual([expect.stringMatching(/^\/console\/@?nora/)]);
 });
 
 test("an old link to its page leaves for the workspace's own address, once, and only when it is off", () => {

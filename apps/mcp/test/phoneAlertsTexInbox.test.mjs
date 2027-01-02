@@ -118,6 +118,19 @@ test("inbox on: one alert when Tex passes it on, however long Tex had it", { ski
   }
 });
 
+test("inbox on: an ask that came with Mail off alerts once Tex passes it on with Mail on, and not before", { skip }, async (t) => {
+  const { appsOff } = await import("../src/workspaceStore/appsOff.js");
+  const w = await office(t);
+  const apps = appsOff(w.store.sql, { now: () => w.clock.now });
+  apps.told(["mail"]);
+  await w.say("Which one?");
+  await w.later(MINUTE);
+  apps.told([]);
+  assert.equal((await w.later(MINUTE)).length, 0);
+  w.passOn();
+  assert.deepEqual(to(await w.later(10 * SECOND)), [phone("ada")]);
+});
+
 test("inbox on: one alert when Tex leaves it two hours", { skip }, async (t) => {
   const w = await office(t);
   await w.say("Which one?");
