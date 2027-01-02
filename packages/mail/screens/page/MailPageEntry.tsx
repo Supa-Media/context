@@ -6,6 +6,7 @@ type MailPageComponent = typeof import("./MailPage").MailPage;
 // Mail owns the values the host keeps between visits and the views it loads on demand.
 declare module "@context/mail/host/start" {
   interface MailTypes {
+    BotView: import("../app/ports").BotView;
     draft: import("../app/data/compose").Draft;
     address: import("./mailAddress").MailAddress;
     MailPage: MailPageComponent;

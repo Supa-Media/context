@@ -5,7 +5,7 @@ import { askToAddBot, BOTS_FOLDER } from "@context/mail/host/bots";
 import type { FolderListSource } from "@context/mail/host/notes";
 import { useReachability } from "@context/mail/host/offline";
 import { type Presence, texChatTarget } from "@context/mail/host/people";
-import { type MailData, consoleOrigin, settingsHref, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
+import { consoleOrigin, settingsHref, useOpenAddress, useOptionalConsoleData } from "@context/mail/host/places";
 import { MCP_ENDPOINT, pageReturnFor, useConsoleGrant, visibilityTierForRole } from "@context/mail/host/start";
 import { TexChatTab } from "@context/mail/host/texChat";
 import { useLiveSpeech } from "@context/mail/host/voice";
@@ -29,10 +29,6 @@ import { savedFor } from "./savedPort";
 import { useLiveBot } from "./useLiveBot";
 import { newChatWith, Wire } from "./wire";
 
-interface Destination {
-  target(data: Pick<MailData, "contexts" | "endpoint">): ReturnType<typeof texChatTarget>;
-}
-const chatTarget: Destination["target"] = texChatTarget;
 const NO_CONTEXTS: never[] = [];
 
 export function useLivePorts({ route, presence, folderLists, onOpen }: { route: MailRoute; presence: Presence | undefined; folderLists: FolderListSource | undefined; onOpen: (path: string) => void }): MailPorts {
@@ -87,7 +83,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const Page = useMemo<PageBody>(() => (props) => <LivePage {...props} presence={room.current} />, []);
 
   const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
-  const target = data === null ? null : chatTarget(data);
+  const target = data === null ? null : texChatTarget(data);
   const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, ownWorkspaceId: target?.workspaceId ?? null });
   const prompts = useMemo(() => (approvals.available ? promptsOf(approvals, workspaceId, target?.workspaceId ?? null) : null), [approvals, workspaceId, target?.workspaceId]);
   const held = useRef(approvals);

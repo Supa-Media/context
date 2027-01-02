@@ -46,15 +46,11 @@ const STILL_TAKES: readonly string[] = [
 ];
 /** Host groups whose contract is still the console's own types. The same: each gets its own words, and leaves this list. */
 const STILL_BORROWS: readonly string[] = [
-  "mail/host/approvals.d.ts",
-  "mail/host/botCards.d.ts",
-  "mail/host/bots.d.ts",
   "mail/host/comments.d.ts",
   "mail/host/draw.d.ts",
   "mail/host/editor.d.ts",
   "mail/host/faces.d.ts",
   "mail/host/files.d.ts",
-  "mail/host/people.d.ts",
   "mail/host/shell.d.ts",
   "mail/host/tex.d.ts",
   "mail/host/texChat.d.ts",

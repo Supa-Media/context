@@ -3,3 +3,6 @@ export type { Approval, DecisionAction, TexText } from "../../../approvals/gatew
 export { approvalsScope } from "../../../approvals/scope";
 export { useApprovals } from "../../../approvals/useApprovals";
 export type { ApprovalsView } from "../../../approvals/useApprovals";
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostApprovals = Fits<typeof import("./approvals"), typeof import("@context/mail/host/approvals")>;
