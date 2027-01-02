@@ -68,6 +68,9 @@ export function seatsFromNotes(sql) {
   return isOn(source) ? readSeats(source) : [];
 }
 
+/** Whether an app keeps a chart here and its owner has it on. */
+export const orgIsOn = (sql) => isOn(sources.get(sql));
+
 const isOn = (source) => typeof source?.seats === "function" || (source?.chart != null && source.isOn());
 
 function readSeats(source) {
@@ -149,6 +152,16 @@ export function orgChart(sql, now = Date.now()) {
 }
 
 /**
+ * The same whether or not its app is on, for two things alone: recording that an ask was answered or closed, which has to
+ * be true when the app is on again, and a refusal an owner set (`mail/mailReach.js`), since a switch takes away no
+ * protection (`plugins/enablement.js`). Nothing is opened, routed or shown by it.
+ */
+export function orgChartKept(sql, now = Date.now()) {
+  const chart = lookedUp(sql, "chart kept", () => chartNow(sql, now, { kept: true }));
+  return { ...chart, seats: withTexSeats(chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] }))) };
+}
+
+/**
  * `{version, seats, links}`: `seats` read from the notes now (id, kind, actor, path, parent, areas, aliases, title,
  * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
@@ -163,10 +176,10 @@ export function checkOrgRows(sql, now, on = isOn(sources.get(sql))) {
   if (on) sources.get(sql).chart?.check(now);
 }
 
-function chartNow(sql, now) {
+function chartNow(sql, now, { kept = false } = {}) {
   const { version, record } = grantsRow(sql);
   const source = sources.get(sql);
-  const on = isOn(source);
+  const on = (kept && source?.chart != null) || isOn(source);
   const fromNotes = on ? readSeats(source) : [];
   checkOrgRows(sql, now, on);
   const seats = sinceOf(sql, fromNotes, record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({

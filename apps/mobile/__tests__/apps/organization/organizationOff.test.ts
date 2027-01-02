@@ -6,10 +6,12 @@
  *
  * Sabotage, confirmed: the frame, the folder, and the settings page each not asking the switch fails its test here.
  */
-import { beforeEach, expect, test } from "@jest/globals";
+import { beforeEach, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { mockConsoleState, mountConsole } from "../../consoleChrome/fixtures";
 import { organizationFolderContext } from "../../../features/console/files/organizationFolderContext";
-import { organizationOnIn } from "../../../features/console/plugins/organizationOn";
+import { organizationOnIn, useLeaveOrganization } from "../../../features/console/plugins/organizationOn";
 import { appViews } from "../../../features/console/plugins/appViews";
 
 const switched = (enabled: boolean) => ({
@@ -39,6 +41,15 @@ test("its button goes when it is turned off, and comes back", () => {
   mockConsoleState.contextPlugins = switched(true);
   shown.again();
   expect(shown.find(button)).not.toBeNull();
+});
+
+test("an old link to its page leaves for the workspace's own address, once, and only when it is off", () => {
+  const leave = jest.fn();
+  const Page = ({ asked, view }: { asked: boolean; view: unknown }) => (useLeaveOrganization(asked, view as never, leave), null);
+  const root = createRoot(document.createElement("div"));
+  const at = (asked: boolean, view: unknown) => (act(() => root.render(createElement(Page, { asked, view }))), leave.mock.calls.length);
+  expect([at(true, { state: "loading" }), at(true, switched(true)), at(false, switched(false)), at(true, switched(false)), at(true, switched(false))]).toEqual([0, 0, 0, 1, 1]);
+  act(() => root.unmount());
 });
 
 test("its folder is an ordinary one while it is off", () => {

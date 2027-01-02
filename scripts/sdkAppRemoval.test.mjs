@@ -242,6 +242,8 @@ test("taking one app out of the gateway leaves the others registered", () => {
   assert.equal(left("organization", "chart"), 'export * from "../noApps.js";\n');
   assert.match(left("organization", "parts"), /  areas,/);
   assert.match(left("organization", "routines"), /source: areaRoutineSource/);
+  assert.match(left("areas", "notes"), /organization: \{ healthSections/);
+  assert.match(left("organization", "notes"), /areas: \{ healthSections/);
   assert.match(left("areas", "actions"), /projects: \{[\s\S]*meetings: \{/);
   assert.doesNotMatch(left("projects", "actions"), /projects|const check/);
   assert.equal(left("projects", "save"), 'export * from "../noApps.js";\n');

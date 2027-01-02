@@ -4,7 +4,7 @@
 //
 // Sabotage, confirmed: `seatsFromNotes` not asking the switch → the object's two tests fail; `positionsHere` taking the part
 // whatever the switch says → the owner's vote lands and the gateway's test fails; no `app` on the position routines → the
-// count and the alarm do.
+// count and the alarm do; `indexPositionLine` reading the switched chart → the answered ask comes back.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -12,6 +12,7 @@ import { bundledApps } from "../src/apps/catalog.js";
 import { APP_ACTION_PATH } from "../src/http/appActionRoute.js";
 import { CONTEXT_PLUGINS } from "../src/plugins/catalog.js";
 import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { obligations, ROLE_MAIL_DUE_MS } from "../src/workspaceStore/obligations.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { SEAT, world } from "./chartApartWorld.mjs";
 import { chart, DatabaseSync, fixture, gate } from "./helpers/authorityFixture.mjs";
@@ -44,6 +45,46 @@ test("turned off, the object has no positions and owes nobody an ask; on again, 
   await tell(w, false);
   assert.deepEqual(w.seats(Date.now() + 60_000), before);
   assert.equal((await w.owed("forge")).length, 1);
+});
+
+test("an ask answered while it is off stays answered, and nothing new is opened for a position", async () => {
+  const w = await world();
+  w.seats();
+  await w.ask("Which blue?");
+  await tell(w, true);
+  await w.line({ from: "forge", to: "role:pos-1", mailKind: "note", text: "The dark one." });
+  await w.ask("And which green?");
+  await tell(w, false);
+  assert.deepEqual(await w.owed("forge"), []);
+  assert.deepEqual(rowsOf(w, "ws_position_mail").filter((row) => Number(row.pending) === 1), []);
+  assert.deepEqual(w.db.exec("SELECT receipt FROM ws_obligations").toArray().filter(({ receipt }) => receipt === null), []);
+});
+
+test("what an assistant handles is not handed back while it is off: it has its whole time again", async () => {
+  const w = await world();
+  const owed = obligations(w.db);
+  const at = Date.now();
+  owed.open({ source: "mail", noteId: "n1", thread: "t1", position: "pos-1", owedBy: "acct-ada", handledBy: "forge", via: "assistant", power: "mail", at: at - 2, due: at - 1 });
+  const row = () => ({ ...w.db.exec("SELECT via, handled_by, due_at FROM ws_obligations WHERE note_id = 'n1'").toArray()[0] });
+  assert.equal(row().handled_by, "forge");
+  await tell(w, true);
+  assert.deepEqual(w.raw.obligationsDue.run(at), []);
+  assert.deepEqual(row(), { via: "assistant", handled_by: "forge", due_at: at + ROLE_MAIL_DUE_MS });
+  await tell(w, false);
+  assert.equal(w.raw.obligationsDue.run(at + ROLE_MAIL_DUE_MS + 1).length, 1);
+  assert.equal(row().via, "returned");
+});
+
+test("with grants published, the positions are unknown while it is off, never none, and a mail-reach policy still has them", async () => {
+  const w = await world();
+  await w.client.createDecision({ decisionId: "chart", record: { links: [], rules: [], authorizedHumans: {} } });
+  const seats = async () => (await w.client.readDecision({ decisionId: "chart" })).decision.record.mailSeats;
+  const reach = async () => (await w.client.botsPosition({ action: "reach", as: "mail-policy", by: "forge", scope: "team" })).seats.map(({ id }) => id).sort();
+  assert.equal((await seats()).length, 2);
+  assert.deepEqual(await reach(), ["pos-1", "pos-3"]);
+  await tell(w, true);
+  assert.equal(await seats(), null, "a question for a lead is refused, never given to a stand-in");
+  assert.deepEqual(await reach(), ["pos-1", "pos-3"]);
 });
 
 test("a position note changed while it is off is read when it is on again", async () => {

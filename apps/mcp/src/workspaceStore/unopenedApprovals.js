@@ -57,12 +57,17 @@ function isOpen(sql, account, threadId, now) {
 }
 
 /** The alarm's half; `arm` is told of each new row. `wake()` says when the next one comes due, `run()` wakes the Tex of whoever has not opened theirs. */
-export function unopenedApprovals(sql, { now = Date.now, arm = () => {} } = {}) {
+export function unopenedApprovals(sql, { now = Date.now, arm = () => {}, paused = () => false } = {}) {
   ready(sql);
   arms.set(sql, arm);
   return {
     wake: () => all(sql.exec("SELECT MIN(due_at) AS at FROM ws_unopened_approvals"))[0]?.at ?? null,
     run(at = now()) {
+      // Tex has no position while the chart is off here, so each waits for it to be on again.
+      if (paused()) {
+        sql.exec("UPDATE ws_unopened_approvals SET due_at = ? WHERE due_at <= ?", at + RAISE_AFTER_MS, at);
+        return 0;
+      }
       const waiting = new Set();
       obligations(sql);
       for (const { account, thread } of all(sql.exec("SELECT account, thread FROM ws_unopened_approvals WHERE due_at <= ?", at))) {

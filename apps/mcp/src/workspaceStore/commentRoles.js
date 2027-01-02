@@ -19,7 +19,7 @@ import { orgCoreOn } from "../seats/orgCore.js";
 import { isRole, roleAskKey, roleThreadOf, roleWho } from "./commentRoleKeys.js";
 import { obligationId, obligations } from "./obligations.js";
 import { TEX } from "./texInbox.js";
-import { chart, deliveryOf, namesOf, seatOf } from "./positionMail.js";
+import { chart, chartKept, deliveryOf, namesOf, seatOf } from "./positionMail.js";
 
 const MAX_HOPS = 16;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -58,9 +58,9 @@ export function commentRoles(sql, { enabled, routing, userOf, now = Date.now }) 
   }
 
   /** The seats `{bot, userId}` works now, each with how. */
-  function workedBy({ bot = null, userId = null }) {
+  function workedBy({ bot = null, userId = null }, read = chart) {
     if (!enabled() || (bot === null && userId === null)) return [];
-    const current = chart(sql);
+    const current = read(sql);
     return current.seats
       .map((seat) => ({ seat, workers: workersOf(current, seat) }))
       .filter(({ workers }) => (bot !== null && workers.bot === bot) || (userId !== null && workers.person === userId));
@@ -115,7 +115,7 @@ export function commentRoles(sql, { enabled, routing, userOf, now = Date.now }) 
     answered(self, { noteId, thread, at, account = false }) {
       const who = typeof self === "string" || self === null ? selfOf(self) : self;
       const cleared = [];
-      for (const { seat, workers } of workedBy(who)) {
+      for (const { seat, workers } of workedBy(who, chartKept)) {
         const id = obligationId("comment", noteId, roleAskKey(thread), seat.id);
         const row = owed.get(id);
         cleared.push(...namesOf(seat).map(roleWho));

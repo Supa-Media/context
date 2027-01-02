@@ -104,6 +104,15 @@ export async function world({ notes = NOTES, disk = null } = {}) {
     const applied = await response.json();
     assert.equal(applied.access.kept, true, JSON.stringify(applied));
   }
+  const line = async (said) => {
+    let text = textOf(DIRECT) ?? "# Direct\n";
+    const last = said.mailKind === "ask" ? null : mail.parseMail(text).events.filter((event) => event.kind === "mail").at(-1);
+    const outcome = mail.appendMail(text, { ...(last ? { replyTo: last.at } : {}), at: new Date().toISOString(), ...said });
+    assert.equal(outcome.error, undefined);
+    for (const change of outcome.changes) text = text.slice(0, change.from) + change.insert + text.slice(change.to);
+    await save(DIRECT, text);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  };
   const db = object.meter.sql;
   const client = workspaceClient(env, WS);
   const textOf = (path) => (rowOf(path) ? new TextDecoder().decode(raw.objects.get(rowOf(path).storageKey).body) : null);
@@ -123,14 +132,9 @@ export async function world({ notes = NOTES, disk = null } = {}) {
       return asked.length;
     },
     /** The lead's ask of pos-3, written in the two positions' conversation. */
-    ask: async (words) => {
-      let text = textOf(DIRECT) ?? "# Direct\n";
-      const outcome = mail.appendMail(text, { from: "@ada", to: "role:pos-3", at: new Date().toISOString(), mailKind: "ask", text: words });
-      assert.equal(outcome.error, undefined);
-      for (const change of outcome.changes) text = text.slice(0, change.from) + change.insert + text.slice(change.to);
-      await save(DIRECT, text);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    },
+    ask: (words) => line({ from: "@ada", to: "role:pos-3", mailKind: "ask", text: words }),
+    /** Any line there; a reply answers the newest one. */
+    line,
     /** What `bot` is owed for pos-3, as its check-in says. */
     owed: async (bot) => (await client.botsCheck({ bot, scope: "team" })).items.filter((item) => item.kind === "mail" && item.position === "pos-3"),
   };

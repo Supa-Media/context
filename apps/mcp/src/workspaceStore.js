@@ -52,7 +52,7 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgSaved } from "./workspaceStore/orgChart.js";
+import { orgIsOn, orgSaved } from "./workspaceStore/orgChart.js";
 import { orgChartFacts } from "./workspaceStore/orgChartFacts.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceLooks } from "./workspaceStore/looksRows.js";
@@ -548,8 +548,8 @@ export class WorkspaceStore {
     store.workWake = workWakeHere(store, { env: this.env, managed: unified, cardOf: runnerCards, tell: tellBot, arm: () => this.armFor("workwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
-    store.obligationsDue = obligationsDue(sql, { handedBack: (handed) => tellHandedBack(store, handed) });
-    store.unopenedApprovals = unopenedApprovals(sql, { arm: () => this.armFor("unopened") });
+    store.obligationsDue = obligationsDue(sql, { paused: () => !orgIsOn(sql), handedBack: (handed) => tellHandedBack(store, handed) });
+    store.unopenedApprovals = unopenedApprovals(sql, { paused: () => !orgIsOn(sql), arm: () => this.armFor("unopened") });
     setTexInbox(sql, () => texInboxOn(this.env, rows.runnerWorkspace()), texWake(this.env, (work) => this.state.waitUntil?.(work)));
     botMail = botMailWatch(sql, {
       unified,
