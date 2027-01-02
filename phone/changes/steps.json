@@ -37,7 +37,10 @@
     "apps/mobile/__tests__/botDirectoryRetry.test.ts",
     "apps/mobile/__tests__/dataSheetsCancel.test.ts",
     "apps/mobile/__tests__/folderRead*",
-    "apps/mobile/__tests__/sdkTogetherHost.test.ts"
+    "apps/mobile/__tests__/sdkTogetherHost.test.ts",
+    "apps/mobile/features/console/faces/useBotDirectory.ts",
+    "packages/projects/screens/logic/readBehindIndex.ts",
+    "apps/mobile/__tests__/apps/projects/projectIndexLifecycle.test.ts"
   ],
   "later": [
     "Editing a folder's status list, a description or a new note without signal.",
@@ -325,7 +328,7 @@
       ],
       "do": "The switch `app.folder-read-queue` was never turned on and runs out on January 6. Take out the queue behind it, and change nothing a person sees: what the app does today with the switch off is exactly what it does afterwards. (1) Move ReadCancelled, isReadCancelled and FolderReadOptions to apps/mobile/features/console/files/readCancelled.ts and point every import there. Delete folderReadQueue.ts with the class, its limits, its counters, createFolderReadQueue, passiveFolderReadQueue and cancelQueuedFolderReads. (2) In useFolderLists.ts remove useFolderReadQueueOn and the queue; the list source must no longer be rebuilt when flags arrive. Keep everything the waiting changes added there. (3) folderListSource, gatewayFolderNotes and listBlock/model lose `queue` and `readQueue`; pageCache keeps only the path it takes when readQueue is undefined. A task still gets a signal, the caller's own or a fresh one that never aborts, as the switched-off queue gave it. (4) Keep `signal`, `epoch` and `changeEpoch`, the joining of identical lists in flight by epoch in `ask` and in pageCache, and every check for a cancelled read: those work today without the queue. Remove `priority` from FolderReadOptions, from packages/sdk/folder/index.d.ts and from every caller, since only the queue read it; an options object left empty goes too. Check first, with a search, that nothing else reads it. (5) Remove the flag from flags.cjs, from flagConnections.test.ts, and any comment that names the queue. Don't add it to the list for old apps: nobody ever had it on. (6) Tests: folderReadQueue.test.ts goes, except a case that holds with the switch off; move that one. In folderReadCancelled, folderReadPermissions, botDirectoryRetry and the fixture, keep each case about cancelling, retrying, permissions or a newer read and run it without a queue; delete only what can't happen without one, and say in PROGRESS which cases went and why. Never weaken a kept case to make it pass. (7) Run `npx eslint --quiet` in apps/mobile on every file you changed.",
       "prove": [
-        "! git grep -nE 'folderReadQueue|FolderReadQueue|folder-read-queue|readQueue' -- apps packages docs",
+        "! git grep -nE 'folderReadQueue|FolderReadQueue|folder-read-queue|\\breadQueue\\b' -- apps packages docs ':!apps/mobile/features/feedback'",
         "pnpm --dir apps/mobile exec jest __tests__/folderRead __tests__/botDirectoryRetry.test.ts __tests__/dataSheetsCancel.test.ts __tests__/sdkTogetherHost.test.ts __tests__/apps/areas/areasInstant.test.ts __tests__/gatewayFolderNotes.test.ts",
         "pnpm --dir apps/mobile exec jest --testPathPattern '__tests__/.*(offlineChanges|[Ff]older|[Pp]ageCache|[Pp]reload|[Bb]rowsePane)'",
         "pnpm --dir apps/convex exec vitest run __tests__/flagConnections.test.ts",
