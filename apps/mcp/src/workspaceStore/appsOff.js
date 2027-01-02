@@ -9,6 +9,8 @@ import { chartAppId } from "../apps/chart.js";
 
 /** The app whose switch pauses every bot here (`botsSwitch.js`). */
 export const BOTS = "bots";
+/** The app whose switch quiets mail's alerts here (`phoneAlertWatch.js`). Mail itself is kept either way. */
+export const MAIL = "mail";
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const MAX_APPS = 100;
 

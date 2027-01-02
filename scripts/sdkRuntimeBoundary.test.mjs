@@ -28,6 +28,8 @@ function* files(root) {
 function check(file, source, app = false) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   function visit(node) {
+    // An icon's name is no app's: the envelope is called "mail".
+    if (file === "packages/sdk/screens/index.d.ts" && ts.isTypeAliasDeclaration(node) && node.name.text === "IconName") return;
     if (ts.isStringLiteralLike(node)) {
       const text = node.text;
       const path = text.startsWith(".") ? relative(".", resolve(file, "..", text)) : text;

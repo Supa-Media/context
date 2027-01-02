@@ -550,7 +550,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Context fills a note's date created and date modified itself](./app-and-console/date-properties.md) (2026-11-10)
 - [Every project has a stable id, `<WORKSPACE>-<n>`](./app-and-console/project-ids.md) (2026-12-07)
 - [Context builds without an optional app](./app-and-console/app-removal.md) (2026-12-30)
-- [An app's screens draw with the SDK's controls](./app-and-console/app-screens.md) (2026-12-30); [Areas, Organization and Bots apart](./app-and-console/areas-apart.md) (2026-12-31); [Organization supplies the chart](./app-and-console/organization-apart.md) (2027-01-01); [A workspace turns Bots off](./app-and-console/bots-switch.md) (2027-01-02)
+- [An app's screens draw with the SDK's controls](./app-and-console/app-screens.md) (2026-12-30); [Areas, Organization and Bots apart](./app-and-console/areas-apart.md) (2026-12-31); [Organization supplies the chart](./app-and-console/organization-apart.md) (2027-01-01); [A workspace turns Bots off](./app-and-console/bots-switch.md) (2027-01-02); [A workspace turns Mail off](./app-and-console/mail-switch.md) (2027-01-02)
 - [Areas opens on what is slipping](./app-and-console/areas-opens-on-what-slips.md) (2027-01-01)
 - [Doors to the Organization and Mail screens](./app-and-console/screens-behind-doors.md) (2027-01-01)
 - [The planning step closes itself once the project note has the facts](./app-and-console/planning-closes-itself.md) (2026-12-24)

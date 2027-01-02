@@ -15,12 +15,15 @@
  * Never their own line, and never an "on it", a close or a new topic. A comment is for them when it mentions them, or
  * answers a thread they wrote in (`commentTags.js` says which).
  *
+ * With Mail off in Settings, Apps, no mail alerts, then or later; comments still do.
+ *
  * The queue is a side effect of a save and never fails one.
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { isPersonMember } from "../mail/botGroups.js";
 import { pictureFor } from "./alertPictures.js";
+import { appsOff, MAIL } from "./appsOff.js";
 import { personReader, userOfHandle } from "./commentReach.js";
 import { groupIn, readSides, withOf } from "./mailRows/chatSides.js";
 import { mailReader } from "./mailRows/reader.js";
@@ -126,6 +129,9 @@ export function peopleFor(store, row, now = Date.now()) {
 export function phoneAlertWatch(sql, { store, enabled, arm, showing = () => null, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const { rows, members } = store;
+  const switches = appsOff(sql, { now });
+  /** Whether mail from `at` may alert: not with Mail off, nor for a message that came while it was. */
+  const mailTells = (at) => switches.isOn(MAIL) && at >= switches.onSince(MAIL);
 
   const queue = (entry) => {
     const at = now();
@@ -139,6 +145,7 @@ export function phoneAlertWatch(sql, { store, enabled, arm, showing = () => null
   /** One queued row as the alerts it is now: `[{ userId, from, picture }]`, less anyone who has read it. */
   function judged(entry) {
     if (isMail(entry)) {
+      if (!mailTells(entry.at)) return [];
       const handed = entry.kind === HANDED;
       const row = all(sql.exec(`SELECT * FROM ${T.messages} WHERE id = ? AND archived IS NULL`, entry.ref))[0];
       if (row === undefined || !LOUD.includes(row.kind)) return [];
@@ -197,7 +204,7 @@ export function phoneAlertWatch(sql, { store, enabled, arm, showing = () => null
       let queued = false;
       for (const thread of threads) {
         const fresh = all(sql.exec(`SELECT id, at, kind FROM ${T.messages} WHERE thread = ? AND archived IS NULL AND at > ? ORDER BY seq DESC LIMIT ?`, thread, now() - FRESH_MS, PER_RUN));
-        for (const row of fresh) if (LOUD.includes(row.kind)) queued = queue({ ref: row.id, who: "", kind: "mail", noteId, thread, at: Number(row.at) }) || queued;
+        for (const row of fresh) if (LOUD.includes(row.kind) && mailTells(Number(row.at))) queued = queue({ ref: row.id, who: "", kind: "mail", noteId, thread, at: Number(row.at) }) || queued;
       }
       if (queued) arm();
     },
