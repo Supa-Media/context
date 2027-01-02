@@ -17,7 +17,7 @@ import { botShownName, cardMailName } from "@context/shared/src/botFolders.cjs";
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../../folderPage/pageCache";
-import { isReadCancelled } from "../../folderReadQueue";
+import { isReadCancelled } from "../../readCancelled";
 import { botCardsIn, botsFolder, cardSlug, legacyBotsFolder, peopleFolder } from "../../folderPage/cards";
 import { areasFolderNow } from "../../jobIcons/jobFoldersNow";
 import type { Mentionable } from "./contract";

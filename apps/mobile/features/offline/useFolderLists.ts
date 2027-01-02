@@ -1,5 +1,5 @@
 import { useWaitingLists } from "./changes/useWaitingLists";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
@@ -13,7 +13,7 @@ import { announceBucketWrite } from "../console/files/bucketWrites";
 import { capabilitiesForRole } from "../console/capabilities";
 import { serverFrontNotes, withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
-import { createFolderReadQueue, isReadCancelled, ReadCancelled, type FolderReadOptions } from "../console/files/folderReadQueue";
+import { isReadCancelled, ReadCancelled, type FolderReadOptions } from "../console/files/readCancelled";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
@@ -58,39 +58,6 @@ import { useReadNotes } from "../console/files/useReadNotes";
 /** How long a folder page waits on the gateway, with nothing behind it to ask instead. */
 const FOLDER_PAGE_TIMEOUT_MS = 25_000;
 
-/** The SUPA-528 off switch: on only when the person's live flags include `app.folder-read-queue`. */
-const FOLDER_READ_QUEUE_FLAG = "app.folder-read-queue";
-
-interface FlagWatch {
-  localQueryResult?: () => unknown;
-  onUpdate?: (listener: () => void) => () => void;
-}
-
-function useFolderReadQueueOn(client: unknown): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const watchable = client as { watchQuery?: (ref: unknown, args: Record<string, never>) => FlagWatch } | undefined;
-    if (typeof watchable?.watchQuery !== "function") return;
-    try {
-      const watch = watchable.watchQuery(api.functions.featureFlags.myFlags, {});
-      const read = () => {
-        try {
-          const flags = watch.localQueryResult?.();
-          setOn(Array.isArray(flags) && flags.includes(FOLDER_READ_QUEUE_FLAG));
-        } catch {
-          setOn(false);
-        }
-      };
-      read();
-      const stop = watch.onUpdate?.(read);
-      return () => stop?.();
-    } catch {
-      setOn(false);
-    }
-  }, [client]);
-  return on;
-}
-
 export function useFolderLists(
   workspaceId: string | null | undefined,
   role: string | undefined,
@@ -113,11 +80,9 @@ export function useFolderLists(
   mintGrant.current = grant;
   const canEdit = capabilitiesForRole(role).canEdit;
   const convex = useConvex();
-  const queueOn = useFolderReadQueueOn(convex);
   const lists = useMemo(() => {
     if (workspaceId == null || tier === "unknown") return undefined;
     const id = workspaceId as Id<"workspaces">;
-    const queue = createFolderReadQueue({ enabled: queueOn });
     const gatewayToken = async (refresh: false | { rejected: string }) => (await mintGrant.current({ workspaceId: id }, refresh)).accessToken;
     const onPhone = deviceFirst();
     const readBatch = async (paths: string[]) =>
@@ -130,7 +95,6 @@ export function useFolderLists(
       needed: (workspace) => neededEtags(openStore(), workspace),
       online: () => !offline.current,
       deviceFirst: onPhone,
-      queue,
       io: {
         readNote: (path, signal) => {
           if (signal?.aborted === true) throw new ReadCancelled();
@@ -150,14 +114,10 @@ export function useFolderLists(
         frontNotes: async (folders, options) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
           if (url === null) return null;
-          const shared = options?.queue ?? queue;
           return (await folderGateway()).frontNotesThroughGateway({
             url,
             token: gatewayToken,
             folders,
-            queue: shared,
-            ...(options?.priority === undefined ? {} : { priority: options.priority }),
-            ...(options?.epoch === undefined ? {} : { epoch: options.epoch }),
             ...(options?.signal === undefined ? {} : { signal: options.signal }),
           });
         },
@@ -243,15 +203,11 @@ export function useFolderLists(
     const loadProjects = async () =>
       offline.current
         ? null
-        : queue.run(
-            `projects:${workspaceId}`,
-            { priority: "page", epoch: source.changeEpoch?.() ?? 0 },
-            (signal) => folderGateway().then((gateway) => gateway.projectNotesThroughGateway({
-              mcpEndpoint: MCP_ENDPOINT,
-              token: gatewayToken,
-              signal,
-            })),
-          );
+        : (await folderGateway()).projectNotesThroughGateway({
+            mcpEndpoint: MCP_ENDPOINT,
+            token: gatewayToken,
+            signal: new AbortController().signal,
+          });
     const isOffline = () => offline.current;
     const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input, signal) => {
       if (isOffline()) throw new Error("offline");
@@ -282,26 +238,22 @@ export function useFolderLists(
     const loadFront = (folders: readonly string[], options?: FolderReadOptions, onFailure?: (error: unknown) => void) => {
       if (!onDevice || isOffline() || !folders.includes(projectsFolderNow())) return source.loadFront!(folders, options);
       const key = JSON.stringify(folders);
-      return queue.run(
-        `work-front:${key}`,
-        { ...options, epoch: options?.epoch ?? source.changeEpoch?.() ?? 0 },
-        signal => serverFrontNotes({ readNotes: readWhole }, folders, signal).then(
-          (notes) => {
-            heldFronts.set(key, notes);
-            return notes;
-          },
-          async (error: unknown) => {
-            if (isReadCancelled(error)) throw error;
-            if (refusesOpen(error)) {
-              heldFronts.delete(key);
-              // The queue may already have released its last waiter on cancellation.
-              onFailure?.(error);
-              throw error;
-            }
-            // Not reached, or not finished: the rows are still worth drawing, with the front notes last known.
-            return heldFronts.get(key) ?? (await onDevice.loadFront(folders)) ?? [];
-          },
-        ),
+      return serverFrontNotes({ readNotes: readWhole }, folders, options?.signal ?? new AbortController().signal).then(
+        (notes) => {
+          heldFronts.set(key, notes);
+          return notes;
+        },
+        async (error: unknown) => {
+          if (isReadCancelled(error)) throw error;
+          if (refusesOpen(error)) {
+            heldFronts.delete(key);
+            // Said here too: a caller that has cancelled no longer hears the error.
+            onFailure?.(error);
+            throw error;
+          }
+          // Not reached, or not finished: the rows are still worth drawing, with the front notes last known.
+          return heldFronts.get(key) ?? (await onDevice.loadFront(folders)) ?? [];
+        },
       );
     };
     const reads = {
@@ -335,6 +287,6 @@ export function useFolderLists(
           })
         )?.value ?? null,
     };
-  }, [workspaceId, tier, canEdit, readNote, readNoteImage, readNotes, folderNotes, writeNote, convex, queueOn]);
+  }, [workspaceId, tier, canEdit, readNote, readNoteImage, readNotes, folderNotes, writeNote, convex]);
   return useWaitingLists(lists, workspaceId, tier, reachability, readNote, writeNote);
 }

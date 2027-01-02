@@ -13,7 +13,7 @@ import { describe, expect, jest, test } from "@jest/globals";
 import { cachedFolder, cachedFront, folderPageReady, forgetPageCache, readFolder } from "../../../features/console/files/folderPage/pageCache";
 import { preloadAreas } from "../../../features/console/files/folderPage/areas/preloadAreas";
 import { keptReadings, readReadings } from "../../../features/console/files/folderPage/areas/useReadings";
-import { ReadCancelled, type FolderReadOptions } from "../../../features/console/files/folderReadQueue";
+import { ReadCancelled, type FolderReadOptions } from "../../../features/console/files/readCancelled";
 import type { FolderListSource, ListNote } from "../../../features/console/files/listBlock/model";
 
 const flush = async () => {
@@ -149,7 +149,7 @@ describe("the Areas folder is read ahead, sheets and all", () => {
       });
     };
     const controller = new AbortController();
-    const reading = readReadings(readBody, ["areas/eng"], { priority: "readAhead", signal: controller.signal });
+    const reading = readReadings(readBody, ["areas/eng"], { signal: controller.signal });
     controller.abort();
     await reading;
     expect(keptReadings(readBody, ["areas/eng"]).size).toBe(0);
@@ -173,7 +173,7 @@ describe("the Areas folder is read ahead, sheets and all", () => {
       });
     };
     const controller = new AbortController();
-    const cancelled = readReadings(readBody, ["areas/eng"], { priority: "readAhead", signal: controller.signal });
+    const cancelled = readReadings(readBody, ["areas/eng"], { signal: controller.signal });
     const answered = readReadings(readBody, ["areas/eng"]);
     controller.abort();
     await Promise.all([cancelled, answered]);

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { readFolder } from "../pageCache";
-import { isReadCancelled } from "../../folderReadQueue";
+import { isReadCancelled } from "../../readCancelled";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 
 const NONE: readonly ListNote[] = [];

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../pageCache";
-import { isReadCancelled } from "../../folderReadQueue";
+import { isReadCancelled } from "../../readCancelled";
 import { botsFolder, botsFolderOfBot } from "../cards";
 
 /**

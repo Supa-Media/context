@@ -1,6 +1,6 @@
 /** What the console takes from the Areas app besides which folders are areas (`areaChoicesHere.ts`, `areaPreloadHere.ts`). */
 
-import type { FolderReadOptions } from "../folderReadQueue";
+import type { FolderReadOptions } from "../readCancelled";
 import type { FolderListSource } from "../listBlock/model";
 import type { FolderPageHost } from "./useFolderPage";
 
