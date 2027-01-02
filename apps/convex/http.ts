@@ -332,12 +332,6 @@ export const gatewayMeetingSummary = gatewayRoute(meetingSummary.gatewayMeetingS
 export const gatewayMeetingSummaryUsage = gatewayRoute(meetingSummary.gatewayMeetingSummaryUsageHandler);
 export const gatewayAgentTurn = gatewayRoute(agentTurns.gatewayAgentTurnHandler);
 
-/* -------------------------------------------------------------------------- */
-/* 2b-bis. POST /gateway/activity — a context changed                        */
-/* -------------------------------------------------------------------------- */
-
-export const gatewayActivity = gatewayRoute(signals.gatewayActivityHandler);
-
 /* 2b-quater. POST /gateway/moves — an AI client moved a note between contexts */
 export const gatewayMoves = gatewayRoute(signals.gatewayMovesHandler);
 
@@ -706,7 +700,6 @@ http.route({ path: "/gateway/meeting-summary", method: "POST", handler: gatewayM
 http.route({ path: "/gateway/meeting-summary/usage", method: "POST", handler: gatewayMeetingSummaryUsage });
 http.route({ path: "/gateway/agent-turn", method: "POST", handler: gatewayAgentTurn });
 http.route({ path: "/gateway/tool-failures", method: "POST", handler: gatewayRoute(agentTurns.gatewayToolFailuresHandler) });
-http.route({ path: "/gateway/activity", method: "POST", handler: gatewayActivity });
 http.route({ path: "/gateway/moves", method: "POST", handler: gatewayMoves });
 http.route({ path: "/gateway/moves/across", method: "POST", handler: gatewayRoute(gatewayMoveAcrossHandler) });
 http.route({ path: "/gateway/tree", method: "POST", handler: gatewayTree });

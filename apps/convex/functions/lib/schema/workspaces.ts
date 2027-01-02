@@ -146,8 +146,7 @@ export const workspaceTables = {
      *
      * **Owner-only**, and `activityTeamAt` is the rest of the story.
      *
-     * Legacy: written to `workspaceActivity` now, which this is read beside
-     * (`lib/workspaces/activityStamps.ts`). No longer written here.
+     * FROZEN with `workspaceActivity` below: nothing reads or writes it.
      */
     activityAt: v.optional(v.number()),
     /**
@@ -163,7 +162,7 @@ export const workspaceTables = {
      * one here because nothing per-reader can be computed from a row every
      * member reads.
      *
-     * Legacy, as `activityAt`: written to `workspaceActivity` now.
+     * FROZEN, as `activityAt`.
      */
     activityTeamAt: v.optional(v.number()),
     /**
@@ -221,17 +220,9 @@ export const workspaceTables = {
     .index("by_created_by", ["createdBy"]),
 
   /**
-   * A workspace's two activity stamps (`activityAt`, `activityTeamAt`), on a
-   * row of their own.
-   *
-   * They used to be patched onto the `workspaces` row, on nearly every write
-   * the gateway reports. Every query that read a workspace row (an access
-   * check, `shares.listSharedWithMe`, the switcher) then re-ran for every
-   * open client on every write in that workspace, and re-read everything
-   * else it reads, access snapshots included. Here only the reader of the
-   * stamps (`listMyWorkspaces`) re-runs. The fields on `workspaces` are
-   * no longer written; a reader takes the later of the two
-   * (`lib/workspaces/activityStamps.ts`), so nothing needs a backfill.
+   * FROZEN: a workspace's two activity stamps (`activityAt`, `activityTeamAt`), until 2027-01-02. Nothing reads or
+   * writes them but the workspace's own deletion: when a workspace last had news is read from its own object
+   * (`apps/mcp/src/workspaceStore/activityNews.js`, SUPA-93).
    */
   workspaceActivity: defineTable({
     workspaceId: v.id("workspaces"),

@@ -353,102 +353,15 @@ export async function runActivityWiredChecks(check) {
   );
 
   /*
-    WHAT THE GATEWAY TELLS THE CONTROL PLANE THAT A LINE LANDED.
-
-    The console draws a dot on another context's mark without opening that
-    context's bucket, so something has to cross the boundary. The whole of
-    what may cross is one workspace id — the same rule `usageReporting.test.mjs`
-    states for the counters, and for the same reason: what changed, who
-    changed it and where are in the customer's bucket, and a second copy on
-    our side built so a dot can be drawn is the first non-negotiable being
-    spent on a pixel.
-
-    Asserted over the serialized body rather than over a field list, so a
-    field somebody adds later is caught by the shape rather than by being
-    remembered.
-  */
-  const reports = () =>
-    controlPlane.calls.filter((entry) => entry.path === "/gateway/activity");
-
-  controlPlane.calls.length = 0;
-  await call(OWNER, "write_note", {
-    path: "1-projects/beta.md",
-    content: `# Beta\n\n${"c".repeat(400)}\n`,
-    summary: "a sentence that must not cross the wire",
-  });
-  await Promise.resolve();
-  {
-    const sent = reports();
-    check("a line landing reports it to the control plane", sent.length === 1);
-    check(
-      "with the context it was written into, its tier, and nothing else",
-      JSON.stringify(sent[0]?.body) ===
-        JSON.stringify({ workspaceId: "ws_activity", teamVisible: false }),
-    );
-    // Belt and braces on the line above, and the one that would actually be
-    // written by accident: a summary, a path, or a name leaking into the body
-    // of a request whose only job is to move a boolean.
-    const body = JSON.stringify(sent[0]?.body ?? {});
-    check(
-      "and no path, summary, person or client in it",
-      !body.includes("beta") &&
-        !body.includes("must not cross") &&
-        !body.includes("@activity") &&
-        !body.includes("Claude Code"),
-    );
-  }
-
-  /*
-    AND THE TIER, WHICH IS THE ONE FIELD THAT IS ALLOWED TO CROSS.
-
-    Not a fact about the note: it says which of the two stamps on the workspace
-    row may move. A member who is not the owner reads `activityTeamAt`, so a
-    private line that moved their dot would hand them the exact time of a
-    change the file, the tree and `list_changes` all refuse them — the one
-    place in the product where a private write would leak its clock.
+    A line landing is told to nobody. The dot on another workspace's mark is read from the line itself, in the
+    workspace's own object (`workspaceStore/activityNews.js`, `activityNews.test.mjs`).
   */
   controlPlane.calls.length = 0;
-  await call(OWNER, "write_note", {
-    path: "1-projects/gamma.md",
-    content: `# Gamma\n\n${"d".repeat(400)}\n`,
-    visibility: "team",
-    confirm_team_publish: true,
-  });
+  await call(OWNER, "write_note", { path: "1-projects/beta.md", content: `# Beta\n\n${"c".repeat(400)}\n` });
   await Promise.resolve();
   check(
-    "a team line reports its tier as team",
-    reports()[0]?.body?.teamVisible === true,
-  );
-
-  controlPlane.calls.length = 0;
-  await call(OWNER, "write_note", {
-    path: "3-teams/salaries.md",
-    content: `# Salaries\n\n${"e".repeat(400)}\n`,
-  });
-  await Promise.resolve();
-  check(
-    "and a private one reports false, so no member's dot moves for it",
-    reports()[0]?.body?.teamVisible === false,
-  );
-
-  /*
-    And the half that is easy to get backwards: the stamp follows the *line*,
-    not the operation. A change the feed declines to mention must not light a
-    dot, or the console sends somebody to look for something that was never
-    written down — the "workspace can feel dead" problem inverted into a
-    workspace that cries wolf.
-  */
-  controlPlane.calls.length = 0;
-  const beta = await call(OWNER, "read_note", { path: "1-projects/beta.md" });
-  await call(OWNER, "write_note", {
-    path: "1-projects/beta.md",
-    content: `# Beta\n\n${"c".repeat(400)}\nx\n`,
-    expected_etag: beta?.etag,
-  });
-  await Promise.resolve();
-  check(
-    "a change too small to mention reports nothing",
-    reports().length === 0,
+    "a line landing tells the control plane nothing about it",
+    controlPlane.calls.every((entry) => entry.path !== "/gateway/activity"),
   );
 
   restore();

@@ -1,53 +1,13 @@
 /**
- * The activity stamps: when a context last changed, and when a member last
- * looked.
- *
- * Handler bodies of functions `functions/files.ts` registers, moved verbatim;
- * the registrations (names, args, returns) stay there.
+ * When a member last looked at a context's activity, as app builds from before 2027-01-02 keep it. The app keeps it in
+ * the person's own object now (`apps/mcp/src/workspaceStore/personTopics.js` `activity_seen`, SUPA-93); this goes once
+ * nothing calls it.
  */
 
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { requireWorkspaceAccess } from "../workspaceAuth";
 import { callerId } from "./access";
-import { activityRowOf, stampsOf } from "../workspaces/activityStamps";
-
-/**
- * Stamp a context as having changed, for the dot on its mark elsewhere.
- *
- * Monotonic, and that is the whole of its logic: two writers land lines in one
- * context — a person in the console and somebody's AI client through the
- * gateway — and neither knows about the other. A stamp that arrived late and
- * overwrote a newer one would put the dot out while something newer than the
- * reader's last visit was still unread.
- *
- * Internal: the gateway reaches it through `/gateway/activity`, and the
- * console through `runFileOperation`. Nothing a client can call.
- */
-export async function markWorkspaceActivityHandler(
-  ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; at: number; teamVisible?: boolean; searchScheduled?: boolean },
-): Promise<null> {
-  const workspace = await ctx.db.get(args.workspaceId);
-  if (workspace === null) return null;
-  // Clamped to now as well as forward-only: a clock ahead of ours must not
-  // park a context permanently in the future, where nothing is ever newer.
-  const at = Math.min(args.at, Date.now());
-  // On their own row, never the workspace's: every query that reads the workspace row would re-run on each stamp
-  // (`workspaceActivity` in `lib/schema/workspaces.ts`). Compared against the later of both, so a legacy stamp on
-  // the workspace row is never walked backwards.
-  const row = await activityRowOf(ctx.db, args.workspaceId);
-  const current = stampsOf(workspace, row);
-  const patch: { activityAt?: number; activityTeamAt?: number } = {};
-  if ((current.activityAt ?? 0) < at) patch.activityAt = at;
-  if (args.teamVisible === true && (current.activityTeamAt ?? 0) < at) {
-    patch.activityTeamAt = at;
-  }
-  if (patch.activityAt === undefined && patch.activityTeamAt === undefined) return null;
-  if (row === null) await ctx.db.insert("workspaceActivity", { workspaceId: args.workspaceId, ...patch });
-  else await ctx.db.patch(row._id, patch);
-  return null;
-}
 
 /**
  * When this person last looked at this context's activity.

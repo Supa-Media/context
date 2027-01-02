@@ -139,7 +139,6 @@ export function createControlPlaneStub(options = {}) {
   /** Share rows this stub has minted, by share id. */
   const links = new Map();
   /** workspaceId → when the gateway last said that context changed */
-  const activityStamps = new Map();
 
   const { clearedOwner, clearedEditor, clearedOwnAccount, clearedRead } = createClearances(grantForAccessToken, coveredContexts);
 
@@ -816,25 +815,6 @@ export function createControlPlaneStub(options = {}) {
         return ok({ revoked: true });
       }
 
-      case "/gateway/activity": {
-        // One field in, one word out. The real route answers `{ok: true}` on
-        // every path — including an id that is not a workspace — because the
-        // difference between "no such context" and "not yours" is exactly the
-        // oracle a gateway-authenticated route must not be, and the stub is
-        // only useful as a contract if it is identical in that.
-        if (typeof body.workspaceId === "string" && body.workspaceId) {
-          const at = Date.now();
-          const previous = activityStamps.get(body.workspaceId) ?? {};
-          activityStamps.set(body.workspaceId, {
-            at,
-            // Only a `team` line moves the stamp a non-owner member reads, and
-            // an omitted flag reads as private — the real mutation's rule.
-            teamAt: body.teamVisible === true ? at : previous.teamAt,
-          });
-        }
-        return ok({ ok: true });
-      }
-
       case "/gateway/moves": {
         // Answered `{ok: true}` on every path, like the real route; `calls`
         // carries the body a test asserts on.
@@ -842,14 +822,14 @@ export function createControlPlaneStub(options = {}) {
       }
 
       case "/gateway/tree": {
-        // Answered `{ok: true}` on every path, like `/gateway/activity`.
+        // Answered `{ok: true}` on every path, whatever it names.
         // `calls` carries the body, which is what a test asserts on.
         return ok({ ok: true });
       }
 
       case "/gateway/forms/notify": {
         // The real route answers `{ok: true}` on every path, for the reason
-        // `/gateway/activity` does: the difference between "no such context",
+        // the route above does: the difference between "no such context",
         // "nobody by that name here" and "they have no verified address" is
         // three facts about other people, and a status code is a channel back
         // to a worker that is not listening anyway. `calls` already carries
@@ -980,7 +960,6 @@ export function createControlPlaneStub(options = {}) {
     accessTokens,
     refreshTokens,
     gatewayJobs,
-    activityStamps,
     pendingAuthorizations,
     calls,
   };

@@ -397,20 +397,23 @@ re-derivation and `a line written before a move points at where the note is
 now` fails in two suites; replace it with an id and the exit promise acquires
 an asterisk.
 
-**The dot on another context's mark is a timestamp, not a read.** A console
-that showed "something changed in @acme" by opening every bucket its person can
-reach would cost one storage round trip per workspace on every load, for a
-6pt dot. Instead each workspace row carries an `activityAt`, stamped forward
-only when a line is actually written — by the console through
-`markWorkspaceActivity`, and by the gateway through `POST /gateway/activity`,
-whose entire body is one workspace id. The reader's own `activitySeenAt` is
-already on their membership for the same feature's foot line, so the dot is one
-comparison over data the console already loads.
+**The dot on another context's mark is read from the feed itself** (SUPA-93,
+2027-01-02; before that a timestamp every write reported to the control plane,
+which re-sent the workspace list to every open app). Each workspace's own
+object answers one question, when its `activity.md` last had a line for this
+person, and the person's object asks each workspace they are in when the app
+subscribes (`activity_news` on the access socket,
+`apps/mcp/src/workspaceStore/activityNews.js`). Nothing keeps a second copy of
+the time. The socket opens again every few minutes, so a dot may be that late.
+A workspace that does not answer in three seconds leaves only its own dot out.
+When the person last caught up with each is the person's own fact, so it is in
+their object (`activity_seen`), moved forward only and on the object's clock.
+Where no mark is held, the time the object first kept marks stands for it, so
+nothing older ever looks new.
 
 **Being in a quiet context catches you up, and that is not a softening of
 "closing the list marks it read".** One timestamp per workspace cannot say
-whose line it was, so a person's own console edit stamps `activityAt` and
-lights a dot on their own context. Inside that context the edit is correctly
+whose line it was, so a person's own console edit lights a dot on their own context. Inside that context the edit is correctly
 not news — `isUnseen` drops it for `me` — so the foot line never appears, so
 there is no list to close, so nothing calls `markSeen` and **the dot never goes
 out**. A mark that is always lit means nothing, which is worse than no mark.
@@ -424,44 +427,25 @@ Claude changed this but you don't really see it"*. `being in a context whose
 newest line is your own catches you up` and `but one line you have not seen is
 enough to stay behind` are the pair.
 
-**And one timestamp per context would have leaked.** `activityAt` says when a
-context last moved; served to every member, it tells somebody who is not the
-owner the exact minute of a change the file refuses them, the tree hides and
-`list_changes` filters out — a private write's clock, in the one corner of the
-product nobody would think to audit. So the row carries two stamps:
-`activityAt`, which counts every line, and `activityTeamAt`, which counts only
-the `team` ones. `listMyWorkspaces` hands the owner the first and everybody
-else the second, narrowed in the query rather than on the client, because a
-number that reached a device has been disclosed whatever the device then does
-with it. That is the coarser of the two privacy gates and deliberately so:
-nothing per-reader can be computed from a row every member reads, and a
-`team`-tier line pointed at a named group is a thing the folder already
-published to the workspace. It is also why the gateway's report carries a
-boolean beside the id — not a fact about the note, but which of the two stamps
-may move; absent reads as private, so a caller that omits it can only
-under-report. `a private change never reaches a member's row` and `and the
-private write does not move the team stamp it sits after` are the pair, and
-`and a private one reports false, so no member's dot moves for it` is the
-gateway's half.
+**And one timestamp per context would have leaked.** Served to every member,
+it tells somebody who is not the owner the exact minute of a change the file
+refuses them, the tree hides and `list_changes` filters out: a private write's
+clock. So the workspace's object judges who is asking from its own members: an
+owner hears of every line, anybody else only of the `team` ones, and a person
+who has left of none, whatever their own object still lists. That is the
+coarser of the two privacy gates and deliberately so: a `team`-tier line
+pointed at a named group is a thing the folder already published to the
+workspace. `an owner hears of every line, a member only of the team ones, and
+nobody else of any` in `activityNews.test.mjs` is the test.
 
-Two things are load-bearing about that. **The stamp follows the line, not the
-operation** — a change the feed declines to mention stamps nothing, or the dot
-sends somebody looking for something that was never written down; `a change
-nobody would mention stamps nothing` and `a change too small to mention reports
-nothing` fail. And **an id and a tier are the whole of what may cross
-the boundary**: what changed, who changed it and where are in the customer's
-bucket, and a second copy on our side built so a dot can be drawn is the first
-non-negotiable spent on a pixel. `with the context it was written into, its
-tier, and nothing else` asserts that over the serialized request body rather
-than over a field list, so a field added later is caught by the shape rather
-than by somebody remembering to look. The route answers `{ok: true}`
-identically on every path, including an id that is no workspace, because the
-difference between "no such context" and "not yours" is the oracle a
-gateway-authenticated route must not be. Counting unread *for* the reader was
-rejected on the same boundary: an unread count is a question about what that
-one member may see, over a row every member reads. `usageActiveDaily` was
-rejected for a different reason — it is day-granular and counts reads, so it
-would light the dot for somebody opening a note.
+Two things are load-bearing about that. **The dot follows the line, not the
+operation**: a change the feed declines to mention writes no line, or the dot
+would send somebody looking for something that was never written down. And
+**a time is the whole of what crosses between objects**: what changed, who
+changed it and where stay in the workspace. Counting unread *for* the reader
+was rejected for the same reason. `usageActiveDaily` was rejected for a
+different one: it is day-granular and counts reads, so it would light the dot
+for somebody opening a note.
 
 **And then it was looked at in a browser, which found three things no test
 had.** `activityRender.test.ts` mounts `<Explorer>` with a prop it supplies

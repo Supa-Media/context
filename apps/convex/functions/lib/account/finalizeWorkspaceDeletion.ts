@@ -48,7 +48,7 @@ export async function finalizeWorkspaceDeletion(
     .collect();
   for (const state of websiteStates) await ctx.db.delete(state._id);
 
-  // The activity stamps' own row (`lib/workspaces/activityStamps.ts`).
+  // The activity stamps' own row (`lib/schema/workspaces.ts` `workspaceActivity`, frozen).
   const activity = await ctx.db
     .query("workspaceActivity")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

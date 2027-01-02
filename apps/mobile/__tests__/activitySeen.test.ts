@@ -1,0 +1,92 @@
+/** @jest-environment jsdom */
+/**
+ * When a person last caught up with each workspace, and when each last had news (`useActivitySeen`): the dot in the
+ * switcher and the unread line. Nothing may read as new before the marks are known, or when they never come.
+ */
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { Id } from "@context/convex/_generated/dataModel";
+import type { ActivityView } from "../features/console/activity/activity";
+import { useActivity } from "../features/console/activity/useActivity";
+import { useActivitySeen } from "../features/console/activity/useActivitySeen";
+import { consoleContextsFrom } from "../features/console/liveConsole/derive";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const AT = Date.parse("2027-01-02T08:00:00.000Z");
+const LINES = [{ at: new Date(AT).toISOString(), kind: "added", paths: ["1-projects/a.md"], n: 1, by: "@ann", via: null, note: null }];
+let mockSeen: unknown;
+let mockNews: unknown;
+const mockRun = jest.fn(async (_op: string, _args?: unknown) => null);
+const mockList = jest.fn(async () => LINES);
+jest.mock("convex/react", () => ({
+  ...jest.requireActual<typeof import("convex/react")>("convex/react"),
+  useAction: () => mockList,
+}));
+jest.mock("../features/access/useObjectAccess", () => ({
+  useObjectAccess: (_side: string, _id: string, topic: string) => ({ rows: topic === "activity_seen" ? mockSeen : mockNews, run: mockRun }),
+}));
+
+let view: ActivityView;
+let dots: boolean[];
+function Probe({ tick }: { tick: number }) {
+  const marks = useActivitySeen("mine");
+  view = useActivity("ws_a" as Id<"workspaces">, "@me", marks);
+  const rows = ["ws_a", "ws_b"].map((workspaceId) => ({ workspaceId, slug: workspaceId, displayName: workspaceId, kind: "shared", role: "member" }));
+  dots = consoleContextsFrom(rows as never, {}, marks).map((context) => context.hasNewActivity === true);
+  return createElement("i", null, tick);
+}
+let root: Root;
+let ticks = 0;
+const draw = async () => await act(async () => root.render(createElement(Probe, { tick: ++ticks })));
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  mockSeen = undefined;
+  mockNews = undefined;
+  root = createRoot(document.createElement("div"));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  jest.useRealTimers();
+});
+
+test("a line newer than the mark is new, and the other workspace has its own mark", async () => {
+  mockSeen = { since: AT - 50, seen: { ws_a: AT - 10 } };
+  mockNews = [{ workspaceId: "ws_a", at: AT }, { workspaceId: "ws_b", at: AT - 60 }];
+  await draw();
+  expect(view).toMatchObject({ unseen: 1, seenAt: AT - 10, loaded: true });
+  expect(dots).toEqual([true, false]);
+  expect(mockRun).not.toHaveBeenCalled();
+});
+
+test("with no mark, what came after the marks began is new and what came before is not", async () => {
+  mockSeen = { since: AT - 50, seen: {} };
+  mockNews = [{ workspaceId: "ws_a", at: AT - 51 }, { workspaceId: "ws_b", at: AT }];
+  await draw();
+  expect(dots).toEqual([false, true]);
+});
+
+test("nothing is new before the marks are known, and nothing is when they never come", async () => {
+  mockNews = [{ workspaceId: "ws_a", at: AT }];
+  await draw();
+  expect(view).toMatchObject({ unseen: 0, loaded: false });
+  expect(view.unseenPaths.size).toBe(0);
+  expect(dots).toEqual([false, false]);
+  await act(async () => jest.advanceTimersByTime(4_000));
+  expect(view).toMatchObject({ unseen: 0, loaded: true });
+  expect(mockRun).not.toHaveBeenCalled();
+  // They come late after all: what is new says so.
+  mockSeen = { since: AT - 50, seen: {} };
+  await draw();
+  expect(view.unseen).toBe(1);
+});
+
+test("catching up names only the workspace", async () => {
+  mockSeen = { since: AT - 50, seen: {} };
+  await draw();
+  act(() => view.markSeen());
+  expect(mockRun).toHaveBeenCalledWith("mark_activity_seen", { workspaceId: "ws_a" });
+});

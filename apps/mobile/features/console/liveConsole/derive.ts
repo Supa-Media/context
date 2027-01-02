@@ -4,6 +4,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { storageLayoutAnswerIsCurrent } from "@context/convex/functions/lib/storageLayout";
 import { EMPTY_QUERY_SPEC } from "../querySpec";
 import { hasNewActivity } from "../activity/activity";
+import type { ActivitySeen } from "../activity/useActivitySeen";
 import { toBindStorageArgs, type Provider } from "../storage/connect";
 import { atName, contextToneFor, describeScopes, formatCount, grantTone, lastUsedLabel } from "../format";
 import { formatNotesTotal, notesTotalLabel, type totalNotes } from "../noteTotals";
@@ -77,6 +78,8 @@ export function perWorkspaceQueries(
 export function consoleContextsFrom(
   workspaces: readonly WorkspaceSummary[] | undefined,
   results: QueryResults,
+  /** When each last had news and was last caught up with (`../activity/useActivitySeen.ts`); none offline. */
+  marks?: Pick<ActivitySeen, "newsAt" | "seenAt">,
 ): ConsoleContext[] {
   return (workspaces ?? []).map((workspace) => ({
     id: workspace.workspaceId,
@@ -102,7 +105,8 @@ export function consoleContextsFrom(
     }),
     meetingsFolder: workspace.meetingsFolder,
     // One rule, one place. See `hasNewActivity`.
-    hasNewActivity: hasNewActivity(workspace.activityAt, workspace.activitySeenAt),
+    hasNewActivity: marks?.seenAt(workspace.workspaceId) !== undefined &&
+      hasNewActivity(marks.newsAt(workspace.workspaceId), marks.seenAt(workspace.workspaceId)),
     // The leaf, not the picture: the bytes are fetched once per leaf per
     // session, just below. Putting them on this row would make every poll of
     // the console carry a megabyte per workspace.

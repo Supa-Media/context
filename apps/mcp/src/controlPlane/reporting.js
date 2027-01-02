@@ -33,32 +33,6 @@ export function createReportingMethods({ post }) {
     },
 
     /**
-     * Say that a line landed in this context's `activity.md`.
-     *
-     * A workspace id and a tier, and it could not be more: what changed, who
-     * changed it and where are in the customer's bucket, and this route exists
-     * for a single pixel — the dot on another workspace's mark, which the
-     * console draws from the workspace row rather than by opening every bucket
-     * it can reach. The control plane takes the timestamp itself.
-     *
-     * The tier is not a fact about the note. It says which of the two stamps
-     * on the workspace row may move: a member who is not the owner reads the
-     * team-tier one, so that a private line never tells them its time. False
-     * is the safe answer and the default.
-     *
-     * @param {string} workspaceId
-     * @param {boolean} teamVisible
-     */
-    async reportActivity(workspaceId, teamVisible, searchScheduled = false) {
-      if (typeof workspaceId !== "string" || !workspaceId) return null;
-      return await post("/gateway/activity", {
-        workspaceId,
-        ...(searchScheduled === true ? { searchScheduled: true } : {}),
-        teamVisible: teamVisible === true,
-      });
-    },
-
-    /**
      * Say that this context's file tree changed, and which audiences —
      * `private`, `team`, `@name` — could see the change. Labels and an id and
      * nothing else: no path, no count, no content (non-negotiable #1). The
