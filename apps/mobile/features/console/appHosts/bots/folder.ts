@@ -18,9 +18,10 @@ export { isReadCancelled } from "../../files/readCancelled";
 export type { FileEntry } from "../../files/types";
 export { useAreasOn } from "../../plugins/areasOn";
 
-/** Optional, so `Fits` alone would let the console rename it: Bots asks it who has left the workspace. */
-type Searches = import("../../files/listBlock/model").FolderListSource;
-export type BotsSource = Searches & Pick<Searches, "searchOwners">;
+/** What Bots reads that is optional, so `Fits` alone would let the console rename it. `searchOwners` says who has left. */
+type Host = import("../../files/folderPage/useFolderPage").FolderPageHost;
+type Source = Pick<Host["source"], "readPicture" | "searchOwners" | "setProperty" | "storePicture">;
+export type ReadByBots = Pick<Host, "botOwnerHandle" | "botRun" | "botsOnTex" | "tasks"> & { source: Source };
 
 type Fits<Host extends Contract, Contract> = Host;
 export type HostFolder = Fits<typeof import("./folder"), typeof import("@context/bots/host/folder")>;
