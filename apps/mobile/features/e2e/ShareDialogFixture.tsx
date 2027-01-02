@@ -63,6 +63,17 @@ export function ShareDialogFixture() {
       collecting: false,
       createdAt: 0,
     },
+    // One made for a person by name, before people were added to the note itself.
+    {
+      shareId: "s-named",
+      token: "example-token-named",
+      recipient: "@robin",
+      audience: "name",
+      entryPath: "Example/Roadmap.md",
+      titleInPreview: false,
+      collecting: false,
+      createdAt: 0,
+    },
   ];
 
   const groups: RecipientGroup[] = [{ name: "example-crew", label: "@example-crew", liveCount: 3 }];

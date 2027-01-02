@@ -328,9 +328,9 @@ export function Unavailable({ bare = false }: { bare?: boolean }) {
 }
 
 /** Nobody could say what the link opens, so the page doesn't say it is gone. */
-function Unreached({ bare, onRetry }: { bare: boolean; onRetry: () => void }) {
+export function Unreached({ bare, onRetry }: { bare: boolean; onRetry: () => void }) {
   return (
-    <FlowEnd bare={bare} icon="link" title="This note couldn't be opened just now" testID="share-unreached" action={{ label: "Try again", onPress: onRetry }}>
+    <FlowEnd bare={bare} icon="link" title="This note didn't open" testID="share-unreached" action={{ label: "Try again", onPress: onRetry }}>
       The link may still work. Try again in a moment.
     </FlowEnd>
   );
