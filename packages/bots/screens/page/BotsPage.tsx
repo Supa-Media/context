@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { giveFocusBack, PushedPage, usePushedOver } from "@context/bots/host/draw";
 import { type Face, OwnerFace } from "@context/bots/host/faces";
-import { agentName, AREAS, botCardsIn, botsFolder, type FolderListSource, type ListNote, type OwnerSearch, type PropertyChanges, type RoutineStateNow, useAreasOn } from "@context/bots/host/folder";
+import { agentName, AREAS, botCardsIn, botsFolder, type BotsSource, type ListNote, type OwnerSearch, type PropertyChanges, type RoutineStateNow, useAreasOn } from "@context/bots/host/folder";
 import type { BotRunIO } from "./runIO";
 import { useFocusBack } from "@context/bots/host/shell";
 import { BackButton, type Colors, GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact, space, StatusWords, Text, useThemedStyles } from "@context/sdk/screens";
@@ -72,7 +72,7 @@ export interface BotsPageProps {
   only?: string;
   notes: readonly ListNote[];
   /** Reads the open bot's own `helpers/` folder, which sits below what the page's notes hold (`useBotHelperNotes.ts`). */
-  source?: FolderListSource;
+  source?: BotsSource;
   compact: boolean;
   canEdit: boolean;
   /** The reader's own `@handle`. */

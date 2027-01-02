@@ -13,12 +13,20 @@ export function projectsFolderNow(): string;
 export function cachedFolder(source: FolderListSource, folder: string): { notes: readonly ListNote[] } | undefined;
 export function readFolder(source: FolderListSource, folder: string, fresh?: boolean): Promise<{ notes: readonly ListNote[]; complete: boolean }>;
 
+/**
+ * The folder reads, and who may own a note. Without `searchOwners` nobody can be told to have left the workspace, and
+ * the environments of people who left would be offered again.
+ */
+export interface BotsSource extends FolderListSource {
+  searchOwners?: OwnerSearch;
+}
+
 /** The directory can offer writes only where its host supplies them. */
 export interface FolderPageHost {
   readonly workspaceId: string;
   readonly botOwnerHandle?: string | undefined;
   readonly botsOnTex?: { readonly tex: boolean };
-  readonly source: FolderListSource & {
+  readonly source: BotsSource & {
     setProperty?(path: string, key: string, value: string | null): Promise<string | null>;
     readPicture?(notePath: string, leaf: string): Promise<string | null>;
     storePicture?(picture: { bytes: ArrayBuffer; contentType: string }): Promise<{ leaf: string } | { error: string }>;
