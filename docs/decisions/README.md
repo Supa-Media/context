@@ -208,6 +208,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A bot reads its own private folder in its person's personal workspace](./privacy-and-sharing/bots-own-folder.md) (2026-12-25)
 - [A new note in a shared workspace takes its folder's default](./privacy-and-sharing/shared-folder-default.md) (2026-11-17)
 - [An AI connection reads what was shared with its person, as the app does](./privacy-and-sharing/ai-connection-names.md) (2026-11-03)
+- [A workspace's object owns its share links, and nothing keeps a token](./privacy-and-sharing/share-links-in-objects.md) (2027-01-02)
 
 ## [Per-note encryption](./encryption.md)
 - Encryption is confidentiality, and it is not access control

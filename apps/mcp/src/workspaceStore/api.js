@@ -276,12 +276,15 @@ export function workspaceClient(env, workspaceId, slug = null) {
       settings: async () => await ask("ws.share.settings"),
       opening: async ({ action, items, owner }) => await ask("ws.share.opening", { action, items, owner }),
     },
-    // Share links with only their token's hash (`shareTokens.js`): the copy Convex sends, a revoke, and an open.
-    shareTokens: {
-      replace: async ({ rows, at }) => await ask("ws.shares.replace", { rows, at }),
-      remove: async ({ tokenHashes }) => await ask("ws.shares.remove", { tokenHashes }),
-      open: async ({ tokenHash, reader = null, path = null }) => await ask("ws.shares.open", { tokenHash, ...(reader ? { reader } : {}), ...(path ? { path } : {}) }),
-      digest: async () => await ask("ws.shares.digest"),
+    // Share links (`shareLinks.js`, `shareLinkOpens.js`): `by` is the signed-in person, whom the object checks is an owner.
+    shareLinks: {
+      carry: async ({ rows }) => await ask("ws.sharelinks.carry", { rows }),
+      list: async ({ by }) => await ask("ws.sharelinks.list", { by }),
+      change: async ({ by, kind, ...change }) => await ask("ws.sharelinks.change", { ...change, by, kind }),
+      open: async (request) => await ask("ws.sharelinks.open", request),
+      card: async (request) => await ask("ws.sharelinks.card", request),
+      take: async (request) => await ask("ws.sharelinks.take", request),
+      cover: async ({ noteId, leaf }) => await ask("ws.sharelinks.cover", { noteId, leaf }),
     },
     // An outsider's grant judged in this object (`grantView.js`): the row it reaches, the names held, and a folder's children.
     grants: {
