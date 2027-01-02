@@ -28,7 +28,7 @@ test("it is on until the switches are read, and where they can't be", () => {
 test("the Apps page has a row for it, which says what stops and what stays", () => {
   const row = appViews.settings.find(({ id }) => id === "context-app-organization" || id === "app-organization")!;
   expect(row.defaultEnabled).toBe(true);
-  expect(row.offMeans).toMatch(/nothing is deleted/);
+  expect(row.offMeans).toMatch(/Nothing is deleted/);
 });
 
 test("its button goes when it is turned off, and comes back", () => {
