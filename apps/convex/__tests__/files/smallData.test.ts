@@ -321,14 +321,15 @@ describe("an object that misses one call", () => {
     const f = await fixture();
     await sync(f);
     await f.t.run(async (ctx) => {
-      const { recordForwardingMoves } = await import("../../functions/lib/smallData/forwarding");
-      await recordForwardingMoves(ctx, f.workspaceId, [{ from: "a.md", to: "b.md", kind: "note" }], 1);
-      // Another sync holds the lease, and has not written yet.
+      // A move recorded, its file owed, and another sync that holds the lease and has not written yet.
+      await ctx.db.insert("forwardingEntries", { workspaceId: f.workspaceId, seq: 1, from: "a.md", to: "b.md", kind: "note", at: 1 });
       const state = (await ctx.db.query("smallDataState").collect()).find((row) => row.workspaceId === f.workspaceId)!;
-      await ctx.db.patch(state._id, { syncAt: Date.now() });
+      await ctx.db.patch(state._id, { forwardingVersion: state.forwardingVersion + 1, syncAt: Date.now() });
     });
     const before = fileText(f, FORWARDING_PATH);
-    await f.t.action(internal.functions.files.runFileOperation, { workspaceId: f.workspaceId, scope: "private", operation: { kind: "nodesSmallData", iconsOnly: true } });
+    await asUser(f.t, f.owner).action(api.functions.folderIcons.set, { workspaceId: f.workspaceId, path: "1-projects", icon: "🚀" });
+    await settle(f);
+    expect(parseFolderIcons(fileText(f, FOLDER_ICONS_KEY))).toEqual({ "1-projects": "🚀" });
     const state = await f.t.run(async (ctx) => (await ctx.db.query("smallDataState").collect()).find((row) => row.workspaceId === f.workspaceId)!);
     expect(fileText(f, FORWARDING_PATH)).toBe(before);
     expect(state.syncAt).toBeTypeOf("number");
