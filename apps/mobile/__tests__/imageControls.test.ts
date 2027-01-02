@@ -14,7 +14,7 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 import { editorExtensions } from "../features/console/files/editorSetup";
-import { imageSelection } from "../features/console/files/imageBlock";
+import { imageRows, imageSelection, planDrop } from "../features/console/files/imageBlock";
 
 const DOC = "words\n\n![[paste-abc.png]]\n\nmore words\n";
 
@@ -176,6 +176,16 @@ describe("alt text", () => {
     view.destroy();
   });
 
+  test("a press on a picture in another row keeps the words", () => {
+    const { view } = mount("![[a.png]]\n\n![[b.png]]\n\nmore\n");
+    open(view).value = "a tree";
+    at(view.dom.querySelectorAll(".cm-lp-image")[1], "pointerdown");
+    at(window, "pointerup");
+    expect(view.state.doc.toString()).toContain("a tree");
+    expect(view.dom.querySelectorAll(".cm-lp-image")[1].classList.contains("cm-lp-image-on")).toBe(true);
+    view.destroy();
+  });
+
   test("somebody else's edit to the line while it is open does not break the editor", () => {
     const { view } = mount();
     const field = open(view);
@@ -230,6 +240,20 @@ describe("replacing a picture", () => {
     const { view, replace, answer } = held("![[a.png]]\n\nend\n");
     await replace(0);
     view.dispatch({ changes: { from: 0, insert } });
+    await answer(0, "new.png");
+    expect(view.state.doc.toString()).toBe(after);
+    view.destroy();
+  });
+
+  test.each([
+    ["dropped beside it", "![[a.png]]\n\n![[b.png]]\n\nend\n", 1, 0, 0, "![[new.png]] ![[b.png]]\n\nend\n"],
+    ["dragged off its row", "![[a.png]] ![[b.png]]\n\n![[c.png]]\n\nend\n", 0, 1, 1, "![[new.png]]\n\n![[c.png]] ![[b.png]]\n\nend\n"],
+  ])("it lands with another picture %s meanwhile", async (_what, doc, source, index, onto, after) => {
+    const { view, replace, answer } = held(doc);
+    await replace(0);
+    // jsdom has no pointer coordinates, so the drop is planned here as the widget plans it.
+    const rows = imageRows(view.state);
+    view.dispatch(planDrop(view.state, rows[source], index, rows[onto].from)!);
     await answer(0, "new.png");
     expect(view.state.doc.toString()).toBe(after);
     view.destroy();

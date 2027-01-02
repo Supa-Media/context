@@ -47,13 +47,33 @@ export function widthFromDrag(options: {
 }
 
 /**
- * The line rewritten as `text`, which every planner below ends in.
+ * The change that makes the line at `from` say `after`.
  *
- * Only the characters that differ are changed, so a place in the line, such as
+ * Only the characters that differ are written, so a place in the line, such as
  * the picture an upload is for (`pendingPictures`), is still that place after.
  * `tail` matches from the end first: with the same picture twice on a line, it
  * is what says the first was the one taken out.
  */
+function rewrite(
+  from: number,
+  before: string,
+  after: string,
+  tail = false,
+): { from: number; to: number; insert: string } {
+  const room = Math.min(before.length, after.length);
+  let start = 0;
+  let end = 0;
+  const fromStart = () => {
+    while (start + end < room && before[start] === after[start]) start += 1;
+  };
+  const fromEnd = () => {
+    while (start + end < room && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
+  };
+  for (const match of tail ? [fromEnd, fromStart] : [fromStart, fromEnd]) match();
+  return { from: from + start, to: from + before.length - end, insert: after.slice(start, after.length - end) };
+}
+
+/** The line edit every planner below ends in. */
 function replaceLine(
   state: EditorState,
   row: ImageRow,
@@ -61,18 +81,8 @@ function replaceLine(
   tail = false,
 ): TransactionSpec | null {
   if (text === row.text) return null;
-  const room = Math.min(row.text.length, text.length);
-  let start = 0;
-  let end = 0;
-  const fromStart = () => {
-    while (start + end < room && row.text[start] === text[start]) start += 1;
-  };
-  const fromEnd = () => {
-    while (start + end < room && row.text[row.text.length - 1 - end] === text[text.length - 1 - end]) end += 1;
-  };
-  for (const match of tail ? [fromEnd, fromStart] : [fromStart, fromEnd]) match();
   return {
-    changes: { from: row.from + start, to: row.to - end, insert: text.slice(start, text.length - end) },
+    changes: rewrite(row.from, row.text, text, tail),
     // The selection is deliberately left where it was: a resize that moved the
     // caret onto the line would reveal the markup and take the handle out from
     // under the pointer mid-drag.
@@ -124,7 +134,7 @@ export function planDrop(
   const joined = joinRows(target.text, row.text, index);
   if (joined !== null) {
     const changes: Array<{ from: number; to: number; insert: string }> = [
-      { from: target.from, to: target.to, insert: joined.onto },
+      rewrite(target.from, target.text, joined.onto),
     ];
     if (joined.from === "") {
       // The source row is empty now, so the block goes with it rather than
@@ -132,7 +142,7 @@ export function planDrop(
       // somebody has to finish by hand.
       changes.push({ ...cutBlock(state, row.from), insert: "" });
     } else {
-      changes.push({ from: row.from, to: row.to, insert: joined.from });
+      changes.push(rewrite(row.from, row.text, joined.from, index === 0));
     }
     return { changes };
   }

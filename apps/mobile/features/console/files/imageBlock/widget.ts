@@ -202,7 +202,7 @@ export class ImageRowWidget extends WidgetType {
         if ((event.target as HTMLElement).closest(".cm-lp-image-alt") !== null) return;
         event.preventDefault();
         event.stopPropagation();
-        this.keepAlt(wrap);
+        this.keepAlt(view);
         this.beginPress(view, wrap, wrap.children[index] as HTMLElement, index, event);
       });
     }
@@ -347,7 +347,7 @@ export class ImageRowWidget extends WidgetType {
         event.preventDefault();
         event.stopPropagation();
         // Alt again, on an open field, is putting it away.
-        if (this.keepAlt(wrap) && element === altButton) return;
+        if (this.keepAlt(view) && element === altButton) return;
         run();
       });
     };
@@ -484,8 +484,8 @@ export class ImageRowWidget extends WidgetType {
    * press on the picture or its controls never takes the focus, so nothing
    * else would. Answers whether one was open.
    */
-  private keepAlt(wrap: HTMLElement): boolean {
-    const field = wrap.querySelector<HTMLElement>(".cm-lp-image-alt-field");
+  private keepAlt(view: EditorView): boolean {
+    const field = view.contentDOM.querySelector<HTMLElement>(".cm-lp-image-alt-field");
     field?.blur();
     return field !== null;
   }
@@ -564,7 +564,7 @@ export class ImageRowWidget extends WidgetType {
       // out of the document mid-drag.
       event.preventDefault();
       event.stopPropagation();
-      this.keepAlt(wrap);
+      this.keepAlt(view);
       const measure = this.measureOf(view);
       const startWidth = this.shownWidth(wrap.children[index], width, measure);
       const startX = event.clientX;
