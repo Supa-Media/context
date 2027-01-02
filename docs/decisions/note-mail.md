@@ -389,7 +389,7 @@ its seat instead (`<folder>/mail/<seat>.md`, `mail/boundBot.js` `seatNoteOf`; th
 bot holds on `ws.mail.bound`). The answer names the note, so the bot reads and joins it there. A swapped-in bot in the
 same seat writes in the same note and reads the whole history. A bot with no seat or several, a person, and a note
 named for anybody else are left where they write. Notes from before stay where they are; moving them in is not done
-(their mailboxes are keyed by path in the control plane).
+(joins made before 2027-01-02 are keyed by path).
 
 **Work done closes an ask.** An `[ask]` that links a note (`[[path]]`, a Markdown link to a `.md` path, or a Context
 note link) is kept against each bot it waits for (`workspaceStore/askUntil.js`, table `ws_ask_until`: bot names, note
@@ -458,14 +458,14 @@ bot moved between two people's cards, with its old card archived, could then not
 name: its earlier login still held them. Three rules, each general:
 
 - **An agent can leave.** `write { action: "mail", path, args: { leave: true } }` removes this connection's own joins
-  on the note (`functions/noteMail.ts` `leaveMailbox`): every name it joined as there, the one its `mailbox` joined as,
+  on the note (`mail/joins.js` `leave`): every name it joined as there, the one its `mailbox` joined as,
   or the one `as` names. Never another connection's, never a group chat's row. The note gets a `left` line
   (`- <at> <name> (<app>) left`, `mail.cjs`; a parser from before skips it, as it skips any line it does not know).
   The roster is who joined and has not left since (`joinedNames`), so read headers, recipients and the app's mail
   view drop the name; a thread waiting on it stops waiting and stays open for its opener (`mailThreads.cjs`), and the
   Mail page's open ask does too (`openAsk`). Leaving again answers that there was nothing to leave. `leave: false` is
   no leave, because some clients fill every field they are shown.
-- **A dead connection's join no longer holds its name.** `joinMailbox` drops another connection's row on the note when
+- **A dead connection's join no longer holds its name.** Either home (`joinMailbox`, `mailJoins.js`) drops another connection's row when
   that connection is dead (`joinIsDead`): its grant deleted or revoked, its OAuth client gone, its person no longer a
   member of the grant's workspace, or the device it joined as no longer live; a group chat's row is dead with its
   chat. An access token past its hour is not dead, since the connection refreshes it. A live connection's join is

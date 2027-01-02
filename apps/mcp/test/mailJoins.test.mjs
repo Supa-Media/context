@@ -6,8 +6,8 @@
  *
  * ## Sabotage record (2027-01-02)
  *
- * The grant check dropped from `BOX` → "only the connection that joined". `judge.sees` dropped from `noteOf` → "a note
- * the reader may no longer see". `taken` ignored in `join` → "a name is one connection's". `deadAmong` answering none →
+ * The grant check dropped from `BOX` → "only the connection that joined". `judge.sees` dropped from `pathOf` → "its
+ * new name is not told". Another workspace's object never asked → "found in its own"; its reach check dropped → the same. `taken` ignored in `join` → "a name is one connection's". `deadAmong` answering none →
  * "an ended connection's name is free"; answering all → "a name is one connection's". The bound-bot check dropped from
  * the hand-over → "only a login bound as that bot".
  */
@@ -29,34 +29,33 @@ function plane() {
   const asked = [];
   let made = 0;
   const view = (row) => ({ mailboxId: row.mailboxId, workspaceId: TEAM, path: row.path, name: row.name, readThrough: row.readThrough ?? null, ...(row.jobId ? {} : { plain: true }), ...(row.moved ? { moved: true } : {}) });
-  const tokenOf = (row) => row.token;
-  const others = (token, path, name) => rows.some((row) => row.path === path && row.name === name && tokenOf(row) !== token && !row.moved);
-  const own = (token, path, name) => rows.find((row) => row.path === path && row.name === name && tokenOf(row) === token);
+  const on = (path, name) => rows.filter((row) => row.path === path && row.name === name && !row.moved);
+  const own = (token, path, name) => on(path, name).find((row) => row.token === token);
   return {
     rows,
     asked,
-    async joinMailbox(token, _ws, path, name, jobId) {
+    async joinMailbox(token, _ws, path, name, jobId, _machine, readThrough = "2027-01-01T00:00:00.000Z") {
       asked.push("join");
       const mine = own(token, path, name);
-      if (mine) return { mailbox: view(Object.assign(mine, { moved: false }, jobId ? { jobId } : {})) };
-      if (others(token, path, name)) return { error: "name_taken" };
-      rows.push({ token, path, name, jobId, mailboxId: `mb_old${String((made += 1)).padStart(8, "0")}`, readThrough: "2027-01-01T00:00:00.000Z" });
+      if (mine) return { mailbox: view(Object.assign(mine, jobId ? { jobId } : {})) };
+      if (on(path, name).length > 0) return { error: "name_taken" };
+      rows.push({ token, path, name, jobId, mailboxId: `mb_old${String((made += 1)).padStart(8, "0")}`, readThrough });
       return { mailbox: view(rows.at(-1)) };
     },
-    async carryMailbox(token, _ws, path, name) {
-      asked.push("carry");
+    async carryMailbox(token, _ws, path, name, step) {
+      asked.push(`carry ${step}`);
       const mine = own(token, path, name);
-      if (mine) return { mailbox: view(Object.assign(mine, mine.jobId ? {} : { moved: true })) };
-      return others(token, path, name) ? { error: "name_taken" } : { free: true };
+      if (mine) return { mailbox: view(Object.assign(mine, step === "moved" && !mine.jobId ? { moved: true } : {})) };
+      return on(path, name).length > 0 ? { error: "name_taken" } : { free: true };
     },
     async getMailbox(token, mailboxId) {
       asked.push("get");
-      const row = rows.find((each) => each.mailboxId === mailboxId && tokenOf(each) === token);
+      const row = rows.find((each) => each.mailboxId === mailboxId && each.token === token);
       return row ? view(row) : null;
     },
     async leaveMailbox(token, _ws, path, name) {
       asked.push("leave");
-      const left = rows.filter((row) => row.path === path && tokenOf(row) === token && (name === undefined || row.name === name));
+      const left = rows.filter((row) => row.path === path && row.token === token && !row.moved && (name === undefined || row.name === name));
       for (const row of left) rows.splice(rows.indexOf(row), 1);
       return { left: left.map((row) => row.name) };
     },
@@ -78,13 +77,18 @@ async function world() {
   const connect = async (who, grantId, extra = {}) =>
     await workspaceClient(made.env, `p${who}`).access.connections.put([{ grantId, clientId: AI, clientName: "App", workspaceId: TEAM, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(`${grantId}a`), refreshHash: await sha256Hex(`${grantId}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1, ...extra }]);
   /** One connection's `store.mail`; `scope` is what it may read. */
-  const as = (grantId, who = "nora", { scope = "team", clientId = AI, ...session } = {}) =>
+  const as = (grantId, who = "nora", { scope = "team", clientId = AI, at = TEAM, reaches = [TEAM, `p${who}`], ...session } = {}) =>
     mailboxesFor(
-      { objectReading: { client: workspaceClient(made.env, TEAM), scope, names: [], workspaceId: TEAM, userId: `u${who}` } },
-      { accessToken: grantId, workspaceId: TEAM, grantId, actorClientId: clientId, actorUserId: `u${who}`, ...session },
+      { objectReading: { client: workspaceClient(made.env, at), scope, names: [], workspaceId: at, userId: `u${who}` } },
+      { accessToken: grantId, workspaceId: at, workspaces: reaches.map((workspaceId) => ({ workspaceId })), grantId, actorClientId: clientId, actorUserId: `u${who}`, ...session },
       control,
+      { env: made.env },
     );
-  return { ...made, control, connect, as, client: workspaceClient(made.env, TEAM) };
+  const rename = (path, next) => {
+    const row = made.team.sql.exec("SELECT * FROM ws_rows WHERE path = ?", path).toArray()[0];
+    made.team.rows.put([{ id: row.id, noteId: row.note_id, path: next, kind: "file", storageKey: row.storage_key, etag: row.etag, at: 9_999_999_999_999 }]);
+  };
+  return { ...made, control, connect, as, rename, client: workspaceClient(made.env, TEAM) };
 }
 
 test("a new join lives in the note's object, and reading and marking it ask nobody else", async () => {
@@ -92,7 +96,7 @@ test("a new join lives in the note's object, and reading and marking it ask nobo
   await w.connect("nora", "g1");
   const mine = w.as("g1");
   const { mailbox } = await mine.join(NOTE, "builder");
-  assert.match(mailbox.mailboxId, /^mb_[a-z0-9]{32}$/);
+  assert.match(mailbox.mailboxId, /^mb_[a-f0-9]{16}_wTeam$/);
   assert.equal(w.control.rows.length, 0);
   assert.deepEqual(await mine.join(NOTE, "builder"), { mailbox }, "joining again is the same mailbox");
   w.control.asked.length = 0;
@@ -114,16 +118,19 @@ test("only the connection that joined reaches a mailbox", async () => {
   assert.deepEqual(await w.as("g1").get(mailbox.mailboxId), mailbox);
 });
 
-test("a note the reader may no longer see has no mailbox, and a hidden note is not joined", async () => {
+test("a hidden note is not joined, and its new name is not told to who joined it", async () => {
   const w = await world();
   await w.connect("lee", "g1");
   await w.connect("lee", "g2");
   const { mailbox } = await w.as("g1", "lee").join(NOTE, "builder");
   const rules = { etag: "m.2", accessVersion: 2, folders: [{ prefix: "inbox", visibility: "team" }], notes: [{ path: NOTE, visibility: "private" }] };
   await w.client.rules.put(rules, "member");
-  assert.equal(await w.as("g1", "lee").get(mailbox.mailboxId), null);
+  // Its own mailbox, as it joined it; a new name the note is given since is not told.
+  w.rename(NOTE, "inbox/mail/secret-name.md");
+  await w.client.rules.put({ ...rules, etag: "m.3", accessVersion: 3, notes: [{ path: "inbox/mail/secret-name.md", visibility: "private" }] }, "member");
+  assert.equal((await w.as("g1", "lee").get(mailbox.mailboxId)).path, NOTE);
   // The control plane, which has never heard of the note's setting, is what answers for a note this object hides.
-  assert.equal((await w.client.mail.join({ path: NOTE, grantId: "g2", name: "other", scope: "team", groups: [], audience: "member", userId: "ulee" })).found, false);
+  assert.equal((await w.client.mail.join({ path: "inbox/mail/secret-name.md", grantId: "g2", name: "other", scope: "team", groups: [], audience: "member", userId: "ulee" })).found, false);
 });
 
 test("a name is one connection's, in either home", async () => {
@@ -172,16 +179,65 @@ test("a mailbox joined before the move is carried under its own id, once", async
   assert.equal(await mine.get(old.mailboxId), null, "a left mailbox does not come back");
 });
 
-test("a carry cut short is finished by the next use, and never over somebody else's join", async () => {
+test("a carry cut short leaves the name held, and is done again", async () => {
   const w = await world();
   await w.connect("nora", "g1");
   await w.connect("kim", "g2");
   const old = (await w.control.joinMailbox("g1", TEAM, NOTE, "builder")).mailbox;
-  await w.control.carryMailbox("g1", TEAM, NOTE, "builder");
+  const carry = w.control.carryMailbox;
+  w.control.carryMailbox = async (...args) => {
+    if (args[4] === "moved") throw new Error("away");
+    return await carry(...args);
+  };
   assert.equal((await w.as("g1").get(old.mailboxId)).mailboxId, old.mailboxId);
-  await workspaceClient(w.env, "pnora").access.connections.revoke("g1", Date.now());
-  await w.as("g2", "kim").join(NOTE, "builder");
+  assert.deepEqual(await w.as("g2", "kim").join(NOTE, "builder"), { error: "name_taken" });
+  await w.as("g1").read(old.mailboxId, "2099-01-01T00:00:00.000Z");
+  assert.equal((await w.as("g1", "nora", { at: "pnora" }).get(old.mailboxId)).readThrough, "2099-01-01T00:00:00.000Z");
+});
+
+test("a mailbox passed on a call to another workspace is found in its own", async () => {
+  const w = await world();
+  await w.connect("nora", "g1");
+  await w.connect("kim", "g2");
+  const old = (await w.control.joinMailbox("g1", TEAM, NOTE, "older")).mailbox;
+  const { mailbox } = await w.as("g1").join(NOTE, "builder");
+  await w.as("g1").get(old.mailboxId);
+  const home = w.as("g1", "nora", { at: "pnora" });
+  assert.deepEqual(await home.get(mailbox.mailboxId), mailbox);
+  await home.read(mailbox.mailboxId, "2099-01-01T00:00:00.000Z");
+  await w.as("g1").read(old.mailboxId, "2099-01-01T00:00:00.000Z");
+  for (const id of [mailbox.mailboxId, old.mailboxId]) {
+    const found = await home.get(id);
+    assert.equal(found.workspaceId, TEAM);
+    assert.equal(found.readThrough, "2099-01-01T00:00:00.000Z", "the mark kept in its own workspace");
+  }
+  // Never another connection's, and never a workspace this session does not reach.
+  assert.equal(await w.as("g2", "kim", { at: "pkim" }).get(mailbox.mailboxId), null);
+  assert.equal(await w.as("g1", "nora", { at: "pnora", reaches: ["pnora"] }).get(mailbox.mailboxId), null);
+});
+
+test("a new note at a carried note's old path is joined afresh, and a left mailbox stays left", async () => {
+  const w = await world();
+  await w.connect("nora", "g1");
+  const old = (await w.control.joinMailbox("g1", TEAM, NOTE, "builder")).mailbox;
+  await w.as("g1").get(old.mailboxId);
+  w.rename(NOTE, "inbox/mail/renamed.md");
+  await w.put(NOTE, "# Another\n");
+  const fresh = (await w.as("g1").join(NOTE, "builder")).mailbox;
+  assert.notEqual(fresh.mailboxId, old.mailboxId);
+  assert.deepEqual(await w.as("g1").leave("inbox/mail/renamed.md"), { left: ["builder"] });
   assert.equal(await w.as("g1").get(old.mailboxId), null);
+  assert.equal((await w.as("g1").get(fresh.mailboxId)).path, NOTE);
+});
+
+test("a connection that joins again as a job keeps how far it had read", async () => {
+  const w = await world();
+  await w.connect("nora", "g1");
+  const { mailbox } = await w.as("g1").join(NOTE, "builder");
+  await w.as("g1").read(mailbox.mailboxId, "2099-01-01T00:00:00.000Z");
+  const job = (await w.as("g1").join(NOTE, "builder", "job_12345678")).mailbox;
+  assert.equal(job.readThrough, "2099-01-01T00:00:00.000Z");
+  assert.equal((await w.as("g1").join(NOTE, "builder")).mailbox.mailboxId, job.mailboxId, "its one join under that name");
 });
 
 test("a job's, a helper's and Tex's own mailboxes stay the control plane's", async () => {
@@ -191,7 +247,7 @@ test("a job's, a helper's and Tex's own mailboxes stay the control plane's", asy
     assert.equal((await w.as("g9", "nora", session).get(box.mailboxId)).mailboxId, box.mailboxId);
   }
   assert.equal(w.control.rows.length, 1);
-  assert.equal(w.control.rows[0].moved, false);
+  assert.equal(w.control.rows[0].moved, undefined);
 });
 
 test("a hand-over moves a bot's earlier login's joins, and only to a login bound as that bot", async () => {
@@ -217,7 +273,6 @@ test("a renamed note's mailbox goes with it", async () => {
   const w = await world();
   await w.connect("nora", "g1");
   const { mailbox } = await w.as("g1").join(NOTE, "builder");
-  const row = w.team.sql.exec("SELECT * FROM ws_rows WHERE path = ?", NOTE).toArray()[0];
-  w.team.rows.put([{ id: row.id, noteId: row.note_id, path: "inbox/mail/renamed.md", kind: "file", storageKey: row.storage_key, etag: row.etag, at: 9_999_999_999_999 }]);
+  w.rename(NOTE, "inbox/mail/renamed.md");
   assert.equal((await w.as("g1").get(mailbox.mailboxId)).path, "inbox/mail/renamed.md");
 });

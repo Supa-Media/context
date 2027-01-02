@@ -3,8 +3,9 @@
  *
  *  - `POST /gateway/mail/join` `{ accessToken, workspaceId, path, name, jobId?, machineId? }` →
  *    `{ mailbox }`, `{ error: "name_taken" | "refused" }`, or `{ error: "own_name", name }` when a job part joins
- *    under a name that is not its job's own. With `carry: true` nothing is added: `{ mailbox }` is this connection's
- *    own, marked moved to the note's object, and `{ free: true }` a name nobody live holds here.
+ *    under a name that is not its job's own. With `carry: "look"` nothing is added: `{ mailbox }` is this
+ *    connection's own and `{ free: true }` a name nobody live holds here; `carry: "moved"` marks that own join moved to
+ *    the note's object, which has kept it.
  *  - `POST /gateway/mail/get` `{ accessToken, mailboxId }` → `{ mailbox | null }`.
  *  - `POST /gateway/mail/leave` `{ accessToken, workspaceId, path, name? }` → `{ left: [names] }` or
  *    `{ error: "refused" }`: this connection's own joins on the note removed (`leaveMailbox`).
@@ -55,7 +56,8 @@ export async function gatewayMailJoinHandler(ctx: ActionCtx, body: Record<string
       mailboxId: `mb_${randomOpaqueToken(8)}`,
       ...(jobId !== undefined ? { jobId } : {}),
       ...(machineId !== undefined ? { machineId } : {}),
-      ...(body.carry === true ? { carry: true } : {}),
+      ...(body.carry === "look" || body.carry === "moved" ? { carry: body.carry } : {}),
+      ...(typeof body.readThrough === "string" ? { readThrough: body.readThrough } : {}),
     });
   } catch {
     return json({ error: "refused" });

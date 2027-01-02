@@ -11,7 +11,7 @@ export function createMailMethods({ post }) {
      * `{ mailbox }`, `{ error: "name_taken" | "refused" }` or `{ error: "own_name", name }` (a job part's own name). `jobId` is sent only when it is a string: the Tex
      * background job whose turn is joining, so the gateway can deliver mail to that job at once.
      */
-    async joinMailbox(accessToken, workspaceId, path, name, jobId, machineId) {
+    async joinMailbox(accessToken, workspaceId, path, name, jobId, machineId, readThrough) {
       return await post("/gateway/mail/join", {
         accessToken,
         workspaceId,
@@ -20,16 +20,17 @@ export function createMailMethods({ post }) {
         ...(typeof jobId === "string" ? { jobId } : {}),
         // A session on one of the person's machines joining as that machine (`device`), so mail reaches it at once.
         ...(typeof machineId === "string" ? { machineId } : {}),
+        // How far this connection had read in the note's object, when it joined there as itself first (`mail/joins.js`).
+        ...(typeof readThrough === "string" ? { readThrough } : {}),
       });
     },
 
     /**
-     * What the control plane holds of an ordinary connection's join, before the note's own object keeps it
-     * (`mail/joins.js`): `{ free: true }` nobody's, `{ mailbox }` with `moved: true` its own, marked moved and now the
-     * object's, or `{ mailbox }` / `{ error }` as a join answers.
+     * What the control plane holds of an ordinary connection's join (`mail/joins.js`). `step` "look" answers
+     * `{ free: true }` nobody's or `{ mailbox }` its own; "moved", once the note's object has kept it, marks it so.
      */
-    async carryMailbox(accessToken, workspaceId, path, name) {
-      return await post("/gateway/mail/join", { accessToken, workspaceId, path, name, carry: true });
+    async carryMailbox(accessToken, workspaceId, path, name, step) {
+      return await post("/gateway/mail/join", { accessToken, workspaceId, path, name, carry: step });
     },
 
     /**

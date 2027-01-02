@@ -54,9 +54,9 @@ export const noteMailTables = {
      */
     seat: v.optional(v.literal(true)),
     /**
-     * When an ordinary connection's join was handed to the note's own workspace object, which answers for it since
-     * (`apps/mcp/src/mail/joins.js`, 2027-01-02). The row holds its name for nobody and stays only so an id handed
-     * back late is carried again.
+     * When an ordinary connection's join was kept by the note's own workspace object, which answers for it since
+     * (`apps/mcp/src/mail/joins.js`, 2027-01-02). The row is no join any more: it only says which workspace an id
+     * given out before then is in.
      */
     movedAt: v.optional(v.number()),
     createdAt: v.number(),

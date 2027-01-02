@@ -74,7 +74,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     value: {
       workspaceId: session.workspaceId,
       // Join, get, leave, hand over and mark read: in the note's own object, or the control plane (`mail/joins.js`).
-      ...mailboxesFor(store, session, controlPlane),
+      ...mailboxesFor(store, session, controlPlane, { env }),
       deliver: (line) =>
         deliverMail(env, {
           jobMailboxes,
