@@ -18,6 +18,7 @@
  * chat's words never leave this account and a call naming any other chat is refused. The answer is counts only.
  */
 
+import { TICKET_MAX_LENGTH } from "../texStore/signedTicket.js";
 import { createControlPlane } from "../controlPlane.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
 import { withoutCaptures } from "../texStore/capturedPrompt.js";
@@ -73,7 +74,7 @@ export async function handleThreadsBackfill(request, env, deps = {}) {
   }
   const owner = typeof body?.owner === "string" ? body.owner : "";
   const named = OWNER.exec(owner);
-  if (ticket === "" || ticket.length > 256 || named === null) return json({ error: "bad_request" }, 400);
+  if (ticket === "" || ticket.length > TICKET_MAX_LENGTH || named === null) return json({ error: "bad_request" }, 400);
   let opened;
   try {
     opened = await (deps.controlPlane ?? createControlPlane(env)).openTexStoreTicket(ticket);

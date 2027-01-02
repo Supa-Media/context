@@ -20,6 +20,7 @@
  * other copies of a chat's words (`wire.js` `OUTSIDE_REFUSED`).
  */
 
+import { TICKET_MAX_LENGTH } from "./signedTicket.js";
 import { createControlPlane } from "../controlPlane.js";
 import { json } from "../http/responses.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
@@ -40,7 +41,7 @@ export async function handleTexStoreDoor(request, env, { controlPlane = null } =
   const owner = request.headers.get("x-tex-owner") ?? "";
   const call = request.headers.get("x-tex-call");
   const named = OWNER.exec(owner);
-  if (ticket === "" || ticket.length > 256 || named === null || !call) return json({ error: "bad_request" }, 400);
+  if (ticket === "" || ticket.length > TICKET_MAX_LENGTH || named === null || !call) return json({ error: "bad_request" }, 400);
   let opened;
   try {
     opened = await (controlPlane ?? createControlPlane(env)).openTexStoreTicket(ticket);
