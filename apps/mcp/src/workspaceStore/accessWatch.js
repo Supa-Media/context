@@ -14,12 +14,13 @@
 import { createControlPlane } from "../controlPlane.js";
 import { workspaceAccessTopics } from "./accessTopics.js";
 import { personAccessTopics } from "./personTopics.js";
+import { entryRowOf } from "./shareLinks.js";
 
 const TOPICS = { members: ["members"], invites: ["invites"] };
 
 /** What a change did, by its kind (`shareLinks.js` `CHANGES`), or null where it left the link as it was. */
 const DID = {
-  make: ({ made }) => (made ? "made" : null),
+  make: ({ made, changed, link }) => (made ? "made" : DID.collect({ changed, link })),
   end: () => "ended",
   name: ({ was, link }) => (link.slug === was ? null : link.slug === null ? "unnamed" : "named"),
   collect: ({ changed, link }) => (!changed ? null : link.collect === true ? "collecting" : "closed"),
@@ -33,7 +34,7 @@ function linkToldTo(mirror) {
     if (did === null) return;
     const { slug, audience, entryKind, entryPath, recipient, legacyHash, collect, createdAt } = answer.link;
     const change = {
-      op: "share_link", did, by, at: Date.now(), path: entryPath, audience, entryKind, collect: collect === true, madeAt: createdAt,
+      op: "share_link", did, by, at: Date.now(), path: entryRowOf(store.rows, answer.link)?.path ?? entryPath, audience, entryKind, collect: collect === true, madeAt: createdAt,
       ...(recipient === null ? {} : { recipient }),
       ...(legacyHash === null ? {} : { legacyHash }),
       ...(did === "named" ? { slug } : did === "unnamed" ? { slug: answer.was } : {}),

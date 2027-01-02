@@ -234,7 +234,7 @@ const CHANGES = {
       ...(link.collect === undefined ? {} : { collect: link.collect ? true : null }),
       ...(capOf(link.cap) === null ? {} : { cap: link.cap }),
     };
-    if (held !== undefined) return { ok: true, made: false, link: shareLinks.put({ ...held, ...changed }) };
+    if (held !== undefined) return { ok: true, made: false, changed: link.collect !== undefined && (held.collect === true) !== link.collect, link: shareLinks.put({ ...held, ...changed }) };
     if (shareLinks.list().filter((each) => isLiveLink(each, now)).length >= MAX_SHARE_LINKS) return refused("too_many");
     return { ok: true, made: true, link: shareLinks.put({ shareId, tokenHash, legacyHash: null, entryId, entryPath: row.path, entryKind, audience: link.audience, sharedBy: by, createdAt: now, showTitle: true, ...changed }) };
   },

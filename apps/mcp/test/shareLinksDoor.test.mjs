@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import worker from "../src/index.js";
-import { SHARE_PATHS } from "../src/http/shareLinks.js";
-import { shareTokenHash } from "../src/workspaceStore/shareTokens.js";
+import { ControlPlaneError } from "../src/controlPlane.js";
+import { handleShareLinks, SHARE_PATHS } from "../src/http/shareLinks.js";
+import { serveShareIndex, SHARE_INDEX_OPS, shareTokenHash } from "../src/workspaceStore/shareTokens.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { actWorld } from "./mailActWorld.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -76,6 +77,7 @@ test("a link opens its note for anybody, by its token or its name, and nothing i
     const { view } = await open(by);
     assert.deepEqual([view.opens, view.kind, view.path, view.entryPath, view.mayEdit, view.workspace], ["content", "note", "plan.md", "plan.md", false, null], JSON.stringify(by));
     assert.match(view.text, /^# Plan/);
+    assert.equal(view.openToAnyone, true);
   }
   const answer = await post("/share/open", link);
   assert.equal(answer.headers.get("cache-control"), "no-store");
@@ -125,7 +127,9 @@ test("a link made for an address opens for whoever confirmed it, and for nobody 
   w.emails = ["kim@home.example"];
   assert.deepEqual(await open(link, "kim"), { view: null });
   w.emails = ["lee@home.example"];
-  assert.match((await open(link, "lee")).view.text, /^# Plan/);
+  const { view } = await open(link, "lee");
+  assert.match(view.text, /^# Plan/);
+  assert.equal(view.openToAnyone, false, "so the app takes it off the screen with their sign-in");
   assert.equal(w.asked.filter((body) => body.reader !== undefined).every((body) => Object.keys(body).length === 1), true);
   // It is that account's from then on.
   w.emails = ["lee@home.example"];
@@ -162,9 +166,12 @@ test("a card says a link's title, what it opens and its page's cover, and every 
   assert.deepEqual(await card("/share/short", { handle: "team", slug: "plan" }), { title: "Plan", cardVersion: null, cover: false, card: plan.card });
   assert.equal((await card("/share/short", { handle: "team", slug: "form" })).card, "form");
   assert.deepEqual(await card("/share/short", { handle: "team", slug: "about" }), { title: "About us", cardVersion: null, cover: false, card: null });
+  await card("/share/short", { handle: "team", slug: "about", routePath: "about/us" });
+  assert.equal(w.asked.at(-1).home.routePath, "about/us", "a website's page may be deeper than one name");
   const launch = await card("/share/short", { handle: "team", slug: "launch" });
   assert.match(launch.cardVersion, /^[0-9a-f]{8}-w$/);
   assert.equal(launch.cover, true);
+  assert.equal((await workspaceClient(w.env, "wTeam").shareLinks.card({ slug: "launch" })).card.token, undefined, "only a page found by its address says where its cover is");
   assert.deepEqual((await post("/share/short/card", { handle: "team", slug: "launch" })).bytes, PNG);
 
   // A note's own address: the team's link alone, with the address of its cover.
@@ -185,10 +192,50 @@ test("a card says a link's title, what it opens and its page's cover, and every 
 test("when nothing can say, the answer is a failure and never \"no such link\"", async () => {
   const link = await held("Plan", { slug: "plan" });
   w.down = true;
-  assert.equal((await post("/share/open", { token: `cst1.wTeam.${"a".repeat(43)}` })).status, 503, "an object without its links yet says so, not that the link is gone");
-  for (const [path, body] of [["/share/open", link], ["/share/preview", link], ["/share/short", { handle: "team", slug: "plan" }], ["/share/picture", { ...link, leaf: SHOWN }]]) assert.equal((await post(path, body)).status, 503, path);
+  for (const [path, body] of [["/share/open", link], ["/share/preview", link], ["/share/card", link], ["/share/open", { handle: "team", slug: "plan" }], ["/share/picture", { ...link, leaf: SHOWN }]]) assert.equal((await post(path, body)).status, 503, path);
   w.down = false;
   assert.match((await open(link)).view.text, /^# Plan/, "and the links come over when they can");
+});
+
+test("a workspace whose notes are not on its object yet says so, and nothing a stranger could guess tells it from nobody", async () => {
+  const link = await held("Plan", { slug: "plan" });
+  const [{ token }] = (await workspaceClient(w.env, "wTeam").shareLinks.list({ by: "unora" })).links;
+  w.team.rows.home = () => "bucket";
+  const made = new Request("https://gateway.test/share/open", { method: "POST", body: JSON.stringify({ token: "c".repeat(64) }) });
+  const home = { shareHome: async () => ({ workspaceId: "wNowhereYet", slug: null, website: null }) };
+  assert.equal((await handleShareLinks(made, w.env, "/share/open", { controlPlane: home })).status, 503, "an older link the control plane still knows is waiting, not gone");
+  for (const [path, body] of [["/share/open", { token }], ["/share/preview", { token }], ["/share/card", { token }], ["/share/picture", { token, leaf: SHOWN }], ["/share/open", link]]) assert.equal((await post(path, body)).status, 503, path);
+  const told = async (path, body) => { const { status, bytes } = await post(path, body); return [status, new TextDecoder().decode(bytes)]; };
+  for (const [path, body] of [["/share/note", { path: PAGE }], ["/share/note", { path: `${PAGE}\0` }], ["/share/short", { slug: "plan" }], ["/share/short/card", { slug: "plan" }]]) {
+    const [real, nobodys] = path === "/share/note" ? [{ slug: "team", ...body }, { slug: "nobody", ...body }] : [{ handle: "team", ...body }, { handle: "nobody", ...body }];
+    assert.deepEqual(await told(path, real), await told(path, nobodys), path);
+  }
+});
+
+test("a token naming a workspace that never was is no link, and an old token nobody made leaves nothing behind", async () => {
+  assert.deepEqual(await open({ token: `cst1.wNever.${"a".repeat(43)}` }), { view: null });
+  assert.equal((await post("/share/card", { token: `cst1.wNever.${"a".repeat(43)}` })).status, 404);
+  for (const path of ["a\0", "areas\0"]) assert.deepEqual(await open({ ...(await held("Plan")), path }), { view: null });
+  const asked = [];
+  const sql = { exec: (query) => { asked.push(query); return { toArray: () => [] }; } };
+  const answer = serveShareIndex(sql, SHARE_INDEX_OPS.GET, { tokenHash: "a".repeat(64) });
+  assert.deepEqual(await answer.json(), { workspaceId: null });
+  assert.ok(asked.every((query) => query.startsWith("SELECT")), "an ask writes nothing");
+});
+
+test("a reader whose sign-in can't be checked is told so, not that it is bad", async () => {
+  const link = await held("Plan");
+  const ask = async (resolveSession) => (await handleShareLinks(new Request("https://gateway.test/share/open", { method: "POST", headers: { authorization: `Bearer ${"b".repeat(40)}` }, body: JSON.stringify(link) }), w.env, "/share/open", { controlPlane: { resolveSession } })).status;
+  assert.equal(await ask(async () => { throw new ControlPlaneError("timed out"); }), 503);
+  assert.equal(await ask(async () => null), 401);
+});
+
+test("whether a note stays inside the workspace counts its links, where that is asked", async () => {
+  await held("Plan");
+  await held("Team", { audience: "members", entryPath: "areas/plans/other.md" });
+  const { outside } = workspaceClient(w.env, "wTeam").grantFacts;
+  assert.equal(Object.hasOwn(await outside(PLAN), "linked"), false);
+  assert.deepEqual([(await outside(PLAN, true)).linked, (await outside("areas/plans/other.md", true)).linked], [true, false]);
 });
 
 test("these answer a POST of a small JSON body, and a browser's question about one", async () => {

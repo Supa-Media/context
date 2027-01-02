@@ -459,6 +459,7 @@ test("an owner lists and changes share links over the socket; anybody else is to
   await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone" } });
   await ops.share_link_name(reader("u1"), { shareId, slug: "q1" });
   await ops.share_link_name(reader("u1"), { shareId, slug: "q1" });
+  await ops.share_link_make(reader("u1"), { link: { path: "plans/q1.md", audience: "anyone", collect: true } });
   await ops.share_link_collect(reader("u1"), { shareId, on: true });
   assert.deepEqual((await topics.share_links.rows(reader("u1"))).map((link) => [link.shareId, link.slug, link.collecting]), [[shareId, "q1", true]]);
   await expectCode(ops.share_link_name(reader("u1"), { shareId, slug: "no spaces" }), "bad_name");

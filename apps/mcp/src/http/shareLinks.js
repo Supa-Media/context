@@ -8,7 +8,8 @@
  *
  * Nobody need be signed in, so the link is the whole authority and the object judges it on every ask. Everything it
  * refuses is one answer (`{view: null}`, no title, a 404), and a caller never learns which. A 503 is not an answer:
- * nothing could say. Nothing here names a workspace from what a caller sent but the one a token carries, and that one
+ * nothing could say. An address anybody could guess (`GUESSED`) gets no 503 either, which would say a handle is
+ * somebody's. Nothing here names a workspace from what a caller sent but the one a token carries, and that one
  * answers only for a hash it holds (`shareTokens.js`).
  */
 
@@ -34,7 +35,7 @@ const PRIVATE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
 /** Nothing could say: the object, its links or the control plane were not there to ask. */
 class CannotSay extends Error {}
 
-const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max;
+const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max && !value.includes("\0");
 const gone = () => new Response(null, { status: 404, headers: { ...PRIVATE, "Access-Control-Allow-Origin": "*" } });
 
 async function bodyOf(request) {
@@ -54,8 +55,9 @@ async function bodyOf(request) {
 async function byToken(env, controlPlane, token) {
   const parsed = parseShareToken(token);
   if (parsed === null) return null;
+  const made = parsed.format === "object";
   const home = await shareTokenHome(token, (hash) => shareIndexClient(env, hash));
-  if (home !== null) return { workspaceId: home.workspaceId, by: { tokenHash: home.tokenHash } };
+  if (home !== null) return { workspaceId: home.workspaceId, by: { tokenHash: home.tokenHash }, made };
   // An older link whose workspace has not been asked about any yet: the control plane made it, and knows whose it is.
   const { workspaceId } = await controlPlane.shareHome({ token });
   return workspaceId === null ? null : { workspaceId, by: { tokenHash: await shareTokenHash(token) } };
@@ -71,10 +73,14 @@ async function byName(controlPlane, { handle, slug, routePath }) {
 
 const found = async (env, controlPlane, body) => (body.token === undefined ? await byName(controlPlane, body) : await byToken(env, controlPlane, body.token));
 
+const NEVER = { view: null, card: null };
+
 /** Asks the workspace's object, which says `served: false` where it can't judge. */
-async function asked(env, workspaceId, op, request) {
-  const object = workspaceClient(env, workspaceId);
+async function asked(env, home, op, request) {
+  const object = workspaceClient(env, home.workspaceId);
   const answer = object === null ? null : await object.shareLinks[op](request);
+  // An object that never held links made no token, so one that names it is made up: no link, not an outage.
+  if (answer?.served === false && answer.held === false && home.made === true) return NEVER;
   if (answer?.served !== true) throw new CannotSay();
   return answer;
 }
@@ -84,7 +90,9 @@ async function asked(env, workspaceId, op, request) {
 /** Whoever is signed in, or null for nobody. A sign-in that no longer holds is refused, so the app renews it and asks again. */
 async function readerOf(request, controlPlane) {
   if (request.headers.get("Authorization") === null) return null;
-  const session = await resolvePresentedSession(request, { pathToken: null, path: "/share/open", slug: null, controlPlane });
+  const session = await resolvePresentedSession(request, { pathToken: null, path: "/share/open", slug: null, controlPlane }).catch((error) => {
+    throw error?.unverified === true ? new CannotSay() : error;
+  });
   if (session.actorClientId !== CONSOLE_CLIENT_ID || !text(session.actorUserId, 64)) throw new SessionRefusal(403, "forbidden", "Only the app opens a share link as somebody.");
   return session;
 }
@@ -92,13 +100,13 @@ async function readerOf(request, controlPlane) {
 /** What `home`'s link opens for `session`'s person, or for nobody in particular. */
 async function viewOf(env, controlPlane, home, session, path) {
   const ask = { ...home.by, ...(path === undefined ? {} : { path }) };
-  if (session === null) return (await asked(env, home.workspaceId, "open", ask)).view;
+  if (session === null) return (await asked(env, home, "open", ask)).view;
   const userId = session.actorUserId;
-  const { view } = await asked(env, home.workspaceId, "open", { ...ask, userId });
+  const { view } = await asked(env, home, "open", { ...ask, userId });
   if (view !== null) return view;
   // A link made for an address nobody held then opens for whoever confirmed it since: accounts say who that is.
   const emails = await controlPlane.readerEmails(session.accessToken);
-  return emails.length === 0 ? null : (await asked(env, home.workspaceId, "open", { ...ask, userId, emails })).view;
+  return emails.length === 0 ? null : (await asked(env, home, "open", { ...ask, userId, emails })).view;
 }
 
 async function open(request, env, body, controlPlane) {
@@ -134,7 +142,7 @@ async function stored(env, workspaceId, ref) {
 
 /* ---------------------------------- cards --------------------------------- */
 
-const cardOf = async (env, home, by = home?.by) => (home === null || home.website !== undefined ? null : (await asked(env, home.workspaceId, "card", by)).card);
+const cardOf = async (env, home, by = home?.by) => (home === null || home.website !== undefined ? null : (await asked(env, home, "card", by)).card);
 const named = (card) => shareCardNameOf(card.kind === "folder" && card.openToAnyone === false && card.children.length === 0 ? "note" : card.kind, card.title);
 
 async function preview(_request, env, body, controlPlane) {
@@ -143,13 +151,15 @@ async function preview(_request, env, body, controlPlane) {
   return json({ title: card.title, openToAnyone: card.openToAnyone, cover: card.cover === null ? null : coverVersion(card.cover), card: named(card) });
 }
 
+const NO_NOTE = { title: null, cardToken: null, children: [], cover: null, card: null };
+const NO_SHORT = { title: null, cardVersion: null, cover: false, card: null };
+
 /** `{slug, path}`: a note's own address, `/@slug/path`. It can be guessed, so only a link the team has answers (`cardAnswer`). */
 async function note(_request, env, body, controlPlane) {
-  const none = { title: null, cardToken: null, children: [], cover: null, card: null };
-  if (!text(body.slug, 64) || !HANDLE.test(body.slug) || !text(body.path, 4096)) return json(none);
+  if (!text(body.slug, 64) || !HANDLE.test(body.slug) || !text(body.path, 4096)) return json(NO_NOTE);
   const { workspaceId } = await controlPlane.shareHome({ handle: body.slug });
-  const card = workspaceId === null ? null : (await asked(env, workspaceId, "card", { path: body.path })).card;
-  if (card === null) return json(none);
+  const card = workspaceId === null ? null : (await asked(env, { workspaceId }, "card", { path: body.path })).card;
+  if (card === null) return json(NO_NOTE);
   return json({ title: card.title, cardToken: card.token ?? null, children: card.children, cover: card.cover === null ? null : coverVersion(card.cover), card: named(card) });
 }
 
@@ -157,7 +167,7 @@ async function short(_request, env, body, controlPlane) {
   const home = await byName(controlPlane, body);
   if (home?.website !== undefined) return json({ title: home.website.title, cardVersion: null, cover: false, card: null });
   const card = await cardOf(env, home);
-  if (card === null) return json({ title: null, cardVersion: null, cover: false, card: null });
+  if (card === null) return json(NO_SHORT);
   return json({ title: card.title, cardVersion: card.cover === null ? null : coverVersion(card.cover), cover: card.cover !== null, card: named(card) });
 }
 
@@ -178,6 +188,12 @@ const ROUTES = new Map([
   ["/share/card", cover],
   ["/share/short/card", cover],
 ]);
+/** What an address anybody could guess answers when nothing could say: the same as for one that is nobody's. */
+const GUESSED = new Map([
+  ["/share/note", () => json(NO_NOTE)],
+  ["/share/short", () => json(NO_SHORT)],
+  ["/share/short/card", gone],
+]);
 export const SHARE_PATHS = new Set(ROUTES.keys());
 
 export async function handleShareLinks(request, env, path, deps = {}) {
@@ -190,6 +206,6 @@ export async function handleShareLinks(request, env, path, deps = {}) {
   } catch (error) {
     if (error instanceof SessionRefusal) return json({ error: "unauthorized" }, error.status === 403 ? 403 : 401, PRIVATE);
     console.log(JSON.stringify({ event: "share_link_not_answered", path, reason: error instanceof CannotSay ? "not_served" : String(error?.name ?? "Error") }));
-    return json({ error: "unavailable" }, 503, PRIVATE);
+    return GUESSED.get(path)?.() ?? json({ error: "unavailable" }, 503, PRIVATE);
   }
 }

@@ -86,7 +86,9 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * it was first given; anything else is refused, so an index can never be pointed at another workspace.
  */
 export function serveShareIndex(sql, op, fields) {
-  sql.exec(`CREATE TABLE IF NOT EXISTS share_index (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  // Anybody can ask about a token they made up, so an ask writes nothing: only a link carried here makes the table.
+  if (op === SHARE_INDEX_OPS.SET) sql.exec(`CREATE TABLE IF NOT EXISTS share_index (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  else if (all(sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'share_index'`)).length === 0) return Response.json({ workspaceId: null });
   const read = (name) => all(sql.exec(`SELECT value FROM share_index WHERE name = ?`, name))[0]?.value ?? null;
   const refused = (message) => Response.json({ error: "refused", message }, { status: 422 });
   if (typeof fields.tokenHash !== "string" || !TOKEN_HASH.test(fields.tokenHash)) return refused("an index is named by a token's sha256");

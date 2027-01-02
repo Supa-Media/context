@@ -1,13 +1,14 @@
 /**
  * What a share link opens now, answered by the workspace object that holds it (`shareLinks.js`).
  *
- * `{served: false}`: this object cannot judge (its notes or its links are not here, or no rules are held).
+ * `{served: false}`: this object cannot judge (its notes or its links are not here, or no rules are held). `held: false`
+ * says it never had any link, so it made no token either.
  * `{served: true, view: null}`: every refusal, alike: a link taken back or past its end, one whose maker is no longer
  * an owner here, somebody it is not for, a note that is gone, held back or locked, a path outside the folder, and a
  * workspace whose notes are on its owner's computer. Nobody holding a link can tell those apart.
  *
  * Otherwise `view.opens` says which of two things it is:
- * - `content`, a link for anyone: the note's text or the folder's listing, judged afresh through the live rows at
+ * - `content`, a link for anyone (`openToAnyone`): the note's text or the folder's listing, judged afresh through the live rows at
  *   `team` with no granted names, so a link opens what its note or folder already gave the workspace and never more.
  * - `place`, a link for the team: where it is, for a member whose own rules show it. They read it as they read
  *   everything here, so this link is a way to the note and never a second way in.
@@ -94,7 +95,7 @@ function openAnswer(store, fields, now) {
   // Wider than the team for that one person, and still never into a sealed folder.
   if (!(theirs ? eyeFor(store.rows, { scope: "private", names: new Set() }) : sees)(row)) return NOTHING;
   const mayEdit = member !== null && (member.role === "owner" || member.role === "editor") && sees(row);
-  const shared = { opens: "content", collecting: link.collect === true, mayEdit };
+  const shared = { opens: "content", openToAnyone: link.audience === "anyone", collecting: link.collect === true, mayEdit };
   if (row.kind === "folder") return { served: true, view: { ...shared, kind: "folder", path: row.path, entryPath: entry.path, text: null, entries: teamListing(store, row.path).map(({ path, name, kind }) => ({ path, name, kind })) } };
   const body = publicText(store, row);
   if (body === null) return NOTHING;
@@ -237,7 +238,7 @@ function keepCover({ shareLinks }, { noteId, leaf }) {
 /** One of the ops above, or null for any other. */
 export async function serveShareOpens(store, op, fields, now = Date.now()) {
   if (!Object.values(SHARE_OPEN_OPS).includes(op)) return null;
-  if (!store.shareLinks || store.rows.home() !== HOMES.OBJECT || !(await bringShareLinks(store, now))) return { served: false };
+  if (!store.shareLinks || store.rows.home() !== HOMES.OBJECT || !(await bringShareLinks(store, now))) return { served: false, held: store.shareLinks?.carried() ?? false };
   if (op === SHARE_OPEN_OPS.OPEN) return openAnswer(store, fields, now);
   if (op === SHARE_OPEN_OPS.CARD) return await cardAnswer(store, fields, now);
   if (op === SHARE_OPEN_OPS.NAMED) return namedAnswer(store, fields, now);

@@ -324,12 +324,12 @@ test("nothing is answered before the links are here, and a carry that fails leav
   const a = seeded(w, "wsB");
   const tokenHash = await shareTokenHash(await old("s1"));
   // With no way to ask the control plane, there is nothing to say yet.
-  assert.deepEqual(await a.ask("ws.sharelinks.open", { tokenHash }), { served: false });
+  assert.deepEqual(await a.ask("ws.sharelinks.open", { tokenHash }), { served: false, held: false });
   assert.deepEqual(await make(a, { path: "plans/q1.md", audience: "anyone" }), { carried: false });
   // Nor are they taken from it while the notes are away, or with no key to make their tokens with: taking them ends them there.
   a.store.takeShareLinks = async () => assert.fail("taken too early");
   a.store.hosting.place = "held";
-  assert.deepEqual(await a.ask("ws.sharelinks.open", { tokenHash }), { served: false });
+  assert.deepEqual(await a.ask("ws.sharelinks.open", { tokenHash }), { served: false, held: false });
   a.store.hosting.place = null;
   a.store.shareKey = "short";
   await assert.rejects(a.ask("ws.sharelinks.open", { tokenHash }), /gateway's key/);
