@@ -26,9 +26,11 @@ export const ACTIVITY_SEEN_OP = "ws.activity.seen";
 
 /**
  * How long a person's object waits for one workspace: shorter than the app waits for the whole answer (`TOPIC_WAIT_MS` in
- * `useObjectAccess.ts`), so a slow one loses its own dot and unread line until the next answer, and nobody else's.
+ * `useObjectAccess.ts`), so a slow one usually costs only its own dot and unread line, until the next answer.
  */
 export const ACTIVITY_WAIT_MS = 1_000;
+/** And for it to take a press, which holds up nothing. */
+const PRESS_WAIT_MS = 5_000;
 
 /** The marks' table: one row a member. */
 export function activityMarks(sql) {
@@ -92,7 +94,7 @@ async function askOf(reach, workspaceId, op, fields, waitMs) {
 }
 
 /** Tell one workspace its member caught up. Null where it did not hear. */
-export const caughtUp = async (reach, workspaceId, { userId, agoMs }, waitMs = ACTIVITY_WAIT_MS) =>
+export const caughtUp = async (reach, workspaceId, { userId, agoMs }, waitMs = PRESS_WAIT_MS) =>
   await askOf(reach, workspaceId, ACTIVITY_SEEN_OP, { userId, agoMs }, waitMs);
 
 const time = (value) => (Number.isFinite(value) ? value : null);
