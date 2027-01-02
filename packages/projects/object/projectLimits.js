@@ -52,14 +52,14 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  *
  * @param {any} db
  * @param {{holderAt?: (noteId: string) => string | null, held: () => {noteId: string, holder: string, path: string, triage?: boolean, waiting?: boolean}[], passedAt?: (noteId: string) => number, passedBy?: (noteId: string) => string | null, answered?: (noteId: string, since: number) => {reason: string | null} | null, savedAt: (noteId: string) => number, touchedAt?: (path: string) => number, isBot: (name: string) => boolean, lastCheck: (bot: string) => number | null,
- *   ladder: (noteId: string) => string[], soon?: (bot: string) => void, manned?: () => boolean, enabled?: () => boolean, arm?: () => void, now?: () => number}} deps
+ *   ladder: (noteId: string) => string[], soon?: (bot: string) => void, manned?: () => boolean, enabled?: () => boolean, isOn?: () => boolean, arm?: () => void, now?: () => number}} deps
  *   `holderAt`: who a project's `assignee:` line names, as `held` names them. `held`: every project that is somebody's turn (`projectStalls.js`). `passedAt`: when its holder got it.
  *   `passedBy`: the last bot before its holder. `answered`: how the ask it made of a person was settled since then, or null.
  *   `savedAt`: when the project's note last changed, `touchedAt` when anything in its folder did.
  *   `manned`: whether any bot ever checked in here. With none there is nobody to hand a project to, so no alarm is set.
  *   `ladder`: the bots above the project's assignee, lowest first (`projectLadder.js`)
  */
-export function projectLimits(db, { held, holderAt = () => null, passedAt = () => 0, passedBy = () => null, answered = () => null, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, arm = () => {}, now = Date.now }) {
+export function projectLimits(db, { held, holderAt = () => null, passedAt = () => 0, passedBy = () => null, answered = () => null, savedAt, touchedAt = () => 0, isBot, lastCheck, ladder, soon = () => {}, manned = () => true, enabled = () => true, isOn = () => true, arm = () => {}, now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   let lookAt = null;
   // Nothing was held at the last look, so none is due until a project is saved.
@@ -93,6 +93,7 @@ export function projectLimits(db, { held, holderAt = () => null, passedAt = () =
 
   /** To the first bot up its ladder that is online and is none of `not`, or nowhere. `past`: only those above that one. */
   function raise(noteId, holder, why, at, not = [holder], past = null) {
+    if (!isOn()) return false;
     const up = above(noteId, holder, why);
     const manager = up.slice(up.indexOf(past) + 1).find((bot) => !not.includes(bot) && !offline(bot, at));
     if (manager === undefined) return false;
@@ -137,7 +138,7 @@ export function projectLimits(db, { held, holderAt = () => null, passedAt = () =
     },
     /** `bot` came to rest after two tries that moved nothing: what it left of `paths`, the projects it could have moved, goes up. */
     left(bot, paths) {
-      if (!enabled()) return;
+      if (!enabled() || !isOn()) return;
       const at = now();
       const raised = standing();
       for (const each of held()) {
@@ -151,7 +152,7 @@ export function projectLimits(db, { held, holderAt = () => null, passedAt = () =
     },
     /** Read once for a whole list: `(noteId, holder)` to `{to, ask}` while that project went up from `holder`, else null. */
     raisedNow() {
-      const rows = enabled() ? standing() : new Map();
+      const rows = enabled() && isOn() ? standing() : new Map();
       return (noteId, holder) => {
         const row = rows.get(noteId);
         return row === undefined || row.holder !== holder ? null : { to: row.manager, ask: raisedAsk(row, row.why === "answered" ? answered(noteId, since(noteId))?.reason ?? null : row.why === "cant" ? cantOf(noteId)?.words ?? null : null) };
@@ -159,11 +160,11 @@ export function projectLimits(db, { held, holderAt = () => null, passedAt = () =
     },
     /** When the held projects are next looked over, or null when there were none at the last look. */
     wake(at = now()) {
-      return enabled() && manned() && !idle ? lookAt ?? at : null;
+      return enabled() && isOn() && manned() && !idle ? lookAt ?? at : null;
     },
     /** Raises what an offline or away holder has, and moves on a raised one whose manager went offline as well. */
     run(at = now()) {
-      if (!enabled()) return;
+      if (!enabled() || !isOn()) return;
       lookAt = at + LOOK_MS;
       const raised = standing();
       const every = held();
@@ -203,7 +204,8 @@ export function projectLimitsHere(app) {
       return path === undefined ? [] : app.projectLadder(app.props(path), path);
     },
     soon: (name) => app.soon(name),
-    enabled: () => app.isOn() && app.projectHandoff === true,
+    isOn: app.isOn,
+    enabled: () => app.projectHandoff === true,
     arm: () => app.arm("projectlimits"),
   });
 }

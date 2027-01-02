@@ -38,7 +38,8 @@ function start(host) {
     isBot: (name) => (bots()?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
     delegateOf: people.assistantOf,
     personOf: people.named,
-    enabled: () => isOn() && assigneeRoutingOn(env),
+    isOn,
+    enabled: () => assigneeRoutingOn(env),
     orgCore,
   });
   app.projectStalls = projectStallWatch(db, {
@@ -100,6 +101,20 @@ function start(host) {
   app.projectLimits = projectLimitsHere(app);
   app.shareWork = shareWorkHere(app);
 
+  /** Off, whoever was asked before is let go; on, they are asked again. Nothing to do costs a few reads, so each start asks too: Projects may have gone off before this did. */
+  function follow() {
+    const on = isOn();
+    host.together(() => {
+      for (const asks of [app.lifecycleAsks, assigneeRoutes, app.projectFinished]) on ? asks.askAgain() : asks.letGo();
+    });
+  }
+  try {
+    follow();
+  } catch (error) {
+    // Never in the way of a workspace opening: the next switch or start tries again.
+    console.log(JSON.stringify({ event: "projects_let_go_failed", error: String(error?.name ?? "Error") }));
+  }
+
   return {
     app,
     noted(key, change) {
@@ -120,7 +135,7 @@ function start(host) {
     // Nothing else may be due, so the stall alarm is set again.
     switched() {
       app.projectStalls.switched();
-      app.lifecycleAsks.switched();
+      follow();
       for (const kind of ["projectlimits", "sharework"]) arm(kind);
     },
     // Every unfinished project the bot owns, builds or holds (`ownedProjects.js`).

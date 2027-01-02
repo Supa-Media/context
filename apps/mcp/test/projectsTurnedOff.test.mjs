@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
+import worker from "../src/index.js";
+import { WorkspaceStore } from "../src/workspaceStore.js";
 import { readEnablement } from "../src/plugins/enablement.js";
 
 import { projectsOnFile } from "./helpers/projectsOn.mjs";
@@ -217,7 +219,7 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
 test("off: no bot is asked for a step or told of a project, old or new, and on again both are as the notes say", { skip }, () =>
   inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
     const queued = () => w.store.sql.exec("SELECT thread_key FROM ws_bot_asks WHERE bot = 'forge' ORDER BY rowid").toArray().map((row) => row.thread_key);
-    const owed = () => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_obligations WHERE thread LIKE 'lifecycle:%' AND receipt IS NULL").toArray()[0].n;
+    const owed = (kind = "lifecycle:%") => w.store.sql.exec("SELECT COUNT(*) AS n FROM ws_obligations WHERE thread LIKE ? AND receipt IS NULL", kind).toArray()[0].n;
     const told = async () => (await w.tool("orient", { about: "tools" }), await w.settled());
     const checkIn = async () => {
       const answer = await w.tool("orient", { for: "Forge", check: true });
@@ -231,22 +233,29 @@ test("off: no bot is asked for a step or told of a project, old or new, and on a
     commentPings(w.store.sql).learn("@alice", "user_alice");
     await w.write({ path: "areas/people/alice.md", content: "---\nkind: person\nhandle: \"@alice\"\n---\n# Alice\n" });
     await w.write({ path: "projects/hers/about.md", content: project("Hers", "status: in progress\npriority: P2\nowner: \"@alice\"") });
+    // Given to a person: one while Projects is on, one while it is off.
+    const given = (slug) => w.write({ path: `projects/${slug}/about.md`, content: project(slug, "status: in progress\npriority: P2\nassignee: \"@alice\"") });
+    await given("held");
     await w.settled();
-    assert.match(await checkIn(), /unfinished projects \(1\)/);
+    assert.equal(owed("assignee"), 1);
+    assert.match(await checkIn(), /unfinished projects \(2\)/);
     const asked = queued();
     const people = owed();
-    assert.deepEqual([asked, people], [["lifecycle:brief"], 1]);
+    assert.deepEqual([asked, people], [["lifecycle:brief", "lifecycle:brief"], 1]);
     const words = async () => (await w.read("projects/opened/lifecycle.csv")).replace(/^(etag|mail): .*$/gm, "");
     const sheet = await words();
 
     await w.turn(false);
     await told();
-    assert.deepEqual([queued(), owed()], [[], 0]);
+    assert.deepEqual([queued(), owed(), owed("assignee")], [[], 0, 0]);
     const ended = w.store.sql.exec("SELECT outcome FROM ws_obligation_events WHERE obligation_kind = 'lifecycle' AND bot = 'forge' ORDER BY rowid DESC LIMIT 1").toArray()[0];
     assert.equal(ended.outcome, "withdrawn", "nobody is said to have done it");
     await w.write({ path: "projects/second/lifecycle.csv", content: "id,step,type,owner,done when,status\nbrief,Write it,blocking,Forge,done,to do\n" });
     await w.write({ path: "projects/second/about.md", content: project("Second", "status: in progress\npriority: P2\nbuilder: Forge") });
     await w.settled();
+    await given("later");
+    await w.settled();
+    assert.equal(owed("assignee"), 0);
     assert.doesNotMatch(await checkIn(), /lifecycle step|unfinished projects/);
     assert.deepEqual(queued(), []);
     assert.equal(await words(), sheet, "the sheet is as it was");
@@ -254,8 +263,16 @@ test("off: no bot is asked for a step or told of a project, old or new, and on a
     await w.turn(true);
     await told();
     await checkIn();
-    assert.match(await checkIn(), /unfinished projects \(2\)/);
-    assert.deepEqual([queued(), owed()], [["lifecycle:brief", "lifecycle:brief"], people]);
+    assert.match(await checkIn(), /unfinished projects \(3\)/);
+    assert.deepEqual([queued(), owed("assignee")], [["lifecycle:brief", "lifecycle:brief", "lifecycle:brief"], 2]);
+    assert.ok(owed() >= people);
+
+    // Off since before the object knew to let go: it does when it next starts, with no switch and no check-in.
+    w.store.sql.exec("UPDATE ws_app_switches SET is_off = 1 WHERE app = 'projects'");
+    await w.deploy({ worker, WorkspaceStore });
+    await w.tool("fetch", { id: ABOUT });
+    await w.settled();
+    assert.deepEqual([queued(), owed(), owed("assignee")], [[], 0, 0]);
   }));
 
 /** The switches as the object has them, and an `orient` eleven minutes on: the file is read behind one at most every ten minutes. */

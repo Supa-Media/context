@@ -78,8 +78,8 @@ const STEPS = {
   // number given out by then (three rows, `projectsOff.js`), and asks its alarm again. Once only.
   // It also looks at each lifecycle the row index holds, so one edited while Projects is off is read as new after.
   // And the workspace's log (`activity.md`) is a note here too, so the saves before it left a few more rows to count.
-  // And it lets go of whoever was asked for a step, a few rows for each sheet with one open (2027-01-02).
-  "off: open a project": { read: 620, written: 55, says: /turned off/ },
+  // And it lets go of whoever was asked for a step, and of a project they were given: a few rows each (2027-01-02).
+  "off: open a project": { read: 1_160, written: 115, says: /turned off/ },
   // Turned off, an edit still keeps the project's ID and its lifecycle's history.
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },

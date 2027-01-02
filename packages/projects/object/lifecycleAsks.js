@@ -123,7 +123,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     const noteId = typeof row?.noteId === "string" && row.noteId !== "" ? row.noteId : null;
     if (noteId === null) return { watched: false };
     const off = !isOn();
-    if (off && (read.of(noteId)?.mode ?? OFF) === OFF) return { watched: false, off: true };
+    if (off && text !== "") return { watched: false, off: true };
     const at = now();
     const projectParked = retired || off || lifecycleProjectParked(propsAt, path);
     // From its rows where they answer, so a save asks whoever they are then read to ask.
@@ -223,6 +223,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   /** Projects is off: nobody is asked for a step, as in a parked project. On again, each sheet is read for what it says by then. */
   function letGo() {
     const seen = read.all();
+    if (![...seen.values()].some(({ mode }) => mode !== OFF)) return;
     for (const { path, note_id: noteId } of files()) {
       const held = seen.get(noteId);
       if (held !== undefined && held.mode !== OFF) saved({ path, text: "" });
@@ -255,9 +256,10 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   return {
     saved,
     checkSome: stepsLook({ db, steps: stepsHere, enabled: () => enabled() && isOn(), now }),
-    /** Projects was turned on or off here. Off, whoever was asked is let go at once; on, the next sweep compares every sheet. */
-    switched() {
-      if (!isOn()) this.stale();
+    letGo,
+    /** Projects is on again: the next sweep compares every sheet. */
+    askAgain() {
+      sweepDue = true;
     },
     /** The soonest due open step of the sheet at a path, and the one that has waited longest. */
     nextDue: answered.nextDue,
@@ -298,11 +300,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
      */
     stale(sees = () => true, limit = STALE_PER_SWEEP) {
       if (!enabled()) return [];
-      if (!isOn()) {
-        if (sweptMode !== OFF) letGo();
-        sweptMode = OFF;
-        return [];
-      }
+      if (!isOn()) return [];
       const modeAtStart = modeNow();
       if (!sweepDue && sweptMode === modeAtStart) return [];
       // A gateway without Projects lets a bot's queue drop or close these rows like any other, so every sheet is read again.
