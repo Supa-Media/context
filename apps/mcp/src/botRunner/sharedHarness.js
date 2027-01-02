@@ -1,6 +1,6 @@
 /**
  * Changing a bot's main provider when it runs on its environment's logins (SUPA-361; brief
- * projects/backlog/bot-harness-shared-logins/brief.md). Behind the `bots.shared-harness` flag.
+ * projects/backlog/bot-harness-shared-logins/brief.md).
  *
  * The Harness setup tests and switches with the same login a run would use: `chooseSignIn` picks it through the
  * environment's real openers, never a second copy of the chain. A shared-login test result lives in one sealed,
@@ -12,7 +12,6 @@
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { flagOn } from "../flags.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { deleteEntry, readMeta, writeEntry } from "../vault/entries.js";
@@ -35,16 +34,10 @@ import { vaultFor, withPayer } from "./workspaceEnvironments.js";
 import { providerSteps, savedLogins } from "../botOrder/chain.js";
 
 const { cardEnvironment, environmentPathOf, parseEnvironment } = botEnvironment;
-const { CLAUDE_SIGN_IN, ANTIGRAVITY_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, MODELS, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL, sharesAccounts } = botRunner;
+const { CLAUDE_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, MODELS, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL, sharesAccounts } = botRunner;
 /** The Anthropic models every shared Claude plan can run (the same catalogue the gateway offers own sign-ins). */
 export const CLAUDE_PLAN_MODELS = Object.freeze(MODELS.filter((model) => model.provider === "anthropic").map((model) => model.id));
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const SHARED_FLAG = "bots.shared-harness";
-
-/** The flag that turns the shared-login Harness path on. */
-export function sharedHarnessOn(session) {
-  return flagOn(session, SHARED_FLAG);
-}
 
 /** Provider ids as people, the app and order.js name them, by the harness that runs them. */
 export const HARNESS_BY_PROVIDER = Object.freeze({ claude: "claude-code", codex: "codex", google: "antigravity" });
@@ -245,9 +238,11 @@ export function hasFallbackLine(props) {
 
 /**
  * Whether the card's `fallbacks:` line changes on a switch: cards whose line names a provider, and bots on shared logins only
- * (no sign-in of their own for any provider). Other bots' cards keep their backup lines.
+ * (no sign-in of their own for any provider). Other bots' cards keep their backup lines, and so does a bot that pays
+ * with its own API key: as a backup, Claude would run on a plan, which that card never asked for.
  */
 export function movesOldMainToBackup(props, sharedOnly) {
+  if (runSettings(props).billing !== CLAUDE_SIGN_IN) return false;
   return hasFallbackLine(props) || sharedOnly;
 }
 

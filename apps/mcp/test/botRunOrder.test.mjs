@@ -29,6 +29,8 @@ const cardOf = (...lines) => `---\n${[...BASE.filter((line) => !lines.some((own)
 async function world({ card = cardOf("fallbacks: [codex, google]"), flags = [], own = true, shared = true, name = "@nora", bots = [] } = {}) {
   const base = createMemoryStore();
   await base.put(PATH, card);
+  // A run reads its environment's note, so the order lists logins only for one that is there.
+  for (const environment of ["web", "research"]) await base.put(`bots/nora/environments/${environment}.md`, "---\nnetwork: full\n---\n");
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
     async setAccess(change) {
