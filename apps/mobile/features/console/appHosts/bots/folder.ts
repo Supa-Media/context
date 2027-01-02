@@ -17,3 +17,11 @@ export type { OwnerSearch } from "../../files/owners";
 export { isReadCancelled } from "../../files/readCancelled";
 export type { FileEntry } from "../../files/types";
 export { useAreasOn } from "../../plugins/areasOn";
+
+/** What Bots reads that is optional, so `Fits` alone would let the console rename it. `searchOwners` says who has left. */
+type Host = import("../../files/folderPage/useFolderPage").FolderPageHost;
+type Source = Pick<Host["source"], "readPicture" | "searchOwners" | "setProperty" | "storePicture">;
+export type ReadByBots = Pick<Host, "botOwnerHandle" | "botRun" | "botsOnTex" | "tasks"> & { source: Source };
+
+type Fits<Host extends Contract, Contract> = Host;
+export type HostFolder = Fits<typeof import("./folder"), typeof import("@context/bots/host/folder")>;

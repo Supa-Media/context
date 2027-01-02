@@ -10,25 +10,8 @@
 export const OBLIGATION_FLAGS = ["stalled", "silent", "overloaded", "split"] as const;
 export type ObligationFlag = (typeof OBLIGATION_FLAGS)[number];
 
-export interface BotObligations {
-  readonly bot: string;
-  readonly opened: number;
-  readonly fulfilled: number;
-  readonly cleared: number;
-  readonly reassigned: number;
-  readonly stale: number;
-  readonly open: number;
-  readonly oldestOpenMs: number | null;
-  readonly medianMs: number | null;
-  readonly p95Ms: number | null;
-  readonly flags: readonly ObligationFlag[];
-}
-
-/** The two windows the gateway sends. */
-export interface ObligationWindows {
-  readonly day: readonly BotObligations[];
-  readonly week: readonly BotObligations[];
-}
+import type { BotObligations, ObligationWindows } from "@context/bots/host/folder";
+export type { BotObligations, ObligationWindows } from "@context/bots/host/folder";
 
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
 const time = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);

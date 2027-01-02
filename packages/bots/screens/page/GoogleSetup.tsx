@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
-import type { ManagedSetup, SetupAnswer } from "@context/bots/host/server";
+import type { ManagedSetup, SetupAnswer } from "./runIO";
 import { densityFor } from "@context/bots/host/shell";
 import { Button, space, Text, TextField, TextLink } from "@context/sdk/screens";
 import { Note, OptionRows } from "./RunParts";

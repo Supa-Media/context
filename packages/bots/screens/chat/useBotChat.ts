@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { previewUrlOf, type ReplyTarget, revokeUrl } from "@context/bots/host/chat";
 import { toFileError } from "@context/bots/host/folder";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "../page/runIO";
 import { chatEntriesOf, lastMine, withChatLine, withPicturesText, type BotChatEntry, type BotReach } from "./botChatModel";
 import type { BotChatViewModel } from "./BotChatView";
 

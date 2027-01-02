@@ -13,7 +13,7 @@ import type { Machine } from "@context/bots/host/server";
 import type { StatusTone } from "@context/sdk/screens";
 
 /** What the rows read of a computer: who it is, whether it is connected, and whose bots it takes. */
-export type RunComputer = Pick<Machine, "id" | "name" | "state" | "bots" | "canBots" | "mine">;
+export type RunComputer = Machine;
 
 /** The card's `computer:` for "the first of its owner's own that admits it" (`botRunner.cjs`). */
 export { ANY_COMPUTER };
@@ -60,7 +60,7 @@ export function computerChoices(computers: readonly RunComputer[], botMine: bool
     { id: ANY_COMPUTER, label: ANY_COMPUTER_WORDS, meta: botMine ? "Your computers" : "Its owner's computers" },
     ...computers.filter(listed).map((each) => {
       const refused = computerRefusal(each, botMine);
-      return refused === null ? { id: each.id, label: each.name, meta: computerStatus(each as Machine).words } : { id: each.id, label: each.name, meta: refused, disabled: true };
+      return refused === null ? { id: each.id, label: each.name, meta: computerStatus(each).words } : { id: each.id, label: each.name, meta: refused, disabled: true };
     }),
   ];
 }

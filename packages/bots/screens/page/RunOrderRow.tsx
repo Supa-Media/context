@@ -10,7 +10,7 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { CheckBox, SolidButton } from "@context/bots/host/draw";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { Button, type Colors, Icon, layout, PressRow, space, Text, useThemedStyles } from "@context/sdk/screens";
 import { RowText } from "./RowText";
 import { dropWords, usesLine, type OrderState, type Provider, type ProviderId, type RunOrder } from "./runOrder";

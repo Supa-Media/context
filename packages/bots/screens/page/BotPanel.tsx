@@ -15,9 +15,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { AppChecks } from "@context/bots/host/checks";
 import { type Face, OwnerFace } from "@context/bots/host/faces";
-import { type FolderListSource, type ListNote, projectsFolderNow, type PropertyChanges } from "@context/bots/host/folder";
+import { type BotsSource, type ListNote, projectsFolderNow, type PropertyChanges } from "@context/bots/host/folder";
 import { BotDetails, type BotView, CloseKey, filesOf, MAIL_HOME, OUTSIDE_HINT, outsideFacts, type PanelLink, POSITIONS, seatsOf, Section, statusOf, type Thread, useMailRoute } from "@context/bots/host/mail";
-import type { BotRunIO } from "@context/bots/host/server";
+import type { BotRunIO } from "./runIO";
 import { BackButton, type Colors, space, TextLink, useThemedStyles, ViewSwitch } from "@context/sdk/screens";
 import { botMailNote, mailOfBot, type Bot, type Conversation } from "./bots";
 import { setupPromptOf } from "./BotSetup";
@@ -79,7 +79,7 @@ export interface BotPanelProps {
   /** The page draws its Back above it, where it stays put as the panel scrolls (a phone). */
   barAbove?: boolean;
   /** Reads the folders the page's notes don't hold: its memory, and the positions it holds. */
-  source?: FolderListSource;
+  source?: BotsSource;
 }
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
