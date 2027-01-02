@@ -21,9 +21,10 @@
  * is written. The key itself is never printed, not even to add a mask.
  */
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 
 const CONVEX_VERSION = "1.31.3";
-const COMMANDS = new Set(["logs", "stats", "egress"]);
+const COMMANDS = new Set(["logs", "stats", "egress", "usage"]);
 const FUNCTION_FILTER = /^[A-Za-z0-9_/:.-]*$/;
 const MAX_OUTPUT_BYTES = 6_000_000;
 
@@ -218,6 +219,59 @@ function sumEgress(events) {
   return { rows, seconds: Number.isFinite(first) ? Math.max(0, last - first) : 0 };
 }
 
+/** The HTTP routes this repository declares, so a request's own address is never printed (it can hold anything). */
+function declaredRoutes() {
+  const source = new URL("../../apps/convex/http.ts", import.meta.url);
+  if (!existsSync(source)) return new Set();
+  return new Set([...readFileSync(source, "utf8").matchAll(/\bpath: "(\/[^"]*)"/g)].map((match) => match[1]));
+}
+
+/** A function's printable name: `module:function`, or an HTTP route this repository declares; anything else is hidden. */
+function publicName(event, routes) {
+  const name = String(functionId(event));
+  const kind = /^[A-Za-z]+$/.test(functionKind(event)) ? functionKind(event) : "";
+  if (kind === "HttpAction") return `${kind}  ${routes.has(name.replace(/^[A-Z]+ /, "")) ? name : "(another address)"}`;
+  return `${kind}  ${/^[A-Za-z0-9_./-]+(:[A-Za-z0-9_]+)?$/.test(name) ? name : "(unnamed)"}`.trim();
+}
+
+/** What Convex charges past the plan's allowance, per million calls and per GB (invoice, 2026-12-26). */
+const DOLLARS = { millionCalls: 2, databaseGb: 0.2 };
+
+/**
+ * Calls and database bytes per function, from each entry's own `usageStats`. Newer entries carry a database
+ * I/O pair beside the older bandwidth pair; that one is taken where it is there. `seconds` is the time the entries
+ * cover, so a caller can state a rate. Names and sums only.
+ */
+function sumUsage(events, routes) {
+  const byFunction = new Map();
+  let first = Infinity;
+  let last = -Infinity;
+  let unmeasured = 0;
+  for (const event of events) {
+    if (event.kind !== "Completion") continue;
+    const at = Number(event.timestamp);
+    if (Number.isFinite(at)) {
+      first = Math.min(first, at);
+      last = Math.max(last, at);
+    }
+    const id = publicName(event, routes);
+    const row = byFunction.get(id) ?? { id, calls: 0, read: 0, written: 0 };
+    row.calls += 1;
+    const usage = asObject(event.usageStats);
+    if (usage === null) unmeasured += 1;
+    row.read += Number(usage?.databaseIoReadBytes ?? usage?.databaseReadBytes) || 0;
+    row.written += Number(usage?.databaseIoWriteBytes ?? usage?.databaseWriteBytes) || 0;
+    byFunction.set(id, row);
+  }
+  return { rows: [...byFunction.values()], seconds: last > first ? last - first : 0, unmeasured };
+}
+
+/** One function's calls and database bytes as a day's dollars at the past-allowance price, at the rate just seen. */
+function dollarsADay(row, seconds) {
+  const days = seconds / 86_400;
+  return ((row.calls / 1e6) * DOLLARS.millionCalls + ((row.read + row.written) / 1e9) * DOLLARS.databaseGb) / days;
+}
+
 function matchesFilter(event, filter) {
   if (!filter) return true;
   return String(functionId(event)).includes(filter);
@@ -396,6 +450,30 @@ async function main() {
     return;
   }
 
+  if (command === "usage") {
+    console.log(`Calls and database bytes per function, from production logs for ${minutes} minute(s). Names and sums only.`);
+    const result = await runCommand(statsLogsArgv, timeoutMs);
+    if (result.overflowed) fail("Convex CLI output was larger than the cap; refusing to print it.");
+    const { rows, seconds, unmeasured } = sumUsage(parseJsonl(result.stdout), declaredRoutes());
+    const calls = rows.reduce((total, row) => total + row.calls, 0);
+    console.log(`Window covered by the entries read: ${Math.round(seconds)} s, ${calls} executions, ${unmeasured} without usage numbers`);
+    if (calls === 0 && result.code !== 0 && !result.timedOut) fail(scrub(result.stderr || "convex logs failed", key));
+    if (calls === 0 || seconds === 0) {
+      console.log("Too little in this window to state a rate.");
+      return;
+    }
+    const perDay = (n) => Math.round((n / seconds) * 86_400);
+    console.log("function  calls  read bytes  written bytes  calls/day  MB/day  $/day past the allowance");
+    for (const row of rows.sort((a, b) => dollarsADay(b, seconds) - dollarsADay(a, seconds))) {
+      console.log(
+        `${row.id}  ${row.calls}  ${row.read}  ${row.written}  ${perDay(row.calls)}  ${Math.round(perDay(row.read + row.written) / 1e6)}  ${dollarsADay(row, seconds).toFixed(3)}`,
+      );
+    }
+    const all = rows.reduce((t, row) => ({ calls: t.calls + row.calls, read: t.read + row.read, written: t.written + row.written }), { calls: 0, read: 0, written: 0 });
+    console.log(`total  ${all.calls}  ${all.read}  ${all.written}  ${perDay(all.calls)}  ${Math.round(perDay(all.read + all.written) / 1e6)}  ${dollarsADay(all, seconds).toFixed(3)}`);
+    return;
+  }
+
   if (command === "egress") {
     console.log(
       `Summing file_op_egress counts (operation kind, requests, body bytes) from production logs for ${minutes} minute(s). Nothing else from a log line is printed.`,
@@ -527,6 +605,30 @@ async function selfTest() {
   }
   if (puts.includes("secret")) throw new Error("egress read kept a key that is not a category");
   console.log("ok - egress sums store writes by fixed category");
+
+  const ran = (identifier, timestamp, databaseReadBytes, databaseWriteBytes) => ({
+    kind: "Completion",
+    udfType: "Query",
+    identifier,
+    timestamp,
+    usageStats: { databaseReadBytes, databaseWriteBytes },
+    logLines: ["secret note text"],
+  });
+  const used = sumUsage([ran("a.js:read", 100, 400, 0), ran("a.js:read", 160, 500, 100), { ...ran("b.js:x", 130, 0, 0), usageStats: undefined }, { kind: "Log", timestamp: 1 }], new Set());
+  const [read] = used.rows;
+  if (used.seconds !== 60 || used.unmeasured !== 1 || JSON.stringify(read) !== '{"id":"Query  a.js:read","calls":2,"read":900,"written":100}') {
+    throw new Error(`usage sums wrong: ${JSON.stringify(used)}`);
+  }
+  if (JSON.stringify(used).includes("secret")) throw new Error("usage read kept log text");
+  const hit = (identifier) => ({ kind: "Completion", udfType: "HttpAction", identifier, timestamp: 1, usageStats: { databaseReadBytes: 9, databaseIoReadBytes: 7 } });
+  const hits = sumUsage([hit("POST /gateway/usage"), hit("GET /x?token=secret"), hit("GET /y/secret")], declaredRoutes()).rows;
+  if (JSON.stringify(hits.map((row) => [row.id, row.calls, row.read])) !== '[["HttpAction  POST /gateway/usage",1,7],["HttpAction  (another address)",2,14]]') {
+    throw new Error(`a request's address was kept, or its bytes read wrong: ${JSON.stringify(hits)}`);
+  }
+  // A million calls and 10 GB in one day, past the allowance: $2 and $2.
+  const day = dollarsADay({ calls: 1e6, read: 6e9, written: 4e9 }, 86_400);
+  if (Math.abs(day - 4) > 1e-9) throw new Error(`usage dollars wrong: ${day}`);
+  console.log("ok - usage sums calls and database bytes by function and keeps nothing else");
 }
 
 if (process.argv.includes("--self-test")) {
